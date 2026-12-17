@@ -59,7 +59,7 @@ from collections import Counter  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from h1_sha256 import NORMALIZE_ID, h1_key, write_csv  # noqa: E402
+from h1_sha256 import EMPTY_KEY_SHA256_HEX, NORMALIZE_ID, h1_key, write_csv  # noqa: E402
 from jaccard_matrix import THRESHOLDS, shingles  # noqa: E402
 from overlap_report import write_matrix  # noqa: E402
 from overlap_rules import domain, qualifying_pairs  # noqa: E402
@@ -264,7 +264,8 @@ def main():
     I, J, S, K = (np.concatenate(v) for v in kept)
     order = np.lexsort((J, I, -S))
     I, J, S, K = I[order], J[order], S[order], K[order]
-    exact = np.array([sha[x] == sha[y] for x, y in zip(I.tolist(), J.tolist())], dtype=bool)
+    exact = np.array([sha[x] == sha[y] and sha[x] != EMPTY_KEY_SHA256_HEX for x, y in zip(I.tolist(), J.tolist())],
+                     dtype=bool)
 
     # 4. Outputs, all inside ./out/.
     out.mkdir(parents=True, exist_ok=True)
@@ -317,7 +318,7 @@ def main():
     output_bytes = sum(v["bytes"] for v in files.values())
     returned_bytes = sum(v["bytes"] for v in files.values() if v["returned"])
     output_mb = round(output_bytes / (1 << 20), 1)
-    h1 = [n for n in Counter(sha).values() if n > 1]
+    h1 = [n for h, n in Counter(sha).items() if n > 1 and h != EMPTY_KEY_SHA256_HEX]   # an empty key is in no group
     per_split = Counter((d[0], d[1]) for d in docs)
     summary = {
         "status": "complete",
@@ -335,6 +336,7 @@ def main():
         "h1_exact_groups": len(h1),
         "documents_in_h1_exact_groups": sum(h1),
         "empty_documents": len(empty),
+        "empty_key_documents": sum(h == EMPTY_KEY_SHA256_HEX for h in sha),
         "distinct_shingles": distinct,
         "shingles_in_2_or_more_documents": len(shared),
         "pairs_compared": total,

@@ -45,7 +45,7 @@ SAMPLE = {
 EXPECTED = {   # every pair at or above 0.5: (jaccard, exact)
     ("en-a-a1", "en-b-b1"): (1.0, True),      # same text after case, spaces and line breaks
     ("en-a-a3", "en-b-b2"): (1.0, True),      # same text after NFKC
-    ("en-a-a4", "en-b-b3"): (1.0, True),      # two empty documents
+    ("en-a-a4", "en-b-b3"): (1.0, False),     # two empty documents: 1.0 by convention, not an exact copy
     ("en-a-ah1", "en-b-b4"): (1.0, True),     # under 5 words: one shingle each, the same one
     ("en-a-a1", "en-a-a2"): (EDIT_SCORE, False),
     ("en-a-a2", "en-b-b1"): (EDIT_SCORE, False),
@@ -137,11 +137,12 @@ def test_summary_counts_the_documents_pairs_and_exact_groups(hand_run):
     _, _, s = hand_run
     assert s["documents"] == {"en-a": {"train": 5, "heldout": 1, "all": 6}, "en-b": {"train": 4, "heldout": 0, "all": 4}}
     assert s["documents_all"] == 10 and s["pairs_compared"] == 45
-    assert (s["h1_exact_groups"], s["documents_in_h1_exact_groups"], s["empty_documents"]) == (4, 8, 2)
+    assert (s["h1_exact_groups"], s["documents_in_h1_exact_groups"], s["empty_documents"]) == (3, 6, 2)
+    assert s["empty_key_documents"] == 2
     assert s["pairs_sharing_a_shingle"] == 5   # the two empty documents share no shingle; they are added as 1.0
     assert s["pairs_stored"] == 6
     assert s["pairs_at_or_above"] == {"0.70": 6, "0.75": 6, "0.80": 6, "0.85": 6, "0.90": 4, "0.95": 4}
-    assert s["pairs_by_pack"]["exact"] == {"en-a x en-a": 0, "en-a x en-b": 4, "en-b x en-b": 0}
+    assert s["pairs_by_pack"]["exact"] == {"en-a x en-a": 0, "en-a x en-b": 3, "en-b x en-b": 0}
     assert s["pairs_by_pack"]["0.50"] == {"en-a x en-a": 1, "en-a x en-b": 5, "en-b x en-b": 0}
     assert [p["documents"] for p in s["inputs"]["parts"]] == [5, 3, 1, 1]
     assert s["peak_rss_mb"] > 0 and s["versions"]["numpy"] == np.__version__

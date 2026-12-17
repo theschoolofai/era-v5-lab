@@ -17,6 +17,8 @@ STEPS (each a list of independent jobs; a job that finished is not run again, so
   1. H1       per group of parts, (sha, row, lane) of every document into `buckets` files by sha; per bucket, sorted:
               exact groups, their star edges (lowest row first, as global_dedup.py), and per lane the group's lowest row
               (the lane's representative for LSH) and its members (to expand a representative pair, as global_dedup.py).
+              A document with an empty H1 key (EMPTY_KEY_SHA256) is left out before bucketing: it matches nothing, and is
+              counted as empty_key_documents.
   2. LSH      band by band, per lane: (band key, row) of every eligible document into `buckets` files by key; per bucket,
               sorted: same-key runs give the pairs global_dedup.py's band_pairs gives (all pairs, or a star from the lowest
               row above max_bucket). Code-token signatures the same, for code documents with >= 20 nonblank lines. A band's
@@ -70,7 +72,7 @@ sys.path.insert(0, str(HERE))
 import dedup  # noqa: E402
 import global_dedup as gd  # noqa: E402
 import part_signature  # noqa: E402
-from h1_sha256 import write_csv  # noqa: E402
+from h1_sha256 import EMPTY_KEY_SHA256, write_csv  # noqa: E402
 from minhash_overlap import exact_jaccard, mix, peak_rss_mb, sha256_file  # noqa: E402
 from overlap_rules import THRESHOLDS, domain  # noqa: E402
 
@@ -251,18 +253,22 @@ def h1_map(job):
     t0 = time.time()
     P = job["buckets"]
     out = defaultdict(lambda: ([], [], []))
+    empty_key = 0
     for part in job["parts"]:
         z = np.load(part["stem"] + ".docs.npz", allow_pickle=True)
         sha = z["sha"]
         rows = part["offset"] + np.arange(len(sha), dtype=np.int64)
+        keep = sha != EMPTY_KEY_SHA256                    # an empty key matches nothing: never bucketed
+        empty_key += int((~keep).sum())
+        sha, rows, lane = sha[keep], rows[keep], np.full(int(keep.sum()), part["lane_id"], np.int32)
         b = np.frombuffer(sha.tobytes(), dtype=np.uint64)[::4] % np.uint64(P) if len(sha) else np.zeros(0, np.uint64)
         for k in np.unique(b).tolist():
             m = b == k
-            out[k][0].append(sha[m]); out[k][1].append(rows[m]); out[k][2].append(np.full(int(m.sum()), part["lane_id"], np.int32))
+            out[k][0].append(sha[m]); out[k][1].append(rows[m]); out[k][2].append(lane[m])
     for k, (s, r, l) in out.items():
         _save(Path(job["dir"]) / f"b{k:05d}" / f"c{job['chunk']:05d}.npz",
               sha=np.concatenate(s), row=np.concatenate(r), lane=np.concatenate(l))
-    _done(job, _job_record(t0))
+    _done(job, {**_job_record(t0), "empty_key_documents": empty_key})
 
 
 def h1_reduce(job):
@@ -573,7 +579,7 @@ def plan(cfg, pool=None):
         "queue": sha256_file(queue), "parts": [(p["rel"], p["lane"], rec["cleaned_part_sha256"], rec["files"])
                                                for p, rec in zip(parts, records)],
         "cfg": {k: cfg[k] for k in ("splits", "bands", "rows_per_band", "max_bucket", "parts_per_job")}, "buckets": P,
-        "lanes_file": lanes_file and lanes_file["sha256"]},
+        "lanes_file": lanes_file and lanes_file["sha256"], "h1_empty_key": "left out before bucketing"},
         sort_keys=True).encode()).hexdigest()
     return {"parts": parts, "records": records, "settings": settings, "versions": lib, "lanes": lanes, "caps": caps,
             "lanes_file": lanes_file, "N": offset, "rows_per_band": r, "buckets": P, "fingerprint": fingerprint,
@@ -626,7 +632,9 @@ def _run(cfg, pl, pool, t0, t, out, work, seconds):
     h1dir = work / "h1"
     jobs = [{"parts": c, "chunk": n, "buckets": P, "dir": str(h1dir / "map"), "done": str(h1dir / "map" / f"c{n:05d}.done")}
             for n, c in enumerate(chunk(parts))]
-    report("h1_map", "all", run_jobs(h1_map, jobs, pool))
+    map_records = run_jobs(h1_map, jobs, pool)
+    report("h1_map", "all", map_records)
+    empty_key_documents = sum(x["empty_key_documents"] for x in map_records)
     jobs = [{"dir": str(h1dir / "map" / f"b{k:05d}"), "out": str(h1dir / "reduce" / f"b{k:05d}.npz"),
              "done": str(h1dir / "reduce" / f"b{k:05d}.done")} for k in range(P)]
     report("h1_reduce", "all", run_jobs(h1_reduce, jobs, pool))
@@ -813,6 +821,7 @@ def _run(cfg, pl, pool, t0, t, out, work, seconds):
         "jobs": {step: v["all"] for step, v in jobs_report.items() if "all" in v},
         "qualifying_pairs_by_rule": dict(Counter(x[2] for x in rule_rows)),
         "h1_exact_groups": int(h1["groups"][0]),
+        "empty_key_documents": int(empty_key_documents),
         "lsh": {"bands": cfg["bands"], "rows_per_band": r,
                 "p_found_at": {f"{x:.2f}": 1 - (1 - x ** r) ** cfg["bands"] for x in (0.7, 0.8, 0.85, 0.9)}},
         "mixed_code_text_pairs_unresolved": unresolved,

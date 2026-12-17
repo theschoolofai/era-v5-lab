@@ -20,15 +20,18 @@ Run from teams/01-data-a/. Python 3.9 or later with pyarrow (python3 -m pip inst
 
 WHAT IT WRITES (in --out)
 =========================
-  docs.csv               one row per document: folder, file, row, doc_id, sha256, copies (documents with this hash)
-  duplicate_groups.csv   one row per hash shared by 2+ documents: sha256, copies, folders, members (folder:doc_id)
+  docs.csv               one row per document: folder, file, row, doc_id, sha256, copies (documents with this hash;
+                         1 for an empty key, which matches nothing)
+  duplicate_groups.csv   one row per hash shared by 2+ documents: sha256, copies, folders, members (folder:doc_id);
+                         never the empty-key hash
   duplicate_pairs.csv    the all-to-all result: every pair of documents with the same hash; every other pair differs.
                          same_doc_id is True when the doc_ids match too. doc_id is a hash of the original text
                          (dedup_design_v1.md), so a pair with different doc_ids became equal only after normalising.
                          Not written if there are more than --max-pairs pairs (duplicate_groups.csv has them all).
   folder_matrix.csv      row folder x column folder: documents in the row folder that have a copy in the column
                          folder (the diagonal: a copy in the same folder)
-  summary.json           the counts, the input files and normalize.NORMALIZE_ID
+  summary.json           the counts (empty_key_documents: documents whose key is empty, in no group), the input files
+                         and normalize.NORMALIZE_ID
 """
 import argparse, csv, hashlib, json, re, sys, time, unicodedata
 from collections import Counter, defaultdict
@@ -46,6 +49,14 @@ from normalize import NORMALIZE_ID, match_key  # noqa: E402
 def h1_key(text):
     """normalize.match_key, then dedup_design_v1.md H1: NFKC, casefold, whitespace runs to one space."""
     return " ".join(unicodedata.normalize("NFKC", match_key(text)).casefold().split())
+
+
+# The sha256 of an empty H1 key: a text of only whitespace, control or invisible characters, HTML space entities. Every
+# H1 path (this file, overlap.py, minhash_overlap.py, hash_overlap.py, global_dedup.py, global_dedup_sharded.py) leaves
+# such documents out of the exact groups: they match nothing, as in leak_check.py. dedup.py still sets them aside by
+# their zero shingles and lists them in empty_documents.csv. Stored as raw bytes (signature files) and as hex (CSV, JSON).
+EMPTY_KEY_SHA256 = hashlib.sha256(b"").digest()
+EMPTY_KEY_SHA256_HEX = EMPTY_KEY_SHA256.hex()
 
 
 def pack_folders(pack):
@@ -108,7 +119,7 @@ def main():
         print(f"{d.name}: {n} documents hashed ({time.time() - t0:.0f}s)", flush=True)
 
     # 2. All-to-all: equal hashes are duplicates, so grouping by hash compares every pair at once.
-    groups = {h: ix for h, ix in by_hash.items() if len(ix) > 1}
+    groups = {h: ix for h, ix in by_hash.items() if len(ix) > 1 and h != EMPTY_KEY_SHA256_HEX}
     has_copy_in = {a: Counter() for a in names}   # has_copy_in[a][b]: documents in a with a copy in b
     n_pairs = same_id_pairs = 0
     for ix in groups.values():
@@ -121,7 +132,7 @@ def main():
                     has_copy_in[a][b] += ca
 
     write_csv(out / "docs.csv", ["folder", "file", "row", "doc_id", "sha256", "copies"],
-              (d + (len(by_hash[d[4]]),) for d in docs))
+              (d + (1 if d[4] == EMPTY_KEY_SHA256_HEX else len(by_hash[d[4]]),) for d in docs))
     ref = lambda i: f"{docs[i][0]}:{docs[i][3]}"
     write_csv(out / "duplicate_groups.csv", ["sha256", "copies", "folders", "members"],
               ([h, len(ix), ";".join(sorted({docs[i][0] for i in ix}, key=names.index)), ";".join(map(ref, ix))]
@@ -151,6 +162,7 @@ def main():
         "duplicate_groups": len(groups),
         "cross_folder_groups": sum(len({docs[i][0] for i in ix}) > 1 for ix in groups.values()),
         "documents_in_duplicate_groups": in_groups,
+        "empty_key_documents": sum(d[4] == EMPTY_KEY_SHA256_HEX for d in docs),
         "extra_copies": in_groups - len(groups),
         "duplicate_pairs": n_pairs,
         "duplicate_pairs_same_doc_id": same_id_pairs,

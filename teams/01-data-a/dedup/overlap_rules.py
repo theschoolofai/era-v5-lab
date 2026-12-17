@@ -109,6 +109,8 @@ def qualifying_pairs(parts, docs, I, J, S, exact, read_file, block):
     candidates, wanted, needed_lexers = [], set(), defaultdict(set)
     for x, y, score, is_exact in zip(I, J, S, exact):
         a, b = int(x), int(y)
+        if docs[a][6] == 0 or docs[b][6] == 0:
+            continue  # an empty key (no shingles) matches nothing: not H1, not H2 (its 1.0 score is a convention)
         if is_exact:
             yield a, b, "H1", float(score), ""
             continue
