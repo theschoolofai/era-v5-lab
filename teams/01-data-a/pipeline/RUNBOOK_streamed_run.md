@@ -238,6 +238,11 @@ shard set (#1939): `freeze` prints the stage config's `shards:` block with the v
 that `check` uses, not a loader pin, and the loader refuses it. Computing the pins needs the trainer environment (torch): where it is
 missing, `freeze` still makes the view and says so, and `frozen_store_view.py pins --view "$RUN/train_view"` prints the block later.
 
+The same output also gives the tokenizer and dictionary pins, read from the view's manifests (no torch needed): `tokenizer_sha256` and
+`dictionary_sha256` in the `shards:` block, and the `TOKENIZER_SHA=` and `DICTIONARY_SHA=` lines for `cluster.env` (the checkpoint pins).
+Copy both from this one output, so the stage config and `cluster.env` name the same tokenizer and dictionary. `FROZEN.json` records them
+under `vocabulary_pins`; a view whose train shards name more than one value of either has none, and the loader cannot read it.
+
 Freeze once per stage, and let every restart reuse the same view folder. A freeze on restart (for example in a node's start-up script) makes
 a new, larger view, and the resume is refused again. A launch script should freeze only when the view folder does not exist yet:
 `freeze` refuses a folder that is not empty, so a second freeze into the same path fails instead of making a new view. Parts committed
