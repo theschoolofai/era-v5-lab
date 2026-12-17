@@ -234,7 +234,9 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
         check("rows_read - first_row = docs_in_shard + left out",
               q.get("rows_read", 0) - first == q.get("docs_in_shard", 0) + sum(left.values()),
               first + q.get("docs_in_shard", 0) + sum(left.values()), q.get("rows_read"))
-        check("left_out counts = left_out_docs lists", lists == left, left, lists)
+        # a held-out part sliced by --validation-fraction (B4) counts its docs outside the slice and never lists them (shard_writer.py)
+        with_lists = {k: v for k, v in left.items() if not (k == "not_in_slice" and q.get("validation_slice"))}
+        check("left_out counts = left_out_docs lists", lists == with_lists, with_lists, lists)
 
     # 4. The .bin itself
     bp = folder / Path(m["payload_uri"]).name

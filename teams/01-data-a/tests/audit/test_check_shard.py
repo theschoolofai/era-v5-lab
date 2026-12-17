@@ -245,6 +245,58 @@ def test_id_at_vocab_fails(tmp_path):
     assert "every id < vocab 131072" in by_status(cs.run_checks(tmp_path, SID), cs.FAIL)
 
 
+LEFT_OUT_CHECK = "left_out counts = left_out_docs lists"
+
+
+def test_a_real_sliced_validation_shard_passes_the_left_out_check(tmp_path, monkeypatch):
+    """--split all --validation-fraction 0.5 (B4's slice): the real writer counts the held-out docs outside the slice as
+    not_in_slice and never lists them (here 2 of the 3, by validation_slice.py's rule with seed 20261101). The shard's
+    left-out row passes."""
+    pytest.importorskip("torch")
+    import sys
+    sys.path.insert(0, str(TEAM / "shards" / "tests"))
+    t = pytest.importorskip("test_run_shards")
+    run = t.make_run(tmp_path / "pipeline", monkeypatch, {
+        ("train", "pk-a/part-00000.parquet"): t.rows("pk-a", "a0_"), ("heldout", "pk-a/part-00000.parquet"): t.rows("pk-a", "h0_")})
+    table = tmp_path / "pack_table.json"
+    table.write_text(json.dumps(t.TABLE))
+    code, out, summary = t.go(run, tmp_path, table, "--pack", "pk-a", "--split", "all", "--validation-fraction", "0.5")
+    held = summary["parts"]["heldout/pk-a/part-00000.parquet"]
+    assert code == 0 and held["status"] == "written"
+    sid = held["shards"][0]["shard_id"]
+    q = json.loads((out / f"{sid}.quality_report.json").read_text())
+    assert q["left_out"]["not_in_slice"] == 2 and "not_in_slice" not in q["left_out_docs"] and q["validation_slice"]
+    rows = cs.run_checks(out, sid, expect_dataset_version="test")
+    assert LEFT_OUT_CHECK in by_status(rows, cs.PASS)
+    assert "rows_read - first_row = docs_in_shard + left out" in by_status(rows, cs.PASS)
+
+
+def sliced(tmp_path, validation_slice, listed=False):
+    """The made-up shard with 2 docs counted as not_in_slice; its report and manifest are otherwise consistent."""
+    path = write_shard(tmp_path)
+    qp = tmp_path / f"{SID}.quality_report.json"
+    q = json.loads(qp.read_text())
+    q["left_out"]["not_in_slice"], q["rows_read"] = 2, q["rows_read"] + 2
+    if listed:
+        q["left_out_docs"]["not_in_slice"] = ["x0", "x1"]
+    if validation_slice:
+        q["validation_slice"] = {"fraction": 0.5, "seed": 20261101}
+    qp.write_text(json.dumps(q))
+    man = json.loads(path.read_text())
+    man["quality_report_sha256"] = _sha(qp)
+    path.write_text(json.dumps(man))
+    return cs.run_checks(tmp_path, SID)
+
+
+@pytest.mark.parametrize("validation_slice, listed, passes", [(True, False, True), (False, False, False), (True, True, False)])
+def test_not_in_slice_is_a_count_only_in_a_sliced_report(tmp_path, validation_slice, listed, passes):
+    """A count with no list passes only when the report says the part was sliced; a list of them is not what the
+    writer writes, so it fails too. The rows_read row counts them either way."""
+    rows = sliced(tmp_path, validation_slice, listed)
+    assert (LEFT_OUT_CHECK in by_status(rows, cs.PASS)) is passes
+    assert "rows_read - first_row = docs_in_shard + left out" in by_status(rows, cs.PASS)
+
+
 def test_missing_dedup_version_fails(tmp_path):
     write_shard(tmp_path, dedup=None)
     assert by_status(cs.run_checks(tmp_path, SID), cs.FAIL) == ["cleaning_pipeline records a dedup run"]
