@@ -4,11 +4,13 @@ In simple words: this is the button that starts (or restarts) the main run on a 
   1. reads the run's checkpoint store in S3 and decides how the trainer starts: fresh, or resume from the latest
      committed checkpoint. The rule is queue/job_queue.py start_mode(), the same one Checkpointer.restore() uses,
      so the launcher and the restore cannot disagree;
-  2. refuses (exit 78) when a node of this run is still alive, so two trainers never write the same run;
+  2. refuses (exit 78) when a node of this run is still alive, so two trainers never write the same run, and takes
+     the run's next launch slot (<run>/launches/<n>.json, created only if it does not exist) before it asks EC2, so
+     two launchers that check at the same moment never start two paid nodes;
   3. asks EC2 for one Spot node from the launch template. The node's user data (node_boot.sh) pulls the code at
      one exact commit, then runs V5_TRAIN_CMD with the start arguments through docker/launch_spot.sh;
   4. with `supervise`, waits for that node to end and starts the next one, until the run finishes (exit 0) or
-     must wait for a person (exit 78).
+     must wait for a person (exit 78). A supervisor started again while its node still trains watches that node.
 
 Commands (run from teams/07-infrastructure/):
     python spot/spot_launch.py plan      --env spot/spot.env           what would start, read-only
@@ -47,6 +49,8 @@ USER_DATA_MAX = 16384                     # EC2's limit on user data, before bas
 CAPACITY_ERRORS = {"InsufficientInstanceCapacity", "SpotMaxPriceTooLow", "MaxSpotInstanceCountExceeded",
                    "InsufficientCapacity", "Unsupported"}
 SPOT_LOSS = "Server.SpotInstanceTermination"
+LAUNCH_SLOT_S = 600       # a launch slot with no instance yet blocks other launchers this long (a launcher that died
+                          # between taking the slot and asking EC2); after it, the next launcher may go on
 
 # Settings: every one can come from the environment or from the --env file. Nothing here is secret.
 REQUIRED = ("V5_RUN_ID", "V5_REMOTE_ROOT", "V5_LAUNCH_TEMPLATE", "V5_CODE_URL", "V5_CODE_SHA", "V5_TRAIN_CMD")
@@ -146,6 +150,45 @@ def live_nodes(ec2, run_id: str) -> list:
     return sorted(out)
 
 
+# ------------------------------------------------------------------ 2b. one launcher at a time per run
+def run_store(cfg: dict):
+    from ckpt.store import open_store
+    return open_store(cfg["V5_REMOTE_ROOT"].rstrip("/") + "/" + cfg["V5_RUN_ID"])
+
+
+def take_launch_slot(cfg: dict, ec2, clock=time.time) -> tuple:
+    """Claim the run's next launch slot, <run>/launches/<n>.json, before asking EC2 for a node.
+
+    live_nodes() sees only nodes EC2 already lists. Two launchers of one run that check at the same moment (two
+    `supervise` started by hand, or a copied command) both see none and would both start a paid node; the second
+    trainer is fenced at its first commit, but both nodes are billed. The slot closes that gap: a slot is created
+    only if it does not exist (put_json_if with no version, S3 If-None-Match), so of two launchers that pick the same
+    next slot exactly one gets it and the other holds (78). A slot of the newest launch whose node is still
+    starting, or alive, also holds. Returns (store, key, record)."""
+    from ckpt.store import Conflict
+    st = run_store(cfg)
+    names = sorted(o["key"].rsplit("/", 1)[-1] for o in st.list("launches/") if o["key"].endswith(".json"))
+    nums = [int(n[:-5]) for n in names if n[:-5].isdigit()]
+    last = max(nums) if nums else 0
+    if last:
+        prev = st.get_json(f"launches/{last:06d}.json")
+        iid, age = prev.get("instance"), clock() - float(prev.get("at", 0))
+        if iid is None and not prev.get("failed") and age < LAUNCH_SLOT_S:
+            raise Hold(f"another launcher of run {cfg['V5_RUN_ID']} asked EC2 for a node {age:.0f} s ago (launch "
+                       f"slot {last}); two launchers must never start two nodes. Wait, or after {LAUNCH_SLOT_S} s "
+                       "launch again")
+        if iid and iid in live_nodes(ec2, cfg["V5_RUN_ID"]):
+            raise Hold(f"run {cfg['V5_RUN_ID']} still has a live node {iid} (launch slot {last})")
+    key = f"launches/{last + 1:06d}.json"
+    rec = {"slot": last + 1, "at": clock(), "launcher": f"{os.uname().nodename}:{os.getpid()}", "instance": None}
+    try:
+        st.put_json_if(key, rec, None)
+    except Conflict:
+        raise Hold(f"another launcher of run {cfg['V5_RUN_ID']} took launch slot {last + 1} first; two launchers "
+                   "must never start two nodes") from None
+    return st, key, rec
+
+
 # ------------------------------------------------------------------ 3. the node's user data and the EC2 request
 def render_user_data(cfg: dict, plan: dict) -> str:
     """node_boot.sh with the settings on top and node_agent.py inside, so the node needs nothing from this repo."""
@@ -219,14 +262,18 @@ def launch(cfg: dict, ec2, dry_run: bool = False, aws_dry_run: bool = False, pla
             out["aws_dry_run"] = "DryRunOperation: the request would have succeeded"
             return out
         raise Hold("EC2 did not answer the dry run with DryRunOperation; check the endpoint before a real launch")
+    st, key, slot = take_launch_slot(cfg, ec2)
     try:
         resp = ec2.run_instances(**req)
     except ClientError as e:
+        st.put_json(key, dict(slot, failed=True))        # nothing started: the next launcher need not wait
         code = e.response.get("Error", {}).get("Code", "")
         if code in CAPACITY_ERRORS:
             raise Retry(f"no Spot capacity now ({code}); try again later") from e
         raise Hold(f"EC2 refused the launch: {code}: {e}") from e
     out["launched"] = resp["Instances"][0]["InstanceId"]
+    st.put_json(key, dict(slot, instance=out["launched"]))
+    out["launch_slot"] = slot["slot"]
     return out
 
 
@@ -260,16 +307,26 @@ def outcome(record, end: dict) -> str:
 
 def supervise(cfg: dict, ec2, sleep=time.sleep, clock=time.time, max_nodes: int = 1000, log=print) -> int:
     crashes = []
+    # A supervisor that died (or was stopped) while its node trained is started again: the node is still alive, and
+    # launch() would hold because of it. Watch that node instead, then go on as if this supervisor had started it.
+    adopt = live_nodes(ec2, cfg["V5_RUN_ID"])
+    if len(adopt) > 1:
+        raise Hold(f"run {cfg['V5_RUN_ID']} has {len(adopt)} live nodes {adopt}; two trainers must never share a run. "
+                   "Terminate the extra ones on purpose, then supervise again")
     for _ in range(max_nodes):
-        try:
-            res = launch(cfg, ec2)
-        except Retry as e:
-            log(json.dumps({"event": "spot.no_capacity", "detail": str(e)}))
-            sleep(float(cfg["V5_POLL_S"]))
-            continue
-        iid = res["launched"]
-        log(json.dumps({"event": "spot.launched", "instance": iid, "mode": res["plan"]["mode"],
-                        "resume_step": res["plan"].get("resume_step")}))
+        if adopt:
+            iid, res = adopt.pop(), {"plan": {}}
+            log(json.dumps({"event": "spot.adopted", "instance": iid}))
+        else:
+            try:
+                res = launch(cfg, ec2)
+            except Retry as e:
+                log(json.dumps({"event": "spot.no_capacity", "detail": str(e)}))
+                sleep(float(cfg["V5_POLL_S"]))
+                continue
+            iid = res["launched"]
+            log(json.dumps({"event": "spot.launched", "instance": iid, "mode": res["plan"]["mode"],
+                            "resume_step": res["plan"].get("resume_step")}))
         while True:
             end = node_end(ec2, iid)
             if end["state"] in ("terminated", "stopped"):
