@@ -1,0 +1,12 @@
+      47 forced/01_plain.txt
+      94 forced/02_spaced.txt
+      77 forced/03_git.txt
+      43 forced/04_adjacent.txt
+     130 forced/05_near_miss.txt
+     119 forced/06_code.txt
+     136 forced/07_indic.txt
+       4 forced/08_edge_start.txt
+       9 forced/09_edge_space.txt
+      60 forced/10_digits_case.txt
+    1015 forced/py.log
+    1734 total

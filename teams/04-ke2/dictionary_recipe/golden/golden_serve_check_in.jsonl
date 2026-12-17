@@ -1,0 +1,20 @@
+{"id": "g0", "text": "Hello, world! This is a plain English sentence."}
+{"id": "g1", "text": ""}
+{"id": "g2", "text": "a"}
+{"id": "g3", "text": "Hello <|endoftext|> world <|im_end|> done"}
+{"id": "g4", "text": "mail <EMAIL> or <PHONE> or  <NAME> and <ID>x, <SECRET> <ADDRESS>"}
+{"id": "g5", "text": "नमस्ते दुनिया, यह एक हिंदी वाक्य है।"}
+{"id": "g6", "text": "മലയാളം ഒരു ഭാഷയാണ്"}
+{"id": "g7", "text": "தமிழ் ஒரு மொழி"}
+{"id": "g8", "text": "తెలుగు భాష"}
+{"id": "g9", "text": "ਪੰਜਾਬੀ ਭਾਸ਼ਾ"}
+{"id": "g10", "text": "ગુજરાતી ભાષા"}
+{"id": "g11", "text": "বাংলা ভাষা"}
+{"id": "g12", "text": "ଓଡ଼ିଆ ଭାଷା"}
+{"id": "g13", "text": "ಕನ್ನಡ ಭಾಷೆ"}
+{"id": "g14", "text": "中文 日本語 한국어 😀 é café न्न"}
+{"id": "g15", "text": "def f(x):\n    return x ** 2  # square\n\nprint(f(3))\n"}
+{"id": "g16", "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"id": "g17", "text": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word "}
+{"id": "g18", "text": "tabs\tand   spaces \n\n\n lines"}
+{"id": "g19", "text": "2026-12-06 12:34:56 v5p-top1m 3.14159 1,287,967"}

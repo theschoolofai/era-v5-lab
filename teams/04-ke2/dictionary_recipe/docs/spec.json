@@ -1,0 +1,26 @@
+{
+ "cap_bytes": 32,
+ "atom_regex": "\\n+[ \\t]*|\\\\[A-Za-z]+| ?[\\p{L}\\p{M}\\p{N}_\\u200c\\u200d]+(?:[.\\-:/@][\\p{L}\\p{M}\\p{N}_\\u200c\\u200d]+)*| ?(?:(?![\\p{L}\\p{M}\\p{N}_\\u200c\\u200d])[^\\s])+| +|\\s",
+ "n_atoms_in_training": 8840819,
+ "merge_rounds": 300,
+ "note": "units are byte strings; merges apply in round order; within a round, runs of overlapping candidate pairs take every other pair from the run start (see apply()).",
+ "dictionary_version": "v5p-top1m-indic3-forced6-2026-12-06",
+ "forced_placeholders": [
+  "<EMAIL>",
+  "<PHONE>",
+  "<ADDRESS>",
+  "<NAME>",
+  "<ID>",
+  "<SECRET>",
+  " <EMAIL>",
+  " <PHONE>",
+  " <ADDRESS>",
+  " <NAME>",
+  " <ID>",
+  " <SECRET>"
+ ],
+ "forced_rule": "matched first, anywhere in the normalised text (leftmost, optional single leading space), before the atom regex runs on the gaps; ids outside every merge rule (never merged); appended as rows after the top-1M rows (vocab 1,131,084 with the 131,072 p1536 rows); part of the dictionary version: a different list is a different dictionary. Old placeholders (<PAN> <AADHAAR> <GUID> <LANDLINE> <KEY> <PASSWORD>) are NOT forced (p1536 fallback or learned merges).",
+ "forced_q_floor_count": "1000 for the forced rows that have no training text (set when the F1 outputs exist; TSAI 3 Dec 16:29)",
+ "row_layout": "ids 0..131071: the p1536 tokenizer rows (unchanged); ids 131072..1131071: the 1,000,000 learned units in training-count order; ids 1131072..1131083: the 12 forced rows; ids 1131084..1287966: 156,883 extra Indic rows in ascending unit order. Dictionary order, identity inverse, no length sorting.",
+ "variant_note": "final dictionary (6 Dec 2026): production top-1M rows and ids unchanged, extra Indic rows appended after the 12 forced rows (rule in docs/variant_rule.json: floor 20000 per script, Devanagari +40000, Bengali-Assamese +20000)"
+}
