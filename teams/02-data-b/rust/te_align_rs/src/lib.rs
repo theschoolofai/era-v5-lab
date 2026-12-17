@@ -1,3 +1,4 @@
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -535,18 +536,24 @@ fn tsim_rs(d: &str, l: &str) -> f64 {
 }
 
 #[pyfunction]
-fn aligned_rs(te: &str, latin: &str, th: f64) -> bool {
-    aligned_inner(te, latin, th)
+fn aligned_rs(te: &str, latin: &str, th: f64) -> PyResult<bool> {
+    if !th.is_finite() {
+        return Err(PyValueError::new_err("threshold th must be finite"));
+    }
+    Ok(aligned_inner(te, latin, th))
 }
 
 #[pyfunction]
-fn aligned_batch_rs(py: Python<'_>, pairs: Vec<(String, String)>, th: f64) -> Vec<bool> {
-    py.allow_threads(|| {
+fn aligned_batch_rs(py: Python<'_>, pairs: Vec<(String, String)>, th: f64) -> PyResult<Vec<bool>> {
+    if !th.is_finite() {
+        return Err(PyValueError::new_err("threshold th must be finite"));
+    }
+    Ok(py.allow_threads(|| {
         pairs
             .par_iter()
             .map(|(te, lat)| aligned_inner(te, lat, th))
             .collect()
-    })
+    }))
 }
 
 #[pymodule]

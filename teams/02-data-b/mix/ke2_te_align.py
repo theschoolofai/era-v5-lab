@@ -12,6 +12,14 @@ from functools import lru_cache
 
 try:
     import te_align_rs as _rs
+    if not (
+        callable(getattr(_rs, "tskel_rs", None))
+        and callable(getattr(_rs, "lskel_rs", None))
+        and callable(getattr(_rs, "tsim_rs", None))
+        and callable(getattr(_rs, "aligned_rs", None))
+        and callable(getattr(_rs, "aligned_batch_rs", None))
+    ):
+        _rs = None
 except ImportError:
     _rs = None
 
