@@ -136,6 +136,16 @@ def test_pack_is_refused_before_the_first_update_when_micro_tokens_is_above_the_
     assert sft_g5.packed_ceiling(Plain()) is None
 
 
+def test_pack_says_so_when_no_model_limit_is_found_and_stays_quiet_when_one_is(shard_standin, monkeypatch, capsys):
+    d, _ = shard_standin
+    sh._run_shards(d, "known", "full", "--pack", "--micro-tokens", "512", steps=1)
+    assert "no PACKED_MAX_T found" not in capsys.readouterr().err                      # the real limit is found: no line
+    monkeypatch.setattr(sft_g5, "packed_ceiling", lambda lm: None)                     # a wrapper from another module: no limit found
+    sh._run_shards(d, "unknown", "full", "--pack", "--micro-tokens", "512", steps=1)
+    err = capsys.readouterr().err
+    assert "no PACKED_MAX_T found for this model" in err and "--micro-tokens 512 is not checked" in err
+
+
 def test_pack_needs_a_capacity_for_the_longest_row_and_changes_the_resume_key_only_when_asked_for(shard_standin):
     d, _ = shard_standin
     with pytest.raises(SystemExit, match="--pack needs --micro-tokens"):

@@ -1103,6 +1103,9 @@ def _train(args) -> dict:
         if "segments" not in importlib.import_module("inspect").signature(lm.hidden).parameters:      # stop before the first update, not inside it
             raise SystemExit("--pack needs a model whose `hidden` takes `segments` (document ids and positions): this model has no packed-attention path")
         ceiling = packed_ceiling(lm)
+        if ceiling is None:                                                  # a wrapper outside the model's class hierarchy: say so, do not pass in silence
+            print("--pack: no PACKED_MAX_T found for this model (none of its classes lives in a module that has one), so --micro-tokens "
+                  f"{args.micro_tokens} is not checked against a model limit", file=sys.stderr, flush=True)
         if ceiling is not None and args.micro_tokens > ceiling:               # a pack can be as long as --micro-tokens
             raise SystemExit(f"--pack: --micro-tokens {args.micro_tokens} is above the model's PACKED_MAX_T={ceiling}; the model refuses a packed row that long")
         longest_row = max(len(r["input_ids"]) for r in train_rows)
