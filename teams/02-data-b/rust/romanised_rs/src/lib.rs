@@ -1,6 +1,7 @@
 mod unicode_tables;
 
 use once_cell::sync::Lazy;
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use rayon::prelude::*;
 use rustc_hash::FxHashSet;
@@ -416,7 +417,10 @@ fn count_overlapping_tokens(lens: &[i64], intervals: &[(usize, usize)]) -> i64 {
 }
 
 #[pyfunction]
-fn decide_rs(text: &str, majority: f64) -> (bool, bool, f64, usize, usize, usize, usize) {
+fn decide_rs(text: &str, majority: f64) -> PyResult<(bool, bool, f64, usize, usize, usize, usize)> {
+    if !majority.is_finite() {
+        return Err(PyValueError::new_err("majority must be finite"));
+    }
     let a = analyze_segments(text, false);
     let share = if a.total_words > 0 {
         a.rom_words as f64 / a.total_words as f64
@@ -424,8 +428,8 @@ fn decide_rs(text: &str, majority: f64) -> (bool, bool, f64, usize, usize, usize
         0.0
     };
     let romanised = share > majority;
-    let rounded_share = (share * 10000.0).round() / 10000.0;
-    (
+    let rounded_share = (share * 10000.0).round_ties_even() / 10000.0;
+    Ok((
         romanised,
         a.contains,
         rounded_share,
@@ -433,14 +437,17 @@ fn decide_rs(text: &str, majority: f64) -> (bool, bool, f64, usize, usize, usize
         a.total_words,
         a.rom_segments,
         a.total_segments,
-    )
+    ))
 }
 
 #[pyfunction]
-fn segment_tokens_rs(text: &str, lens: Vec<i64>) -> (i64, usize) {
+fn segment_tokens_rs(text: &str, lens: Vec<i64>) -> PyResult<(i64, usize)> {
+    if lens.iter().any(|&l| l < 0) {
+        return Err(PyValueError::new_err("token lengths must be non-negative"));
+    }
     let a = analyze_segments(text, false);
     let hits = count_overlapping_tokens(&lens, &a.intervals);
-    (hits, a.intervals.len())
+    Ok((hits, a.intervals.len()))
 }
 
 #[pyfunction]
@@ -453,7 +460,12 @@ fn count_doc_rs(
     codemix_min_share: f64,
     codemix_min_latin_words: usize,
     function_words: FxHashSet<String>,
-) -> (String, bool, Option<i64>) {
+) -> PyResult<(String, bool, Option<i64>)> {
+    if let Some(ref ls) = lens {
+        if ls.iter().any(|&l| l < 0) {
+            return Err(PyValueError::new_err("token lengths must be non-negative"));
+        }
+    }
     let a = analyze_segments(text, true);
     let share_rom = if a.total_words > 0 {
         a.rom_words as f64 / a.total_words as f64
@@ -496,7 +508,7 @@ fn count_doc_rs(
         Some(ls) if a.contains => Some(count_overlapping_tokens(&ls, &a.intervals)),
         _ => None,
     };
-    (label, a.contains, seg)
+    Ok((label, a.contains, seg))
 }
 
 #[pyfunction]

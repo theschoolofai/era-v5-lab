@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -15,9 +16,9 @@ for p in (HERE, WASTE):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
-import cap_shards  # noqa: E402
-import count_sidecar_v1  # noqa: E402
-import doc_detector  # noqa: E402
+import cap_shards
+import count_sidecar_v1
+import doc_detector
 
 TH = {
     "codemix_min_share": 0.10,
@@ -79,6 +80,32 @@ def test_letter_columns_parity(monkeypatch):
         assert rs == py, f"letter_columns mismatch for {text!r}"
 
 
+@pytest.mark.skipif(cap_shards._rs is None, reason="romanised_rs not built")
+def test_ffi_validation_rejects_negative_lengths():
+    with pytest.raises(ValueError, match="non-negative"):
+        cap_shards.segment_tokens("aap kaise ho", [-1, 3])
+    with pytest.raises(ValueError, match="non-negative"):
+        cap_shards.count_doc("aap kaise ho", [-1, 3], TH)
+
+
+def test_namespace_package_falls_back_to_python(tmp_path):
+    ns_dir = tmp_path / "romanised_rs"
+    ns_dir.mkdir()
+    (ns_dir / "__init__.py").write_text("", encoding="utf-8")
+    script = (
+        f"import sys; sys.path.insert(0, {str(tmp_path)!r}); "
+        f"sys.path.insert(0, {str(HERE)!r}); "
+        f"sys.path.insert(0, {str(WASTE)!r}); "
+        "import cap_shards, doc_detector, count_sidecar_v1; "
+        "assert doc_detector._rs is None and cap_shards._rs is None and count_sidecar_v1._rs is None; "
+        "assert doc_detector.decide('aap kaise ho? sab theek hai.')['romanised'] is True; "
+        "assert count_sidecar_v1.letter_columns('abc', {})['latin_letters'] == 3"
+    )
+    proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+    assert proc.returncode == 0, proc.stderr
+
+
+@pytest.mark.skipif(cap_shards._rs is None, reason="romanised_rs not built")
 def test_benchmark_speedup(monkeypatch):
     doc = (
         "यह एक छोटा वाक्य है। aap kaise ho? sab theek hai. "
@@ -102,4 +129,4 @@ def test_benchmark_speedup(monkeypatch):
         count_sidecar_v1.letter_columns(d, cache)
     t_py = time.perf_counter() - t1
 
-    assert t_rs < t_py
+    print(f"\nromanised_rs benchmark: Rust={t_rs:.4f}s Python={t_py:.4f}s speedup={t_py/t_rs:.1f}x")

@@ -27,6 +27,8 @@ from detector import IAST, INDIC_WORDS, NOISE, WORD
 
 try:
     import romanised_rs as _rs
+    if not callable(getattr(_rs, "decide_rs", None)):
+        _rs = None
 except ImportError:
     _rs = None
 

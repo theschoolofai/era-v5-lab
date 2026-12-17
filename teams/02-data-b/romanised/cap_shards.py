@@ -67,6 +67,11 @@ import doc_detector  # noqa: E402
 
 try:
     import romanised_rs as _rs
+    if not (
+        callable(getattr(_rs, "count_doc_rs", None))
+        and callable(getattr(_rs, "segment_tokens_rs", None))
+    ):
+        _rs = None
 except ImportError:
     _rs = None
 
