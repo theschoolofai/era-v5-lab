@@ -564,6 +564,7 @@ def test_rolling_sink_writes_whole_parts(tmp_path):
     sink = convert.RollingSink(tmp_path / "set", 0.00005)  # 50 bytes
     for i in range(7):
         sink.write(json.dumps({"id": i}) + "\n")
+        sink.chunk_done({"next_index": i + 1, "finished": False})   # a part ends only at a chunk boundary (POST-004)
     assert not list(tmp_path.glob("*.tmp")) or len(list(tmp_path.glob("*.tmp"))) <= 1
     sink.close()
     parts = sorted(tmp_path.glob("set.part*.jsonl"))
@@ -716,3 +717,44 @@ def test_hub_tree_follows_the_next_page_link(monkeypatch):
     monkeypatch.setattr(convert, "hub_revision", lambda d: "r" * 40)
     out = convert.hub_tree("x/y", opener)
     assert [e["path"] for e in out] == ["data/a-0.parquet", "data/a-1.parquet"] and seen == ["p1", "p2"]
+
+
+# ---- POST-004: parts end at chunk boundaries with an exact cursor, and a resumed run equals an uninterrupted one ----
+def _rows(n):
+    return [dict(COMMITPACK, commit=f"c{i}", instruction=("" if i % 7 == 3 else f"Write add{i}(a, b)."), response=f"def add{i}(a, b):\n    return a + b + {i}\n") for i in range(n)]
+
+
+def _run(tmp_path, name, rows, first=0, start=0, carry=None, carry_parts=()):
+    sink = convert.RollingSink(tmp_path / name, 0.0006, start)   # about 600 bytes: several parts
+    _, man = convert.convert("sft-code-commitpackft", rows, None, None, first, sink, None, carry=carry, carry_parts=carry_parts)
+    sink.close()
+    return sink, man
+
+
+def test_a_resumed_run_has_the_same_parts_manifest_and_hash_as_an_uninterrupted_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(convert, "CHUNK_ROWS", 4)
+    rows = _rows(41)
+    full_sink, full = _run(tmp_path, "full", rows)
+    assert len(full_sink.parts) >= 3 and full["skipped"]
+    side = [json.loads(Path(f"{p}.cursor.json").read_text()) for p in full_sink.parts]
+    assert side[-1]["finished"] and all(not s["finished"] for s in side[:-1])
+    k = 1                                                 # pretend the run died after part k was committed
+    cur = side[k]
+    assert cur["next_index"] > 0 and cur["next_index"] % 4 == 0
+    committed = full_sink.parts[:k + 1]
+    res_sink, res = _run(tmp_path, "res", rows[cur["next_index"]:], first=cur["next_index"], start=k + 1, carry=cur, carry_parts=committed)
+    assert res["content_sha256"] == full["content_sha256"]
+    for key in ("rows_scanned", "rows_in", "rows", "skipped", "effort"):
+        assert res[key] == full[key], key
+    assert [p.read_bytes() for p in res_sink.parts] == [p.read_bytes() for p in full_sink.parts[k + 1:]]   # the later parts are byte-identical
+    assert [p.name.split(".part")[1] for p in res_sink.parts] == [p.name.split(".part")[1] for p in full_sink.parts[k + 1:]]
+
+
+def test_ids_after_a_resume_continue_from_the_cursor(tmp_path, monkeypatch):
+    monkeypatch.setattr(convert, "CHUNK_ROWS", 4)
+    rows = _rows(16)
+    full_sink, _ = _run(tmp_path, "full", rows)
+    cur = json.loads(Path(f"{full_sink.parts[0]}.cursor.json").read_text())
+    res_sink, _ = _run(tmp_path, "res", rows[cur["next_index"]:], first=cur["next_index"], start=1, carry=cur, carry_parts=full_sink.parts[:1])
+    ids = lambda parts: [json.loads(l)["id"] for p in parts for l in p.read_text().splitlines()]   # noqa: E731
+    assert ids(full_sink.parts[:1]) + ids(res_sink.parts) == ids(full_sink.parts)

@@ -1,0 +1,165 @@
+"""post_plan.py - ONE frozen plan for the post-training data, checked before work starts and reconciled when it ends (review POST-001, POST-002, POST-005, G1/G5).
+
+The plan names every selected set with its stage (sft, preference, rl, swe), the limits the whole run uses, and the sets that are excluded on purpose. A registered adapter that is not
+in the plan is not part of the run; a set in the plan that is unknown, unpinned, refused by the licence gate, repeated or unsupported stops the run BEFORE any conversion.
+
+  post_plan.py check     --plan P --revisions R              exit 0 only when every selected set is runnable; prints the sets, one per line, newline-terminated (the last line too)
+  post_plan.py reconcile --plan P --out-dir D [--rl-dir X]   exit 0 only when every required set has a COMPLETE, published, hash-verified result (SFT) or its declared output file
+  post_plan.py limits    --plan P --key budget_gb            print one limit (so the launcher reads the plan, never its own defaults)
+
+Plan file (JSON):
+  {"schema": "era-post-plan/1", "run_id": "...", "limits": {"budget_gb": 30, "global_budget_gb": 800, "max_hub_gb": 60, "threads": 4, "roll_mb": 400},
+   "sets": [{"id": "sft-code-commitpackft", "stage": "sft"}, {"id": "pref-ultrafeedback", "stage": "preference", "output": "pref/ultrafeedback.manifest.json"},
+            {"id": "rl-math-big-math-verified", "stage": "rl", "output": "rl/rl-math-big-math-verified.tasks.jsonl"}],
+   "excluded": {"sft-x": "licence row refused"}}
+A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
+"""
+import argparse
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+STAGES = ("sft", "preference", "rl", "swe")
+HEX40 = re.compile(r"[0-9a-f]{40}")
+LIMITS = ("budget_gb", "global_budget_gb", "max_hub_gb", "threads", "roll_mb")
+
+
+class PlanRefused(ValueError):
+    pass
+
+
+def load(path):
+    plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    if plan.get("schema") != "era-post-plan/1":
+        raise PlanRefused("not an era-post-plan/1")
+    lim = plan.get("limits") or {}
+    missing = [k for k in LIMITS if not isinstance(lim.get(k), (int, float)) or lim[k] <= 0]
+    if missing:
+        raise PlanRefused(f"limits missing or not positive: {missing} (the run's limits come from the plan, not from small-run defaults)")
+    sets = plan.get("sets")
+    if not isinstance(sets, list) or not sets:
+        raise PlanRefused("the plan selects no set (an empty selection is not a run)")
+    return plan
+
+
+def check(plan, revisions_path, convert=None):
+    """Raise PlanRefused with every problem; return the selected set ids in plan order."""
+    if convert is None:
+        import convert as convert
+    ids = [s.get("id") for s in plan["sets"]]
+    problems = []
+    dup = sorted({i for i in ids if ids.count(i) > 1})
+    if dup:
+        problems.append(f"set ids repeated: {dup}")
+    pins = json.loads(Path(revisions_path).read_text(encoding="utf-8")).get("datasets", {})
+    for s in plan["sets"]:
+        sid, stage = s.get("id"), s.get("stage")
+        if not isinstance(sid, str) or not sid:
+            problems.append(f"a set without an id: {s}")
+            continue
+        if stage not in STAGES:
+            problems.append(f"{sid}: stage {stage!r} is not one of {STAGES}")
+            continue
+        if sid in (plan.get("excluded") or {}):
+            problems.append(f"{sid}: both selected and excluded")
+        if stage == "sft":
+            if sid not in convert.ADAPTERS:
+                problems.append(f"{sid}: no SFT adapter is registered for this id")
+                continue
+            try:
+                row = convert.licence_row(sid)
+                convert.check_allowed(row)
+            except (SystemExit, KeyError, ValueError) as e:
+                problems.append(f"{sid}: the licence gate refuses it ({e})")
+                continue
+            sha = (pins.get(row["source"]) or {}).get("sha", "")
+            if not HEX40.fullmatch(sha or ""):
+                problems.append(f"{sid}: source {row['source']} has no 40-hex pin in {Path(revisions_path).name}")
+        elif not s.get("output"):
+            problems.append(f"{sid}: a {stage} set must name its final output file")
+    if problems:
+        raise PlanRefused("; ".join(problems))
+    return ids
+
+
+def sft_result(out_dir, sid):
+    """(status, why) of one SFT set: COMPLETE only for a published, hash-verified, complete namespace."""
+    cur = Path(out_dir) / sid / "CURRENT"
+    try:
+        c = json.loads(cur.read_text())
+        folder = Path(out_dir) / sid / c["folder"]
+        man = json.loads((folder / f"{sid}.PARTS.json").read_text())
+        status = json.loads((folder / "RUN_STATUS.json").read_text())
+    except (OSError, ValueError, KeyError):
+        return "MISSING", "no published result (CURRENT, PARTS.json or RUN_STATUS.json is absent)"
+    if not status.get("complete") or man.get("fingerprint") != c.get("fingerprint"):
+        return "INCOMPLETE", f"run status {status.get('status')}"
+    for p in man["parts"]:
+        f = folder / p["name"]
+        h = hashlib.sha256()
+        try:
+            with open(f, "rb") as fh:
+                for b in iter(lambda: fh.read(1 << 22), b""):
+                    h.update(b)
+        except OSError:
+            return "MISSING", f"part {p['name']} is not there"
+        if h.hexdigest() != p["gz_sha256"]:
+            return "CORRUPT", f"part {p['name']} does not match its receipt"
+    return "COMPLETE", f"{len(man['parts'])} parts"
+
+
+def reconcile(plan, out_dir, other_dir=None):
+    res = {}
+    for s in plan["sets"]:
+        if s["stage"] == "sft":
+            res[s["id"]] = sft_result(out_dir, s["id"])
+        else:
+            f = Path(other_dir or out_dir) / s["output"]
+            res[s["id"]] = ("COMPLETE", f.name) if f.is_file() and f.stat().st_size > 0 else ("MISSING", f"{s['output']} is not there")
+    return res
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check")
+    c.add_argument("--plan", required=True)
+    c.add_argument("--revisions", required=True)
+    r = sub.add_parser("reconcile")
+    r.add_argument("--plan", required=True)
+    r.add_argument("--out-dir", required=True)
+    r.add_argument("--rl-dir")
+    r.add_argument("--out")
+    lm = sub.add_parser("limits")
+    lm.add_argument("--plan", required=True)
+    lm.add_argument("--key", required=True, choices=LIMITS)
+    a = ap.parse_args(argv)
+    try:
+        plan = load(a.plan)
+        if a.cmd == "limits":
+            print(plan["limits"][a.key])
+            return 0
+        if a.cmd == "check":
+            for i in check(plan, a.revisions):
+                print(i)
+            return 0
+        res = reconcile(plan, a.out_dir, a.rl_dir)
+        bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}
+        out = {"run_id": plan.get("run_id"), "sets": {k: {"status": v[0], "why": v[1]} for k, v in res.items()}, "excluded": plan.get("excluded", {}), "complete": not bad}
+        if a.out:
+            Path(a.out).write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+        for k, v in bad.items():
+            print(f"NOT_COMPLETE {k}: {v[0]} ({v[1]})")
+        print("POST_RECONCILE", "COMPLETE" if not bad else "INCOMPLETE", f"{len(res) - len(bad)} of {len(res)}")
+        return 0 if not bad else 1
+    except (PlanRefused, OSError, ValueError, KeyError) as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
