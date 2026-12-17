@@ -1,0 +1,2 @@
+with the cache folder: run 1 killed after starting 8 checks, 4 of 12 marked done; run 2 checked 8 shards, exit [0, 0], result ok True
+without a cache: run 1 killed after starting 16 checks, 0 of 12 marked done; run 2 checked 24 shards, exit [0, 0], result ok True
