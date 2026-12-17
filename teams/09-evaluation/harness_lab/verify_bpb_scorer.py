@@ -189,7 +189,10 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     from week2.model import LanguageModel
     from week2.artifacts import Artifacts
 
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    # On the CPU and memory-mapped, as val_bpb.py and run_lab_ckpt.py load it (#2058): the file also holds both
+    # optimizers' state, which is never read here, and loaded whole onto --device a production checkpoint does not fit
+    # next to the model. The model is built on the CPU and moved to --device after its weights are in.
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False, mmap=True)
     state = ckpt["model"] if "model" in ckpt else ckpt.get("state_dict")
     if state is None:
         raise SystemExit(f"checkpoint keys are {sorted(ckpt)}; cannot find the state dict")
@@ -214,9 +217,9 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                     expected_tokenizer_sha=_sha256(tokenizer_path),
                     expected_vocab=cfg["model"]["vocab_size"],
                     **{k: v for k, v in folder.items() if v is not None})
-    model = LanguageModel(cfg["model"], art.bytes, art.lengths).to(device)
+    model = LanguageModel(cfg["model"], art.bytes, art.lengths)
     model.load_state_dict(state)
-    model.eval()
+    model.to(device).eval()
 
     if shards_path is not None:
         shard_records, _, shard_catalog = _load_shard_ids(

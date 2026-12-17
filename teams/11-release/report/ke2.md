@@ -90,10 +90,101 @@ The converter reads one byte range of a file and writes each line that the range
 It reads its own output back and compares it with the input before it marks the work as done.
 [text: waiting for TSAI, whether the data of the main run uses this converter]
 
+### What the KE2 team gave the other teams
+
+Much of the KE2 team's work went into the code and the tests of other teams.
+This part lists those pieces in one place.
+The checks of each piece are in How the team checked its work, and in the section Training Speed and Correctness.
+
+| Team | What the KE2 team gave | Pull requests |
+|---|---|---|
+| Architecture | The handoff of the reference version of the KE2 output head, with the questions that its integration raised | [#694](https://github.com/theschoolofai/era-v5-lab/pull/694) |
+| Architecture | Reference values for the KE2 layers: inputs, outputs and gradients from the team's float64 code, with tolerances. The training code is checked against them | [#765](https://github.com/theschoolofai/era-v5-lab/pull/765) |
+| Architecture | Switches in the training code for the team's design experiments, each off by default. With every switch absent, the model is the same as before, byte for byte | [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196) |
+| Architecture | A step for the growth tests. It grows the number of experts by copying each parent expert, and carries the optimiser state of the copies. A separate step adds seeded noise to the router rows of the new experts. The section Growth reports the tests | [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431) |
+| Performance | The check of the Performance team's copy of the KE2 output head against the reference values above | [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059) |
+| Performance | The referee that each faster version of the KE2 output head had to pass before its time counted | [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266) |
+| Infrastructure | An option in the restart test, so that it can run a model from another team's code. The KE2 team then ran the test on a small model with the KE2 output head | [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197) |
+| Tokenizer | The KE2 half of a joint task on a longer list of units on top of p1536. The Tokenizer team's shared table ([#924](https://github.com/theschoolofai/era-v5-lab/pull/924)) left the KE2 columns blank, and they are still blank. The KE2 team's measurements for them, the cost of scoring the longer list and a short screen of the units, are in [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) | [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) |
+| Data A and Data B | The converter for the IndicCorpV2 text files. The hash of each converted piece is carried through the cleaning stage and the shard stage, so it can be checked after download | [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) |
+| Quantization | A note on exporting [text: waiting for TSAI, the input side of the model] as a standard table. A check covers every token ID | [#628](https://github.com/theschoolofai/era-v5-lab/pull/628) |
+
+### How the team ran its small experiments
+
+The part Experiments for Capstone Lab 5 reports the experiments.
+This part gives the method of the screens: the short training runs that compare one change against a base.
+It does not cover every experiment; the tests of the growth step, for example, have their own method in their pull requests.
+The method is here so that a reader can judge the results of the screens when TSAI publishes them.
+The Architecture team's rule for its own design tests is in the section Model Design.
+
+**The compute.**
+TSAI ruled that these experiments get no time on the lab's GPUs, and that each run stays short ([#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113)).
+So the team ran them on GPUs that are free to use, outside the lab's cluster, in float32.
+The training text was public stand-in text from the Tokenizer team, not the lab's training text.
+
+**One change at a time.**
+Each arm changes one setting of the same base model and keeps every other setting.
+Every arm reads the same text in the same order for a given seed.
+Where the budget allowed, each arm ran at a second seed.
+The team then reads the difference between an arm and the base at the same seed, not the absolute scores.
+The base itself moves between seeds, so a difference across seeds says little.
+
+**A kill rule.**
+At a fixed point in training, a run that is behind the base by more than a set margin stops.
+The margin is [number: waiting for TSAI].
+A stopped run is recorded as a negative result, and it has no final score.
+The base and a few arms are exempt, so that their checkpoints survive for later tests ([#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205)).
+
+**Records.**
+Each arm runs in its own process, so a crash stops one arm only.
+Each run's record names the commit of the code, the hashes of its inputs, the seed and the kind of GPU.
+It also records the time per step, the peak memory and the share of the step spent in the optimiser.
+Speeds measured on different GPUs are not compared; only the scores are.
+The checkpoints stay outside the repository, and the record holds their hashes.
+Before training, a test compares the parameter count of each arm with a formula.
+Every arm also ran on a CPU for a few steps before the screen ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200)).
+
+**The Lab 5 evidence list.**
+The team keeps the Lab 5 evidence list ([#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113)).
+Each row names the task, the pull request, the command that ran and the number format it ran in.
+It also names the check that TSAI asked for, and the status.
+Every number in the list points to the file or the pull request that holds it.
+A measurement that did not happen is marked not measured, with the reason.
+Release's check reads the list and flags any commit hash that is neither on main nor the head of the cited pull request ([#1100](https://github.com/theschoolofai/era-v5-lab/pull/1100)).
+
+### What the tokenizer study found for the data
+
+The study of p1536 in How the team checked its work counted the words that the tokenizer splits inside a character ([#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448)).
+This part gives what the study found beyond the counts, and what followed from it.
+
+- Most split words come from a merge, not from a rare character.
+  The tokenizer learnt a token that holds whole letters plus the first bytes of the next letter.
+  The rest of that letter becomes a second token.
+  Common words in several Indian languages are written this way.
+  Characters that the tokenizer can write only as raw bytes are rare in most languages measured.
+- Where a character has no merge at all, so that only byte tokens write it, it is mostly a text-quality problem, not a word.
+  The cases are a zero-width space, a narrow no-break space, and Vedic accent signs in Sanskrit text.
+  In English text, the case is quotes from old Windows text read with the wrong encoding.
+  Whether the cleaner removes or maps these characters is for Data A and TSAI.
+  The study only reports what the tokenizer does with them.
+- The bytes of such a token are not text on their own.
+  So text from generated token IDs must be decoded as one byte sequence, never one ID at a time.
+  One such ID on its own gives a replacement character.
+- The study gave the data run its own findings.
+  The Hindi files of IndicCorpV2 are one file cut by byte count, and one cut falls inside a character.
+  A reader that takes each file on its own loses that character and splits the line.
+  A cut at an arbitrary byte offset often lands inside a character.
+  It lands inside a line in almost every case measured.
+  TSAI's rulings on the converter follow from this ([#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489)).
+  A piece owns the lines that start inside it, and reads on to the end of its last line.
+  The files of one pack are read as one stream.
+  So no document is cut inside a character, wherever the piece was cut.
+
 ### Experiments for Capstone Lab 5
 
 For Capstone Lab 5, the KE2 team ran small experiments on [text: waiting for TSAI, the design changes that the team tested] ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205)).
-It also wrote [text: waiting for TSAI, a step of the growth tests] for the Architecture team ([#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431)).
+It also wrote a step for the growth tests for the Architecture team ([#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431)).
+The Architecture rows of What the KE2 team gave the other teams, and the section Growth, describe that step.
 TSAI keeps the list of new results, because unpublished work stays internal.
 [text: waiting for TSAI, the results that TSAI publishes]
 
@@ -118,6 +209,14 @@ Their sources are the pull requests that they cite.
 
 This section states no part of the KE2 design, and no result that TSAI has not approved.
 The small experiments used much smaller models and much less text than the main run.
+The screen of design task 4 and the dense twin of [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205) ran at two seeds, and the [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) screen at one.
+No run had a confidence interval.
+The screens ran in float32 on free GPUs, not in the number format of the main run.
+They ran on public stand-in text, not the training text.
+A run that the kill rule stopped has no final score.
+The tokenizer study read a sample of each language's file, not the whole file, and the rarest causes rest on few occurrences.
+It did not measure the sources that come as Parquet files.
+The tokenizer is frozen, so these are findings for the decoder, the dictionary and the cleaner, not changes to the tokenizer.
 The checks of the output head ran on p1536, not on the dictionary of the main run (see the section Tokenizer).
 The GPU check of token IDs ran on one machine, with the tokenizer of the lab at Gate 2.
 [text: waiting for TSAI. The limits that apply to the published design go here]
@@ -140,18 +239,27 @@ How to fill it:
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| Opening: what KE2 is, and how the model uses it | KE2 | Waits until TSAI publishes the model design ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)) | KE2: no |
-| What the KE2 team did | KE2 | `updates/gate2.md`, `updates/gate3.md`, `updates/gate4.md`, `teams/04-ke2/gate3.md`, [#372](https://github.com/theschoolofai/era-v5-lab/pull/372), [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702), [#717](https://github.com/theschoolofai/era-v5-lab/pull/717), [#765](https://github.com/theschoolofai/era-v5-lab/pull/765) | KE2: no |
-| How the team checked its work | KE2 | `teams/04-ke2/raw_bytes/README.md`, [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448) | KE2: no |
-| A converter for the data pipeline | KE2 | `teams/04-ke2/txt_pieces/README.md`, [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) | KE2: no |
-| Experiments for Capstone Lab 5 | KE2 | [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205), [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431) | KE2: no |
-| Not in the text yet: the KE2 team's tool for the dictionary of the main run | KE2 | [#1515](https://github.com/theschoolofai/era-v5-lab/pull/1515). It describes part of the model design, so it waits for TSAI | KE2: no |
+| Opening: what KE2 is, and how the model uses it | KE2 | Waits until TSAI publishes the model design ([TSAI review on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7257191448)) | KE2: yes, placeholder only ([comment on #1741](https://github.com/theschoolofai/era-v5-lab/pull/1741#issuecomment-7558846105)) |
+| What the KE2 team did | KE2 | `updates/gate2.md`, `updates/gate3.md`, `updates/gate4.md`, `teams/04-ke2/gate3.md`, [#372](https://github.com/theschoolofai/era-v5-lab/pull/372), [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702), [#717](https://github.com/theschoolofai/era-v5-lab/pull/717), [#765](https://github.com/theschoolofai/era-v5-lab/pull/765) | KE2: yes ([comment on #1741](https://github.com/theschoolofai/era-v5-lab/pull/1741#issuecomment-7558846105)) |
+| How the team checked its work | KE2 | `teams/04-ke2/raw_bytes/README.md`, [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448) | KE2: yes ([comment on #1741](https://github.com/theschoolofai/era-v5-lab/pull/1741#issuecomment-7558846105)) |
+| A converter for the data pipeline | KE2 | `teams/04-ke2/txt_pieces/README.md`, [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) | KE2: yes ([comment on #1741](https://github.com/theschoolofai/era-v5-lab/pull/1741#issuecomment-7558846105)) |
+| Experiments for Capstone Lab 5 | KE2 | [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205), [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431) | KE2: yes ([comment on #1741](https://github.com/theschoolofai/era-v5-lab/pull/1741#issuecomment-7558846105)) |
+| Not in the text yet: the KE2 team's tool for the dictionary of the main run | KE2 | [#1515](https://github.com/theschoolofai/era-v5-lab/pull/1515). It describes part of the model design, so it waits for TSAI | KE2: yes, it stays out of the text ([comment on #1741](https://github.com/theschoolofai/era-v5-lab/pull/1741#issuecomment-7558846105)) |
 
 - [ ] The text names teams only, and no person
 - [ ] The text states no model design detail
 - [ ] Every number is approved by TSAI, or reads `[number: waiting for TSAI]`
 - [ ] A team member commented on this pull request
 - [ ] TSAI approved this pull request
+
+Parts added in this pull request (kept in their own table, so that this record, [#1980](https://github.com/theschoolofai/era-v5-lab/pull/1980), [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) and [#2041](https://github.com/theschoolofai/era-v5-lab/pull/2041) do not overlap):
+
+| Part | Owner team | Source | Lead OK |
+|---|---|---|---|
+| What the KE2 team gave the other teams | KE2 | `teams/04-ke2/gate3.md`, `teams/04-ke2/lab5_evidence.md`, [#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#765](https://github.com/theschoolofai/era-v5-lab/pull/765), [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431), [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059), [#1130](https://github.com/theschoolofai/era-v5-lab/pull/1130), [#1139](https://github.com/theschoolofai/era-v5-lab/pull/1139), [#1163](https://github.com/theschoolofai/era-v5-lab/pull/1163), [#1174](https://github.com/theschoolofai/era-v5-lab/pull/1174), [#1191](https://github.com/theschoolofai/era-v5-lab/pull/1191), [#1210](https://github.com/theschoolofai/era-v5-lab/pull/1210), [#1266](https://github.com/theschoolofai/era-v5-lab/pull/1266), [#1197](https://github.com/theschoolofai/era-v5-lab/pull/1197), [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511), [#628](https://github.com/theschoolofai/era-v5-lab/pull/628) | KE2: no |
+| How the team ran its small experiments | KE2 | `teams/04-ke2/arch49m.md`, `teams/04-ke2/lab5_evidence.md`, [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098), [#1113](https://github.com/theschoolofai/era-v5-lab/pull/1113), [#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205), [#1100](https://github.com/theschoolofai/era-v5-lab/pull/1100) | KE2: no |
+| What the tokenizer study found for the data | KE2 | `teams/04-ke2/raw_bytes/README.md`, `teams/04-ke2/txt_pieces/README.md`, [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448), [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489) | KE2: no |
+| What this section cannot tell: the limits of the parts above, added at its end | KE2 | the parts above | KE2: no |
 
 Parts that KE2 added after this record (kept in their own table, so that this record, [#1980](https://github.com/theschoolofai/era-v5-lab/pull/1980) and [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) do not overlap):
 

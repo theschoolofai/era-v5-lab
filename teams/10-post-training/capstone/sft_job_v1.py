@@ -430,8 +430,8 @@ def parse_args(argv=None):
     if given and len(given) != len(NATIVE_FLAGS):
         ap.error("the native data route needs --native-dictionary-dir, --native-encoder, --native-dictionary-sha and --native-encoder-sha together")
     if a.origin == "g5_delivery" and not given:
-        print("warning: --origin g5_delivery on the legacy tokenizer route: team5_adapter refuses a delivered model without the native block "
-              "(PT-002), so the arms will not start; pass --native-* (route: native)", file=sys.stderr)
+        print("warning: --origin g5_delivery on the legacy tokenizer route: sft_g5 refuses a delivered model without the native block "
+              "(PT-002, as team5_adapter does for RL), so the arms will not start; pass --native-* (route: native)", file=sys.stderr)
     if a.origin == "g5_delivery" and a.probe_file is None:
         ap.error("--origin g5_delivery needs --probe-file: team5_adapter refuses a delivered run folder without "
                  "probe.ids and probe.expected_mean_nll (make one with capstone/make_probe_file.py)")

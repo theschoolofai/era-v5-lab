@@ -19,7 +19,7 @@ WEEK2 = {"code-cpp": "cpp", "code-go": "go", "code-java": "java", "code-js-ts": 
          "code-rust": "rust"}
 # TSAI, #1577 (7 Dec 2026): Pygments' python lexer for the mixed-language code packs (overlap measurement only).
 MIXED = ("code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-opc-annealing", "code-stack-v3",
-         "code-swallow-code-v2")
+         "code-swallow-code-v2", "code-ifm-code-reasoning", "code-nemotron-spec-v1-1")
 
 
 def code_packs():

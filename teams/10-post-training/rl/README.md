@@ -6,12 +6,14 @@
 
 ```bash
 python teams/10-post-training/rl/verifier.py --check-task teams/10-post-training/rl/tasks/<task_id>               # lint, and the reference must score 1
-python teams/10-post-training/rl/verifier.py --reward teams/10-post-training/rl/tasks/<task_id> completion.txt    # {"reward": 0|1, ...}
-python teams/10-post-training/rl/verifier.py --reward teams/10-post-training/rl/tasks/<task_id> completion.txt --sandbox docker   # for training
+python teams/10-post-training/rl/verifier.py --reward teams/10-post-training/rl/tasks/<task_id> completion.txt    # {"reward": 0|1, ...}, docker sandbox
+python teams/10-post-training/rl/verifier.py --reward teams/10-post-training/rl/tasks/<task_id> completion.txt --sandbox process  # trusted code only, no docker
 python -m pytest teams/10-post-training/rl/test_verifier.py -q -p no:cacheprovider
 ```
 
-The reply holds counts for humans and logs. The training loop must use only the `reward` value. The reply holds counts for humans and logs; the training loop must use only the `reward` value. Docker mode needs the image `python:3.12-slim` (or set `G10_RL_IMAGE`). The docker tests are skipped when docker or the image is missing. If docker and the image are present but docker cannot see the host temp folder, they fail with a TMPDIR hint. The container limit `--memory-swap` is sent only when the daemon accepts it (one probe per image, in `verifier.without_swap_if_refused`). When the daemon refuses it, containers run with `--memory` only, and every other limit stays. A note is logged each time.
+The process sandbox is not a security boundary: the child runs as the same user and can read the task folder (hidden tests included) by path. The CLI's `--reward` therefore defaults to docker; `--check-task` (the task's own reference and a stub) keeps the process sandbox. The Go and JS verifiers' CLIs (`go/`, `js/`) use the same defaults. Without docker on `PATH`, a docker run exits 2 with a message and prints no reward. The library call `reward()` keeps `process` as its default for the unit tests, so a training caller must pass `sandbox="docker"` or a pool runner, as `reward.py`'s `code_checker` and `rl/pool.py` do.
+
+The reply holds counts for humans and logs; the training loop must use only the `reward` value. Docker mode needs the image `python:3.12-slim` (or set `G10_RL_IMAGE`). The docker tests are skipped when docker or the image is missing. If docker and the image are present but docker cannot see the host temp folder, they fail with a TMPDIR hint. The container limit `--memory-swap` is sent only when the daemon accepts it (one probe per image, in `verifier.without_swap_if_refused`). When the daemon refuses it, containers run with `--memory` only, and every other limit stays. A note is logged each time.
 
 ## Writing a task
 

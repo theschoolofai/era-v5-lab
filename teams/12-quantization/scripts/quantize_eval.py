@@ -27,7 +27,10 @@ Steps (each one is skipped when its verified output already exists, so a rerun r
   3. quantize to each format; router gates (ffn_gate_inp) are never quantized by llama.cpp
      and the output layer is forced to Q8_0; both are checked in the GGUF and written to runs.csv.
      Each GGUF's SHA-256 is written to runs/manifest_<date>.json (same folder as runs.csv)
-  4. serve each GGUF with llama-server, run the eval, append one row per format to runs.csv
+  4. serve each GGUF with llama-server, run the eval, append one row per format to runs.csv.
+     The eval sends text, which llama.cpp tokenizes itself. Above p1536's 131,072 ids that is not the production
+     encoder's segmentation, so a tokenizer with more ids (--tokenizer, or the tokenizer.json of a --checkpoint
+     folder) is refused before any work (#2059), as Team 9's text scorers do (#1945)
 
 Out: the GGUF files in --work, one runs.csv row per format, and --scores-out (default <work>/<name>-scores.json):
 the checkpoint and tokenizer hashes, the A1 result, and for each format the file, its SHA-256, size and scores.
@@ -248,6 +251,21 @@ def tokenizer_ids(tokenizer_json):
     """Number of ids a tokenizer.json needs in the embedding table."""
     t = json.loads(Path(tokenizer_json).read_text(encoding='utf-8'))
     return 1 + max(max(t['model']['vocab'].values()), max((a['id'] for a in t.get('added_tokens', [])), default=0))
+
+
+P1536_IDS = 131072   # the frozen tokenizer's ids (teams/03-tokenizer/release); Team 9's P1536_VOCAB
+
+
+def refuse_text_scoring_above_p1536(tokenizer_json):
+    """Stop on a tokenizer above p1536 (#2059). evaluate() sends every item as text, and llama.cpp tokenizes it with the
+    merges in the GGUF. Above p1536 that never reaches the dictionary units the production encoder writes, so every format
+    would be scored on a segmentation the model never trained on, and the rows would look valid in runs.csv."""
+    n = tokenizer_ids(tokenizer_json)
+    if n > P1536_IDS:
+        sys.exit(f"refusing: {tokenizer_json} has {n:,} ids, above p1536's {P1536_IDS:,}. quantize_eval.py scores with text "
+                 "prompts that llama.cpp tokenizes itself, which above p1536 is not the production encoder's segmentation, so "
+                 "the scores would use ids the model never trained on (#2059; Team 9's text scorers refuse the same since #1945). "
+                 "Not exported, not scored: scoring this model needs prompts sent as the production encoder's ids.")
 
 
 def stage_tokenizer(model_dir, tokenizer_json, out, bos, eos):
@@ -570,6 +588,12 @@ def main():
         tok_sha = file_sha256(args.tokenizer)
         if tok_sha != args.tokenizer_sha256.lower():
             sys.exit(f'refusing: {args.tokenizer} has sha256 {tok_sha}, asked for {args.tokenizer_sha256}')
+    # also checked first: the eval below is text, which is wrong above p1536 (#2059). A Hugging Face folder given as
+    # --checkpoint without --tokenizer carries its own tokenizer.json into the GGUF, so that one is checked.
+    lab_tokenizer = (Path(args.tokenizer) if args.tokenizer else
+                     Path(args.checkpoint).expanduser() / 'tokenizer.json' if args.checkpoint else None)
+    if lab_tokenizer is not None and lab_tokenizer.is_file():
+        refuse_text_scoring_above_p1536(lab_tokenizer)
     if args.checkpoint:
         weights = checkpoint_weights(args.checkpoint)
         ckpt_sha = file_sha256(weights)

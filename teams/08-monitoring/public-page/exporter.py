@@ -54,11 +54,14 @@ def validate_public(value):
 
 
 def without_initial_training(sql):
-    """Remove training fields from a step-zero record containing evaluation fields."""
-    source = ("(SELECT * FROM metrics_raw WHERE step != 0 OR name LIKE 'val/%' "
-              "OR name IN ('validation_loss', 'validation_bpb') OR (run_id, rank, time) NOT IN "
+    """Remove training fields from a step-zero record containing evaluation fields.
+
+    The evaluation fields are G5's `val/...` names (the trainer's own metrics.jsonl) or MetricsWriter's
+    `validation_loss` and `validation_bpb` (the G8 file written through metrics_logger/g5_adapter.py)."""
+    evaluation = "(name LIKE 'val/%' OR name IN ('validation_loss', 'validation_bpb'))"
+    source = ("(SELECT * FROM metrics_raw WHERE step != 0 OR " + evaluation + " OR (run_id, rank, time) NOT IN "
               "(SELECT run_id, rank, time FROM metrics_raw WHERE run_id = {run:String} "
-              "AND step = 0 AND name LIKE 'val/%'))")
+              "AND step = 0 AND " + evaluation + "))")
     return re.sub(r'\bmetrics_raw\b', lambda _: source, sql)
 
 

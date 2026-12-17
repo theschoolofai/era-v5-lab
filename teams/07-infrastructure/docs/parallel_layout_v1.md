@@ -66,8 +66,9 @@ parameters, T3 391,529,600 (`test_t2_and_t3_sizes`).
 **Only routed experts are split by expert parallel.** Shared experts, the router, attention, norms, embedding
 and head are "dense": every expert-parallel rank keeps them.
 
-**Muon and AdamW parameters.** Muon updates the 2D block matrices (attention, router, shared and routed
-experts; Team 5's `uses_muon`). AdamW updates the embedding projection, the head(s) and the norm gains.
+**Muon and AdamW parameters.** Muon updates every 2D matrix: attention, router, shared and routed experts, the
+KE2 projection and the head(s). Team 5's `uses_muon` selects by shape alone (TSAI, 28 Nov;
+`teams/05-architecture/harness/week2/OPTIMIZER_GROUPING.md`). AdamW updates the 1D norm gains.
 
 ---
 
@@ -157,6 +158,8 @@ inputs we do not have yet.
 Muon orthogonalizes each whole matrix: 5 steps of `4·m²·n + 2·m³` FLOP for an `m × n` matrix, `m` the short
 side. Every rank that holds a whole matrix repeats it, so **DDP does not divide this work**; PP divides it by the
 layers per stage and EP divides the expert part by `e` (`test_ddp_does_not_divide_newton_schulz_work_and_ep_does`).
+The router, the KE2 projection (first stage) and the head(s) (last stage) are Muon matrices too; with pipeline
+stages, the calculator counts the busier of the first and the last stage.
 
 ### E. Pipeline bubble
 
@@ -172,6 +175,11 @@ expert count), checked against config v1, counted with Muon. **These are test si
 config v1 leaves `data.seq_len`, `model.n_layer`, `model.d_model`, `model.n_head`, `model.n_kv_head`,
 `model.d_ff` and `precision` empty, and the calculator prints which arm value it used for each.
 Full tables and evidence: [`results/layouts.md`](../results/layouts.md).
+
+> The numbers in this section are from 16 Nov. Since then Team 5 put every 2D matrix on Muon (#913), which the
+> calculator now counts: T2 Muon / AdamW 237.0M / 8.7K, states 2.65 GiB, Newton-Schulz 2.99 TFLOP; T3 391.5M / 13.4K,
+> 4.38 GiB, 6.39 TFLOP. Team 5's MoE also runs every expert on every token (#521), while the activation formula
+> counts `top_k` routed passes, so the peaks below are low. Rerun the commands for current numbers.
 
 | | T2 | T3 |
 |---|---:|---:|

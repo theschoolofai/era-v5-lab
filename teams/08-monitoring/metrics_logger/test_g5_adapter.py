@@ -291,3 +291,68 @@ def test_initializer_block_without_reason(tmp_path):
     (r,) = rows(out / "g8" / "metrics.jsonl")
     assert "reason" not in r  # left out, not guessed
     assert (r["written_by"], r["parent_id"], r["start_step"], r["attempt_id"]) == (NEW, OLD, 0, NEW)
+
+
+# The names private panels 44 (training bits per byte), 45 (validation BPB by slice) and 46 (three groups) read from
+# metrics_raw (grafana/private_v1.json). Team 05 writes them: train_week2.py's step row, week2/evaluation.py's
+# per-slice results and week2/scoring.py's group_metrics().
+TRAIN_BPB = ("train/ce_loss", "train/scored_tokens", "train/utf8_bytes")
+GROUPS = ("val/groups/english_bpb", "val/groups/code_bpb", "val/groups/indic_mean_bpb", "val/three_group_bpb")
+SLICE_FIELDS = ("bpb", "nll_nats", "utf8_bytes", "scored_tokens")
+DRYRUN2 = Path(__file__).resolve().parents[2] / "05-architecture" / "results" / "dryrun2-1234" / "metrics.jsonl"
+
+
+def g5_eval_with_slices(slices=("en", "code", "hi")):
+    """evaluate()'s keys with per-slice results and the three groups (week2/evaluation.py, week2/scoring.py)."""
+    out = g5_eval()
+    for i, name in enumerate(slices):
+        out.update({f"val/slices/{name}/bpb": 1.0 + i, f"val/slices/{name}/nll_nats": 300.0 + i,
+                    f"val/slices/{name}/utf8_bytes": 400 + i, f"val/slices/{name}/scored_tokens": 100 + i})
+    out.update(dict(zip(GROUPS, (1.0, 1.1, 1.2, 1.1))))
+    return out
+
+
+def test_training_bits_per_byte_inputs_are_kept(tmp_path):
+    writer = make_writer(tmp_path)
+    writer.write(g5_train_row(1))
+    writer.close()
+    (r,) = rows(tmp_path / "g8" / "metrics.jsonl")
+    assert {name: r.get(name) for name in TRAIN_BPB} == {"train/ce_loss": 3.2, "train/scored_tokens": 1200,
+                                                         "train/utf8_bytes": 4800}
+
+
+def test_slice_and_group_bpb_are_kept(tmp_path, capsys):
+    writer = make_writer(tmp_path)
+    writer.write({"step": 0, **g5_eval_with_slices()})
+    writer.close()
+    (r,) = rows(tmp_path / "g8" / "metrics.jsonl")
+    for i, name in enumerate(("en", "code", "hi")):
+        assert [r.get(f"val/slices/{name}/{field}") for field in SLICE_FIELDS] == [1.0 + i, 300.0 + i, 400 + i, 100 + i]
+    assert [r.get(name) for name in GROUPS] == [1.0, 1.1, 1.2, 1.1]
+    assert "val/slices" not in capsys.readouterr().err  # kept, not skipped with a warning
+
+
+def test_other_val_slice_names_are_still_skipped(tmp_path, capsys):
+    writer = make_writer(tmp_path)
+    writer.write({"step": 0, **g5_eval(), "val/slices/hi/bpb/extra": 1.0, "val/slices//bpb": 1.0,
+                  "val/slices/hi/perplexity": 2.0, "val/groups/other_bpb": 1.0})
+    writer.close()
+    (r,) = rows(tmp_path / "g8" / "metrics.jsonl")
+    assert not [name for name in r if name.startswith(("val/slices", "val/groups"))]
+    assert "val/slices/hi/perplexity" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not DRYRUN2.is_file(), reason="Team 05's dry run 2 record is not in this checkout")
+def test_dryrun2_record_keeps_every_name_the_bpb_panels_read(tmp_path):
+    source = rows(DRYRUN2)
+    writer = make_writer(tmp_path)
+    for row in source:
+        writer.write(row)
+    writer.close()
+    g8 = rows(tmp_path / "g8" / "metrics.jsonl")
+    assert [r["step"] for r in g8] == [r["step"] for r in source]
+    wanted = [n for n in {n for r in source for n in r}
+              if n in TRAIN_BPB or n in GROUPS or (n.startswith("val/slices/") and n.split("/")[-1] in SLICE_FIELDS)]
+    assert len(wanted) > len(TRAIN_BPB) + len(GROUPS)
+    for name in sorted(wanted):
+        assert [r[name] for r in source if name in r] == [r[name] for r in g8 if name in r], name

@@ -22,10 +22,12 @@ the size, the licence and whether the dataset is gated. Its file lists name ever
 its sha256 where the source publishes one. A downloader works from these lists, and anyone can check a downloaded file
 against them. Data B made the list from the dataset hosts' records and downloaded nothing to make it.
 
-**Licences.** Data B checked each candidate Indian-language source against the lab's licence rule. The rule allows
-permissive licences, CC-BY-SA with attribution, and text from gpt-oss. It leaves out non-commercial, no-derivatives
-and unlicensed sources. It also leaves out text from closed models and from Llama models. Data B marked each source In
-or Out, with the reason. For example, it marked XL-Sum and Samanantar Out because their licences are non-commercial.
+**Licences.** Data B checked each candidate Indian-language source against the lab's licence rule of mid-November
+2026 (#461). That rule allowed permissive licences, CC-BY-SA with attribution, and text from gpt-oss. It left out
+non-commercial, no-derivatives and unlicensed sources. It also left out text from closed models and from Llama models.
+Data B marked each source In or Out, with the reason. For example, it marked XL-Sum and Samanantar Out because their
+licences are non-commercial. On 28 Nov 2026, TSAI ruled that non-commercial (NC), no-derivatives (ND) and unstated
+licences are allowed for all data. The In and Out marks in Data B's source file still follow the earlier rule.
 Post-training (the team that keeps the lab's licence table) has the final say on each licence.
 
 **Languages that corpus v1 lacked.** Corpus v1 had little or no text in some scheduled languages whose scripts the
@@ -70,7 +72,9 @@ Evidence on `main`:
 - `teams/02-data-b/supply/new_langs_v1.md`: sources for the scheduled languages that corpus v1 lacked (#1223).
 - `teams/02-data-b/supply/supply_v1.md`: unique tokens per Indian language.
 - `teams/02-data-b/supply/caps_1t_v1.md`: the per-source caps for the first [number: waiting for TSAI] tokens (#1406).
-- `teams/02-data-b/indic_sources_v1.md`: new Indic sources and the licence decision for each.
+- `teams/02-data-b/indic_sources_v1.md`: new Indic sources and the licence decision for each, under the rule of
+  mid-November 2026.
+- `teams/10-post-training/licences/licence_table.md`: TSAI's ruling of 28 Nov 2026 on NC, ND and unstated licences.
 - `teams/02-data-b/audit/lang_label_check.md`: the language labels of packs that share a script, with reader checks.
 - `teams/02-data-b/translation/quality_v1.md` and `agreement_v1.md`: native readers rate the translated text.
 
@@ -82,7 +86,8 @@ rules stay out of the spec, and the later rules for invisible spaces wait for re
 
 Data B and Data A tested each rule on the gold set of the packs that it acts on. A gold set holds documents that two
 readers marked clean, so a rule that changes or drops one of them harms good text. No Data B rule acts on the
-Malayalam, Odia or part of the Tamil text, because those packs had no gold set. In the harm check of cleaner v1.5, one
+Malayalam, Odia and two Tamil packs. These packs had no shard yet, and TSAI ruled that they pass into corpus v1 with
+the universal rules only (#1037). In the harm check of cleaner v1.5, one
 rule, `DB-C6-001`, changes some gold documents of one Telugu pack.
 
 At Gate 3, native readers checked samples of most of the cleaned Indic shards. Data B compared the reported defects
@@ -308,10 +313,10 @@ languages, a reader is the only language check.
 
 **Packs with no gold set.** Data B tests a cleaning rule for harm on a gold set, and a gold set needs two readers. The
 Malayalam, Odia and translated Tamil packs have one reader each, so they have no gold set (`gold/gold_coverage.csv`).
-TSAI ruled that these packs pass into corpus v1 with the universal rules only, marked "not testable"
-(`audit/no_shard_check_v1.md`, [#1037](https://github.com/theschoolofai/era-v5-lab/pull/1037)). In cleaner v1.5, which
-the data run uses, only the shared cards run on them. Before corpus v2, each pack needs a pack rule or a written
-reason why it needs none.
+TSAI ruled that these packs and Tamil FineWeb-2 pass into corpus v1 with the universal rules only, marked "not
+testable" (`audit/no_shard_check_v1.md`, [#1037](https://github.com/theschoolofai/era-v5-lab/pull/1037)). Tamil
+FineWeb-2 has a gold set, but no Data B rule acts on it. In cleaner v1.5, which the data run uses, only the shared
+rules run on these four packs. Before corpus v2, each pack needs a pack rule or a written reason why it needs none.
 The stop-word lists that the no-shard check uses for these languages still wait for a native reader's check.
 Readers have since reviewed the Tamil and Malayalam marker words for the language-label check
 (`audit/lang_label_check.md`). Odia has no marker words.
@@ -340,27 +345,28 @@ sample v0, the diagnosis packs and Hub samples of the new sources.
 Evidence on `main`:
 
 - `teams/02-data-b/supply/new_langs_v1.md`, section 4: the native-reader plan for the new languages.
-- `teams/02-data-b/audit/no_shard_check_v1.md`: the function-word lists still need a native reader's check.
+- `teams/02-data-b/audit/no_shard_check_v1.md`: the stop-word lists still need a native reader's check.
 - `teams/02-data-b/quality/indic_quality_v1.md`: a proposed quality score, not a pipeline stage.
 - `teams/02-data-b/pipeline/stream_v1.md`: the stages that Data B's stream runs per part, and the cross-part stages it
-  leaves to Team 1 and TSAI.
+  leaves to Data A and TSAI.
 - #1529: TSAI's decision on the rules for invisible spaces.
 
 ---
 
 ## Review record (remove this section before publishing)
 
-This record is public, like the rest of the pull request. It holds only yes or no and links to public pull requests.
-Each part was written as a pull request to the branch of this pull request, and reviewed there against `main`.
+This record is public, like the rest of the report. It holds only yes or no and links to public pull requests.
+Each part was written as a pull request to the branch of [#1837](https://github.com/theschoolofai/era-v5-lab/pull/1837),
+and reviewed there against `main`. Release's review of #1837 came in a follow-up pull request.
 
 | Part | Owner team | Written and reviewed in | Lead OK |
 |---|---|---|---|
-| Sources and language checks | Data B | [shankarpandala/era-v5-lab#3](https://github.com/shankarpandala/era-v5-lab/pull/3) | Data B: yes |
-| Cleaning rules and reader checks | Data B | [shankarpandala/era-v5-lab#6](https://github.com/shankarpandala/era-v5-lab/pull/6) | Data B: yes |
-| Script safety | Data B | [shankarpandala/era-v5-lab#4](https://github.com/shankarpandala/era-v5-lab/pull/4) | Data B: yes |
-| Indian-language share and the romanised cap | Data B, Evaluation | [shankarpandala/era-v5-lab#7](https://github.com/shankarpandala/era-v5-lab/pull/7) | Data B: yes. Evaluation: yes, with fixes, all made |
-| Code-adjacent text | Data B | this pull request | Data B: yes |
-| Limitations | Data B | [shankarpandala/era-v5-lab#5](https://github.com/shankarpandala/era-v5-lab/pull/5) | Data B: yes |
+| Sources and language checks | Data B | a pull request to the branch of #1837 | Data B: yes |
+| Cleaning rules and reader checks | Data B | a pull request to the branch of #1837 | Data B: yes |
+| Script safety | Data B | a pull request to the branch of #1837 | Data B: yes |
+| Indian-language share and the romanised cap | Data B, Evaluation | a pull request to the branch of #1837 | Data B: yes. Evaluation: yes on the detector and limits paragraphs; the OK on the final text is pending |
+| Code-adjacent text | Data B | #1837 | Data B: yes |
+| Limitations | Data B | a pull request to the branch of #1837 | Data B: yes |
 
 - [ ] Team leads reviewed the draft text.
 - [ ] Release checked the text and evidence.
