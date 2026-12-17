@@ -278,6 +278,12 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                 return tok.encode(text, add_special_tokens=False).ids
         doc_ids = [list(encode(d["text"])) for d in docs]
     above_p1536 = _check_ids(doc_ids, vocab_size, _added_token_ids(tokenizer_path))
+    # An id whose bytes repeat a lower id's is scored as that id (#2055): the head gives a repeated id no logit.
+    first_ids = getattr(art, "first_ids", None)
+    if first_ids is not None:
+        from week2.repeated_ids import to_first_ids
+
+        doc_ids = [to_first_ids(ids, first_ids) for ids in doc_ids]
     slices = source_slices(sources_path, docs) if sources_path and Path(sources_path).is_file() else [None] * len(docs)
 
     pooled = {"nats": 0.0, "bytes": 0, "scored": 0}
