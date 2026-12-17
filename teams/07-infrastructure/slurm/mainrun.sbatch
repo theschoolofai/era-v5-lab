@@ -150,6 +150,7 @@ value_optional=(--lr --logger-factory --expert-load-every --train-data --mixture
 boolean_optional=(--consolidate-step-checks --no-consolidate-step-checks)
 optional=("${value_optional[@]}" "${boolean_optional[@]}")
 allowed=("${required[@]}" "${optional[@]}")
+owned+=(--checkpoint-cache-dir)                 # one root for all attempts, set at the bottom (D5, #2017)
 for flag in "${optional[@]}"; do
   occurrences=0
   for arg in "${inputs[@]}"; do
@@ -237,8 +238,10 @@ echo "V5 main run: Team 05 trainer, start mode $mode, out $attempt/train" >&2
 
 # 600 s is pinned for the interval and the watchdog. Retention (--keep 9) is sized for it, so changing it means
 # editing docs/checkpoint_interval.md §5 (still provisional) and the retention step (C15 in the PR #819 checklist) as well.
+# The checkpoint cache is one node-local root for every attempt (D5, #2017), not a folder under each attempt's --out on
+# the log disk. Checkpointer adds the run ID and keeps 2 saved copies there; epilog.sh clears its restore/ folder.
 exec "$PY" "$QUEUE" run -- --ntasks-per-node="$SLURM_NTASKS_PER_NODE" --gpus-per-task=1 -- \
   "${inputs[@]}" \
   --device cuda --run-id "$RUN_ID" --checkpoint-store "$V5_REMOTE_ROOT" \
-  --checkpoint-interval-s 600 --watchdog-s 600 \
+  --checkpoint-interval-s 600 --watchdog-s 600 --checkpoint-cache-dir /nvme/ckpt \
   --out "$attempt/train" "${start[@]}"
