@@ -1,0 +1,20 @@
+$ cd teams/07-infrastructure/support/tests
+$ python3 -m pytest -q --tb=no -p no:warnings -p no:cacheprovider test_watch_realert.py test_joint_claim_checkpointer.py test_commit_age.py test_monitoring.py test_open_save_alert.py test_sysmon.py
+
+== main 47b0d28a (after #2014)
+.......................................................s.                [100%]
+56 passed, 1 skipped in 12.31s
+
+== main 67fc56b4 (before #2014), with #2014's test_watch_realert.py
+(same test file as on 47b0d28a)
+FF.FFFF.FF.............................................s.                [100%]
+=========================== short test summary info ============================
+FAILED test_watch_realert.py::test_a_second_hold_of_the_main_run_alerts_again
+FAILED test_watch_realert.py::test_a_second_nan_trip_alerts_again - Assertion...
+FAILED test_watch_realert.py::test_a_restart_sends_no_past_alarm_again[alerts-in-events (the service)]
+FAILED test_watch_realert.py::test_a_restart_sends_no_past_alarm_again[alerts-elsewhere]
+FAILED test_watch_realert.py::test_a_restart_sends_no_past_alarm_when_RUN_ID_is_not_the_run[RUN_ID empty]
+FAILED test_watch_realert.py::test_a_restart_sends_no_past_alarm_when_RUN_ID_is_not_the_run[RUN_ID another name]
+FAILED test_watch_realert.py::test_the_service_measures_in_the_main_runs_checkpoint_interval
+FAILED test_watch_realert.py::test_the_service_pages_two_main_run_intervals_after_the_last_commit
+8 failed, 48 passed, 1 skipped in 11.62s
