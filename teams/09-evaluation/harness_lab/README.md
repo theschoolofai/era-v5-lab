@@ -82,9 +82,17 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
 - **Guard file:** next to each result the scorer writes `<result>.guard.json`, before the result itself, so a result
   on disk always has one. It holds the numbers of the `GUARD` log line (pooled freeze-set accuracy, the 22.2 floor,
   `below_floor`, `complete`, items per task) and the counts per task group and in total: encode fallbacks, truncated
-  requests (prompts longer than the model's block, cut from the left as HFLM does), requests and forward rows.
+  requests (prompts longer than the model's block, cut from the left as HFLM does), boundary merges (below), requests
+  and forward rows.
   `result_sha256` names its result file. Tier B has `"guard": null` and the counts. The v1 records do not carry these
   numbers: Team 8's `load_jsonl.py` drops fields it does not know, so ClickHouse does not have them yet.
+- **Boundary merges** (#2156): HFLM scores the continuation as the joint tokens after the context's. When the joint
+  tokens do not start with the context's, the tokenizer merged across the boundary and that tail drops or adds bytes,
+  so the scorer scores the continuation's own tokens and counts the request. With p1536 there are none on the 2,470
+  Tier A and B items; minibench's `latex_v1_env` has 152 of its 200 full requests. A run that scores the freeze set
+  (Tier A or AB) with any boundary merge stops before writing a result: every freeze-set score recorded so far used
+  HFLM's tail. The minibench sidecar keeps the count as `boundary_merges` (native and GGUF) and names the rule as
+  `continuation_ids`; `minibench_compare.py` refuses to pair a sidecar from before this change with one from after.
 - **Speed** (course rule of 13 Nov): every distinct text is tokenized once in one batched call;
   requests with the same input tokens (the answer letters of one item) share one forward row; rows are length-sorted
   and batched under `--max-batch-tokens`; the output head runs only on the continuation positions, in chunks; one

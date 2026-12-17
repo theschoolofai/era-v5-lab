@@ -5,7 +5,9 @@ LabLM follows lm_eval's HF model (HFLM) for log-likelihood requests, as teams/12
 does for GGUF files: trailing spaces of the context move to the continuation, the continuation tokens are the tail of
 the jointly tokenized string, the sequence is left-truncated to the model's context, and the score is the summed
 log-probability of the continuation tokens. Like Team 5's training windows (week2/data.py), every sequence starts with
-the BOS token <|begin_of_text|>.
+the BOS token <|begin_of_text|>. One change from HFLM (#2156): when the joint tokens do not start with the context's
+tokens, the tokenizer merged across the boundary and that tail is not the continuation's bytes, so the continuation's
+own tokens are scored and the request is counted ("boundary merges"). A freeze-set run with any is not scored.
 
 Speed (course rule of 13 Nov: batched operations, no Python loop over tokens, no avoidable host-device syncs):
 - each distinct text is tokenized once, in one batched tokenizer call per request list;
@@ -39,8 +41,9 @@ scored. With no run manifest.json (an arm YAML or a model
 map), the scores are written with a note that this was not checked.
 
 Next to the result file, <result>.guard.json (written first) keeps what the log line GUARD prints (pooled freeze-set
-accuracy, the floor, complete) and LabLM's counts per task group: encode fallbacks, and truncated requests (longer than
-the model's block, so cut from the left). The v1 records do not carry them: Team 8's load_jsonl.py drops unknown fields.
+accuracy, the floor, complete) and LabLM's counts per task group: encode fallbacks, truncated requests (longer than
+the model's block, so cut from the left), and boundary merges (above). The v1 records do not carry them: Team 8's
+load_jsonl.py drops unknown fields.
 
 Firewall (firewall/eval_firewall.md, section 3): with --offline it needs no network, reads only its inputs, never logs
 samples or prompts, and writes scores only. Token ids are cached in memory for one process and never written.
@@ -76,13 +79,26 @@ HEAD_CHUNK_BYTES = 256 << 20         # fp32 logits per output-head chunk (512 po
 PROBE_SHAPE, PROBE_SEED = (2, 32), 1234
 TIER_ROLE = {"A": ("freeze",), "B": ("diagnostic",), "AB": ("freeze", "diagnostic")}
 GUARD_SCHEMA = "eval_lab_guard_v1"   # <result>.guard.json, written next to each result (Team5Scorer.write_result)
-LM_COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored")   # LabLM's, kept in it
+LM_COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored",   # LabLM's, kept in it
+               "boundary_merges")
 
 
 def split_pair(context: str, continuation: str) -> tuple[str, str]:
     """HFLM's rule: trailing whitespace of the context belongs to the continuation."""
     n = len(context) - len(context.rstrip())
     return (context[:-n], context[-n:] + continuation) if n else (context, continuation)
+
+
+def joint_tail(context_ids, joint_ids):
+    """HFLM's continuation ids, the joint ids after the context's, or None when the joint ids do not start with the
+    context ids. Then the boundary fell inside one pre-token (p1536's pre-tokenizer keeps a run of punctuation in one
+    piece: ":(" for "Answer:" + "(A)", or a final "." or backslash with the newline that starts a latex_v1_env choice),
+    and that tail drops or adds bytes at the boundary (#2156). The callers then score the continuation's own ids, which
+    hold exactly its bytes, and count the request."""
+    n = len(context_ids)
+    if len(joint_ids) >= n and np.array_equal(np.asarray(joint_ids[:n]), np.asarray(context_ids)):
+        return joint_ids[n:]
+    return None
 
 
 # The start of every scored sequence (--rule). production (TSAI, G9 3 Dec; the rule of val_bpb.py, #1379): the EOS of the frozen
@@ -148,6 +164,7 @@ class LabLM(LM):
         self.head_rows = int(head_rows or max(1, HEAD_CHUNK_BYTES // (4 * model.head.out_features)))
         self.encode_fallbacks = 0      # distinct texts whose ids do not rebuild the exact UTF-8 (Team 5's strict check)
         self.truncated_requests = 0    # requests whose oldest tokens did not fit the block (the left cut below)
+        self.boundary_merges = 0       # requests scored with the continuation's own ids (joint_tail, #2156)
         self.requests_scored = 0
         self.rows_scored = 0
         self._ids: dict[str, np.ndarray] = {"": np.zeros(0, dtype=np.int64)}
@@ -178,7 +195,12 @@ class LabLM(LM):
     def loglikelihood(self, requests, disable_tqdm: bool = False):
         pairs = [split_pair(*req.args) for req in requests]
         self._encode_many([c for c, _ in pairs] + [c + x for c, x in pairs])
-        return self.loglikelihood_tokens((self._ids[c], self._ids[c + x][len(self._ids[c]):]) for c, x in pairs)
+        tails = [joint_tail(self._ids[c], self._ids[c + x]) for c, x in pairs]
+        merged = [x for (_, x), tail in zip(pairs, tails) if tail is None]
+        self._encode_many(merged)          # only these continuations are encoded alone (encode_fallbacks as before)
+        self.boundary_merges += len(merged)
+        return self.loglikelihood_tokens((self._ids[c], self._ids[x] if tail is None else tail)
+                                         for (c, x), tail in zip(pairs, tails))
 
     def loglikelihood_tokens(self, pairs, *, allow_truncation=True):
         """Score explicit context and continuation token IDs with the same batched forward pass."""
@@ -654,8 +676,16 @@ class Team5Scorer:
             groups[g["name"]] = {name: after[name] - before[name] for name in LM_COUNTERS}
         score_s = time.perf_counter() - t0 - index_s
         print(f"lm-eval ({hardware}, {common['format']}): {lm.requests_scored} requests in {lm.rows_scored} forward "
-              f"rows, encode fallbacks {lm.encode_fallbacks}, truncated requests {lm.truncated_requests}; "
+              f"rows, encode fallbacks {lm.encode_fallbacks}, truncated requests {lm.truncated_requests}, "
+              f"boundary merges {lm.boundary_merges}; "
               f"setup {self.setup_s:.1f} s, task index {index_s:.1f} s, scoring {score_s:.1f} s", flush=True)
+        if lm.boundary_merges and "freeze" in TIER_ROLE[a.tier]:
+            # Freeze-set scores are compared across checkpoints, and every one recorded so far used HFLM's joint
+            # tail. With p1536 no request of the 970 items (nor of Tier B's 1,500) merges across the boundary
+            # (#2156). One that does means the items, prompts, lm-eval or tokenizer changed: stop, don't mix rules.
+            raise SystemExit(f"{lm.boundary_merges} requests merged across the context-continuation boundary in a "
+                             f"freeze-set run (tier {a.tier}): they were scored with the continuation's own tokens, "
+                             "not HFLM's joint tail that every recorded freeze-set score used. Not scored.")
         # Stored by write_result as <result>.guard.json. Per group, encode_fallbacks counts only texts no earlier group
         # had encoded (LabLM encodes each distinct text once per process).
         self.guard_doc = {"schema_version": GUARD_SCHEMA, "tier": a.tier, "limit": a.limit,
