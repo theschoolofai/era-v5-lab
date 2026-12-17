@@ -1,59 +1,154 @@
-import hashlib, io, json, sys, tarfile
+"""check_control.py and run_manifest.py: every pass of the 17 Dec review is now a refusal (FL-002, FL-009)."""
+import hashlib
+import io
+import json
+import sys
+import tarfile
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import check_control as cc
+import check_control as cc  # noqa: E402
+import run_fixtures as fx  # noqa: E402
+import run_manifest as rm  # noqa: E402
 
-H = "a" * 64
-
-
-def queue(pack, n=2, adm="adm1"):
-    lines = [json.dumps({"admission": adm, "claim_file": f"{pack}--{i}", "files": [{"name": "f", "sha256": H, "url": "https://x/f", "bytes": 5}]}) for i in range(n)]
-    return ("\n".join(lines) + "\n").encode()
-
-
-def bundle(path, packs, tamper=None):
-    with tarfile.open(path, "w:gz") as t:
-        def add(name, data):
-            i = tarfile.TarInfo(name); i.size = len(data); t.addfile(i, io.BytesIO(data))
-        add("control/PACKS.txt", ("\n".join(packs) + "\n").encode())
-        for p in packs:
-            q = queue(p, adm="adm1" if tamper != "two_admissions" else None) if tamper != "mixed" else queue(p)
-            if tamper == "two_admissions":
-                q = queue(p, 1, "a") + queue(p, 1, "b").replace(f"{p}--0".encode(), f"{p}--9".encode())
-            add(f"control/{p}/queue.jsonl", q)
-            add(f"control/{p}/queue.jsonl.admission.json", b"{}")
-            sample = {"queue_sha256": hashlib.sha256(q).hexdigest() if tamper != "bad_sha" else "0" * 64, "parts": {p: f"{p}--0"}}
-            add(f"control/{p}/verify_sample.json", json.dumps(sample).encode())
+D = "d" * 64
+IDS = {"code_sha256": "1" * 64, "dictionary_sha256": "2" * 64, "encoder_sha256": "3" * 64, "byte_table_sha256": "4" * 64, "cleaner_sha256": "5" * 64}
+COMMIT = "c" * 40
 
 
-def test_a_good_bundle_passes(tmp_path, capsys):
-    b = tmp_path / "control-east.tgz"; bundle(b, ["code-go", "en-x"])
-    assert cc.main([str(b)]) == 0
+def caps(tmp_path, packs):
+    p = tmp_path / "caps.csv"
+    p.write_text("pack_id,queued,cap_tokens_b\n" + "".join(f"{x},yes,1\n" for x in packs))
+    return p
+
+
+def two_bundles(tmp_path, east=("pack-a",), west=("pack-b",)):
+    e = fx.write_bundle(tmp_path / "control-east.tgz", {p: fx.sealed_pack(p) for p in east})
+    w = fx.write_bundle(tmp_path / "control-west.tgz", {p: fx.sealed_pack(p) for p in west})
+    return e, w
+
+
+def manifest_for(tmp_path, e, w, packs=("pack-a", "pack-b"), exclude=None):
+    m = rm.compile_manifest("run-1", caps(tmp_path, packs), {"east": e, "west": w}, IDS, COMMIT, exclude)
+    f = tmp_path / "run_manifest.json"
+    f.write_text(json.dumps(m, indent=1, sort_keys=True))
+    return m, f
+
+
+# ---- the diagnostic controls of the review, now with the opposite expected outcome ----
+def test_an_empty_bundle_with_two_required_packs_fails(tmp_path, capsys):
+    empty = fx.write_bundle(tmp_path / "control-east.tgz", {})
+    assert cc.main([str(empty), "--caps", str(caps(tmp_path, ["pack-a", "pack-b"]))]) == 1
+    out = capsys.readouterr().out
+    assert "CONTROL_CHECK FAIL" in out and "an empty bundle" in out and "pack-a: queued in the caps file, in no bundle" in out
+
+
+def test_an_unsealed_admission_object_fails(tmp_path, capsys):
+    q, _, s = fx.sealed_pack("pack-a")
+    bad = fx.write_bundle(tmp_path / "control-east.tgz", {"pack-a": (q, b"{}", s)})
+    assert cc.main([str(bad), "--caps", str(caps(tmp_path, ["pack-a"]))]) == 1
+    assert "not a sealed admission manifest" in capsys.readouterr().out
+
+
+def test_a_bundle_alone_without_manifest_or_caps_is_refused(tmp_path, capsys):
+    e, _ = two_bundles(tmp_path)
+    assert cc.main([str(e)]) == 2
+    assert "give --manifest" in capsys.readouterr().err
+
+
+def test_a_good_pair_of_bundles_passes_with_caps(tmp_path, capsys):
+    e, w = two_bundles(tmp_path)
+    assert cc.main([str(e), str(w), "--caps", str(caps(tmp_path, ["pack-a", "pack-b"]))]) == 0
     assert "CONTROL_CHECK PASS" in capsys.readouterr().out
 
 
-def test_a_queue_that_does_not_match_its_sample_fails(tmp_path, capsys):
-    b = tmp_path / "control-east.tgz"; bundle(b, ["code-go"], tamper="bad_sha")
-    assert cc.main([str(b)]) == 1
-    assert "not the sha256 of queue.jsonl" in capsys.readouterr().out
+def test_a_queue_part_that_differs_from_its_admitted_record_fails(tmp_path, capsys):
+    q, a, s = fx.sealed_pack("pack-a")
+    rows = [json.loads(x) for x in q.decode().splitlines()]
+    rows[0]["files"][0]["url"] = "https://example.invalid/other"
+    q2 = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows).encode()
+    b = fx.write_bundle(tmp_path / "control-east.tgz", {"pack-a": (q2, a, s)})
+    assert cc.main([str(b), "--caps", str(caps(tmp_path, ["pack-a"]))]) == 1
+    assert "differ from the admitted record" in capsys.readouterr().out
 
 
-def test_two_admission_ids_in_one_queue_fail(tmp_path, capsys):
-    b = tmp_path / "control-east.tgz"; bundle(b, ["code-go"], tamper="two_admissions")
-    assert cc.main([str(b)]) == 1
-    assert "different admission ids" in capsys.readouterr().out
+def test_a_sample_made_for_another_queue_fails(tmp_path, capsys):
+    q, a, _ = fx.sealed_pack("pack-a")
+    _, _, other_sample = fx.sealed_pack("pack-a", names=("zzz.parquet",))
+    b = fx.write_bundle(tmp_path / "control-east.tgz", {"pack-a": (q, a, other_sample)})
+    assert cc.main([str(b), "--caps", str(caps(tmp_path, ["pack-a"]))]) == 1
+    assert "verify sample check failed" in capsys.readouterr().out
 
 
-def test_a_pack_in_two_bundles_fails(tmp_path, capsys):
-    a, b = tmp_path / "control-east.tgz", tmp_path / "control-west.tgz"
-    bundle(a, ["code-go"]); bundle(b, ["code-go"])
-    assert cc.main([str(a), str(b)]) == 1
+def test_a_pack_in_both_bundles_fails(tmp_path, capsys):
+    e, w = two_bundles(tmp_path, east=("pack-a",), west=("pack-a",))
+    assert cc.main([str(e), str(w), "--caps", str(caps(tmp_path, ["pack-a"]))]) == 1
     assert "in both" in capsys.readouterr().out
 
 
-def test_caps_file_requires_every_queued_pack(tmp_path, capsys):
-    b = tmp_path / "control-east.tgz"; bundle(b, ["code-go"])
-    caps = tmp_path / "caps.csv"; caps.write_text("pack_id,queued\ncode-go,yes\nen-x,yes\n")
-    cc.main([str(b), "--caps", str(caps)])
-    assert "1 not in any bundle: ['en-x']" in capsys.readouterr().out
+# ---- the manifest ----
+def test_the_manifest_compiles_and_both_regions_reconcile_to_it(tmp_path, capsys):
+    e, w = two_bundles(tmp_path)
+    m, f = manifest_for(tmp_path, e, w)
+    assert m["totals"] == {"packs": 2, "parts": 4}
+    assert cc.main(["--manifest", str(f), "--trusted-sha256", rm.sha256_file(f), str(e), str(w)]) == 0
+    assert "CONTROL_CHECK PASS" in capsys.readouterr().out
+
+
+def test_a_manifest_that_is_not_the_trusted_one_is_refused(tmp_path, capsys):
+    e, w = two_bundles(tmp_path)
+    _, f = manifest_for(tmp_path, e, w)
+    assert cc.main(["--manifest", str(f), "--trusted-sha256", "0" * 64, str(e), str(w)]) == 1
+    assert "is not the trusted" in capsys.readouterr().out
+
+
+def test_a_required_pack_missing_from_a_bundle_fails_against_the_manifest(tmp_path, capsys):
+    e, w = two_bundles(tmp_path)
+    m, f = manifest_for(tmp_path, e, w)
+    w2 = fx.write_bundle(tmp_path / "control-west.tgz", {})
+    assert cc.main(["--manifest", str(f), str(e), str(w2)]) == 1
+    out = capsys.readouterr().out
+    assert "pack-b: required by the manifest, absent from the west bundle" in out
+
+
+def test_an_unexpected_pack_and_a_stale_queue_fail_against_the_manifest(tmp_path, capsys):
+    e, w = two_bundles(tmp_path)
+    m, f = manifest_for(tmp_path, e, w)
+    stale = fx.write_bundle(tmp_path / "control-west.tgz", {"pack-b": fx.sealed_pack("pack-b", names=("old.parquet",)), "pack-x": fx.sealed_pack("pack-x")})
+    assert cc.main(["--manifest", str(f), str(e), str(stale)]) == 1
+    out = capsys.readouterr().out
+    assert "pack-x: in the west bundle, not in the manifest" in out and "queue.jsonl is not the manifest's queue" in out
+
+
+def test_compile_refuses_a_queued_pack_that_is_neither_built_nor_excluded(tmp_path):
+    e, w = two_bundles(tmp_path)
+    with pytest.raises(rm.ManifestRefused, match="neither built nor excluded"):
+        rm.compile_manifest("run-1", caps(tmp_path, ["pack-a", "pack-b", "pack-c"]), {"east": e, "west": w}, IDS, COMMIT)
+    m = rm.compile_manifest("run-1", caps(tmp_path, ["pack-a", "pack-b", "pack-c"]), {"east": e, "west": w}, IDS, COMMIT, {"pack-c": "access rejected by the owner"})
+    assert m["excluded"] == {"pack-c": "access rejected by the owner"}
+
+
+def test_compile_refuses_an_exclusion_without_reason_or_an_unqueued_exclusion(tmp_path):
+    e, w = two_bundles(tmp_path)
+    with pytest.raises(rm.ManifestRefused, match="reason"):
+        rm.compile_manifest("run-1", caps(tmp_path, ["pack-a", "pack-b"]), {"east": e, "west": w}, IDS, COMMIT, {"pack-a": " "})
+    with pytest.raises(rm.ManifestRefused, match="not queued"):
+        rm.compile_manifest("run-1", caps(tmp_path, ["pack-a", "pack-b"]), {"east": e, "west": w}, IDS, COMMIT, {"pack-z": "x"})
+
+
+def test_a_changed_identity_changes_the_digest_and_a_hand_edit_is_refused(tmp_path):
+    e, w = two_bundles(tmp_path)
+    m, f = manifest_for(tmp_path, e, w)
+    m2 = dict(m, identities=dict(m["identities"], dictionary_sha256="9" * 64))
+    with pytest.raises(rm.ManifestRefused, match="digest"):
+        rm.validate(m2)
+    m2["digest"] = rm.digest_of(m2)
+    assert rm.validate(m2)["digest"] != m["digest"]
+
+
+def test_a_bundle_with_an_unsafe_member_name_is_refused(tmp_path):
+    b = fx.write_bundle(tmp_path / "control-east.tgz", {"pack-a": fx.sealed_pack("pack-a")}, extra_members={"../evil": b"x"})
+    with pytest.raises(rm.ManifestRefused, match="unsafe"):
+        rm.read_bundle(b)

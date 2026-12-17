@@ -1,0 +1,340 @@
+"""The immutable run manifest: ONE record of what the run must produce (review gate G1, findings FL-002, FL-009, ROOT-001).
+
+The manifest is made once, after the control bundles are built, and its sha256 is passed to the launcher as a trusted input (not read from inside
+an archive it describes). Every node downloads the manifest, checks its sha256 against that trusted value, and then checks the code archive, the
+control bundle, the dictionary, the encoder, the byte table and the cleaner against the identities in it. A node that finds any difference stops
+before it runs fetched content. The completion of the run is judged against the manifest only: a pack that is in the manifest and not committed
+in the store is unfinished, whatever any process list or exit code says.
+
+  python3 -I run_manifest.py compile --run-id R --caps CAPS.csv --east control-east.tgz --west control-west.tgz --code-commit C40 --code-sha256 S
+         --dictionary-sha256 D --encoder-sha256 E --byte-table-sha256 B --cleaner-sha256 L [--exclude PACK=REASON ...] --out run_manifest.json
+  python3 -I run_manifest.py check --manifest run_manifest.json --east control-east.tgz --west control-west.tgz
+  python3 -I run_manifest.py digest run_manifest.json
+
+Counters are kept in separate fields on purpose (planned p1536 estimates, selected bytes, native tokens measured later): see RUN_MANIFEST_CONTRACT in the
+review. Secrets are never in this file: gated sources name a secret reference only.
+"""
+import argparse
+import csv
+import hashlib
+import io
+import json
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PIPELINE = HERE.parent
+REGISTRY = PIPELINE.parent / "registry"
+SCHEMA = "era-run-manifest/1"
+HEX40 = re.compile(r"[0-9a-f]{40}")
+HEX64 = re.compile(r"[0-9a-f]{64}")
+RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}")
+REGIONS = ("east", "west")
+IDENTITIES = ("code_sha256", "dictionary_sha256", "encoder_sha256", "byte_table_sha256", "cleaner_sha256", "caps_sha256")
+
+
+class ManifestRefused(ValueError):
+    pass
+
+
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def digest_of(manifest):
+    """sha256 of the canonical manifest without its own `digest` field."""
+    return hashlib.sha256(canonical({k: v for k, v in manifest.items() if k != "digest"})).hexdigest()
+
+
+def sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def read_bundle(path):
+    """{pack: {"queue": bytes, "admission": bytes, "sample": bytes}} and the PACKS.txt list of a control bundle (tgz with control/...)."""
+    members = {}
+    with tarfile.open(path) as t:
+        for m in t.getmembers():
+            if not m.isfile():
+                continue
+            if m.name.startswith("/") or ".." in Path(m.name).parts:
+                raise ManifestRefused(f"{path}: unsafe member name {m.name!r}")
+            members[m.name] = t.extractfile(m).read()
+    raw = members.get("control/PACKS.txt")
+    if raw is None:
+        raise ManifestRefused(f"{path}: no control/PACKS.txt")
+    packs = [p.strip() for p in raw.decode("utf-8").splitlines() if p.strip()]
+    out = {}
+    for p in packs:
+        out[p] = {k: members.get(f"control/{p}/{n}") for k, n in (("queue", "queue.jsonl"), ("admission", "queue.jsonl.admission.json"), ("sample", "verify_sample.json"))}
+    return packs, out
+
+
+def queued_packs(caps_csv):
+    with open(caps_csv, encoding="utf-8", newline="") as f:
+        return [r["pack_id"] for r in csv.DictReader(f) if (r.get("queued") or "").strip().lower() == "yes"]
+
+
+def queue_lines(queue_bytes):
+    return [json.loads(x) for x in queue_bytes.decode("utf-8").splitlines() if x.strip()]
+
+
+def pack_class(parts):
+    classes = {p.get("worker", "shared") for p in parts}
+    if len(classes) != 1:
+        raise ManifestRefused(f"a queue holds parts of {len(classes)} worker classes")
+    return classes.pop()
+
+
+def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None):
+    """bundles: {"east": path, "west": path}. identities: the six *_sha256 values (code_sha256 is the sha256 of the code archive). exclude: {pack: reason}."""
+    if not RUN_ID.fullmatch(run_id or ""):
+        raise ManifestRefused(f"run id {run_id!r} is not 3-64 characters of letters, digits, '.', '_' or '-'")
+    if not HEX40.fullmatch(code_commit or ""):
+        raise ManifestRefused("code commit is not 40 lowercase hex characters")
+    bad = [k for k in IDENTITIES if k != "caps_sha256" and not HEX64.fullmatch(str(identities.get(k) or ""))]
+    if bad:
+        raise ManifestRefused(f"identities missing or not sha256: {bad}")
+    exclude = dict(exclude or {})
+    if any(not (r or "").strip() for r in exclude.values()):
+        raise ManifestRefused("every exclusion needs a reason")
+    expected = queued_packs(caps_csv)
+    packs, seen = {}, {}
+    for region in REGIONS:
+        if region not in bundles:
+            raise ManifestRefused(f"no {region} bundle")
+        listed, content = read_bundle(bundles[region])
+        if len(set(listed)) != len(listed):
+            raise ManifestRefused(f"{bundles[region]}: PACKS.txt lists a pack twice")
+        for p in listed:
+            if p in seen:
+                raise ManifestRefused(f"pack {p} is in both the {seen[p]} and the {region} bundle")
+            seen[p] = region
+            c = content[p]
+            if not (c["queue"] and c["admission"] and c["sample"]):
+                raise ManifestRefused(f"pack {p}: the bundle lacks its queue, admission or verify sample")
+            parts = queue_lines(c["queue"])
+            if not parts:
+                raise ManifestRefused(f"pack {p}: empty queue")
+            adm = json.loads(c["admission"])
+            entry = {"region": region, "class": pack_class(parts), "parts": len(parts), "queue_sha256": sha256_bytes(c["queue"]),
+                     "admission_digest": adm.get("digest"), "sample_sha256": sha256_bytes(c["sample"]),
+                     "part_ids": sorted(x["part"] for x in parts)}
+            mat = (adm.get("inputs") or {}).get("materialization")
+            if mat is not None:
+                entry["materialization"] = mat
+            packs[p] = entry
+    missing = [p for p in expected if p not in packs and p not in exclude]
+    unexpected = [p for p in packs if p not in expected]
+    if missing or unexpected:
+        raise ManifestRefused(f"the bundles and the caps file disagree: queued but neither built nor excluded {missing}; built but not queued {unexpected}")
+    unknown_excl = [p for p in exclude if p not in expected]
+    if unknown_excl:
+        raise ManifestRefused(f"exclusions that are not queued packs: {unknown_excl}")
+    manifest = {
+        "schema": SCHEMA, "run_id": run_id, "code_commit": code_commit,
+        "identities": dict(identities, caps_sha256=sha256_file(caps_csv)),
+        "control_sha256": control_sha256 or {r: sha256_file(bundles[r]) for r in REGIONS},
+        "packs": dict(sorted(packs.items())), "excluded": dict(sorted(exclude.items())),
+        "totals": {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values())},
+    }
+    if extra:
+        manifest.update(extra)
+    manifest["digest"] = digest_of(manifest)
+    validate(manifest)
+    return manifest
+
+
+def validate(m):
+    if not isinstance(m, dict) or m.get("schema") != SCHEMA:
+        raise ManifestRefused("not an era-run-manifest/1")
+    if m.get("digest") != digest_of(m):
+        raise ManifestRefused("the manifest digest does not match its content")
+    if not RUN_ID.fullmatch(m.get("run_id") or ""):
+        raise ManifestRefused("bad run id")
+    if not HEX40.fullmatch(m.get("code_commit") or ""):
+        raise ManifestRefused("bad code commit")
+    ids = m.get("identities") or {}
+    for k in IDENTITIES:
+        if not HEX64.fullmatch(str(ids.get(k) or "")):
+            raise ManifestRefused(f"identity {k} is missing or not sha256")
+    cs = m.get("control_sha256") or {}
+    if sorted(cs) != sorted(REGIONS) or not all(HEX64.fullmatch(str(v)) for v in cs.values()):
+        raise ManifestRefused("control_sha256 must hold one sha256 per region")
+    packs = m.get("packs") or {}
+    if not packs:
+        raise ManifestRefused("the manifest lists no pack")
+    for p, v in packs.items():
+        if v.get("region") not in REGIONS or v.get("class") not in ("shared", "tsai-only"):
+            raise ManifestRefused(f"pack {p}: bad region or class")
+        if not isinstance(v.get("parts"), int) or v["parts"] < 1 or len(v.get("part_ids") or []) != v["parts"] or len(set(v["part_ids"])) != v["parts"]:
+            raise ManifestRefused(f"pack {p}: part_ids do not match parts or repeat")
+        for k in ("queue_sha256", "sample_sha256", "admission_digest"):
+            if not HEX64.fullmatch(str(v.get(k) or "")):
+                raise ManifestRefused(f"pack {p}: {k} is not sha256")
+    both = set(packs) & set(m.get("excluded") or {})
+    if both:
+        raise ManifestRefused(f"packs both built and excluded: {sorted(both)}")
+    if m["totals"] != {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values())}:
+        raise ManifestRefused("totals do not match the packs")
+    return m
+
+
+def load(path, expected_digest=None):
+    """Load and validate. expected_digest is the TRUSTED launch input (sha256 of the manifest file); a manifest that hashes to anything else is refused."""
+    raw = Path(path).read_bytes()
+    if expected_digest is not None and sha256_bytes(raw) != expected_digest:
+        raise ManifestRefused(f"{path}: file sha256 {sha256_bytes(raw)[:12]} is not the trusted {str(expected_digest)[:12]}")
+    return validate(json.loads(raw.decode("utf-8")))
+
+
+def _admission_module():
+    sys.path.insert(0, str(REGISTRY))
+    import admission
+    return admission
+
+
+def _stream_module():
+    sys.path.insert(0, str(PIPELINE))
+    import stream_v1
+    return stream_v1
+
+
+def validate_pack_content(pack, c, expected=None):
+    """Problems of one pack's queue, sealed admission and verify sample, with the real validators. With `expected` (a manifest pack entry) the
+    admission digest, part ids and worker class must also equal the manifest's."""
+    admission, stream = _admission_module(), _stream_module()
+    problems = []
+    if not (c["queue"] and c["admission"] and c["sample"]):
+        return [f"{pack}: missing queue, admission or verify sample"]
+    try:
+        adm = json.loads(c["admission"].decode("utf-8"))
+        if adm.get("schema") != admission.SCHEMA or admission.manifest_digest(adm) != adm.get("digest") or not adm.get("parts"):
+            raise admission.AdmissionRefused("not a sealed admission manifest with a matching digest")
+        parts = queue_lines(c["queue"])
+        if not parts:
+            raise admission.AdmissionRefused("empty queue")
+        admission.check_queue(parts, adm, stream._pack_of)
+        if {stream._pack_of(x["part"]) for x in parts} != {pack}:
+            raise admission.AdmissionRefused("the queue holds parts of another pack")
+        if sorted(adm["parts"]) != sorted(x["part"] for x in parts):
+            raise admission.AdmissionRefused("the admission lists parts the queue does not hold, or the reverse")
+        if expected is not None:
+            if adm["digest"] != expected["admission_digest"]:
+                raise admission.AdmissionRefused("admission digest differs from the manifest's")
+            if sorted(x["part"] for x in parts) != expected["part_ids"]:
+                raise admission.AdmissionRefused("queue part ids differ from the manifest")
+            if pack_class(parts) != expected["class"]:
+                raise admission.AdmissionRefused("worker class differs from the manifest")
+    except (admission.AdmissionRefused, ManifestRefused, ValueError, KeyError) as e:
+        return [f"{pack}: {e}"]
+    with tempfile.TemporaryDirectory() as td:
+        q, s = Path(td) / "queue.jsonl", Path(td) / "verify_sample.json"
+        q.write_bytes(c["queue"])
+        s.write_bytes(c["sample"])
+        r = subprocess.run([sys.executable, "-I", str(PIPELINE.parent.parent / "01-data-a" / "pipeline" / "verify_sample.py"), "check", "--sample", str(s), "--queue", str(q)],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            problems.append(f"{pack}: verify sample check failed: {(r.stderr or r.stdout).strip()[:160]}")
+    return problems
+
+
+def check_bundle(manifest, region, bundle_path):
+    """Problems of one bundle against the manifest. Reuses the real validators: admission.load rules (digest + sealed parts), admission.check_queue
+    (every part carries the digest, is admitted, and its record equals the admitted record), and the verify sample's own check."""
+    problems = []
+    try:
+        listed, content = read_bundle(bundle_path)
+    except (ManifestRefused, tarfile.TarError, OSError) as e:
+        return [f"{bundle_path}: {e}"]
+    want = {p for p, v in manifest["packs"].items() if v["region"] == region}
+    if len(set(listed)) != len(listed):
+        problems.append(f"{bundle_path}: PACKS.txt lists a pack twice")
+    for p in sorted(want - set(listed)):
+        problems.append(f"{p}: required by the manifest, absent from the {region} bundle")
+    for p in sorted(set(listed) - want):
+        problems.append(f"{p}: in the {region} bundle, not in the manifest for this region")
+    if sha256_file(bundle_path) != manifest["control_sha256"][region]:
+        problems.append(f"{bundle_path}: sha256 is not the manifest's control_sha256 for {region}")
+    for p in sorted(want & set(listed)):
+        v, c = manifest["packs"][p], content[p]
+        if not (c["queue"] and c["admission"] and c["sample"]):
+            problems.append(f"{p}: missing queue, admission or verify sample")
+            continue
+        if sha256_bytes(c["queue"]) != v["queue_sha256"]:
+            problems.append(f"{p}: queue.jsonl is not the manifest's queue (stale or changed)")
+            continue
+        if sha256_bytes(c["sample"]) != v["sample_sha256"]:
+            problems.append(f"{p}: verify_sample.json is not the manifest's sample")
+        problems += validate_pack_content(p, c, expected=v)
+    return problems
+
+
+def check(manifest, bundles):
+    problems = []
+    for region in REGIONS:
+        if region not in bundles:
+            problems.append(f"no {region} bundle given")
+            continue
+        problems += check_bundle(manifest, region, bundles[region])
+    return problems
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("compile")
+    c.add_argument("--run-id", required=True)
+    c.add_argument("--caps", required=True)
+    c.add_argument("--east", required=True)
+    c.add_argument("--west", required=True)
+    c.add_argument("--code-commit", required=True)
+    for k in IDENTITIES:
+        if k != "caps_sha256":
+            c.add_argument("--" + k.replace("_", "-"), required=True)
+    c.add_argument("--exclude", action="append", default=[], metavar="PACK=REASON")
+    c.add_argument("--out", required=True)
+    k = sub.add_parser("check")
+    k.add_argument("--manifest", required=True)
+    k.add_argument("--trusted-sha256", help="the trusted sha256 of the manifest file (a launch input)")
+    k.add_argument("--east", required=True)
+    k.add_argument("--west", required=True)
+    d = sub.add_parser("digest")
+    d.add_argument("file")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "compile":
+            excl = dict(x.split("=", 1) for x in a.exclude)
+            ids = {k: getattr(a, k) for k in IDENTITIES if k != "caps_sha256"}
+            m = compile_manifest(a.run_id, a.caps, {"east": a.east, "west": a.west}, ids, a.code_commit, excl)
+            Path(a.out).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            print(f"{a.out}: {m['totals']['packs']} packs, {m['totals']['parts']} parts, digest {m['digest'][:12]}, file sha256 {sha256_file(a.out)}")
+            return 0
+        if a.cmd == "check":
+            m = load(a.manifest, a.trusted_sha256)
+            problems = check(m, {"east": a.east, "west": a.west})
+            for p in problems[:50]:
+                print("PROBLEM", p)
+            print("RUN_MANIFEST_CHECK", "FAIL" if problems else "PASS")
+            return 1 if problems else 0
+        print(sha256_file(a.file))
+        return 0
+    except (ManifestRefused, OSError, ValueError) as e:
+        print(f"refused: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
