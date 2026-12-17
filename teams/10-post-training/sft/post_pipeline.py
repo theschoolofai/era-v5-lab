@@ -13,7 +13,10 @@ Each stage is a command that already exists; this file only runs them in order, 
      Ids are unique across the sets. Anything left out is listed there with its reason.
 
 A rerun does only what is missing. A set is not converted again when its record is for the same dictionary and encoder, its row
-checks passed, its rerun was deterministic and every part file still has the sha256 the record names. A shard folder that already holds
+checks passed, its rerun was deterministic, every part file still has the sha256 the record names, and the record's decision,
+generator model, licence and source still equal the set's row in the licence table (a set that is `excluded` or gone from the table now is
+not reused). A record with no pipeline note was made outside this command and its row limit is unknown: it is converted again unless
+`--adopt-records` says to take it as a full conversion. A shard folder that already holds
 exactly these inputs under these pins is kept; a shard folder that holds anything else stops the run, and nothing in it is deleted.
 A set that fails is named in the manifest and no shards are cut that run: a release that silently lacks a set is worse than no release.
 
@@ -22,7 +25,8 @@ cross-set prompt dedup (`prompt_dedup.py` reads the parts if that is wanted). Sh
 
 `W/pipeline.manifest` holds the pins, each set's status, counts and hashes, and the release summary. Ids, counts and hashes only, no text.
 One run at a time per work folder: nothing locks it. A run with `--max-rows` is a test run: its records are never reused by a run without it
-(and the manifest says `max_rows`). Only the `sft` role is handled: RL prompts and DPO pairs are other record formats (spec section 3).
+(and the manifest says `max_rows`). Run it first with `--max-rows` over the whole set list and the final dictionary, read the manifest, and only
+then convert in full. Only the `sft` role is handled: RL prompts and DPO pairs are other record formats (spec section 3).
 """
 
 from __future__ import annotations
@@ -31,7 +35,6 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -85,9 +88,48 @@ def parts_dir(work: Path, set_id: str) -> Path:
     return work / "converted" / set_id
 
 
-def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: str, max_rows=None) -> list[str]:
+LICENCE_KEYS = ("decision", "generator_model", "licence", "source")
+_CONVERT = None
+
+
+def _convert():
+    """`convert.py`, loaded once and only when a record is checked: the licence rule has one home, and this file does not copy it."""
+    global _CONVERT
+    if _CONVERT is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("g10_convert_pipeline", HERE / "convert.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["g10_convert_pipeline"] = mod
+        spec.loader.exec_module(mod)
+        _CONVERT = mod
+    return _CONVERT
+
+
+def current_licence(set_id: str) -> dict:
+    """The set's Stage 1 row of `licences/licence_table.md` as `convert.py` reads it now; a set that is not in the table raises KeyError."""
+    try:
+        return _convert().licence_row(set_id)
+    except SystemExit:
+        raise KeyError(set_id) from None
+
+
+def licence_problems(rec: dict, set_id: str) -> list[str]:
+    """Why a stored record no longer matches the licence table: the converter refuses a set that is not `allowed` or `TSAI reserves`, and so must a reuse."""
+    try:
+        row = current_licence(set_id)
+    except KeyError:
+        return ["the set is not in the Stage 1 licence table now"]
+    try:
+        _convert().check_allowed(row)
+    except SystemExit:
+        return [f"the licence table now says decision {row['decision']!r}"]
+    return [f"the record's {k} differs from the licence table now" for k in LICENCE_KEYS if rec.get(k) != row.get(k)]
+
+
+def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: str, max_rows=None, adopt: bool = False) -> list[str]:
     """Why the stored full record of `set_id` cannot be reused (empty list: it can). Reads the part files to check their sha256.
-    A record with no `.pipeline.json` next to it is taken as a full conversion (made by hand with `sft_v1_records.py full`)."""
+    A record with no `.pipeline.json` next to it was made outside this command (by hand with `sft_v1_records.py full`): the converter's record
+    does not carry the row limit, so it is reused only when `adopt` says to take it as a full conversion."""
     path = record_path(work, set_id)
     if not path.is_file():
         return ["no record"]
@@ -99,6 +141,8 @@ def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: s
         return ["the record is not an object"]
     problems = []
     stored = None
+    if not limit_path(work, set_id).is_file() and not adopt:
+        problems.append("no pipeline note: made outside this command, so its row limit is unknown (--adopt-records takes it as a full conversion)")
     if limit_path(work, set_id).is_file():
         try:
             note = json.loads(limit_path(work, set_id).read_text(encoding="utf-8"))
@@ -121,6 +165,7 @@ def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: s
         problems.append("the row checks did not pass")
     if rec.get("deterministic_rerun") is False:
         problems.append("the rerun was not deterministic")
+    problems += licence_problems(rec, set_id)
     if not (isinstance(rec.get("rows_out"), int) and not isinstance(rec["rows_out"], bool) and rec["rows_out"] > 0):
         problems.append("no rows_out")
     if not (isinstance(rec.get("tokenizer_sha256"), str) and len(rec["tokenizer_sha256"]) == 64):
@@ -158,7 +203,8 @@ def convert_command(set_id: str, a, work: Path) -> list[str]:
 def do_set(set_id: str, a, work: Path, runner=None) -> dict:
     """Stage 1 for one set. Returns its manifest entry; never raises for a failed conversion (the entry says what failed)."""
     entry = {"set": set_id}
-    problems = record_problems(work, set_id, a.expect_dictionary_sha, a.expect_encoder_sha, a.max_rows)
+    adopt = bool(getattr(a, "adopt_records", False))
+    problems = record_problems(work, set_id, a.expect_dictionary_sha, a.expect_encoder_sha, a.max_rows, adopt)
     if not problems:
         entry["status"] = "reused"
     else:
@@ -173,7 +219,7 @@ def do_set(set_id: str, a, work: Path, runner=None) -> dict:
         if record_path(work, set_id).is_file():                 # the converter wrote a new record: the note is rewritten for it
             note = {"max_rows": a.max_rows, "record_sha256": ps.sha256_file(record_path(work, set_id))}
             limit_path(work, set_id).write_text(json.dumps(note, sort_keys=True) + "\n", encoding="utf-8")
-        problems = record_problems(work, set_id, a.expect_dictionary_sha, a.expect_encoder_sha, a.max_rows)
+        problems = record_problems(work, set_id, a.expect_dictionary_sha, a.expect_encoder_sha, a.max_rows, adopt)
         if problems:
             entry.update(status="failed", failed_at="record_check", detail="; ".join(problems)[:400])
             return entry
@@ -189,7 +235,7 @@ def stage_files(work: Path, entries: list[dict]) -> list[Path]:
 
 
 def cut_release(entries: list[dict], a, work: Path) -> dict:
-    """Stage 2. Returns the release summary for the manifest. Cuts into `<final>.tmp` and renames it, so an interrupted cut leaves no half folder."""
+    """Stage 2. Returns the release summary for the manifest. `cut_records` stages the cut in `<final>.tmp` and renames it, so an interrupted cut leaves no half folder."""
     tokenizers = {e["tokenizer_sha256"] for e in entries}
     if len(tokenizers) != 1:
         raise PipelineError(f"the sets' records carry {len(tokenizers)} different tokenizer_sha256 values; every set must use one dictionary")
@@ -209,13 +255,9 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
             raise PipelineError(f"{final} exists and does not hold exactly these inputs under these pins; move it away or give another --name (nothing was deleted)")
         release, reused = have, True
     else:
-        tmp = final.with_name(final.name + ".tmp")
-        if tmp.exists():
-            shutil.rmtree(tmp)          # our own half-written cut of an earlier run
         final.parent.mkdir(parents=True, exist_ok=True)
-        release = cut.cut_records(files, tmp, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha,
-                                  encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens)
-        os.replace(tmp, final)
+        release = cut.cut_records(files, final, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha,
+                                  encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens, dictionary_dir=a.dictionary_dir)
         reused = False
     expected = sum(e["rows_out"] for e in entries)
     if release["records_in"] != expected:
@@ -270,6 +312,7 @@ def main(argv=None) -> int:
     ap.add_argument("--max-rows", type=int, help="stop each set after this many selected rows (a test run of the whole chain)")
     ap.add_argument("--budget-gb", type=float, help="per-set output budget of the converter (its default applies when not given)")
     ap.add_argument("--global-budget-gb", type=float, help="budget over every set under the work folder (its default applies when not given)")
+    ap.add_argument("--adopt-records", action="store_true", help="reuse a record that has no pipeline note (made by hand with sft_v1_records.py full) as a full conversion; its row limit is unknown")
     ap.add_argument("--max-tokens", type=int, default=cut.DEFAULT_MAX_TOKENS, help="tokens per shard (default %(default)s)")
     ap.add_argument("--name", default="post", help="shard folder and shard name prefix (default %(default)s)")
     return run(ap.parse_args(argv))
