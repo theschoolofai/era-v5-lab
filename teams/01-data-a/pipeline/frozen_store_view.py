@@ -248,7 +248,7 @@ def main(argv=None):
         vocab_differs = recorded_vocab and any(recorded_vocab.get(k) != vocab[k] for k in ("tokenizer_sha256", "dictionary_sha256"))
         try:
             pins, no_loader = loader_pins(a.view, a.split), None
-        except ImportError as e:  # no trainer environment here: the vocabulary pins need no torch, so they are still printed (#2261)
+        except ImportError as e:  # Team 6's loader did not import here: the vocabulary pins do not need it, so they are still printed (#2261)
             pins, no_loader = None, e
         except (ViewError, ValueError, FileNotFoundError, sl.StoreLayoutError) as e:
             print(f"REFUSED: {type(e).__name__}: {e}", file=sys.stderr)
@@ -262,8 +262,8 @@ def main(argv=None):
             print(f"PROBLEM: the pins differ from FROZEN.json's vocabulary_pins {recorded_vocab}")
             return 1
         if no_loader is not None:
-            print(f"REFUSED: ImportError: {no_loader}; the loader pins need the trainer environment (torch), "
-                  "the tokenizer and dictionary pins above do not", file=sys.stderr)
+            print(f"REFUSED: ImportError: {no_loader}; the loader pins need Team 6's loader, which did not import here. "
+                  "The tokenizer and dictionary pins above do not need it", file=sys.stderr)
             return 2
         return 0
     notes = []
