@@ -1,0 +1,26 @@
+Static audit (the speed rule's grep) on the lines this change adds to code files, main 33f1b039 to this branch.
+
+== teams/08-monitoring/metrics_logger/composition.py, added lines
+> - `indic_share`: the share of the batch's tokens that Team 02's fixed 8% of every batch covers: native-script Indic
+>   plus the translated packs (`ind-<lang>-sangraha-s`, #212). TSAI ruled on 28 Nov that the translated packs count
+>   inside the 8% (`teams/02-data-b/mix/indic_share_v2.md`), and Team 06's loader holds all of them at 8%. Romanised
+>   Indic documents do not count. The native-only share is `lane_share_tokens["indic"]`.
+> INDIC_SHARE_LANES = ("indic", "indic_translated")  # the lanes inside Team 02's 8% (TSAI, 28 Nov)
+>         "indic_share": sum(totals["tokens"].get(lane, 0.0) for lane in INDIC_SHARE_LANES) / all_tokens,
+
+== teams/08-monitoring/alarms/alarms.py, added lines
+>   8. indic_share (page): the mean Indic share, native plus translated (`indic_share`, composition.py), of the last
+>                         "detail": (f"Indic share {mean * 100:.2f}% over the last {self.indic_window} batches "
+>                     help="Indic share target (native plus translated) for indic_share on --jsonl (default 0.08)")
+
+== teams/05-architecture/harness/week2/mixture_source.py, added lines
+>     of the Indic share (native plus the translated `ind-<lang>-sangraha-s` packs, as in Team 2's 8%)."""
+>         - indic_share: native plus translated Indic tokens / all real tokens of the batch; lane_share_tokens and
+>           lane_share_bytes: {lane: share}. From the loader's own composition(n) (tokens and target bytes per pack), each
+>           pack's lane from the loader's pack tables, through Team 8's batch_composition, so the definitions are theirs.
+
+== the grep on those added lines
+6:>         "indic_share": sum(totals["tokens"].get(lane, 0.0) for lane in INDIC_SHARE_LANES) / all_tokens,
+
+One hit, the one added line that runs per step: the pattern matches `all_tokens`. Its generator loops over the 2 lanes of INDIC_SHARE_LANES (2 dict lookups per batch), not over documents or tokens. The other added lines are docstrings, a constant and message text.
+e2e_loader_to_alarm.py is a job-log driver: its loop is one iteration per batch, as a trainer's is.

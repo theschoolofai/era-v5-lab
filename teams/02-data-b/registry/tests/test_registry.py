@@ -49,8 +49,8 @@ def test_v3_pk008_route_ready_and_admitted_source_ready_are_separate_and_a_sourc
                      ("nvidia/nemotron-cc-math-v1", "math-nemotron-cc-math")):
         r = rows[ds]
         assert r["status"] == "READY" and r["active"] == "yes" and r["admitted_packs"] == pack   # checksums from the Hub, test-scale cap set by Rohan
-    r = rows["huggingfacefw/finephrase"]                                                          # route ready, but no positive cap: not admitted
-    assert r["status"] == "READY" and r["active"] == "no" and not r["admitted_packs"] and "no positive cap" in r["admission_blockers"]
+    r = rows["huggingfacefw/finephrase"]                                                          # 15 Dec: the 10T caps file gives it a positive cap, so it is admitted
+    assert r["status"] == "READY" and r["active"] == "yes" and r["admitted_packs"] == "en-finephrase" and not r["admission_blockers"]
     assert rows["huggingfacefw/fineweb-edu"]["active"] == "yes" and rows["huggingfacefw/fineweb-edu"]["admitted_packs"] == "en-fineweb-edu"
 
 
@@ -61,6 +61,7 @@ def test_v3_pk008_the_preflight_refuses_an_active_row_with_no_admitted_pack(tmp_
     rd = list(csv.DictReader(src.open(encoding="utf-8", newline="")))
     bad = next(r for r in rd if r["dataset_id"] == "huggingfacefw/finephrase")
     bad["active"] = "yes"
+    bad["admitted_packs"] = ""      # an active row with no admitted pack (finephrase has an admitted pack since the 10T caps of 15 Dec)
     p = tmp_path / "r.csv"
     with p.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, list(rd[0]))
@@ -75,7 +76,7 @@ def test_v3_the_registry_admission_columns_agree_with_the_real_admission_gate():
     import csv
     import admission
     import build_registry as br
-    caps = H.parent / "supply" / "source_list_v1_caps_1t.csv"
+    caps = H.parent / "supply" / "source_list_v1_caps_10t.csv"
     rows = {r["dataset_id"]: r for r in csv.DictReader((H / "source_registry_v1.csv").open(encoding="utf-8", newline=""))}
     files = {}
     for f in sorted((H.parent / "supply").glob("source_list_v1_files*.csv")):

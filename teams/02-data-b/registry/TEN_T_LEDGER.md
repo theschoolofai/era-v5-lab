@@ -1,14 +1,14 @@
 # 10T ledger (authority: 10T total across all stages; supersedes every 24T setting)
-Unit: native indic3 non-padding processed tokens (dictionary 12940ddad79d...). Emitted tokens are counted per stage in the stage manifest, not inferred from supply.
+Unit (Rohan, 15 Dec 2026: "use approx count measured using p1536"): approximate p1536 tokens, measured on the sources; the caps files use the same unit. Processed tokens of the final dictionary (indic3, 12940ddad79d..., without padding) are counted per stage in the stage manifest, not inferred from supply; indic3 packs the same text into fewer tokens, so the two counts differ and the stage manifest says by how much.
 | Stage | Ceiling (T) |
 |---|---:|
-| D1 | 8.30 |
+| D1 | 8.29 |
 | D2 | 1.50 |
 | D3 | 0.15 |
-| Post-training (SFT, preference, RL) | 0.05 |
+| Post-training (SFT, preference, RL) | 0.06 |
 | Total | 10.00 |
 Indic share is a fixed 8% of every batch. Reported separately and never added to the ceiling: unique kept records and families, repeated exposures per source (epoch cap enforced per source, not by averaging supply), supervised or action targets, and rollout, reference and reward compute.
-Archived: all earlier 24T plans. Status: DRAFT until Rohan confirms the unit.
+Archived: all earlier 24T plans. Status: unit confirmed by Rohan on 15 Dec 2026; post-training ceiling 0.06T (Rohan: "may be 60B is ok"), taken from D1 so the total stays 10.00T.
 
 Measured ledger (supply, not consumption): `python3 token_ledger.py --store <store root> --ledger TEN_T_LEDGER.md` reads the done receipts `<store>/done/<part>.json` and the shard manifests they list in `outputs` (size and sha256 checked; the receipt's tokens must equal the manifests'). A manifest no receipt lists is not counted, and a shard id committed twice for one split is refused. Splits stay apart: the headline is the train supply, validation is listed under `splits`. `doc_count` is reported as physical records; unique documents stay empty until deduplicated ids support them. A pack's stage comes from the stage ids (D1, D2, D3, SFT, RL, DPO) in the registry text; several ids give a combined key with no ceiling. `--consumed-csv` takes one `pack,tokens` row per pack (a repeated pack is refused).
 

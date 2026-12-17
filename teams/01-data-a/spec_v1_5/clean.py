@@ -263,8 +263,8 @@ SCOPE = {
     "DB-B4-007": frozenset({"ind-ta-sangraha-v"}),  # indic B4, medicine 340
     "DB-B4-006": frozenset({"ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v"}),  # indic B4, medicine 342
     "DB-C6-001": frozenset({"ind-te-sangraha-v"}),  # indic C6, medicine 364
-    "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "de-fw2", "en-dclm", "en-finepdfs-edu", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "es-fw2", "fr-fw2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-nemotron-cc-math", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared E3, medicine 365
-    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "de-fw2", "en-dclm", "en-finepdfs-edu", "en-finephrase", "en-fineweb-edu", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "es-fw2", "fr-fw2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-nemotron-cc-math", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o"}),  # shared F1, medicine 366
+    "DA-E3-005": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-ifm-code-reasoning", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-nemotron-spec-v1-1", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "de-fw2", "en-dclm", "en-dolma3-longmino-mix", "en-dolma3-longmino-pool", "en-finepdfs-edu", "en-finephrase", "en-fineweb-edu", "en-nemotron-spec-v1-2", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "es-fw2", "fr-fw2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-nemotron-cc-math", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o", "stem-nemotron-spec-v1"}),  # shared E3, medicine 365
+    "DA-F1-007": frozenset({"cadj-commits", "cadj-notebooks", "cadj-stackexchange", "code-cpp", "code-go", "code-ifm-code-reasoning", "code-java", "code-js-ts", "code-ling-coder-sqa", "code-nemotron-cc-code", "code-nemotron-code-v2", "code-nemotron-spec-v1-1", "code-opc-annealing", "code-python", "code-rust", "code-stack-v3", "code-swallow-code-v2", "de-fw2", "en-dclm", "en-dolma3-longmino-mix", "en-dolma3-longmino-pool", "en-finepdfs-edu", "en-finephrase", "en-fineweb-edu", "en-nemotron-spec-v1-2", "en-nemotroncc", "en-nemotroncc-synth", "en-smollm-cosmopedia-v2", "es-fw2", "fr-fw2", "ind-as-fw2", "ind-as-indiccorp", "ind-as-sangraha-s", "ind-as-sangraha-u", "ind-as-sangraha-v", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-brx-fw2", "ind-brx-indiccorp", "ind-brx-sangraha-v", "ind-doi-fw2", "ind-doi-indiccorp", "ind-doi-sangraha-v", "ind-gom-fw2", "ind-gom-indiccorp", "ind-gom-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mai-fw2", "ind-mai-indiccorp", "ind-mai-sangraha-v", "ind-ml-fw2", "ind-mni-fw2", "ind-mni-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-ne-fw2", "ind-ne-indiccorp", "ind-ne-sangraha-s", "ind-ne-sangraha-u", "ind-ne-sangraha-v", "ind-or-fw2", "ind-pa-fw2", "ind-pa-indiccorp", "ind-pa-sangraha-s", "ind-pa-sangraha-u", "ind-pa-sangraha-v", "ind-sa-fw2", "ind-ta-fw2", "ind-ta-sangraha-s", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "math-nemotron-cc-math", "math-open-web-math", "math-swallow-math-v2", "sci-finepdfs", "sci-pes2o", "stem-nemotron-spec-v1"}),  # shared F1, medicine 366
     "f1_rule.py": frozenset({"cadj-commits", "code-cpp", "code-go", "code-java", "code-js-ts", "code-python", "code-rust", "ind-bn-fw2", "ind-bn-sangraha-v", "ind-gu-fw2", "ind-hi-fw2", "ind-hi-hplt", "ind-hi-indiccorp", "ind-hi-sangraha-s", "ind-hi-sangraha-v", "ind-kn-fw2", "ind-kn-sangraha-s", "ind-kn-sangraha-v", "ind-mr-fw2", "ind-mr-sangraha-v", "ind-sa-fw2", "ind-ta-sangraha-v", "ind-te-fw2", "ind-te-sangraha-s", "ind-te-sangraha-v", "math-finemath", "math-megamath", "sci-finepdfs"}),  # the shared F1, spec_v1/tools/f1_rule.py: code, math, sci, indic packs, and e-mail addresses only on cadj-commits, last
 }
 
@@ -589,8 +589,11 @@ def _code_e1_001():
     SOURCE = "code-go"  # pack whose medicine this came from
     import re
 
+    # #1952: [^\S\n]* in place of \s*, and the second one only after a comment opener. So the pattern no longer splits a
+    # run of blank lines (about n**3 / 6 steps), or a long line of spaces, every way. It finds the same files: a match
+    # across blank lines also matches from the marker's own line, and only whether _GEN.search() finds a match is used.
     _GEN = re.compile(
-        r"(?im)^\s*(?://|/\*|\*)?\s*(?:"
+        r"(?im)^[^\S\n]*(?:(?://|/\*|\*)[^\S\n]*)?(?:"
         r"code generated\b|"
         r"auto-?generated|"
         r"由\w*自动生成|"
@@ -2628,10 +2631,19 @@ def _english_d3_003():
             v = _LATIN[c] = unicodedata.name(c, "").split(" ")[0] == "LATIN"
         return v
 
+    _ASCII_LETTERS = bytes(range(65, 91)) + bytes(range(97, 123))  # A-Z a-z: the only ASCII characters str.isalpha() accepts
+
     def d3(t):
         """Delete lines whose letters are mostly non-Latin (CJK, Cyrillic, Hangul, Devanagari ...) in an English document."""
         def foreign(l):
             if l.isascii():  # an ASCII letter is always Latin, so an ASCII line is never foreign
+                return False
+            # Speed only, same result (Team 1, 12 Dec 2026): a non-Latin letter is a non-ASCII character, so a line with
+            # N non-ASCII characters and A ASCII letters has at most N non-Latin letters among at least A + (non-Latin)
+            # letters. "More than half non-Latin" needs non-Latin > A, so N <= A can never be foreign. Both counts are
+            # made in C; the per-letter loop below runs only on the lines this cannot settle.
+            a = l.encode("ascii", "ignore")
+            if len(l) - len(a) <= len(a) - len(a.translate(None, _ASCII_LETTERS)):
                 return False
             letters = [c for c in l if c.isalpha()]
             return len(letters) >= 3 and sum(not _latin(c) for c in letters) / len(letters) > 0.5
@@ -8326,9 +8338,18 @@ def _indic_db_a6_019():
         r"\(यिद्दीश[ः:][ \t]*[\u0400-\u04ff]"
     )
 
+    @cache
+    def _cyrillic_char():
+        # Speed only, same result (Team 1, 12 Dec 2026): every character whose Unicode name starts with CYRILLIC, the test
+        # the loop below makes per character. Built once per process, on first use.
+        return re.compile("[" + "".join(re.escape(chr(cp)) for cp in range(0x110000)
+                                        if unicodedata.name(chr(cp), "").split(" ", 1)[0] == "CYRILLIC") + "]")
+
     def medicine_a6(text):
         if _yiddish_cyrillic.search(text):
             return True
+        if not _cyrillic_char().search(text):  # no CYRILLIC character anywhere, so no word below can hold one: the loop finds nothing
+            return False
         for match in _words.finditer(text):
             scripts = {
                 unicodedata.name(char, "").split(" ", 1)[0]
@@ -9686,7 +9707,10 @@ def _indic_db_d4_012():
             if run >= 8:
                 return True
         if len(words) >= 200:
-            top = max(words.count(w) for w in set(words) if len(w) > 2)
+            # #1952: max() of nothing raised on 200 or more words none over 2 characters. Such a page has no long repeated
+            # word, so it is kept. Counter also counts the page once, where words.count(w) read it again for every word.
+            from collections import Counter
+            top = max(Counter(w for w in words if len(w) > 2).values(), default=0)
             return top / len(words) > 0.15
         return False
 
@@ -14641,6 +14665,7 @@ _PIPELINES = {
 _FAMILY = {pack: family for family, rules in _PIPELINES.items() for make in rules for pack in SCOPE[_ID[make]]}  # pack_id -> family
 _FAMILY.update({'cadj-commits': 'code-adjacent'})  # no rules of their own: only the shared F1 (e-mail addresses)
 _FAMILY.update({'cadj-notebooks': 'code-adjacent', 'cadj-stackexchange': 'code-adjacent', 'ind-ml-fw2': 'indic', 'ind-or-fw2': 'indic', 'ind-ta-fw2': 'indic', 'ind-ta-sangraha-s': 'indic', 'ind-pa-indiccorp': 'indic', 'ind-as-indiccorp': 'indic', 'ind-ne-indiccorp': 'indic', 'ind-mai-indiccorp': 'indic', 'ind-gom-indiccorp': 'indic', 'ind-doi-indiccorp': 'indic', 'ind-brx-indiccorp': 'indic', 'code-swallow-code-v2': 'code', 'code-opc-annealing': 'code', 'math-swallow-math-v2': 'math', 'sci-pes2o': 'sci', 'ind-as-fw2': 'indic', 'ind-brx-fw2': 'indic', 'ind-doi-fw2': 'indic', 'ind-gom-fw2': 'indic', 'ind-mai-fw2': 'indic', 'ind-mni-fw2': 'indic', 'ind-ne-fw2': 'indic', 'ind-pa-fw2': 'indic', 'ind-as-sangraha-s': 'indic', 'ind-as-sangraha-u': 'indic', 'ind-as-sangraha-v': 'indic', 'ind-brx-sangraha-v': 'indic', 'ind-doi-sangraha-v': 'indic', 'ind-gom-sangraha-v': 'indic', 'ind-mai-sangraha-v': 'indic', 'ind-mni-sangraha-v': 'indic', 'ind-ne-sangraha-s': 'indic', 'ind-ne-sangraha-u': 'indic', 'ind-ne-sangraha-v': 'indic', 'ind-pa-sangraha-s': 'indic', 'ind-pa-sangraha-u': 'indic', 'ind-pa-sangraha-v': 'indic', 'code-ling-coder-sqa': 'code', 'code-stack-v3': 'code', 'en-finephrase': 'english', 'en-smollm-cosmopedia-v2': 'english', 'math-open-web-math': 'math', 'math-nemotron-cc-math': 'math', 'en-finepdfs-edu': 'english', 'code-nemotron-code-v2': 'code', 'code-nemotron-cc-code': 'code', 'fr-fw2': 'english', 'de-fw2': 'english', 'es-fw2': 'english'})  # registered, no medicine of their own: only the shared cards run on them
+_FAMILY.update({'code-ifm-code-reasoning': 'code', 'en-dolma3-longmino-mix': 'english', 'en-dolma3-longmino-pool': 'english', 'stem-nemotron-spec-v1': 'math', 'code-nemotron-spec-v1-1': 'code', 'en-nemotron-spec-v1-2': 'english'})  # registered 16 Dec 2026 (D2/D3 pack batch), no medicine of their own: only the shared cards run on them
 _SHARED = (_shared_e3_005, _shared_f1_007,)  # the shared cards, after the shared F1
 
 

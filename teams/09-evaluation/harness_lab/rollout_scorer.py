@@ -21,9 +21,10 @@ teams/10-post-training/results/lab5_rollout_check.md) and so writes <role>.score
 - Each file is scored by eval_watcher.py's run_scorer: its own process (own process group on Linux), --timeout, output
   in <check dir>/team9_scorer_logs/. Every score waits for the GPU slot lock that the watchers on this GPU take (give
   the same --slot-lock; it has no default), so a rollout score and a checkpoint score never load two models on one GPU.
-- Restartable. minibench_lab.py writes its score file atomically, and a file counts as done when its model_revision, rule and
-  step match the request, so a restart skips it. A failed file is retried up to --max-attempts times per weights
-  sha256; a redone step has new weights and starts again. One job per check folder (OS lock, released when the
+- Restartable. minibench_lab.py writes its score file atomically, and a file counts as done when its model_revision, step,
+  rule, profile and tokenizer_sha256 match this job, so a restart skips it, while a quick or other-tokenizer score is
+  scored again. A failed file is retried up to --max-attempts times per weights sha256; a redone step has new weights and
+  starts again. One job per check folder (OS lock, released when the
   process dies, also on SIGKILL).
 - Every file gets one row in <check dir>/team9_scorer.jsonl: status, seconds, slot wait and the queue left. Statuses:
   scored, refused (sha256 differs from the request), failed, gave_up, no_weights (removed before it was scored).
@@ -76,16 +77,21 @@ def file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def scores(path: Path, sha256: str, step: int, rule: str) -> bool:
-    """True when the score file exists and scores these weights at this step under this rule (a file without `rule` is lab)."""
+def scores(path: Path, sha256: str, step: int, rule: str, profile: str, tokenizer_sha256: str) -> bool:
+    """True when the score file exists and scores these weights at this step under this rule, profile and tokenizer.
+
+    A file without `rule` is lab (as #1467 has it). A file without `profile` or `tokenizer_sha256` is not done: no earlier
+    value exists to read it as, so it is scored once more and the new file carries both keys.
+    """
     try:
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
-    return doc.get("model_revision") == sha256 and doc.get("step") == step and doc.get("rule", "lab") == rule
+    return (doc.get("model_revision") == sha256 and doc.get("step") == step and doc.get("rule", "lab") == rule
+            and doc.get("profile") == profile and doc.get("tokenizer_sha256") == tokenizer_sha256)
 
 
-def find_jobs(check_dirs: list[Path], rule: str) -> tuple[list[Job], list[Job]]:
+def find_jobs(check_dirs: list[Path], rule: str, profile: str, tokenizer_sha256: str) -> tuple[list[Job], list[Job]]:
     """(files to score, files whose weights are gone without a score), oldest step first across folders."""
     todo, gone = [], []
     for order, root in enumerate(check_dirs):
@@ -98,7 +104,7 @@ def find_jobs(check_dirs: list[Path], rule: str) -> tuple[list[Job], list[Job]]:
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue   # not exported yet, being redone, or not a request rollout_check.py wrote
             for job in jobs:
-                if not scores(job.out, job.sha256, job.step, rule):
+                if not scores(job.out, job.sha256, job.step, rule, profile, tokenizer_sha256):
                     (todo if job.weights.is_file() else gone).append(job)
     rank = lambda j: (j.step, j.order, ROLE_ORDER.get(j.role, 2), j.role)  # noqa: E731
     return sorted(todo, key=rank), sorted(gone, key=rank)
@@ -171,14 +177,14 @@ class Scorer:
             self.slot.release()
         if code != 0:
             raise RuntimeError(f"minibench_lab.py exit {code}" + (" (timeout)" if code == ew.TIMEOUT_CODE else ""))
-        if not scores(job.out, job.sha256, job.step, self.a.rule):
-            raise ValueError("the score file does not name these weights, this step and this rule")
+        if not scores(job.out, job.sha256, job.step, self.a.rule, self.a.profile, self.a.tokenizer_sha256):
+            raise ValueError("the score file does not name these weights, this step, rule, profile and tokenizer")
         return seconds, waited
 
     def pass_once(self) -> bool:
         """Score every file waiting now. False when a file failed, was refused or was given up."""
         ok = True
-        todo, gone = find_jobs(self.dirs, self.a.rule)
+        todo, gone = find_jobs(self.dirs, self.a.rule, self.a.profile, self.a.tokenizer_sha256)
         for job in gone:
             if job.key() not in self.attempts:
                 self.attempts[job.key()] = self.a.max_attempts + 1

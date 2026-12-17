@@ -1,0 +1,28 @@
+{
+ "datasets": {
+  "argilla/ultrafeedback-binarized-preferences-cleaned": {
+   "sha": "770076f077c4c5e298498fa32f804857f46d5134"
+  },
+  "Skywork/Skywork-Reward-Preference-80K-v0.2": {
+   "sha": "9757870d81894c90216e92536bad48f41475d5d0"
+  },
+  "nvidia/HelpSteer3": {
+   "sha": "f6d145777bcbde96137596340fab89793acd1031"
+  },
+  "Intel/orca_dpo_pairs": {
+   "sha": "624952e3f420ae18d88b31977ee2ea436c833abb"
+  },
+  "argilla/distilabel-math-preference-dpo": {
+   "sha": "440a59870da94a4c252c8f0031e7412cd1dfe3f2"
+  },
+  "Anthropic/hh-rlhf": {
+   "sha": "09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa"
+  },
+  "berkeley-nest/Nectar": {
+   "sha": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06"
+  },
+  "nvidia/HelpSteer2": {
+   "sha": "990b2711a36180dd19d9c94b8627844866f8982a"
+  }
+ }
+}
