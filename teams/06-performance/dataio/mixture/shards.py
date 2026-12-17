@@ -208,7 +208,8 @@ def lock_shard(bin_path: Path, wait: bool) -> tuple:
 
 
 def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "size",
-               cache: Path | None = None, *, dictionary_sha256: str, wait: bool = True) -> Shard | None:
+               cache: Path | None = None, *, dictionary_sha256: str, wait: bool = True,
+               marked_only: bool = False) -> Shard | None:
     """One shard-v1 manifest and its files, checked. Raises ValueError naming the shard and the check that failed.
     `dictionary_sha256` is required: the manifest and the .bin header slots 3-10 must both name it.
     With a cache folder, the costly checks (every doc ends with EOS; with verify full, the .bin sha256) run once per
@@ -217,12 +218,14 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
     dictionary checks are cheap (the manifest and the 1,024-byte header) and run at every start, and so do the index
     checks (#1948: no document of its EOS alone).
     With a cache folder and verify full, the shard is locked while it is checked, so ranks that start together do not
-    check it twice: the others wait for its marker. wait False does not wait: None when another rank is checking it."""
+    check it twice: the others wait for its marker. wait False does not wait: None when another rank is checking it.
+    marked_only: None, and nothing hashed, when the .bin sha256 is still to be checked (verify full, no marker)."""
     with contextlib.ExitStack() as held:                # unlocks when the checks are over, passed or not
-        return _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256, wait, held)
+        return _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256, wait, marked_only, held)
 
 
-def _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256, wait, held) -> Shard | None:
+def _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256, wait, marked_only,
+                held) -> Shard | None:
     if verify not in VERIFY:
         raise ValueError(f"verify={verify!r}: one of {VERIFY}")
     check_sha256(dictionary_sha256, "shards.dictionary_sha256")
@@ -274,6 +277,8 @@ def _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256
                          st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
         marker = Path(cache) / "verified" / f"{sid}-{key}"
     checked = marker is not None and marker.exists()
+    if marked_only and verify == "full" and not checked:
+        return None
     if verify == "full" and marker is not None and not checked:
         lock, busy = lock_shard(bin_path, wait)
         if busy:
@@ -404,11 +409,23 @@ def read_shards(roots, tokenizer_sha256: str, eos_id: int, split: str = "train",
     """The checked shards of one split under the roots, sorted by shard_id. Other splits are left out. Every shard
     (of every split) must name `dictionary_sha256` and one shared `encoder_sha256`.
     `threads` shards are checked at once. With a cache folder and verify full, ranks that start together split the work:
-    each one checks the shards no other rank is checking, then waits for the rest."""
+    each one checks the shards no other rank is checking, then waits for the rest.
+    Threads are for hashing only: the small checks of a marked shard are Python, and threads make those slower. So marked
+    shards are read one after another up to the first one that needs its .bin hashed; a restart on a full cache uses no
+    thread at all."""
+    if verify != "full":
+        threads = 1
     paths = find_manifests(roots)
     read = partial(read_shard, tokenizer_sha256=tokenizer_sha256, eos_id=eos_id, verify=verify, cache=cache,
                    dictionary_sha256=dictionary_sha256)
-    shards = _each(partial(read, wait=False), paths, threads)
+    shards = []
+    if threads > 1 and cache is not None:
+        for p in paths:
+            s = read(p, marked_only=True)
+            if s is None:
+                break
+            shards.append(s)
+    shards += _each(partial(read, wait=False), paths[len(shards):], threads)
     busy = [i for i, s in enumerate(shards) if s is None]
     for i, s in zip(busy, _each(read, [paths[i] for i in busy], threads)):
         shards[i] = s

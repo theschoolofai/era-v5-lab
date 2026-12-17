@@ -223,8 +223,9 @@ as with null, and the composition log's notes say so.
 by the ranks of the node (torchrun's `LOCAL_WORLD_SIZE`). With `index_cache_dir` and `verify: full`, ranks that start
 together on an empty cache also split the work: a rank locks the shard it checks (an `flock` on the `.bin`, nothing is
 written), the others go on with other shards and then wait for its mark. So each payload is hashed once per node, also
-at the first start. A lock ends with its process, so a rank that dies does not block the others. Without a cache folder,
-every rank still checks every shard itself.
+at the first start. A lock ends with its process, so a rank that dies does not block the others. Threads only help where
+a `.bin` is hashed, so shards that have their mark are read one after another, and a restart on a full cache takes as
+long as without the setting. Without a cache folder, every rank still checks every shard itself.
 
 ## 5. When something is wrong
 

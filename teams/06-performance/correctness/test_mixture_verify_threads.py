@@ -6,7 +6,8 @@ every shard, because a marker is only there once a check has ended. What must ho
   - a damaged shard is refused as before, with the same error, and gets no marker;
   - ranks (real processes) that start together on an empty cache hash each payload once between them;
   - a rank that dies or fails while it checks a shard does not block the others: they check it themselves;
-  - without a cache, or where a file cannot be locked, every rank checks every shard itself.
+  - without a cache, or where a file cannot be locked, every rank checks every shard itself;
+  - threads are used only when a .bin is to be hashed: a restart on a full cache, or verify: size, starts none.
 
   cd teams/06-performance/correctness && python -m pytest test_mixture_verify_threads.py -q
 """
@@ -144,6 +145,27 @@ def test_a_failure_stops_the_shards_not_started_yet():
     with pytest.raises(ValueError, match="item 3"):
         sh._each(fn, list(range(200)), 4)
     assert {0, 1, 2, 3} <= set(ran) and len(ran) < 50
+
+
+@posix_only
+def test_threads_start_only_at_the_first_shard_to_hash(corpus, tmp_path, monkeypatch):
+    asked, real = [], sh._each
+    monkeypatch.setattr(sh, "_each", lambda fn, items, threads: asked.append((len(items), threads)) or real(fn, items, threads))
+    cache = tmp_path / "cache"
+    want = read(corpus.root, cache, 4)
+    assert asked == [(TRAIN_SHARDS, 4), (0, 4)]                              # empty cache: every shard on the threads
+    asked.clear()
+    seen = count_hashes(monkeypatch)
+    assert read(corpus.root, cache, 4) == want and seen["bins"] == []
+    assert asked == [(0, 4), (0, 4)]                                         # full cache: nothing left for them
+    gone = sorted((cache / "verified").iterdir())[5]
+    gone.unlink()
+    asked.clear()
+    assert read(corpus.root, cache, 4) == want and seen["bins"] == [gone.name.rsplit("-", 1)[0] + ".bin"]
+    assert asked == [(TRAIN_SHARDS - 5, 4), (0, 4)]                          # from the first one without its mark
+    asked.clear()
+    sh.read_shards([corpus.root], P1536_SHA256, EOS_ID, verify="size", dictionary_sha256=DICT_SHA256, threads=4)
+    assert asked == [(TRAIN_SHARDS, 1), (0, 1)]                              # nothing to hash
 
 
 # ---- ranks that start together: real processes ----------------------------------------------------------------------
