@@ -178,6 +178,13 @@ def forward_cached(lm, ids: torch.Tensor, caches: list[dict], start: int) -> tor
 
 
 @no_grad()
+def max_gap(a: torch.Tensor, b: torch.Tensor) -> float:
+    """Max |a - b| of two logit tensors. Two equal infinite logits are no gap: Team 5's KAS head gives a repeated id the logit -inf (#2055), and
+    -inf - -inf is nan, which would fail a correct reload or decode. A nan that is not two equal infinities stays a nan, and so does an
+    infinite gap (-inf against a finite logit)."""
+    return float(torch.where(a == b, torch.zeros_like(a), (a - b).abs()).max())
+
+
 def parity(lm, ids: torch.Tensor, split: int) -> float:
     """Max |logit difference| between Team 5's full forward and prefill(ids[:, :split]) + one-token steps."""
     check_supported(lm)
@@ -186,7 +193,7 @@ def parity(lm, ids: torch.Tensor, split: int) -> float:
     outs = [lm.head(forward_cached(lm, ids[:, :split], caches, 0)).float()]
     for t in range(split, ids.shape[1]):
         outs.append(lm.head(forward_cached(lm, ids[:, t:t + 1], caches, t)).float())
-    return float((torch.cat(outs, 1) - full).abs().max())
+    return max_gap(torch.cat(outs, 1), full)
 
 
 def _next_token(lm, h, temperature, generator, valid_vocab=None):
@@ -319,11 +326,11 @@ def parity_many(lm, rows: list[list[int]], steps: int) -> float:
         pos = (off.new_tensor(lens) + t)[:, None]
         got.append(lm.head(forward_rows(lm, nxt, caches, width + t, pos, key_ok, max_pos=width + steps)).float())
     got = torch.cat(got, 1)  # [R, width + steps, V]; row i's real positions start at off[i]
-    worst = 0.0
+    gaps = []
     for i, r in enumerate(rows):
         full = lm(torch.tensor([r], device=dev), torch.ones(1, len(r), dtype=torch.bool, device=dev)).float()[0]
-        worst = max(worst, float((got[i, int(off[i]):] - full).abs().max()))
-    return worst
+        gaps.append(max_gap(got[i, int(off[i]):], full))
+    return float(torch.tensor(gaps).max())   # not max(0.0, gap): Python's max drops a nan, so a broken decode read as 0.0
 
 
 @no_grad()
