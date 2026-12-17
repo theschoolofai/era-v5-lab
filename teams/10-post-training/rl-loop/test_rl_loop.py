@@ -197,7 +197,9 @@ def _smoke(config: str, tmp_path, **train_overrides):
 
 def test_smoke_tiny_olmoe_heldout_reward_rises_with_the_router_frozen(tmp_path):
     for algo in grpo.ALGOS:  # a loop, not parametrize: this repo's pr-guard flags "+@pytest..." lines as emails
-        s = _smoke("smoke_tiny_olmoe.yaml", tmp_path / algo, algo=algo)
+        # CISPO needs smaller updates to sustain learning on the tiny OLMoE fixture.
+        overrides = {"lr": 0.001} if algo == "cispo" else {}
+        s = _smoke("smoke_tiny_olmoe.yaml", tmp_path / algo, algo=algo, **overrides)
         assert s["router_unchanged"], algo
         # starts near 1/16. With the batched sampler (5 Nov) the gains over seeds 1234 and 7 were +0.39 to +0.53,
         # except dr_grpo on seed 7 at +0.107, so +0.1 is the bar but that case is close to it
