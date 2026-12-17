@@ -19,18 +19,19 @@
 |---|---|
 | `harness/week2/kas_v2.py` | `KASHead.dropped_correction()` draws the row mask (as before: one `[V, 1]` mask, inverted dropout, none in eval). `forward(hidden, correction=None)` uses a given correction, else draws one, so every other caller is unchanged. |
 | `harness/train_week2.py`, `scored_ntp_loss` | With chunks: draws the correction once, before the chunks, and passes it into each checkpointed chunk. That is the same draw, from the same RNG state, as the one-piece path, and the backward recompute draws none. A dense (`nn.Linear`) head is unchanged. |
-| `harness/train_week2.py`, `head_chunk_size` | `run.head_chunk: auto` with `run.head_chunk_budget_mb`. **chunk = budget ÷ (vocabulary × 4 bytes)**, rounded down to a multiple of 64; the KAS head scores in fp32 whatever the autocast. The trainer prints the chosen value and records it in the manifest (`head_chunk`). A budget below 64 positions is refused. |
+| `harness/train_week2.py`, `head_chunk_size` | `run.head_chunk: auto` with `run.head_chunk_budget_mb`. **chunk = budget ÷ (vocabulary × 4 bytes × copies)**, rounded down to a multiple of 64; the KAS head scores in fp32 whatever the autocast. `copies` counts the `[positions, V]` fp32 tensors one chunk holds at its peak (#2050). It is the head's `CHUNK_COPIES`: 8 for the KAS head, 4 for a dense head. Before #2050 it was 1, the scores alone. The trainer prints the chosen value and records it in the manifest (`head_chunk`). A budget below 64 positions is refused. |
 | `harness/week2/config.py` | Accepts `head_chunk: auto` only with a budget > 0, and refuses a budget without `auto`. |
 
-Example for p1536 (131,072 units, 512 KiB of scores per position):
+Example for p1536 (131,072 units, 512 KiB of scores per position), with the KAS head's 8 copies (4 MiB per position at the peak):
 
 | `head_chunk_budget_mb` | Chunk |
 |---|---|
-| 512 | 1,024 (the screens' hand-set value) |
-| 100 | 192 |
-| 31 | refused (fewer than 64 positions) |
+| 4,096 | 1,024 (the screens' hand-set value) |
+| 2,048 | 512 |
+| 512 | 128 |
+| 255 | refused (fewer than 64 positions) |
 
-**The budget covers the scores tensor only.** The head's working set per chunk is a few tensors of that size (scores, logits, their gradients), so a budget of about a quarter of the free memory is a safe start.
+**The budget covers the chunk's peak** (#2050). Before, it covered the scores tensor alone. So 512 MB gave 1,024 positions, and the real peak was several times the budget. Team 4 counted 8 live `[positions, V]` tensors in one KAS chunk's forward, recompute and backward. On a CPU, process memory grows by about 5 such tensors. The KAS head uses the larger count until a GPU measurement replaces it (`KASHead.CHUNK_COPIES`). The trainer's `auto` line names the expected peak in MB. KE2 measured the peak on #2077 (CPU, `torch.profiler`): a KAS training chunk of n positions holds about (4n + 150) x V x 4 bytes. That is 4 copies per position plus a fixed part, mostly the `[V, 64]` correction after row dropout and its gradients. With 8 per position the fixed part fits even at the smallest chunk of 64 positions (406 against 512 positions' worth). If a GPU measurement lowers `CHUNK_COPIES` toward 4, the fixed part needs its own term in the formula.
 
 ## Evidence
 
@@ -42,7 +43,7 @@ Example for p1536 (131,072 units, 512 KiB of scores per position):
 | `test_the_rng_after_a_chunked_step_is_the_one_piece_steps` | The random numbers after a step do not depend on the chunk size (one draw either way) |
 | `test_bf16_autocast_matches_within_bf16_tolerance` | Under CPU autocast bf16, with dropout on, chunks match the one-piece loss and gradients (rtol/atol 2e-2) |
 | `test_bf16_on_cuda` | The same on CUDA (runs where a GPU is present) |
-| `BudgetTests` (3) | 512 MB → 1,024 and 100 MB → 192; always a multiple of 64; under 64 positions refused; config rules |
+| `BudgetTests` (5) | With 1 copy, 512 MB → 1,024 and 100 MB → 192. With the head's copies (#2050), 512 MB → 128 with 8 and 256 with 4. Always a multiple of 64. Under 64 positions is refused, and the message names the copies. `KASHead.CHUNK_COPIES` is 8, a dense head counts 4. Config rules |
 | Earlier tests (3) | fp32, dropout off: unchanged and still passing |
 | Without the fix | Per-chunk masks: loss 65.42 vs 65.36 one piece; the dropout test fails |
 

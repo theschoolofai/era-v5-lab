@@ -153,9 +153,12 @@ def test_dashboard_reads_data_run_parts_only_and_is_private():
         for b in boxes[i + 1:]:
             assert not (a[0] < b[0] + b[2] and b[0] < a[0] + a[2] and a[1] < b[1] + b[3] and b[1] < a[1] + a[3]), (a, b)
     sqls = [t["rawSql"] for p in d["panels"] for t in p.get("targets", [])]
-    assert len(sqls) == 11
-    for s in sqls:
+    assert len(sqls) == 12
+    for s in sqls[:-1]:
         assert "data_run_parts FINAL WHERE run_id IN ($data_run)" in s
+    assert "run_events FINAL WHERE run_id IN ($data_run) AND kind = 'alarm'" in sqls[-1]   # panel 13: the data-run alarms
+    for rule in ("part_overdue", "data_part_failed", "worker_no_event"):
+        assert f"'alarm.{rule}'" in sqls[-1]
     titles = {p["title"] for p in d["panels"]}
     for need in ("Parts claimed", "Parts done", "Parts failed", "Bytes in", "Tokens out"):
         assert need in titles
@@ -210,3 +213,28 @@ def test_panels_on_clickhouse():
         assert res[12] == []
     finally:
         _ch(f"ALTER TABLE data_run_parts DELETE WHERE run_id = '{run}' SETTINGS mutations_sync = 2")
+
+
+@pytest.mark.skipif(not _ch_up(), reason="ClickHouse server is not reachable on 127.0.0.1:8123")
+def test_alarm_panel_on_clickhouse():
+    """Panel 13: the three data-run alarms as r1_rules.py prints them and load_run_events.py loads them."""
+    sys.path.insert(0, str(TEAM / "clickhouse"))
+    from load_run_events import alarm_row, ensure_table, insert_rows
+    ensure_table()
+    run = f"test-datarun-al-{uuid.uuid4().hex[:8]}"
+    hits = [{"step": None, "metric": "p1", "rule": "part_overdue", "severity": "page", "value": 31.0,
+             "detail": "data part p1 attempt 1 has run for 31 s (limit 30 s), last at stage downloaded"},
+            {"step": None, "metric": "p2", "rule": "data_part_failed", "severity": "page", "value": 2,
+             "detail": "data part p2 failed 2 times (limit 2)"},
+            {"step": None, "metric": "worker_w9", "rule": "worker_no_event", "severity": "page", "value": 20.0,
+             "detail": "worker w9 has written no event since the watch began, 20 s ago (limit 20 s)"},
+            {"step": 5, "metric": "loss_ntp", "rule": "spike_score", "severity": "page", "value": 9.0, "detail": "x"}]
+    try:
+        insert_rows([alarm_row(h, run) for h in hits])
+        sql = next(p for p in _dash()["panels"] if p["id"] == 13)["targets"][0]["rawSql"].replace("$data_run", f"'{run}'")
+        rows = [json.loads(x) for x in _ch(sql + " FORMAT JSONEachRow").strip().splitlines()]
+        assert [(r["rule"], r["part or worker"]) for r in rows] == [
+            ("data_part_failed", "p2"), ("part_overdue", "p1"), ("worker_no_event", "worker_w9")]   # not the loss spike
+        assert rows[1]["message"].startswith("data part p1 attempt 1 has run for 31 s")
+    finally:
+        _ch(f"ALTER TABLE run_events DELETE WHERE run_id = '{run}' SETTINGS mutations_sync = 2")

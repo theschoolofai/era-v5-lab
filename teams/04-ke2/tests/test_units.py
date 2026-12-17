@@ -171,10 +171,26 @@ class MethodTests(UnitFixture):
             self.assertEqual(b"".join(plain.bytes[i, : plain.lengths[i]].tobytes() for i in a),
                              b"".join(backoff.bytes[i, : backoff.lengths[i]].tobytes() for i in b))
 
+    def install_until_cleanup(self, settings):
+        """install() patches Team 5's harness process-wide, since one process runs one arm (run_units.py). Other test
+        files run after this one in the same session (test_arch49m.py builds Team 5's KASHead), so everything it
+        patches is put back when the test ends."""
+        import train_week2
+        from week2 import artifacts as artifacts_module
+        from week2 import kas_v2
+
+        for module, name in ((kas_v2, "KASHead"), (kas_v2, "initialize_prior"), (artifacts_module, "Artifacts"),
+                             (train_week2, "Artifacts"), (train_week2, "load_runtime")):
+            self.addCleanup(setattr, module, name, getattr(module, name))
+        releases = train_week2.TOKENIZER_RELEASES   # week2.artifacts' dict: install() adds a key to it
+        saved = dict(releases)
+        self.addCleanup(lambda: (releases.clear(), releases.update(saved)))
+        return install(settings, train_module=train_week2)
+
     def test_install_sets_the_vocabulary_from_the_table(self):
         import train_week2
 
-        install(self.settings(), train_module=train_week2)
+        self.install_until_cleanup(self.settings())
         cfg = train_week2.load_runtime(SMOKE_ARM)
         self.assertEqual(cfg["model"]["vocab_size"], self.base_size + len(NEW))
         self.assertIn("units", train_week2.TOKENIZER_RELEASES)
@@ -187,13 +203,36 @@ class MethodTests(UnitFixture):
         from week2.model import LanguageModel
 
         s = self.settings()
-        install(s, train_module=train_week2)
+        self.install_until_cleanup(s)
         cfg = train_week2.load_runtime(SMOKE_ARM)
         cfg["model"]["kas_tok_dropout"] = 0.1
         rows, lengths = s.vocab.table()
         model = LanguageModel(cfg["model"], torch.from_numpy(rows), torch.from_numpy(lengths.astype(np.int64)))
         self.assertEqual(type(model.head).__name__, "KASHeadUnits")
         self.assertEqual(model.head.tok_dropout, 0.1)
+
+
+class InstallCleanupTests(unittest.TestCase):
+    """The tests that call install() leave Team 5's harness as shipped. When they did not, test_arch49m.py, run after
+    this file in one session, built the units head instead of KASHead and failed 27 tests."""
+
+    def test_the_tests_that_install_put_team5s_harness_back(self):
+        import train_week2
+        from units import methods
+        from week2 import artifacts as artifacts_module
+        from week2 import config, kas_v2
+
+        names = ("test_install_sets_the_vocabulary_from_the_table", "test_installed_head_takes_the_model_dropout_key")
+        result = unittest.TestResult()
+        unittest.TestSuite(MethodTests(name) for name in names).run(result)
+        self.assertEqual(result.testsRun, 2)
+        self.assertTrue(result.wasSuccessful(), result.failures + result.errors)
+        self.assertIs(kas_v2.KASHead, methods._KAS_HEAD)
+        self.assertEqual(kas_v2.initialize_prior.__module__, "week2.kas_v2")
+        self.assertIs(artifacts_module.Artifacts, methods._ARTIFACTS)
+        self.assertIs(train_week2.Artifacts, methods._ARTIFACTS)
+        self.assertIs(train_week2.load_runtime, config.load_runtime)
+        self.assertNotIn("units", train_week2.TOKENIZER_RELEASES)
 
 
 class EndToEnd(UnitFixture):

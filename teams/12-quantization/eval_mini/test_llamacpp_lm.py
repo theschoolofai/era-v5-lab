@@ -119,6 +119,7 @@ def test_logprobs_not_shifted():   # pytest entry point
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
+    print("guard start", Path(sys.argv[1]).name, flush=True)   # a log is appended to: marks where this run begins
     fails = check(sys.argv[1])
     for f in fails:
         print("FAIL", f)
