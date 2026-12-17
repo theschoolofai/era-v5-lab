@@ -196,6 +196,7 @@ class TrainerReadsHeldoutShardsTests(unittest.TestCase):
         lengths = np.ones(len(byte_rows), dtype=np.int16)
         if vocab is not None:                           # a dictionary's size: part 1's refusal applies to the text
             cfg["model"].update(vocab_size=vocab, head_mode="kas_v2", ke_max_pos=32)
+            cfg["run"]["head_chunk"] = 64   # a dictionary run must set it (#2118)
             byte_rows, lengths = np.zeros((vocab, 32), dtype=np.uint8), np.ones(vocab, dtype=np.int16)
         encoded = []
         artifacts = SimpleNamespace(
