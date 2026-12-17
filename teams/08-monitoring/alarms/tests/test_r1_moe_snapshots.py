@@ -88,7 +88,8 @@ def test_main_passes_bounds_and_indic_options_and_learns_the_gap(tmp_path, monke
     assert r1_rules.main(["--metrics", str(metrics), "--once", "--no-notify", "--bound", "loss_ntp::2.5",
                           "--indic-target", "0.1", "--indic-window", "20"]) == 0
     m = built["w"].monitor
-    assert m.bounds == {"loss_ntp": (None, 2.5)} and m.indic_target == 0.1 and m.indic_window == 20
+    assert m.bounds == {"loss_ntp": (None, 2.5), "update_weight_ratio": (None, 1e-2)}   # plus DEFAULT_BOUNDS
+    assert m.indic_target == 0.1 and m.indic_window == 20
     assert (m.moe_gap_steps, m.moe_patience) == (EVERY, 20)
     out = [json.loads(l) for l in capsys.readouterr().out.splitlines() if l.startswith("{")]
     assert {h["rule"] for h in out} >= {"moe_routing", "static_bound"}
