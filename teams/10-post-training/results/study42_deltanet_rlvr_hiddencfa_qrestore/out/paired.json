@@ -1,0 +1,136 @@
+{
+  "code_vs_base": {
+    "Muon_RLVR_Unfilt_FS_36B": {
+      "diff": 0.0,
+      "ci_lo": -0.03125,
+      "ci_hi": 0.03125,
+      "gained": 4,
+      "lost": 5,
+      "n": 64
+    },
+    "Muon_RLVR_Unfilt_FS_QRestore_36B": {
+      "diff": -0.00390625,
+      "ci_lo": -0.03125,
+      "ci_hi": 0.0234375,
+      "gained": 5,
+      "lost": 5,
+      "n": 64
+    },
+    "Muon_RLVR_Unfilt_FS_HiddenCFA_lam2_36B": {
+      "diff": 0.0234375,
+      "ci_lo": -0.01171875,
+      "ci_hi": 0.05859375,
+      "gained": 7,
+      "lost": 4,
+      "n": 64
+    }
+  },
+  "niah_vs_base": {
+    "Muon_RLVR_Unfilt_FS_36B": {
+      "diff": 0.0,
+      "ci_lo": 0.0,
+      "ci_hi": 0.0,
+      "gained": 0,
+      "lost": 0,
+      "n": 32
+    },
+    "Muon_RLVR_Unfilt_FS_QRestore_36B": {
+      "diff": 0.0,
+      "ci_lo": 0.0,
+      "ci_hi": 0.0,
+      "gained": 0,
+      "lost": 0,
+      "n": 32
+    },
+    "Muon_RLVR_Unfilt_FS_HiddenCFA_lam2_36B": {
+      "diff": 0.0,
+      "ci_lo": 0.0,
+      "ci_hi": 0.0,
+      "gained": 0,
+      "lost": 0,
+      "n": 32
+    }
+  },
+  "forgetting_vs_base": {
+    "Muon_RLVR_Unfilt_FS_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 30,
+      "gained_problems": 4,
+      "lost_problems": 5,
+      "hard_gained_ge2": 1,
+      "hard_forgot_ge2": 1
+    },
+    "Muon_RLVR_Unfilt_FS_QRestore_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 29,
+      "gained_problems": 5,
+      "lost_problems": 5,
+      "hard_gained_ge2": 0,
+      "hard_forgot_ge2": 1
+    },
+    "Muon_RLVR_Unfilt_FS_HiddenCFA_lam2_36B": {
+      "base_solved_ge3": 30,
+      "arm_solved_ge3": 31,
+      "gained_problems": 7,
+      "lost_problems": 4,
+      "hard_gained_ge2": 2,
+      "hard_forgot_ge2": 0
+    }
+  },
+  "pairwise": {
+    "Muon_RLVR_Unfilt_FS_36B__vs__Muon_RLVR_Unfilt_FS_QRestore_36B": {
+      "code": {
+        "diff": 0.00390625,
+        "ci_lo": -0.0234375,
+        "ci_hi": 0.03515625,
+        "gained": 4,
+        "lost": 5,
+        "n": 64
+      },
+      "niah": {
+        "diff": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 0,
+        "n": 32
+      }
+    },
+    "Muon_RLVR_Unfilt_FS_36B__vs__Muon_RLVR_Unfilt_FS_HiddenCFA_lam2_36B": {
+      "code": {
+        "diff": -0.0234375,
+        "ci_lo": -0.05078125,
+        "ci_hi": 0.0,
+        "gained": 2,
+        "lost": 7,
+        "n": 64
+      },
+      "niah": {
+        "diff": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 0,
+        "n": 32
+      }
+    },
+    "Muon_RLVR_Unfilt_FS_QRestore_36B__vs__Muon_RLVR_Unfilt_FS_HiddenCFA_lam2_36B": {
+      "code": {
+        "diff": -0.02734375,
+        "ci_lo": -0.0625,
+        "ci_hi": 0.00390625,
+        "gained": 2,
+        "lost": 7,
+        "n": 64
+      },
+      "niah": {
+        "diff": 0.0,
+        "ci_lo": 0.0,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 0,
+        "n": 32
+      }
+    }
+  }
+}
