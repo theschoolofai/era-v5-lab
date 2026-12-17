@@ -7,7 +7,7 @@ pin and against its own digest, then checks every fetched archive against the id
   verify_release.py manifest --file M --trusted-sha256 S --region east|west
   verify_release.py archives --file M --code code.tgz --control control.tgz --dictionary dict.tgz --region east|west
   verify_release.py env --file M --region east|west                    # shell `export` lines for the identities the worker scripts read
-  verify_release.py runtime --file M --requirements code/teams/01-data-a/pipeline/requirements_worker_top1m.txt
+  verify_release.py runtime --file M --requirements code/teams/01-data-a/pipeline/requirements_worker_top1m.lock.txt
 
 Exit 0: all checks passed. Exit 1: a mismatch (the line says which). A node that exits 1 here must record the failure and shut down; it must not go on.
 """
