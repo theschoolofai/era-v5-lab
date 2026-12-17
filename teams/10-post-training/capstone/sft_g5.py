@@ -649,6 +649,9 @@ def _derive_prompt_len(r: dict, path) -> int:
     return first
 
 
+FINAL_DICTIONARY_BASE_ROWS = 131_072   # Team 1's audit ("Duplicate rows"): the 85,488 repeated ids are learned, forced and Indic rows, all at this id or above; every id below is a base row
+
+
 def head_first_ids(lm):
     """[V] int64 numpy: for every id, the first id whose byte row is the same, as Team 5's head holds it (#2055, TSAI's ruling of 17 Dec), or
     None when no row repeats an earlier one (p1536) or the head has no such rule (a dense head). Read from the model that computes the loss,
@@ -657,15 +660,22 @@ def head_first_ids(lm):
     return None if first is None else first.detach().cpu().numpy()
 
 
-def map_repeated_ids(rows: list[dict], first, marker_ids=()) -> dict:
+def map_repeated_ids(rows: list[dict], first, marker_ids=(), protected_below: int = 0) -> dict:
     """Write every repeated id of the rows' `input_ids` as its first id, in place (#2055). The encoder writes the higher of two ids with the
     same bytes (Team 1's audit, "Duplicate rows"), the head gives a repeated id no logit, and a target still written as one gives an infinite
     loss. `input_ids` are the inputs and, shifted, the targets, so one mapping covers both; `loss_mask`, `turns` and every length stay as they
     are (the mapping is one id for one id). Called on the rows of either route, the file's or a shard's. A chat marker that is itself a repeated
-    id stops the run: it would train a different marker than the one the renderer writes. Returns what it changed."""
+    id stops the run: it would train a different marker than the one the renderer writes. So does any id below `protected_below` that maps to another
+    id (every special id, chat marker, FIM id and reserved id is a base row, and none of them is repeated), which covers all of them at once; it applies to
+    a table with rows above that base, as the final dictionary has, and not to a smaller one (p1536, a stand-in). Returns what it changed."""
     import numpy as np
     from week2.repeated_ids import to_first_ids
 
+    if protected_below and len(first) > protected_below:
+        low = np.flatnonzero(first[:protected_below] != np.arange(protected_below))
+        if low.size:
+            raise SystemExit(f"{low.size} id(s) below {protected_below}, the base rows, map to another id (the first are {low[:5].tolist()}): a base row "
+                             "is never a repeated row, so this table is not the dictionary's; stopping before any row is rewritten")
     moved = [m for m in marker_ids if m is not None and 0 <= m < len(first) and first[m] != m]
     if moved:
         raise SystemExit(f"chat marker id(s) {moved} repeat the bytes of a lower id ({[int(first[m]) for m in moved]}): mapping them would "
@@ -961,7 +971,8 @@ def _train(args) -> dict:
             raise SystemExit(f"no rows fit block_size {cap}")
     first_ids = head_first_ids(lm)   # #2055: a repeated id is read as its first id, on either route, before anything uses the rows
     repeated = None if first_ids is None else map_repeated_ids(
-        train_rows + eval_rows, first_ids, [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES])
+        train_rows + eval_rows, first_ids, [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES],
+        protected_below=FINAL_DICTIONARY_BASE_ROWS)
     if args.team7_ckpt_remote:
         for split, rows in (("train", train_rows), ("eval", eval_rows)):  # Team 7's probe reads the first row of each
             if len(rows[0]["input_ids"]) < 2:

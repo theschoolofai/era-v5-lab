@@ -6,6 +6,7 @@ a repeated id, and a target the head cannot score gives an infinite loss. `sft_g
 after both routes have loaded them. Here:
 
 - the helper writes the first id, touches nothing else in a row, and stops on a chat marker that is itself a repeated id;
+- a table in which an id below the base rows maps to another id is refused whole (every special id, chat marker, FIM id and reserved id is a base row);
 - a model whose head has no such rule (p1536, a dense head) trains exactly as before, and its resume key does not change;
 - a run on rows with repeated ids saves the model a run on the hand-mapped rows saves, and not the model it saves without the rule;
 - the rule is part of the resume key, and the report says what was changed;
@@ -236,3 +237,42 @@ def _eval_records(codec, n):
         rec["split"] = "eval"
         out.append(rec)
     return out
+
+
+def test_an_id_below_the_base_rows_that_maps_stops_the_run_before_any_row_is_written():
+    first = np.arange(300, dtype=np.int64)
+    first[250] = 100                                          # a repeated row above the base rows: fine
+    rows = [_row([1, 250, 3])]
+    sft_g5.map_repeated_ids(rows, first, [5], protected_below=200)
+    assert rows[0]["input_ids"] == [1, 100, 3]
+    first[150] = 100                                          # a base row that maps (a FIM id, a reserved id, ...): not this dictionary's table
+    first[7] = 2
+    first[199] = 4                                            # the last base row counts too
+    rows = [_row([1, 250, 3])]
+    with pytest.raises(SystemExit, match=r"3 id\(s\) below 200.*the first are \[7, 150, 199\]"):
+        sft_g5.map_repeated_ids(rows, first, [5], protected_below=200)
+    assert rows[0]["input_ids"] == [1, 250, 3]                # nothing was rewritten
+
+
+def test_the_base_rows_rule_applies_only_to_a_table_with_rows_above_the_base():
+    rows = [_row([1, 250, 3])]
+    got = sft_g5.map_repeated_ids(rows, FIRST, [5], protected_below=len(FIRST))      # as large as the base: no row above it
+    assert rows[0]["input_ids"] == [1, 150, 3] and got["ids_changed"] == 1
+    sft_g5.map_repeated_ids([_row([1, 2])], FIRST, [5], protected_below=1_000_000)  # smaller than the base (p1536, a stand-in)
+    sft_g5.map_repeated_ids([_row([1, 2])], FIRST, [5])                              # and the default is no base rows at all
+
+
+def test_the_final_dictionarys_base_rows_are_the_ones_team_1_names():
+    assert sft_g5.FINAL_DICTIONARY_BASE_ROWS == 131_072
+
+
+def test_run_protects_the_base_rows_of_the_table_the_head_holds(standin, monkeypatch):
+    low = FIRST.copy()
+    low[50] = 10                                              # an id below the base rows (here 100) maps
+    monkeypatch.setattr(sft_g5, "FINAL_DICTIONARY_BASE_ROWS", 100)
+    _with_rule(monkeypatch, low)
+    with pytest.raises(SystemExit, match=r"1 id\(s\) below 100"):
+        _run(standin, "refused", "full")
+    assert not (standin / "refused" / "model.safetensors").exists()                  # refused before any training
+    _with_rule(monkeypatch, FIRST)                            # the same base rows, a table that maps only above them
+    assert _run(standin, "allowed", "full")["repeated_ids"]["rows_changed"] > 0
