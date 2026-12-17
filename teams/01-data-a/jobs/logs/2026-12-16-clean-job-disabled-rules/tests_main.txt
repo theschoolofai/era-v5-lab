@@ -1,0 +1,24 @@
+The same folders in a copy of main 33f1b039 with test_clean_job_disabled_rules.py added (no .git).
+
+teams/01-data-a/dedup/tests                               123.4 s  594 passed in 122.62s (0:02:02)
+teams/01-data-a/jobs/2026-11-19-first-training/tests       16.8 s  59 passed in 16.17s
+teams/01-data-a/ke2/tests                                   2.1 s  141 passed in 1.72s
+teams/01-data-a/mix                                        59.2 s  230 passed, 4 skipped, 1 warning, 7 errors in 58.35s
+teams/01-data-a/mix/check/tests                             9.1 s  23 passed in 8.70s
+teams/01-data-a/mix/proxy/tests                            40.8 s  184 passed, 3 skipped, 1 warning in 39.00s
+teams/01-data-a/mix/results/d6_v1/scripts                   1.3 s  23 passed, 1 skipped in 0.95s
+teams/01-data-a/onboarding/tests                          114.3 s  723 passed, 43 subtests passed in 113.84s (0:01:53)
+teams/01-data-a/pipeline                                  521.7 s  4 failed, 1180 passed, 18 skipped, 12 warnings in 520.92s (0:08:40)
+teams/01-data-a/pipeline/tests                            466.4 s  4 failed, 1118 passed, 11 skipped, 10 warnings in 465.51s (0:07:45)
+teams/01-data-a/post_training/tests                        10.9 s  75 passed in 10.49s
+teams/01-data-a/quality/tests                               9.1 s  30 passed in 8.41s
+teams/01-data-a/shards/tests                             1228.4 s  747 passed, 4 skipped, 242 warnings in 1227.37s (0:20:27)
+teams/01-data-a/spec_v1_1/tests                            27.5 s  2050 passed, 26 subtests passed in 26.88s
+teams/01-data-a/spec_v1_3/tests                            36.1 s  2176 passed, 17 subtests passed in 35.65s
+teams/01-data-a/spec_v1_4/tests                             1.4 s  180 passed in 1.07s
+teams/01-data-a/spec_v1_5/tests                             5.4 s  156 passed in 5.09s
+teams/01-data-a/supply                                      0.3 s  no tests ran in 0.04s
+teams/01-data-a/tests/audit                                18.4 s  2 failed, 287 passed in 17.62s
+teams/01-data-a/tests/harmtest                              6.7 s  136 passed, 1 skipped in 6.28s
+teams/01-data-a/tests/spec_v1                              40.2 s  1925 passed in 39.65s
+teams/01-data-a/tests/tools                                 1.6 s  64 passed, 42 subtests passed in 0.65s

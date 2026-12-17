@@ -1,0 +1,35 @@
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py
+......                                                                   [100%]
+6 passed in 1.09s
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/pipeline/tests/test_clean_job.py
+140 passed, 10 warnings in 19.39s
+
+Every Team 1 test folder, one pytest call each, from the repository root, in a copy of this branch (main 33f1b039 + this
+change, no .git). Command per folder: python3 -m pytest -q -p no:cacheprovider --tb=line <folder>
+A parent folder (mix, pipeline) also runs its subfolders' tests, so those rows overlap.
+shards/tests hung in the first pass (no CPU for an hour, in its fake encoder server processes) and was stopped;
+the row is its rerun on its own, with -o faulthandler_timeout=600 (no test passed 10 minutes).
+
+teams/01-data-a/dedup/tests                               128.8 s  594 passed in 128.10s (0:02:08)
+teams/01-data-a/jobs/2026-11-19-first-training/tests       21.8 s  59 passed in 21.02s
+teams/01-data-a/ke2/tests                                   2.1 s  141 passed in 1.70s
+teams/01-data-a/mix                                        62.6 s  230 passed, 4 skipped, 1 warning, 7 errors in 60.77s (0:01:00)
+teams/01-data-a/mix/check/tests                             9.7 s  23 passed in 9.13s
+teams/01-data-a/mix/proxy/tests                            44.4 s  184 passed, 3 skipped, 1 warning in 42.06s
+teams/01-data-a/mix/results/d6_v1/scripts                   1.5 s  23 passed, 1 skipped in 1.05s
+teams/01-data-a/onboarding/tests                          127.9 s  723 passed, 43 subtests passed in 127.43s (0:02:07)
+teams/01-data-a/pipeline                                  559.3 s  1184 passed, 18 skipped, 12 warnings in 557.99s (0:09:17)
+teams/01-data-a/pipeline/tests                            474.1 s  1122 passed, 11 skipped, 10 warnings in 473.08s (0:07:53)
+teams/01-data-a/post_training/tests                        12.2 s  75 passed in 11.77s
+teams/01-data-a/quality/tests                               4.7 s  30 passed in 3.85s
+teams/01-data-a/spec_v1_1/tests                            26.9 s  2050 passed, 26 subtests passed in 26.40s
+teams/01-data-a/spec_v1_3/tests                            31.2 s  2176 passed, 17 subtests passed in 30.76s
+teams/01-data-a/spec_v1_4/tests                             1.4 s  180 passed in 1.10s
+teams/01-data-a/spec_v1_5/tests                             5.5 s  156 passed in 5.18s
+teams/01-data-a/supply                                      0.3 s  no tests ran in 0.04s
+teams/01-data-a/tests/audit                                18.5 s  2 failed, 287 passed in 17.86s
+teams/01-data-a/tests/harmtest                              6.6 s  136 passed, 1 skipped in 6.23s
+teams/01-data-a/tests/spec_v1                              40.9 s  1925 passed in 40.40s
+teams/01-data-a/tests/tools                                 1.0 s  64 passed, 42 subtests passed in 0.64s
+teams/01-data-a/shards/tests                             1318.1 s  747 passed, 4 skipped, 242 warnings in 1317.16s (0:21:57)

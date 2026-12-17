@@ -62,6 +62,11 @@ memory or on any environment variable. A cleaner without
 DROP_REASONS (the pinned spec v1.1 clean.py) gets reports exactly as before. When a cleaner error stops the part, its
 failure.json holds the reasons counted so far.
 
+Switched-off rules. A rule in the cleaner's DISABLED_RULES (cleaner v1.5 on; clean._run skips it) is not a rule that applies
+to a pack: it has no rule_counts entry in a part's report, no row in rule_counts.csv and none in rule_examples.csv. A part's
+report names the ones of its pack's scope under "disabled_rules", and job_summary.json names all of them. A cleaner without
+the set (v1.4 and earlier) gets reports and files exactly as before.
+
 Offline. Writes exclusively beneath ./out/. Train and heldout stay separate. No source text is printed or added to
 reports. The original clean.clean() and _run() execute; factories are wrapped only for counting. F2 is not part of this
 job. A pack the cleaner has no rules for is copied through with the status unsupported_passthrough, under the policy
@@ -472,8 +477,16 @@ class RuleCounter:
             clean._ID.update(original_ids)
 
 
+def disabled_rules(pack=None):
+    """The rules the cleaner switches off (DISABLED_RULES; none in a cleaner without it), sorted: all, or those of `pack`'s scope."""
+    off = getattr(clean, 'DISABLED_RULES', ())
+    return sorted(rid for rid in off if pack is None or pack in clean.SCOPE[rid])
+
+
 def applicable_rules(pack):
-    return [rid for rid in clean._RULE if pack in clean.SCOPE[rid]]
+    """The rules that run on `pack`'s documents, in the cleaner's order: its SCOPE has the pack, and it is not switched off."""
+    off = getattr(clean, 'DISABLED_RULES', ())
+    return [rid for rid in clean._RULE if pack in clean.SCOPE[rid] and rid not in off]
 
 
 def process_part(source, shard, output, batch_size, audit_samples=0, write_failure=True, text_hash=False, minhash=None):
@@ -582,11 +595,13 @@ def process_part(source, shard, output, batch_size, audit_samples=0, write_failu
                               url_column='url' in schema.names)
         signature = {'documents': record['documents'], 'code_documents': record['code_documents'],
                      'files': record['files']}
+    disabled = disabled_rules(pack)
     result = {'part': relative, 'pack_id': pack, 'split': shard['split'],
               'status': 'cleaned' if supported else 'unsupported_passthrough',
               'input_sha256': shard['sha256'], 'output_sha256': digest(destination),
               'input_rows': rows, 'output_rows': kept_count,
               'actions': dict(actions), 'errors': 0, 'rule_counts': per_rule,
+              **({'disabled_rules': disabled} if disabled else {}),
               'language_tags': sorted(tags, key=str), 'seconds': round(time.monotonic()-started, 3)}
     if ledger is not None:
         result.update(ledger_counts(ledger))
@@ -663,7 +678,8 @@ EXAMPLE_COLUMNS = ['pack_id', 'rule_id', 'rank', 'doc_id', 'split', 'part', 'act
 def write_examples(output, reports, audit_samples):
     """rule_examples.csv: for every rule that applies to a pack, the audit_samples documents with the lowest keys over all the
     pack's parts (every part uses the same key, so these are the lowest of the parts' lowest), and the rule's fix and drop
-    counts in the pack. A rule that changed nothing in the pack has one row with no document: it never fired."""
+    counts in the pack. A rule that changed nothing in the pack has one row with no document: it never fired. A switched-off
+    rule applies to no pack, so it has no row (job_summary.json names it under disabled_rules)."""
     picked, totals = defaultdict(list), defaultdict(Counter)
     for report in reports:
         pack, sidecar = report['pack_id'], output / 'audit' / (report['part'] + '.json')
@@ -687,7 +703,8 @@ def write_examples(output, reports, audit_samples):
 
 
 def write_aggregate(output, reports, provenance, expected_count, audit_samples=0):
-    aggregate = {rid: Counter() for rid in clean._RULE}
+    off = disabled_rules()
+    aggregate = {rid: Counter() for rid in clean._RULE if rid not in off}   # a switched-off rule has no row
     for report in reports:
         for rid, counts in report['rule_counts'].items():
             aggregate[rid].update(counts)
@@ -705,7 +722,8 @@ def write_aggregate(output, reports, provenance, expected_count, audit_samples=0
                    errors=sum(r['errors'] for r in reports),
                    unsupported_parts=[r['part'] for r in reports if r['status']=='unsupported_passthrough'],
                    parts=reports,
-                   rule_count_semantics='sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits')
+                   rule_count_semantics='sequential invocations inside actual clean.clean/_run; fixes on later-dropped docs still count; not independent rule hits',
+                   **({'disabled_rules': off} if off else {}))
     if any('drop_reasons' in r for r in reports):  # only a cleaner with a DROP_REASONS ledger has them
         summary['drop_reasons'] = dict(sorted(sum((Counter(r.get('drop_reasons', {})) for r in reports), Counter()).items()))
         summary['quarantined'] = sum(r.get('quarantined', 0) for r in reports)
