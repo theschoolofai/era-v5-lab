@@ -98,6 +98,110 @@ def test_page_shows_the_pause_text_in_the_status_pill_and_draws_spike_markers():
     assert 'chart.markers' in draw and 'Loss spike alarm at step ' in draw
 
 
+@pytest.mark.skipif(shutil.which('node') is None, reason='node not installed')
+def test_training_loss_step_filter_includes_bounds_and_supports_reset():
+    steps = [0, 30, 60, 90, 120]
+    ranges = [[30, 90], [0, 0], [None, 30], [90, None], [200, 300], [None, None]]
+    script = page_function('stepInRange') + (
+        f'console.log(JSON.stringify({json.dumps(ranges)}.map(range => '
+        f'{json.dumps(steps)}.filter(step => stepInRange(step, range)))));'
+    )
+    out = subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [[30, 60, 90], [0], [0, 30], [90, 120], [], steps]
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='node not installed')
+def test_training_loss_form_preserves_the_last_valid_range_and_latest_snapshot():
+    controls = PAGE[PAGE.index('let trainingLossRange='):PAGE.index('function drawChart')]
+    render = PAGE[PAGE.index('function render'):PAGE.index('async function refresh')]
+    script = '''
+const assert = require('node:assert/strict');
+const elements = new Map(), handlers = {};
+function byId(id) {
+    if (!elements.has(id)) elements.set(id, {
+        value: '', get valueAsNumber(){return Number(this.value)},
+        addEventListener(event,handler){handlers[event]=handler}, replaceChildren(){}, append(){},
+    });
+    return elements.get(id);
+}
+const set = (id,value) => { byId(id).textContent = value; };
+const el = () => ({append(){}});
+const number = String, compact = String, age = () => {};
+let current = null, hovering = false, pending = null, lastChart = '', initialAnchorPending = false;
+let shown;
+function drawChart(key,chart){shown=[chart.revision, [...trainingLossRange]]}
+''' + controls + render + '''
+const snapshot = revision => ({
+    run:{}, tiles:{}, notices:[], charts:{training_loss:{revision}}, composition:{rows:[]},
+});
+const first = snapshot('first');
+function apply(start,end) {
+    byId('training-loss-start').value=start;
+    byId('training-loss-end').value=end;
+    handlers.submit({preventDefault(){}});
+}
+
+apply('0','0');
+render(first);
+assert.deepEqual(shown,['first',[0,0]]);
+apply('10','5');
+assert.deepEqual(shown,['first',[0,0]]);
+assert.match(byId('training-loss-range-status').textContent,/at or before/);
+apply('9007199254740992','');
+assert.deepEqual(shown,['first',[0,0]]);
+assert.match(byId('training-loss-range-status').textContent,/whole step numbers/);
+
+hovering=true;
+render(snapshot('superseded'));
+render(first);
+apply('5','');
+assert.deepEqual(shown,['first',[5,null]]);
+
+hovering=true;
+render(snapshot('newest'));
+handlers.reset();
+assert.deepEqual(shown,['newest',[null,null]]);
+assert.equal(byId('training-loss-range-status').textContent,'');
+'''
+    out = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+
+
+@pytest.mark.skipif(shutil.which('node') is None, reason='node not installed')
+def test_training_loss_single_raw_point_and_sparse_range_markers_are_drawn():
+    draw_chart = PAGE[PAGE.index('function drawChart'):PAGE.index('function render')]
+    script = '''
+const assert = require('node:assert/strict');
+const chartObservers = new Map(), nodes = [];
+const trainingLossRange = [5,12], number = String, tick = String, chartValue = String;
+const niceStep = () => 1;
+function el(tag,cls,text) {
+    return {tag, textContent:text, clientWidth:440, clientHeight:200,
+        append(...children){this.lastChild=children.at(-1)},
+        prepend(){}, replaceChildren(){}, querySelector(){}, addEventListener(){}};
+}
+const card=el('div');
+const byId=()=>card;
+function svg(tag,attrs){
+    const node=Object.assign(el(tag),{attrs});
+    nodes.push(node);
+    return node;
+}
+class ResizeObserver { observe(){} }
+''' + page_function('stepInRange') + draw_chart + '''
+drawChart('training_loss',{
+    title:'Training loss', description:'',
+    series:[{name:'Each step',x:[0,10,20],y:[3,2,1]}], markers:[4,5,10,12,13],
+});
+const points=nodes.filter(node=>node.tag==='circle' && node.attrs.visibility!=='hidden');
+assert.equal(points.length,1);
+assert.ok(Number.isFinite(points[0].attrs.cx) && Number.isFinite(points[0].attrs.cy));
+assert.deepEqual(nodes.filter(node=>node.tag==='title').map(node=>node.textContent),
+    ['Loss spike alarm at step 5','Loss spike alarm at step 10','Loss spike alarm at step 12']);
+'''
+    out = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+
 LIVE = os.environ.get('CLICKHOUSE_URL')
 
 
