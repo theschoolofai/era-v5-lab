@@ -137,6 +137,9 @@ def pack_admission(packs):
     return out
 
 
+ID_FIXES = json.loads((HERE / "id_fixes_17dec.json").read_text(encoding="utf-8"))   # dataset ids that are not real Hub repos, with the evidence and the real id
+
+
 def build():
     cleaner = load_cleaner()
     converters = json.loads((TEAMS / "02-data-b" / "pipeline" / "pack_converters_v1.json").read_text())["packs"]
@@ -174,7 +177,7 @@ def build():
             adm_block = " | ".join(f"{p}: {'; '.join(w)}" for p, w in adm.items() if w)
             rows.append({
                 "dataset_id": ds, "decision": dec, "active": "yes" if status == "READY" and (admitted or not packs) else "no", "recommended_stage": r.get("recommended_stage", ""),
-                "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join(problems) if active else "",
+                "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join((problems if active else []) + ([ID_FIXES[key]] if key in ID_FIXES else [])) if (active or key in ID_FIXES) else "",
                 "pilot_ceiling_bytes": PILOT_CEILING["bytes"] if dec == "PILOT" else "", "pilot_ceiling_tokens": PILOT_CEILING["tokens"] if dec == "PILOT" else "",
                 "revision_pin": r.get("revision_pin", ""), "licence_note": r.get("reviewed_license_note", ""),
                 "admitted_packs": ";".join(admitted), "admission_blockers": adm_block,
