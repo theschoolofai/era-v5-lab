@@ -34,7 +34,7 @@ HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}")
 REGIONS = ("east", "west")
-IDENTITIES = ("code_sha256", "dictionary_sha256", "encoder_sha256", "byte_table_sha256", "cleaner_sha256", "caps_sha256")
+IDENTITIES = ("code_sha256", "dictionary_sha256", "dictionary_archive_sha256", "encoder_sha256", "byte_table_sha256", "cleaner_sha256", "requirements_sha256", "caps_sha256")
 
 
 class ManifestRefused(ValueError):
@@ -98,7 +98,15 @@ def pack_class(parts):
     return classes.pop()
 
 
-def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None):
+def gated_packs(sources_csv):
+    """{pack} whose dataset is gated on the Hub (source_list_v1.csv `gated` starts with yes): its files need a credential on the worker."""
+    if not sources_csv or not Path(sources_csv).exists():
+        return set()
+    with open(sources_csv, encoding="utf-8", newline="") as f:
+        return {r["pack_id"] for r in csv.DictReader(f) if (r.get("gated") or "").strip().lower().startswith("yes")}
+
+
+def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None, sources_csv=None):
     """bundles: {"east": path, "west": path}. identities: the six *_sha256 values (code_sha256 is the sha256 of the code archive). exclude: {pack: reason}."""
     if not RUN_ID.fullmatch(run_id or ""):
         raise ManifestRefused(f"run id {run_id!r} is not 3-64 characters of letters, digits, '.', '_' or '-'")
@@ -111,6 +119,7 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
     if any(not (r or "").strip() for r in exclude.values()):
         raise ManifestRefused("every exclusion needs a reason")
     expected = queued_packs(caps_csv)
+    gated = gated_packs(sources_csv if sources_csv is not None else PIPELINE.parent / "supply" / "source_list_v1.csv")
     packs, seen = {}, {}
     for region in REGIONS:
         if region not in bundles:
@@ -129,7 +138,7 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
             if not parts:
                 raise ManifestRefused(f"pack {p}: empty queue")
             adm = json.loads(c["admission"])
-            entry = {"region": region, "class": pack_class(parts), "parts": len(parts), "queue_sha256": sha256_bytes(c["queue"]),
+            entry = {"region": region, "class": pack_class(parts), "gated": p in gated, "parts": len(parts), "queue_sha256": sha256_bytes(c["queue"]),
                      "admission_digest": adm.get("digest"), "sample_sha256": sha256_bytes(c["sample"]),
                      "part_ids": sorted(x["part"] for x in parts)}
             mat = (adm.get("inputs") or {}).get("materialization")
@@ -313,6 +322,15 @@ def main(argv=None):
     k.add_argument("--west", required=True)
     d = sub.add_parser("digest")
     d.add_argument("file")
+    pk = sub.add_parser("packs", help="print the pack ids of a region and class, one per line")
+    pk.add_argument("--manifest", required=True)
+    pk.add_argument("--trusted-sha256")
+    pk.add_argument("--region", required=True)
+    pk.add_argument("--class", dest="cls", required=True)
+    qo = sub.add_parser("queue-ok", help="exit 0 when a queue file is the manifest's queue of the pack")
+    qo.add_argument("--manifest", required=True)
+    qo.add_argument("--pack", required=True)
+    qo.add_argument("--queue", required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "compile":
@@ -329,6 +347,17 @@ def main(argv=None):
                 print("PROBLEM", p)
             print("RUN_MANIFEST_CHECK", "FAIL" if problems else "PASS")
             return 1 if problems else 0
+        if a.cmd == "packs":
+            m = load(a.manifest, a.trusted_sha256)
+            print("\n".join(p for p, v in sorted(m["packs"].items()) if v["region"] == a.region and v["class"] == a.cls))
+            return 0
+        if a.cmd == "queue-ok":
+            m = load(a.manifest)
+            v = m["packs"].get(a.pack)
+            if v is None or sha256_file(a.queue) != v["queue_sha256"]:
+                print(f"refused: {a.queue} is not the manifest's queue of {a.pack}", file=sys.stderr)
+                return 1
+            return 0
         print(sha256_file(a.file))
         return 0
     except (ManifestRefused, OSError, ValueError) as e:

@@ -1,11 +1,18 @@
 #!/bin/bash
-# FINISH ONE PACK (TSAI lead, 15 Dec 2026). Runs finish_data_a.py (plan, then finish) for ONE pack on a local copy of its store.
+# FINISH ONE PACK (TSAI lead, 15 Dec 2026; rewritten after the 17 Dec review, FL-005). Runs finish_data_a.py (plan, then finish) for ONE pack on a local copy of its store.
 # Why per pack: the finish step hashes every file of a local copy of the store, so 19 TB cannot be finished at once; each pack has its own sealed queue.
 # env (all required): PY (worker python)  PACK  STORE (local folder with done/ and out/ of this pack)  QUEUE  SAMPLE (verify_sample.json)  OUTDIR (receipts)
-#   DICT_DIR ENCODER BYTE_TABLE_DIR  SCRIPT_COMMIT (40 hex, the code the nodes ran)   S3_PREFIX (optional: s3://<bucket>/<prefix of the store root, ending in /corpus/shared or /corpus/private>)
-# Run from the repository root. Exit 0 only if the finish step said complete.
+#   DICT_DIR ENCODER BYTE_TABLE_DIR  SCRIPT_COMMIT (40 hex, the code the nodes ran)   S3_PREFIX (s3://<bucket>/<prefix of the store root, ending in /corpus/shared or /corpus/private>)
+#   FINISH_PROFILE: production (default; S3_PREFIX is REQUIRED and only completion s3_verified passes) or rehearsal (S3_PREFIX may be empty; local_only passes and says so)
+# Run from the repository root. Exit 0 only if the receipt says complete AND, in production, s3_verified.
 set -euo pipefail
 : "${PY:?}" "${PACK:?}" "${STORE:?}" "${QUEUE:?}" "${SAMPLE:?}" "${OUTDIR:?}" "${DICT_DIR:?}" "${ENCODER:?}" "${BYTE_TABLE_DIR:?}" "${SCRIPT_COMMIT:?}"
+PROFILE=${FINISH_PROFILE:-production}
+case "$PROFILE" in
+  production) [ -n "${S3_PREFIX:-}" ] || { echo "refused: FINISH_PROFILE=production needs S3_PREFIX: a finish without the remote read-back is not a production handover" >&2; exit 2; };;
+  rehearsal) ;;
+  *) echo "refused: FINISH_PROFILE=$PROFILE is not production or rehearsal" >&2; exit 2;;
+esac
 mkdir -p "$OUTDIR"
 CFG=$($PY -I - "$PACK" "$STORE" "$QUEUE" "$SAMPLE" "$OUTDIR" "$SCRIPT_COMMIT" "${S3_PREFIX:-}" <<'PYEOF'
 import json, os, re, sys
@@ -31,5 +38,6 @@ cfg = {"store": str(Path(store).resolve()), "queue": str(Path(queue).resolve()),
 PYEOF
 )
 $PY -I teams/01-data-a/pipeline/finish_data_a.py --config "$CFG" --plan > "$OUTDIR/plan.txt"
-$PY -I teams/01-data-a/pipeline/finish_data_a.py --config "$CFG" | tee "$OUTDIR/finish.txt"
-grep -q "complete" "$OUTDIR/finish.txt"
+$PY -I teams/01-data-a/pipeline/finish_data_a.py --config "$CFG" | tee "$OUTDIR/finish.txt" || true
+# the receipt decides, not a word in the log (a "complete" in any line of the output used to pass)
+$PY -I teams/02-data-b/pipeline/run/finish_fetch.py receipt --file "$OUTDIR/finish/finish_receipt.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal)

@@ -14,7 +14,7 @@ import run_fixtures as fx  # noqa: E402
 import run_manifest as rm  # noqa: E402
 
 D = "d" * 64
-IDS = {"code_sha256": "1" * 64, "dictionary_sha256": "2" * 64, "encoder_sha256": "3" * 64, "byte_table_sha256": "4" * 64, "cleaner_sha256": "5" * 64}
+IDS = {"code_sha256": "1" * 64, "dictionary_sha256": "2" * 64, "encoder_sha256": "3" * 64, "byte_table_sha256": "4" * 64, "cleaner_sha256": "5" * 64, "dictionary_archive_sha256": "6" * 64, "requirements_sha256": "7" * 64}
 COMMIT = "c" * 40
 
 
@@ -152,3 +152,11 @@ def test_a_bundle_with_an_unsafe_member_name_is_refused(tmp_path):
     b = fx.write_bundle(tmp_path / "control-east.tgz", {"pack-a": fx.sealed_pack("pack-a")}, extra_members={"../evil": b"x"})
     with pytest.raises(rm.ManifestRefused, match="unsafe"):
         rm.read_bundle(b)
+
+
+def test_the_gated_flag_of_a_pack_comes_from_the_source_list(tmp_path):
+    e, w = two_bundles(tmp_path)
+    src = tmp_path / "sources.csv"
+    src.write_text("pack_id,gated\npack-a,yes (auto)\npack-b,no\n")
+    m = rm.compile_manifest("run-1", caps(tmp_path, ["pack-a", "pack-b"]), {"east": e, "west": w}, IDS, COMMIT, sources_csv=src)
+    assert m["packs"]["pack-a"]["gated"] is True and m["packs"]["pack-b"]["gated"] is False

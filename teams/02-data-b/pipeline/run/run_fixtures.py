@@ -19,14 +19,14 @@ import verify_sample  # noqa: E402
 HEX = "a" * 64
 
 
-def entry(pack, name, worker="shared", size=5):
+def entry(pack, name, worker="shared", size=5, url_base="https://example.invalid"):
     return {"part": f"{pack}--{name}", "claim_file": name, "pack": pack, "worker": worker, "split": "train",
-            "files": [{"name": name, "sha256": hashlib.sha256(name.encode()).hexdigest(), "url": f"https://example.invalid/{pack}/{name}", "bytes": size}]}
+            "files": [{"name": name, "sha256": hashlib.sha256(name.encode()).hexdigest(), "url": f"{url_base}/{pack}/{name}", "bytes": size}]}
 
 
-def sealed_pack(pack, names=("one.parquet", "two.parquet"), worker="shared", inputs=None):
+def sealed_pack(pack, names=("one.parquet", "two.parquet"), worker="shared", inputs=None, url_base="https://example.invalid"):
     """(queue_bytes, admission_bytes, sample_bytes) of a sealed queue of `pack`."""
-    parts = [entry(pack, n, worker) for n in names]
+    parts = [entry(pack, n, worker, url_base=url_base) for n in names]
     base = {"schema": admission.SCHEMA, "packs": {pack: {"dataset": pack, "cap_tokens_b": 1.0, "ceiling_tokens": None, "decision": "CORE"}},
             "parts": {}, "allocation": None, "inputs": {}, "parent": None, "pilot_ledger_id": None}
     base["digest"] = admission.manifest_digest(base)

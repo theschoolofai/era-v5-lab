@@ -1,0 +1,201 @@
+"""node_supervisor.py: completion comes from done markers, never from a process list or an exit code (FL-001, FL-003, G2).
+
+The fake worker is a callable that writes to a real LocalStore the way stream_v1 does (done markers, claims, failed states), so the supervisor reads the same layout it reads in production."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import node_supervisor as ns  # noqa: E402
+import run_fixtures as fx  # noqa: E402
+import run_manifest as rm  # noqa: E402
+import stream_v1  # noqa: E402
+
+COMMIT = "c" * 40
+
+
+class Clock:
+    def __init__(self, t=1000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+    def sleep(self, s):
+        self.t += max(s, 1.0)
+
+
+def make(tmp_path, names=("one.parquet", "two.parquet"), commit=COMMIT):
+    q, _, _ = fx.sealed_pack("pack-a", names)
+    qp = tmp_path / "queue.jsonl"
+    qp.write_bytes(q)
+    store = stream_v1.open_store(str(tmp_path / "store"))
+    (tmp_path / "logs").mkdir()
+    clock = Clock()
+    ids = [json.loads(x)["part"] for x in q.decode().splitlines()]
+    return qp, store, clock, ids
+
+
+def done(store, pid, commit=COMMIT):
+    store.put_json(f"done/{pid}.json", {"part": pid, "script_commit": commit})
+
+
+def sup(tmp_path, qp, store, clock, worker, **kw):
+    """worker(round_number) is what a round of workers does to the store; it returns the exit code of the start command."""
+    calls = {"n": 0, "stops": 0}
+
+    def run_cmd(cmd):
+        if cmd == "START":
+            calls["n"] += 1
+            return worker(calls["n"])
+        if cmd == "STOP":
+            calls["stops"] += 1
+        return 0
+    s = ns.Supervisor("pack-a", qp, store, tmp_path / "status" / "pack-a.json", tmp_path / "logs", "START", "STOP", commit=COMMIT,
+                      wall=clock, sleep=clock.sleep, run_cmd=run_cmd, pids=lambda d: {}, **kw)
+    return s, calls
+
+
+def status(tmp_path):
+    return json.loads((tmp_path / "status" / "pack-a.json").read_text())
+
+
+def test_a_worker_that_exits_zero_with_a_foreign_live_claim_does_not_complete_the_pack(tmp_path):
+    """The review's control: one part committed, one under another worker's live lease. Round 1 leaves the second part pending; the lease expires; round 2
+    takes it; the pack completes, and the first part is not done twice."""
+    qp, store, clock, ids = make(tmp_path)
+    log = []
+
+    def worker(n):
+        if n == 1:
+            done(store, ids[0])
+            store.put_json(f"claims/{ids[1]}.json", {"part": ids[1], "worker": "other", "status": "claimed", "expires": clock() + 900})
+            log.append(("r1", ids[0]))
+        else:
+            assert not store.exists(f"done/{ids[1]}.json")
+            done(store, ids[1])
+            log.append(("r2", ids[1]))
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker)
+    assert s.run() == ns.COMPLETE
+    assert log == [("r1", ids[0]), ("r2", ids[1])] and calls["n"] == 2
+    assert status(tmp_path)["status"] == "COMPLETE" and status(tmp_path)["pending"] == []
+    assert clock() >= 1000 + 900   # it waited for the lease, it did not take the part early
+
+
+def test_the_time_budget_publishes_a_resumable_partial_status_with_the_exact_unfinished_parts(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        clock.t += 5000
+        return 0
+    s, _ = sup(tmp_path, qp, store, clock, worker, deadline=clock() + 3000)
+    assert s.run() == ns.BUDGET_STOP
+    st = status(tmp_path)
+    assert st["status"] == "BUDGET_STOP" and st["resumable"] is True and st["pending"] == [ids[1]] and st["done"] == 1
+
+
+def test_a_drain_request_stops_with_a_resumable_status(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+    drain = tmp_path / "DRAIN"
+    drain.write_text("budget")
+    s, calls = sup(tmp_path, qp, store, clock, lambda n: 0, drain_file=drain)
+    assert s.run() == ns.BUDGET_STOP and calls["n"] == 0 and status(tmp_path)["pending"] == ids
+
+
+def test_a_start_command_that_fails_can_never_become_complete(tmp_path):
+    """The review's missing RUN_ID: start_workers.sh exits 1 before any worker starts. The old script went on to NODE_DONE."""
+    qp, store, clock, ids = make(tmp_path)
+    s, calls = sup(tmp_path, qp, store, clock, lambda n: 1)
+    assert s.run() == ns.FAILED and calls["stops"] >= 1
+    st = status(tmp_path)
+    assert st["status"] == "FAILED" and "could not start" in st["reason"] and st["pending"] == ids
+
+
+def test_a_part_that_fails_every_round_ends_failed_after_its_attempts(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        store.put_json(f"state/{ids[1]}.json", {"status": "failed", "error": "stage clean exited 1"})
+        return 1   # stream_v1 exits 1 when a part failed
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=2)
+    # exit 1 of a worker that ran is a failed part, not a failure to start: the start command here is the launcher, which returns 0
+    s.run_cmd = lambda cmd: (calls.__setitem__("n", calls["n"] + 1) or worker(calls["n"]) and 0) if cmd == "START" else 0
+    assert s.run() == ns.FAILED
+    st = status(tmp_path)
+    assert st["terminal_failed"] == [ids[1]] and st["attempts"][ids[1]] == 2 and calls["n"] == 2
+
+
+def test_a_done_marker_written_by_other_code_does_not_count(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+    done(store, ids[0], commit="d" * 40)
+    snap = ns.snapshot(store, stream_v1.read_queue(qp), COMMIT)
+    assert snap["done"] == 0 and snap["unusable_markers"] == [ids[0]] and snap["pending"] == ids
+    assert ns.snapshot(store, stream_v1.read_queue(qp), None)["done"] == 1
+
+
+def test_the_round_limit_is_a_resumable_incomplete_not_a_completion(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+    s, _ = sup(tmp_path, qp, store, clock, lambda n: 0, max_rounds=3)
+    assert s.run() == ns.INCOMPLETE and status(tmp_path)["resumable"] is True
+
+
+def test_reconcile_cli_exit_codes(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+    assert ns.main(["reconcile", "--queue", str(qp), "--store", str(tmp_path / "store")]) == 1
+    for p in ids:
+        done(store, p)
+    assert ns.main(["reconcile", "--queue", str(qp), "--store", str(tmp_path / "store"), "--commit", COMMIT]) == 0
+
+
+# ---- the node summary is judged against the manifest ----
+IDS = {"code_sha256": "1" * 64, "dictionary_sha256": "2" * 64, "encoder_sha256": "3" * 64, "byte_table_sha256": "4" * 64, "cleaner_sha256": "5" * 64, "dictionary_archive_sha256": "6" * 64, "requirements_sha256": "7" * 64}
+
+
+def manifest(tmp_path):
+    e = fx.write_bundle(tmp_path / "control-east.tgz", {"pack-a": fx.sealed_pack("pack-a"), "pack-b": fx.sealed_pack("pack-b")})
+    w = fx.write_bundle(tmp_path / "control-west.tgz", {"pack-c": fx.sealed_pack("pack-c")})
+    caps = tmp_path / "caps.csv"
+    caps.write_text("pack_id,queued\npack-a,yes\npack-b,yes\npack-c,yes\n")
+    m = rm.compile_manifest("run-1", caps, {"east": e, "west": w}, IDS, COMMIT)
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(m))
+    return f
+
+
+def write_status(d, pack, st, expected=2):
+    ns.atomic_write(d / f"{pack}.json", {"pack": pack, "status": st, "expected": expected})
+
+
+def test_the_node_summary_is_incomplete_when_a_manifest_pack_has_no_status(tmp_path, capsys):
+    f = manifest(tmp_path)
+    d = tmp_path / "st"
+    write_status(d, "pack-a", "COMPLETE")
+    out = tmp_path / "node.json"
+    assert ns.main(["summary", "--manifest", str(f), "--region", "east", "--status-dir", str(d), "--out", str(out)]) == 4
+    assert "NODE_INCOMPLETE" in capsys.readouterr().out and json.loads(out.read_text())["packs"]["pack-b"] == "MISSING"
+
+
+def test_the_node_summary_is_done_only_when_every_manifest_pack_of_the_region_is_complete(tmp_path, capsys):
+    f = manifest(tmp_path)
+    d = tmp_path / "st"
+    write_status(d, "pack-a", "COMPLETE")
+    write_status(d, "pack-b", "COMPLETE")
+    assert ns.main(["summary", "--manifest", str(f), "--region", "east", "--status-dir", str(d), "--out", str(tmp_path / "n.json")]) == 0
+    assert "NODE_DONE" in capsys.readouterr().out
+    write_status(d, "pack-b", "BUDGET_STOP")
+    assert ns.main(["summary", "--manifest", str(f), "--region", "east", "--status-dir", str(d), "--out", str(tmp_path / "n.json")]) == 4
+
+
+def test_a_status_for_another_part_count_is_a_mismatch_not_a_completion(tmp_path):
+    f = manifest(tmp_path)
+    d = tmp_path / "st"
+    write_status(d, "pack-a", "COMPLETE", expected=99)
+    write_status(d, "pack-b", "COMPLETE")
+    out = tmp_path / "n.json"
+    ns.main(["summary", "--manifest", str(f), "--region", "east", "--status-dir", str(d), "--out", str(out)])
+    assert json.loads(out.read_text())["packs"]["pack-a"] == "MISMATCH"

@@ -1,21 +1,39 @@
 #!/bin/bash
-# FINISH ALL PACKS of one store (TSAI lead, 15 Dec 2026). One pack at a time: sync that pack's done markers and out folders from S3, run finish_pack.sh with the S3 readback, delete the local copy.
-# Run on a node in the store's region with local disk of at least 8 TB for code-stack-v3 (about 5.75 TB), at least 3 TB for the rest. UNTESTED against S3 until the one short test.
-# env: PY, SCRIPT_COMMIT, DICT_DIR, ENCODER, BYTE_TABLE_DIR (as finish_pack.sh), S3_STORE (s3://<bucket>/era-v5-lab/corpus-v1/<run>/corpus/shared or .../private),
-#      NO_S3_READBACK=1 (rehearsal only: skip the S3 readback of finish_data_a.py)
-#      CONTROL (folder with PACKS.txt and <pack>/queue.jsonl, the control bundle of this region), WORK (local scratch), RECEIPTS (where receipts are kept)
+# FINISH ALL PACKS of one store (region x class). TSAI lead, 15 Dec 2026; rewritten after the 17 Dec review (FL-005, FL-006).
+# The packs to finish come from the RUN MANIFEST (this region, this class), not from whatever queue files are in a folder. A pack with no queue, a queue that is not the manifest's,
+# no done markers, too little scratch, a failed fetch, a failed finish or a receipt that is not s3_verified (production) is a FAILED pack and the whole run exits 1.
+# Per pack: plan (done markers -> exact winning objects, scratch check) -> fetch (resumable, hashed while streaming) -> finish_pack.sh (local checks + the remote read-back) -> receipt check.
+# A failed pack KEEPS its local copy, with per-object receipts, so the retry fetches only what is missing; a finished pack's copy is deleted after its receipt is saved.
+# env: PY SCRIPT_COMMIT DICT_DIR ENCODER BYTE_TABLE_DIR (as finish_pack.sh)  MANIFEST MANIFEST_SHA256 (the trusted pin)  REGION (east|west)  S3_STORE (s3://<bucket>/era-v5-lab/corpus-v1/<run>/corpus/shared or .../private)
+#      CONTROL (the folder where this region's control bundle was extracted: <pack>/queue.jsonl)  WORK (scratch)  RECEIPTS (kept)  FINISH_PROFILE (production default | rehearsal)
+#      NO_S3_READBACK: refused in production, whatever its value; in rehearsal it must be 1/true/yes or 0/false/no
 set -uo pipefail
-: "${S3_STORE:?}" "${CONTROL:?}" "${WORK:?}" "${RECEIPTS:?}"; mkdir -p "$RECEIPTS"; ok=0; bad=0
-while read -r pack; do
-  q=$CONTROL/$pack/queue.jsonl; [ -s "$q" ] || continue
-  # this store holds only the packs of its class (shared or private): the queue's worker field says which
-  cls=$($PY -I -c "import json,sys;print(json.loads(open(sys.argv[1]).readline()).get('worker','shared'))" "$q")
-  case "$S3_STORE" in */corpus/private) [ "$cls" = tsai-only ] || continue;; *) [ "$cls" = tsai-only ] && continue;; esac
-  L=$WORK/$pack; rm -rf "$L"; mkdir -p "$L"
-  aws s3 sync "$S3_STORE/done" "$L/done" --exclude "*" --include "$pack--*" --only-show-errors
-  aws s3 sync "$S3_STORE/out" "$L/out" --exclude "*" --include "$pack--*/*" --only-show-errors
-  if PACK=$pack STORE=$L QUEUE=$q SAMPLE=$CONTROL/$pack/verify_sample.json OUTDIR=$RECEIPTS/$pack S3_PREFIX=$([ -n "${NO_S3_READBACK:-}" ] && echo "" || echo "$S3_STORE") bash "$(dirname "$0")/finish_pack.sh" > "$RECEIPTS/$pack.log" 2>&1; then
-    ok=$((ok+1)); echo "FINISH_OK $pack"; else bad=$((bad+1)); echo "FINISH_FAILED $pack (see $RECEIPTS/$pack.log)"; fi
-  rm -rf "$L"
-done < "$CONTROL/PACKS.txt"
-echo "FINISH_SUMMARY ok=$ok failed=$bad"; [ $bad = 0 ]
+: "${PY:?}" "${MANIFEST:?}" "${MANIFEST_SHA256:?}" "${REGION:?}" "${S3_STORE:?}" "${CONTROL:?}" "${WORK:?}" "${RECEIPTS:?}"
+PROFILE=${FINISH_PROFILE:-production}; HERE=${HERE:-$(cd "$(dirname "$0")" && pwd)}; FINISH_PACK=${FINISH_PACK_SCRIPT:-$HERE/finish_pack.sh}
+case "$PROFILE" in
+  production) [ -z "${NO_S3_READBACK+x}" ] || { echo "refused: NO_S3_READBACK is set (to '$NO_S3_READBACK'): production never skips the S3 read-back" >&2; exit 2; }; READBACK=1;;
+  rehearsal) case "$(printf %s "${NO_S3_READBACK:-0}" | tr 'A-Z' 'a-z')" in 1|true|yes) READBACK=0;; 0|false|no|"") READBACK=1;; *) echo "refused: NO_S3_READBACK=$NO_S3_READBACK is not a boolean" >&2; exit 2;; esac;;
+  *) echo "refused: FINISH_PROFILE=$PROFILE is not production or rehearsal" >&2; exit 2;;
+esac
+case "$S3_STORE" in */corpus/private) CLASS=tsai-only;; */corpus/shared) CLASS=shared;; *) [ "$PROFILE" = rehearsal ] && CLASS=shared || { echo "refused: S3_STORE must end in /corpus/shared or /corpus/private" >&2; exit 2; };; esac
+mkdir -p "$RECEIPTS" "$WORK"; RESULTS=$RECEIPTS/results_${REGION}_${CLASS}.tsv; : > "$RESULTS"
+PACKS=$($PY -I "$HERE/run_manifest.py" packs --manifest "$MANIFEST" --trusted-sha256 "$MANIFEST_SHA256" --region "$REGION" --class "$CLASS") || { echo "refused: the run manifest is not the pinned one"; exit 2; }
+ok=0; bad=0
+for pack in $PACKS; do
+  fail() { bad=$((bad+1)); printf '%s\tFAILED\t\t\n' "$pack" >> "$RESULTS"; echo "FINISH_FAILED $pack: $1"; }
+  q=$CONTROL/$pack/queue.jsonl
+  [ -s "$q" ] || { fail "no queue in the control bundle"; continue; }
+  $PY -I "$HERE/run_manifest.py" queue-ok --manifest "$MANIFEST" --pack "$pack" --queue "$q" || { fail "the queue is not the manifest's queue"; continue; }
+  L=$WORK/$pack; mkdir -p "$L"
+  $PY -I "$HERE/finish_fetch.py" plan --store "$S3_STORE" --queue "$q" --local "$L" > "$RECEIPTS/$pack.plan.json" 2> "$RECEIPTS/$pack.log" || { fail "plan refused: $(tail -1 "$RECEIPTS/$pack.log")"; continue; }
+  $PY -I "$HERE/finish_fetch.py" fetch --store "$S3_STORE" --local "$L" >> "$RECEIPTS/$pack.log" 2>&1 || { fail "fetch failed (the verified objects are kept for the retry)"; continue; }
+  if PACK=$pack STORE=$L QUEUE=$q SAMPLE=$CONTROL/$pack/verify_sample.json OUTDIR=$RECEIPTS/$pack FINISH_PROFILE=$PROFILE S3_PREFIX=$([ "$READBACK" = 1 ] && echo "$S3_STORE" || echo "") bash "$FINISH_PACK" >> "$RECEIPTS/$pack.log" 2>&1 \
+     && $PY -I "$HERE/finish_fetch.py" receipt --file "$RECEIPTS/$pack/finish/finish_receipt.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) >> "$RECEIPTS/$pack.log" 2>&1; then
+    rsha=$(shasum -a 256 "$RECEIPTS/$pack/finish/finish_receipt.json" | cut -d' ' -f1)
+    comp=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1])).get('completion'))" "$RECEIPTS/$pack/finish/finish_receipt.json")
+    printf '%s\tOK\t%s\t%s\n' "$pack" "$comp" "$rsha" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack ($comp)"; rm -rf "$L"
+  else fail "finish refused or failed (see $RECEIPTS/$pack.log); the local copy is kept"; fi
+done
+$PY -I "$HERE/finish_fetch.py" summary --manifest "$MANIFEST" --region "$REGION" --class "$CLASS" --results "$RESULTS" --out "$RECEIPTS/FINISH_RESULT_${REGION}_${CLASS}.json"
+src=$?
+echo "FINISH_SUMMARY ok=$ok failed=$bad profile=$PROFILE"; [ $bad = 0 ] && [ $src = 0 ]
