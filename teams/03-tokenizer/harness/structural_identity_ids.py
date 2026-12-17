@@ -13,8 +13,9 @@ tokenizers give the same ids for the same text:
   1. token string -> id agreement for the normal vocab
   2. every id whose string differs between A and B
   3. pre_tokenizer / decoder / normalizer equality
-  4. encode equality on a fixed multi-script sample (needs `pip install tokenizers`;
-     skipped with a note if it is missing)
+  4. encode equality on a fixed multi-script sample (needs `pip install tokenizers==0.23.3`;
+     skipped with a note if it is missing, or if it is 1.0 or newer, which has no
+     Tokenizer.encode: #2242)
 
 Usage
 -----
@@ -36,6 +37,13 @@ SAMPLES = {
     "code": 'public static void main(String[] args) {\n    System.out.println("hi");\n}',
     "mixed": "Hello नमस्ते 123 😀",
 }
+PIN_HINT = "pip install tokenizers==0.23.3"  # the version every Team 3 doc pins; 1.0 drops Tokenizer.encode (#2242)
+
+
+def has_encode(version):
+    """True for a tokenizers version below 1.0, whose Tokenizer still has encode (1.0 makes it a builder, #2242)."""
+    major = version.split(".")[0]
+    return major.isdigit() and int(major) < 1
 
 
 def load(path):
@@ -79,9 +87,13 @@ def main():
 
     print("\n--- encode check ---")
     try:
+        import tokenizers
         from tokenizers import Tokenizer
     except ImportError:
-        print("  skipped: pip install tokenizers")
+        print(f"  skipped: {PIN_HINT}")
+        return
+    if not has_encode(tokenizers.__version__):
+        print(f"  skipped: tokenizers {tokenizers.__version__} has no Tokenizer.encode (#2242); {PIN_HINT}")
         return
     ta, tb = Tokenizer.from_file(pa), Tokenizer.from_file(pb)
     allsame = True

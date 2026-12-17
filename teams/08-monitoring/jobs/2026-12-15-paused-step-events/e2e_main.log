@@ -1,0 +1,46 @@
+# main 33f1b039, with only this script added; one laptop, CPU; ClickHouse 26.12.1 on 127.0.0.1:8123; node v22.22.1; 2026-12-15 17:26 UTC; three runs
+
+$ CLICKHOUSE_URL=http://127.0.0.1:8123 /usr/bin/time -p python3 teams/08-monitoring/jobs/2026-12-15-paused-step-events/e2e_paused_page.py --work WORK
+inserted into http://127.0.0.1:8123: 4 run_events rows {'coverage': 1, 'other': 3}, 0 line(s) skipped
+loaded run_id='e2e-paused-93645' source=WORK/train/metrics.jsonl lines=301 metric_rows=1203 null_rows=0
+run 300 steps, rows without time; train.step events written and loaded: 3
+now: 2026-12-15T17:26:18Z
+page last_step_time: 2026-10-28T00:05:00Z
+page notice: Paused: no new training step since 05:35 IST
+page notice 11 min later, with no new step or event: Paused: no new training step since 05:35 IST
+time: write the run's files 0.00 s
+time: load_jsonl.py and load_run_events.py 0.28 s
+time: exporter build_data (all page queries) 0.23 s
+real 0.93
+user 0.30
+sys 0.06
+
+$ CLICKHOUSE_URL=http://127.0.0.1:8123 /usr/bin/time -p python3 teams/08-monitoring/jobs/2026-12-15-paused-step-events/e2e_paused_page.py --work WORK
+inserted into http://127.0.0.1:8123: 4 run_events rows {'coverage': 1, 'other': 3}, 0 line(s) skipped
+loaded run_id='e2e-paused-93650' source=WORK/train/metrics.jsonl lines=301 metric_rows=1203 null_rows=0
+run 300 steps, rows without time; train.step events written and loaded: 3
+now: 2026-12-15T17:26:19Z
+page last_step_time: 2026-10-28T00:05:00Z
+page notice: Paused: no new training step since 05:35 IST
+page notice 11 min later, with no new step or event: Paused: no new training step since 05:35 IST
+time: write the run's files 0.00 s
+time: load_jsonl.py and load_run_events.py 0.33 s
+time: exporter build_data (all page queries) 0.25 s
+real 0.96
+user 0.29
+sys 0.05
+
+$ CLICKHOUSE_URL=http://127.0.0.1:8123 /usr/bin/time -p python3 teams/08-monitoring/jobs/2026-12-15-paused-step-events/e2e_paused_page.py --work WORK
+inserted into http://127.0.0.1:8123: 4 run_events rows {'coverage': 1, 'other': 3}, 0 line(s) skipped
+loaded run_id='e2e-paused-93654' source=WORK/train/metrics.jsonl lines=301 metric_rows=1203 null_rows=0
+run 300 steps, rows without time; train.step events written and loaded: 3
+now: 2026-12-15T17:26:20Z
+page last_step_time: 2026-10-28T00:05:00Z
+page notice: Paused: no new training step since 05:35 IST
+page notice 11 min later, with no new step or event: Paused: no new training step since 05:35 IST
+time: write the run's files 0.00 s
+time: load_jsonl.py and load_run_events.py 0.34 s
+time: exporter build_data (all page queries) 0.20 s
+real 0.91
+user 0.29
+sys 0.05

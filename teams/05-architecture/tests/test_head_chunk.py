@@ -153,6 +153,24 @@ class BudgetTests(unittest.TestCase):
         for size in (head_chunk_size({"head_chunk": "auto", "head_chunk_budget_mb": mb}, vocab) for mb in (33, 77, 2048)):
             self.assertEqual(size % HEAD_CHUNK_MULTIPLE, 0)
 
+    def test_the_budget_is_divided_by_the_copies_a_chunk_holds(self):   # #2050
+        vocab, budget = 131_072, {"head_chunk": "auto", "head_chunk_budget_mb": 512}
+        self.assertEqual(head_chunk_size(budget, vocab, copies=8), 128)   # 512 MiB / (8 x 512 KiB)
+        self.assertEqual(head_chunk_size(budget, vocab, copies=4), 256)
+        self.assertEqual(head_chunk_size({"head_chunk": 1024}, vocab, copies=8), 1024)   # by hand: as given
+        with self.assertRaisesRegex(ValueError, "8 copies at the peak"):
+            head_chunk_size({"head_chunk": "auto", "head_chunk_budget_mb": 255}, vocab, copies=8)
+
+    def test_the_kas_head_counts_eight_copies_and_a_dense_head_four(self):   # #2050
+        import torch
+        from week2.kas_v2 import KASHead
+        from train_week2 import DENSE_CHUNK_COPIES, head_chunk_copies
+        self.assertEqual(KASHead.CHUNK_COPIES, 8)
+        self.assertEqual(head_chunk_copies(torch.nn.Linear(4, 4)), DENSE_CHUNK_COPIES)
+        self.assertEqual(DENSE_CHUNK_COPIES, 4)
+        kas = KASHead.__new__(KASHead)                                  # the class attribute is what the trainer reads
+        self.assertEqual(head_chunk_copies(kas), 8)
+
     def test_a_budget_below_64_positions_is_refused(self):
         with self.assertRaisesRegex(ValueError, "fewer than 64 positions"):
             head_chunk_size({"head_chunk": "auto", "head_chunk_budget_mb": 31}, 131_072)

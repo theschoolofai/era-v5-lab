@@ -79,6 +79,14 @@ def test_unknown_name_skipped_with_one_warning(path, capsys):
     assert capsys.readouterr().err.count("gradient_nrom") == 1
 
 
+def test_the_evaluation_time_is_kept(path, capsys):
+    """Team 05's evaluation rows carry perf/eval_s (#2072); Team 07 sizes --watchdog-s from it, so it is not skipped."""
+    with MetricsWriter(path) as w:
+        w.write(10, validation_bpb=2.0, **{"perf/eval_s": 45.4})
+    assert rows(path)[0]["perf/eval_s"] == 45.4
+    assert "skipping unknown metric" not in capsys.readouterr().err
+
+
 def test_numpy_scalar(path):
     with MetricsWriter(path) as w:
         w.write(1, lr=np.float32(0.5), loss_ntp=np.float32("nan"))
