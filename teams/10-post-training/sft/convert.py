@@ -1341,6 +1341,8 @@ question_answer_caps = _qa_pair("Question", "Answer")           # Aryabhatta-Orc
 problem_generated_solution = _qa_pair("problem", "generated_solution")  # OpenMathInstruct-2
 instruction_response = _qa_pair("instruction", "response")      # UltraInteract_sft
 question_r1_solution = _qa_pair("question", "r1_solution_1")    # DeepMath-103K
+enhanced_prompt_completion = _qa_pair("enhanced_prompt", "enhanced_completion")  # Telugu-MultiTask-Instruct-77K
+question_answer = _qa_pair("question", "answer")                # GSM8K-Tamil
 
 
 def instruction_input_output(row: dict) -> list[dict]:
@@ -1370,6 +1372,30 @@ def hermes_think_chat(row: dict) -> list[dict]:
 def not_wildchat(row: dict) -> bool:
     """Dolci-Think-SFT: drop the rows whose `source` is WildChat (real user conversations, not used)."""
     return "wildchat" not in str(row.get("source", "")).lower()
+
+
+def generalthought(row: dict) -> list[dict]:
+    """GeneralReasoning/GeneralThought-430K: `question`, the reasoning trace `model_reasoning` (think) and the answer `model_answer`."""
+    q, trace, ans = row.get("question"), row.get("model_reasoning"), row.get("model_answer")
+    if not isinstance(q, str) or not q.strip():
+        raise Skip("empty question")
+    if not isinstance(trace, str) or not trace.strip() or not isinstance(ans, str) or not ans.strip():
+        raise Skip("empty reasoning trace or answer")
+    return [{"role": "user", "content": bracket_markers(q.strip())}, reasoning_turn(f"<think>\n{trace.strip()}\n</think>\n\n{ans.strip()}", True)]
+
+
+def numinamath_15_valid(row: dict) -> bool:
+    """NuminaMath-1.5: keep rows whose problem and solution are both marked valid."""
+    return row.get("problem_is_valid") == "Yes" and row.get("solution_is_valid") == "Yes"
+
+
+def afm_webagent_sft(row: dict) -> list[dict]:
+    """PersonalAILab/AFM-WebAgent-SFT-Dataset: `instruction` (the agent rules, as the system turn), `input` (the question) and `output` (the agent trace)."""
+    ins, q, out = row.get("instruction"), row.get("input"), row.get("output")
+    if not isinstance(q, str) or not q.strip() or not isinstance(out, str) or not out.strip():
+        raise Skip("empty input or output")
+    msgs = [{"role": "system", "content": bracket_markers(ins.strip())}] if isinstance(ins, str) and ins.strip() else []
+    return msgs + [{"role": "user", "content": bracket_markers(q.strip())}, {"role": "assistant", "content": bracket_markers(out.strip())}]
 
 
 def aya_inputs_targets(row: dict) -> list[dict]:
@@ -1659,6 +1685,17 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-tool-hermes-reasoning-tool-use-all": (hermes_think_chat, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (51,004 rows)"),
     "sft-math-s1k-1-1-all": (s1k_think, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (1,000 rows); the DeepSeek trace"),
     "sft-math-deepmath-103k-all": (question_r1_solution, "", ("file", "glob:data/train-"), None, "the 10 train files; the first R1 solution"),
+    "sft-indic-math-orca-math-hi-all": (question_answer_caps, "", ("file", "math_hi.jsonl"), None, "the one file"),
+    "sft-math-numinamath-1-5-all": (problem_solution, "", ("file", "glob:data/train-"), numinamath_15_valid, "the 3 train files; rows with a valid problem and solution"),
+    "sft-chat-puffin-all": (sharegpt_chat, "id", ("file", "Puffin.jsonl"), None, "the one file"),
+    "sft-reasoning-sky-t1-all": (sharegpt_chat, "", ("file", "Sky-T1_data_17k.json"), None, "the one file; the long-thought markers stay in the text, not a think block"),
+    "sft-reasoning-generalthought-430k-all": (generalthought, "question_id", ("file", "glob:traces_"), None, "all 18 part files"),
+    "sft-tool-apigen-function-calling-all": (xlam_function_calling, "id", ("file", "data/train-00000-of-00001.parquet"), None, "the one file"),
+    "sft-agentic-afm-webagent-sft-all": (afm_webagent_sft, "", ("file", "WebAgentSFTDataset.json"), None, "the one file; the agent trace stays plain text"),
+    "sft-indic-telugu-multitask-77k-all": (enhanced_prompt_completion, "", ("file", "Telugu-MultiTask-Instruct-77K.jsonl"), None, "the one file; the enhanced prompt and completion"),
+    "sft-indic-gsm8k-tamil-all": (question_answer, "", ("file", "gsm8k_tamil.json"), None, "the one file"),
+    "sft-safety-nemotron-sft-v2-all": (nemotron_chat_nonempty, "uuid", ("file", "data/train.jsonl"), None, "the one file"),
+    "sft-code-nemotron-cp-v2-all": (nemotron_chat_nonempty, "uuid", ("file", "glob:data/"), None, "the 6 files"),
     "sft-indic-aya-tamil-complete": (aya_inputs_targets, "id", ("file", "glob:complete_dataset/"), lambda row: row.get("split") == "train", "complete_dataset, 10 files (3.58M rows); train rows only"),
     "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
     "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),
