@@ -758,24 +758,31 @@ def piece_bounds(f, size, index, max_bytes):
     return a, max(a, b)
 
 
-def extract_piece(f, dest):
+def extract_piece(f, dest, **dl):
     """Write the byte piece f['byte_range'] = [lo, hi) nominal of the source file f['url'] as a standalone file at dest (a temp file, then a rename), and piece.json next to it
-    (source path, piece index, the real byte range, source sha256). Only that range is read from the source (HTTP Range for an http(s) url)."""
+    (source path, piece index, the real byte range, source sha256). Only that range is read from the source. PT-P01: the two line-alignment probes use the block reader; the
+    piece BODY of an http(s) source is one resumable Range transfer (fetch_resumable with an offset, like a sub-part's row-group span), not one request per 1 MiB block.
+    A retry continues <dest>.tmp from the bytes it already holds, at the right source offset, so no byte is lost or read twice. `dl` are fetch_resumable's options."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     size, mx, idx = int(f["bytes"]), int(f["piece_max_bytes"]), int(f["piece_index"])
     tmp = dest.with_name(dest.name + ".tmp")
     with open_source(f["url"], size) as src:
         a, b = piece_bounds(src, size, idx, mx)
-        src.seek(a)
-        left = b - a
-        with open(tmp, "wb") as out:
-            while left > 0:
-                data = src.read(min(left, 8 << 20))
-                if not data:
-                    raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
-                out.write(data)
-                left -= len(data)
+        if isinstance(src, RangeFile):
+            fetch_resumable(src.url, tmp, b - a, offset=a, **dl)
+            if tmp.stat().st_size != b - a:
+                raise ValueError(f"{f['url']}: the piece holds {tmp.stat().st_size} bytes, bytes {a}-{b} are {b - a}")
+        else:
+            src.seek(a)
+            left = b - a
+            with open(tmp, "wb") as out:
+                while left > 0:
+                    data = src.read(min(left, 8 << 20))
+                    if not data:
+                        raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
+                    out.write(data)
+                    left -= len(data)
     os.replace(tmp, dest)
     (dest.parent / "piece.json").write_text(json.dumps({"source_path": f.get("source_path", ""), "piece_index": idx, "piece_max_bytes": mx, "source_bytes": size,
                                                          "source_sha256": f.get("sha256", ""), "start": a, "end": b}, sort_keys=True) + "\n", encoding="utf-8")
@@ -1576,7 +1583,7 @@ def download(part, folder, fetcher=fetch, **dl):
         dest = folder / f["name"]
         if f.get("piece_index") is not None:   # a byte piece of a text file: only its range is read; the file is complete or absent (extract_piece renames)
             if not dest.exists():
-                extract_piece(f, dest)
+                extract_piece(f, dest, **dl)
             continue
         if f.get("row_groups"):   # a sub-part: only its row groups are read from the source, and the file is complete or absent (extract_subpart renames)
             if not dest.exists():

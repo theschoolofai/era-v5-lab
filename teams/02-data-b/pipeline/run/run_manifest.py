@@ -194,6 +194,27 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
     return manifest
 
 
+ENVELOPE_KEYS = ("threads_per_worker", "mem_gb_per_worker", "disk_gb_per_worker", "max_workers")
+
+
+def worker_plan(envelope, vcpus, mem_gb, disk_gb):
+    """FL-008: the node's worker count from the recorded envelope and the node's real CPU, memory and disk, never from nproc/8 alone.
+    workers = min(vcpus // threads_per_worker, mem_gb // mem_gb_per_worker, disk_gb // disk_gb_per_worker, max_workers); fewer than one is refused (the node is too small).
+    Returns {workers, threads_per_worker, limited_by, ...inputs}: the node records it as a receipt. Nothing here claims a speed-up."""
+    for k in ENVELOPE_KEYS[:3]:
+        if not isinstance(envelope.get(k), (int, float)) or envelope[k] <= 0:
+            raise ManifestRefused(f"envelope.{k} must be a positive number")
+    limits = {"cpu": int(vcpus // envelope["threads_per_worker"]), "memory": int(mem_gb // envelope["mem_gb_per_worker"]), "disk": int(disk_gb // envelope["disk_gb_per_worker"])}
+    if envelope.get("max_workers"):
+        limits["max_workers"] = int(envelope["max_workers"])
+    limited_by = min(limits, key=lambda k: (limits[k], k))
+    workers = limits[limited_by]
+    if workers < 1:
+        raise ManifestRefused(f"the node cannot run one worker of the envelope ({limits}): vcpus {vcpus}, memory {mem_gb} GB, disk {disk_gb} GB")
+    return {"workers": workers, "threads_per_worker": int(envelope["threads_per_worker"]), "limited_by": limited_by, "limits": limits,
+            "node": {"vcpus": vcpus, "mem_gb": mem_gb, "disk_gb": disk_gb}, "envelope": {k: envelope.get(k) for k in ENVELOPE_KEYS}}
+
+
 def validate(m):
     if not isinstance(m, dict) or m.get("schema") != SCHEMA:
         raise ManifestRefused("not an era-run-manifest/1")
@@ -347,6 +368,7 @@ def main(argv=None):
         if k != "caps_sha256":
             c.add_argument("--" + k.replace("_", "-"), required=True)
     c.add_argument("--exclude", action="append", default=[], metavar="PACK=REASON")
+    c.add_argument("--envelope-json", help='{"threads_per_worker": 8, "mem_gb_per_worker": 12, "disk_gb_per_worker": 80, "max_workers": null}: the worker envelope the run is planned with (FL-008)')
     c.add_argument("--out", required=True)
     k = sub.add_parser("check")
     k.add_argument("--manifest", required=True)
@@ -360,6 +382,13 @@ def main(argv=None):
     pk.add_argument("--trusted-sha256")
     pk.add_argument("--region", required=True)
     pk.add_argument("--class", dest="cls", required=True)
+    en = sub.add_parser("workers", help="print WORKERS and THREADS for this node from the manifest's envelope (and write the plan as a receipt with --receipt)")
+    en.add_argument("--manifest", required=True)
+    en.add_argument("--trusted-sha256")
+    en.add_argument("--vcpus", type=int, required=True)
+    en.add_argument("--mem-gb", type=float, required=True)
+    en.add_argument("--disk-gb", type=float, required=True)
+    en.add_argument("--receipt")
     qo = sub.add_parser("queue-ok", help="exit 0 when a queue file is the manifest's queue of the pack")
     qo.add_argument("--manifest", required=True)
     qo.add_argument("--pack", required=True)
@@ -369,7 +398,12 @@ def main(argv=None):
         if a.cmd == "compile":
             excl = dict(x.split("=", 1) for x in a.exclude)
             ids = {k: getattr(a, k) for k in IDENTITIES if k != "caps_sha256"}
-            m = compile_manifest(a.run_id, a.caps, {"east": a.east, "west": a.west}, ids, a.code_commit, excl)
+            extra = None
+            if a.envelope_json:
+                env = json.loads(a.envelope_json)
+                worker_plan(env, 10 ** 9, 10 ** 9, 10 ** 9)          # shape check
+                extra = {"envelope": {k: env.get(k) for k in ENVELOPE_KEYS}}
+            m = compile_manifest(a.run_id, a.caps, {"east": a.east, "west": a.west}, ids, a.code_commit, excl, extra=extra)
             Path(a.out).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
             print(f"{a.out}: {m['totals']['packs']} packs, {m['totals']['parts']} parts, digest {m['digest'][:12]}, file sha256 {sha256_file(a.out)}")
             return 0
@@ -383,6 +417,15 @@ def main(argv=None):
         if a.cmd == "packs":
             m = load(a.manifest, a.trusted_sha256)
             print("\n".join(p for p, v in sorted(m["packs"].items()) if v["region"] == a.region and v["class"] == a.cls))
+            return 0
+        if a.cmd == "workers":
+            m = load(a.manifest, a.trusted_sha256)
+            if "envelope" not in m:
+                raise ManifestRefused("the manifest has no worker envelope: compile it with --envelope-json")
+            plan = worker_plan(m["envelope"], a.vcpus, a.mem_gb, a.disk_gb)
+            if a.receipt:
+                Path(a.receipt).write_text(json.dumps(dict(plan, run_id=m["run_id"], manifest_digest=m["digest"]), indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            print(f"WORKERS={plan['workers']} THREADS={plan['threads_per_worker']} LIMITED_BY={plan['limited_by']}")
             return 0
         if a.cmd == "queue-ok":
             m = load(a.manifest)

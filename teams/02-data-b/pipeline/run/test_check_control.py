@@ -160,3 +160,29 @@ def test_the_gated_flag_of_a_pack_comes_from_the_source_list(tmp_path):
     src.write_text("pack_id,gated\npack-a,yes (auto)\npack-b,no\n")
     m = rm.compile_manifest("run-1", caps(tmp_path, ["pack-a", "pack-b"]), {"east": e, "west": w}, IDS, COMMIT, sources_csv=src)
     assert m["packs"]["pack-a"]["gated"] is True and m["packs"]["pack-b"]["gated"] is False
+
+
+def test_the_worker_plan_comes_from_the_envelope_and_the_nodes_real_limits():
+    env = {"threads_per_worker": 8, "mem_gb_per_worker": 12, "disk_gb_per_worker": 80, "max_workers": None}
+    p = rm.worker_plan(env, vcpus=192, mem_gb=384, disk_gb=3000)
+    assert p["workers"] == 24 and p["limited_by"] == "cpu" and p["threads_per_worker"] == 8          # 192/8 = 24, memory allows 32, disk 37
+    assert rm.worker_plan(env, vcpus=192, mem_gb=96, disk_gb=3000)["workers"] == 8 and rm.worker_plan(env, 192, 96, 3000)["limited_by"] == "memory"
+    assert rm.worker_plan(env, 192, 384, 400)["limited_by"] == "disk" and rm.worker_plan(dict(env, max_workers=4), 192, 384, 3000)["workers"] == 4
+    with pytest.raises(rm.ManifestRefused, match="cannot run one worker"):
+        rm.worker_plan(env, vcpus=4, mem_gb=384, disk_gb=3000)
+    with pytest.raises(rm.ManifestRefused, match="positive number"):
+        rm.worker_plan({"threads_per_worker": 0, "mem_gb_per_worker": 1, "disk_gb_per_worker": 1}, 8, 8, 8)
+
+
+def test_the_manifest_carries_the_envelope_and_the_workers_command_reads_it(tmp_path, capsys):
+    e, w = two_bundles(tmp_path)
+    m = rm.compile_manifest("run-1", caps(tmp_path, ("pack-a", "pack-b")), {"east": e, "west": w}, IDS, COMMIT,
+                            extra={"envelope": {"threads_per_worker": 8, "mem_gb_per_worker": 12, "disk_gb_per_worker": 80, "max_workers": None}})
+    f = tmp_path / "m.json"
+    f.write_text(json.dumps(m, indent=1, sort_keys=True))
+    rc = rm.main(["workers", "--manifest", str(f), "--vcpus", "96", "--mem-gb", "300", "--disk-gb", "2000", "--receipt", str(tmp_path / "plan.json")])
+    assert rc == 0 and capsys.readouterr().out.strip() == "WORKERS=12 THREADS=8 LIMITED_BY=cpu"
+    receipt = json.loads((tmp_path / "plan.json").read_text())
+    assert receipt["run_id"] == "run-1" and receipt["manifest_digest"] == m["digest"] and receipt["limits"] == {"cpu": 12, "memory": 25, "disk": 25}
+    plain, _ = manifest_for(tmp_path, e, w)                           # a manifest with no envelope: the node does not guess
+    assert rm.main(["workers", "--manifest", str(tmp_path / "run_manifest.json"), "--vcpus", "96", "--mem-gb", "300", "--disk-gb", "2000"]) == 2
