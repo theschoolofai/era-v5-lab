@@ -6,7 +6,9 @@
         --tokenizer teams/03-tokenizer/release/tokenizer.json --eval <items.json> --ctx <tokens>     # our checkpoint (week 3)
 
 Hub caches require a matching model/revision/tokenizer receipt and verified baseline hash. Old caches without a receipt
-are refused; use a new --work folder. Local checkpoint naming and export checks are unchanged.
+are refused; use a new --work folder. Local HF cache identity covers config.json, tokenizer.json and tokenizer_config.json,
+as written by export_hf.py. Other tokenizer layouts (special_tokens_map.json, added_tokens.json, vocab.json, merges.txt,
+tokenizer.model) are not covered by this identity; use a fresh --work if those files change.
 
 Steps (each one is skipped when its verified output already exists, so a rerun resumes):
   1. get the Hugging Face model folder:
@@ -338,10 +340,11 @@ def roundtrip(args, py, src, work, name, bf16):
     return r
 
 
-def run_name(base, weights_sha256, target=GRANITE):
+def run_name(base, weights_sha256, target=GRANITE, metadata_sha256=None):
     """Name of the files of one checkpoint run. The weights' hash is in it, so a new checkpoint under an old name never
     reuses old files; an ERNIE export adds -ernie, so both exports of one checkpoint can share a --work folder."""
-    return f'{base}-{weights_sha256[:8]}' + ('' if target == GRANITE else '-ernie')
+    return (f'{base}-{weights_sha256[:8]}' + ('' if target == GRANITE else '-ernie')
+            + (f'-meta-{metadata_sha256[:8]}' if metadata_sha256 else ''))
 
 
 def export_note(export):
@@ -599,6 +602,13 @@ def main():
         ckpt_sha = file_sha256(weights)
         base = args.name or (weights.parent.name if weights.name in ('checkpoint.pt', 'model.safetensors') else weights.stem)
         name, model, revision = run_name(base, ckpt_sha, args.target), base, ckpt_sha
+        config = Path(args.checkpoint).expanduser() / 'config.json'
+        if config.is_file():
+            # Include presence as well as contents: removing a tokenizer file changes conversion too.
+            files = ('config.json', 'tokenizer.json', 'tokenizer_config.json')
+            metadata = {n: file_sha256(config.parent / n) if (config.parent / n).is_file() else None for n in files}
+            digest = hashlib.sha256(json.dumps(metadata, sort_keys=True).encode()).hexdigest()
+            name = run_name(base, ckpt_sha, args.target, digest)
     else:
         name, model, revision = args.model.split('/')[-1], args.model, args.revision
     cache = None
