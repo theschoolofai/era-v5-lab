@@ -161,6 +161,36 @@ python prompt_dedup.py run --out-dir <out> --set sft-code-opencodereasoning=<row
 - **Who applies the id lists:** nothing applies them yet. They name rows by `id` of the converted rows, so the one place that may apply them is the step that builds the mix from the clean files. That step is not chosen; it is decided together with the owner order for the 18 sets, and the lists are not applied before that.
 - Not done here: the owner order for the 18 sets and the run on the full v3.2 sets. The tool has been run only on synthetic rows and on two partial slices of real sets, where it found no shared prompt.
 
+## Pack rows into long sequences (G10-C, part 2)
+
+`bench/train.py --pack` packs rows, but its `pack_bins` is slow at the mix's scale and `collate_packed` builds a dense (B, 1, T, T) attention mask (1,024 MiB at T = 32,768, the process peaks at 3.4 GB for one sequence, of which about 0.25 GB is Python and torch, measured). `pack_layout.py` packs fast and gives a layout that needs no mask matrix:
+
+```bash
+python pack_layout.py stats --lengths <rows.jsonl, rows.jsonl.gz or one length per line> --capacity 32768 --micro-tokens 32768
+```
+
+- `plan_packs(lengths, capacity)` gives the same packs as `pack_bins` (first-fit decreasing; a test compares them) in O(n log packs). Timing on random lengths of 50 to 2,000 tokens (generated, not the mix's; one CPU machine, idle): 100,000 rows 0.25 s against 4.6 s for `pack_bins`; 14.5 million rows 61 s, peak 1.5 GB (the Python list of lengths is most of it). To rerun, from the repo root:
+
+```bash
+python - <<'EOF'
+import random, sys, time
+sys.path[:0] = ["teams/10-post-training/sft", "teams/10-post-training/sft/bench"]
+import pack_layout as pl, train as bench
+rng = random.Random(0)
+for n in (20000, 50000, 100000):
+    L = [rng.randint(50, 2000) for _ in range(n)]
+    rows = [{"input_ids": range(k)} for k in L]
+    t = time.time(); pl.plan_packs(L, 32768); a = time.time() - t
+    t = time.time(); bench.pack_bins(rows, 32768); b = time.time() - t
+    print(n, f"plan_packs {a:.2f}s  pack_bins {b:.2f}s")
+EOF
+```
+
+- `layout(rows, capacity)` gives one pack as arrays of length `capacity`: `input_ids`, `loss_mask`, `doc_ids`, `pos_ids`, and `cu_seqlens` (it stops at `tokens`, so a variable-length kernel reads the arrays cut to `[:tokens]`; the padding is no segment). There is no mask matrix. `doc_ids` and `pos_ids` are the format of Team 6's `models.gpt.document_mask`. `shifted_labels` never gives a document's last token the next document's first token as its label.
+- **Memory:** the 1,024 MiB at T = 32,768 only goes away when the attention reads `cu_seqlens` (a variable-length kernel). Team 6's `document_mask` builds a dense (B, 1, T, T) mask again from `doc_ids` (`models/gpt.py`, `_document_allow`), so through that path only the packing is faster.
+- A test runs a small causal model on a pack and on its documents one by one: logits, summed loss and gradients agree with the document mask, and the logits do not without it.
+- Not done: a trainer that reads a pack. No trainer does yet, and the first reader is not chosen. The candidates are `sft/bench/train.py` (it builds its own dense mask today) and `capstone/sft_g5.py`, which takes right padding only and needs the attention change that Team 5's `docs/packing_plan.md` describes. Only a variable-length kernel on `cu_seqlens` gives the memory saving. Team 10 will choose with Teams 5 and 7. The fill of the real mix is not measured here (no per-row token lengths of the mix were at hand).
+
 ## Rules
 
 - **Team 9's tools.** They come from lab main, not from this folder. Point `G10_DECONTAM_TOOLS` at `teams/09-evaluation/decontam` of a lab main checkout that has fingerprints v2 (the report names the commit it used). The folder on an older branch does not have v2, and the tests that need it are skipped. A v3 run needs a lab main checkout at or after `b9419514`.
@@ -235,3 +265,18 @@ Workstream "SFT data v1" (1 to 21 Nov, plan sheet). The SFT mix is one of the it
 - [convert_report.md](convert_report.md)
 - [results/ocr2_coverage.md](results/ocr2_coverage.md)
 - [../docs/eligibility_ledger.md](../docs/eligibility_ledger.md)
+
+## Post-training shards with a loss mask (`post_shard.py`)
+
+`post_shard.py` writes and reads the shards of `docs/post_training_shard_spec_v1.md` (proposal, #2088): Team 1's `<id>.bin`, `.idx.npy` and `.docs.parquet`, plus `<id>.mask` (one bit per token, bound to the `.bin` by its payload sha256) and a manifest written last. It needs `pyarrow`.
+
+- `write_shard(out_dir, shard_id, docs, role=..., tokenizer_sha256=..., vocab_size=..., eos_id=..., allowed_special_ids=..., special_ids=...)` takes documents (`id`, `input_ids`, `loss_mask`; the rows of `sft-record-v1` records) and returns the manifest. Each document gets one terminal EOS (its own, or appended with bit 0), and the first token of a document has bit 0. A document that cannot be written is listed in `left_out` with a reason (`bad_record`, `duplicate_id`, `id_out_of_range`, `disallowed_special_id`, `eos_inside`, `zero_targets`, `prompt_has_targets`, `too_long_for_a_shard`, `does_not_fit`), with the source row's `index` (so a repeated id leaves out the later copy, and the check compares by position), and `records_in = documents + left_out` is checked. A document whose only target is its first token counts as `zero_targets`, because bit 0 is always cleared. `write_shard` re-reads the finished shard against the source rows (`check_shard`) before it returns, and removes a shard that fails. Files are written to `.tmp` and renamed; a shard without a manifest is refused by the reader.
+- `open_shard(out_dir, shard_id, expect_tokenizer_sha256=..., expect_dictionary_sha256=..., expect_vocab_size=...)` refuses a shard unless the manifest exists, the file hashes, both headers, the token counts, the mask-to-`.bin` binding, the index and the vocabulary bound all hold. `Shard.doc(i)` gives the ids and bits; `Shard.labels(i)` gives the label of each position with -100 where the bit is 0.
+- `check_shard(out_dir, shard_id, docs)` is the parity check: every document equals its source row, in order, and the counts reconcile.
+- `list_shards(out_dir)` and `read_rows(out_dir, shard_ids=None, roles=None, **pins)` give the documents back as the rows the bench trainer collates (`id`, `input_ids`, `loss_mask`, plus `set`, `role`, `pair_id`, `n_trained`, `shard`). Every shard is opened with `open_shard` first, a folder of Team 1's pretraining shards is refused, and `.docs.parquet` must agree with the mask (`n_trained`). A test checks the spec's section 8 line on a tiny causal model: `bench.collate` on these rows gives the same summed loss and target count as on the source records (it needs torch), and a reader that lost the mask does not.
+
+Not done: a command-line wrapper that reads `convert.py`'s persisted records (`native_codec.read_records`) and cuts shards of 2^26 tokens, the role flag of Team 1's `verify_shards.py`, the packed reading in a trainer, and the binding of shards to the evaluation firewall. The shard writer is not run on real records yet.
+
+`capstone/sft_g5.py --train-shards DIR --eval-shards DIR` trains from folders of these shards instead of `--train`/`--eval` record files (both of one pair, never a mix). Native route only: every shard is opened with all the checks of the spec's section 4 against the adapter config's dictionary and encoder pins and valid vocabulary; every document must be of the `sft` role and have a target; the evaluation shards may share no document id and no source `content_sha256` with the training shards. `prompt_len` is the index of the first target. A run from shards gives the same per-step losses as a run from the record files they were cut from (`capstone/test_sft_g5_shards.py`). The report says `route: native-shards` and lists each shard's manifest sha256 and counts, and the resume key binds those manifests, not the paths. Not the same as the file route: there is no slice receipt (`--slice-receipt` is refused) and **a paid launch is refused**, because no firewall record is bound to shards yet; the rows are still held in memory, so the pilot limits of record files apply; without `--pack` rows are right-padded.
+
+`capstone/sft_g5.py --pack` (either route) packs each training update's rows into sequences of at most `--micro-tokens` tokens with `pack_layout.py` (`plan_packs`, `layout`, `shifted_labels`), one sequence per microbatch and no padding at all. It needs `--micro-tokens` of at least the longest training row, and of at most the model's own limit on a packed row (`PACKED_MAX_T`, 65,536 in Team 5's week2 model, which refuses a longer row inside the forward); otherwise the run stops before the first update. A model whose classes live in no module with that limit (a wrapper outside Team 5's class hierarchy) is not checked, and the run prints one line on stderr saying so. Attention stays inside a document and positions restart at each document's first token, through the `segments` argument of Team 5's week2 model; a document's last token never predicts the next document's first, and a document's first token is never a target. The packed loss and gradients equal those of the same rows unpacked up to float rounding, and a pack whose documents could see each other gives another loss (`capstone/test_sft_g5_packed.py`). Without `--pack` nothing changes, including the resume key of runs saved before the flag existed. Not packed: evaluation, generation and DT calibration. The week2 model builds its document mask in query blocks of 2,048 rows (`packed_sdpa`), so the saving is the padding and the faster packing, not the 1,024 MiB mask of `collate_packed`; a variable-length kernel reading `cu_seqlens` would be a further change in Team 5's model. Not run on a real model or real shards, and the fill of the real mix is not measured.

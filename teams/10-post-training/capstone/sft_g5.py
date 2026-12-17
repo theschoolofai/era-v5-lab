@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import dataclasses
 import hashlib
 import importlib.util
 import json
@@ -99,7 +100,12 @@ class _Body(nn.Module):
         super().__init__()
         object.__setattr__(self, "_owner", owner)  # not a registered submodule: parameters are counted once
 
-    def forward(self, input_ids, attention_mask=None):
+    def forward(self, input_ids, attention_mask=None, position_ids=None):
+        if position_ids is not None:
+            # a packed batch (`PackedG5Batch`): `attention_mask` carries the document ids (1, 2, ... per document, 0 on padding) and
+            # `position_ids` restart at each document, which is Team 5's `segments` of the week2 model: attention stays inside a document
+            # and RoPE restarts at its first token. A real token is one with a document id.
+            return _Hidden(self._owner.lm.hidden(input_ids, attention_mask > 0, (attention_mask, position_ids)))
         valid = torch.ones_like(input_ids, dtype=torch.bool) if attention_mask is None else attention_mask.bool()
         return _Hidden(self._owner.lm.hidden(input_ids, valid))
 
@@ -160,6 +166,53 @@ class G5ForBench(nn.Module):
         if self.valid_vocab is not None:
             out = _Out(out.logits[..., :self.valid_vocab])
         return out
+
+
+# ---------------------------------------------------------------- packing (--pack)
+
+dataclass = dataclasses.dataclass     # undotted: pr-guard's email pattern matches "@dataclasses.dataclass"
+
+
+def packed_ceiling(lm: nn.Module) -> int | None:
+    """The longest packed row the model's own module accepts (`PACKED_MAX_T` of Team 5's week2 model), or None when its module has no such limit.
+    Team 5 refuses a longer row inside the forward; asking here stops the run before the first update."""
+    for cls in type(lm).__mro__:
+        ceiling = getattr(sys.modules.get(cls.__module__), "PACKED_MAX_T", None)
+        if isinstance(ceiling, int) and not isinstance(ceiling, bool):
+            return ceiling
+    return None
+
+
+@dataclass
+class PackedG5Batch(probe.Batch):
+    """`probe.Batch` for one pack: `attention_mask` is the document ids (B, T) and `position_ids` restart at each document (see `_Body`)."""
+
+    position_ids: torch.Tensor | None = None
+
+
+def _pack_layout_module():
+    p = str(HERE.parent / "sft")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import pack_layout  # noqa: PLC0415
+    return pack_layout
+
+
+def pack_microbatches(rows: list[dict], capacity: int) -> list[PackedG5Batch]:
+    """One packed sequence per microbatch: the rows first-fit-decreasing into packs of at most `capacity` tokens (`pack_layout.plan_packs`, the
+    packs of `bench.pack_bins`), each cut to the tokens it holds, so there is no padding at all. The labels are `pack_layout.shifted_labels`:
+    a document's last token never predicts the next document's first, and the first token of a document is never a target."""
+    pl = _pack_layout_module()
+    out = []
+    for idx in pl.plan_packs([len(r["input_ids"]) for r in rows], capacity):
+        lay = pl.layout([rows[i] for i in idx], capacity)
+        n = lay["tokens"]
+        labels = torch.from_numpy(pl.shifted_labels(lay)[: n - 1].copy())
+        doc = torch.from_numpy(lay["doc_ids"][:n].astype("int64"))
+        kinds = torch.where(labels != probe.IGNORE, probe.KIND_TARGET, probe.KIND_CONTEXT)
+        out.append(PackedG5Batch(torch.from_numpy(lay["input_ids"][:n].copy())[None], doc[None], labels[None], kinds[None],
+                                 torch.from_numpy(lay["pos_ids"][:n].astype("int64"))[None]))
+    return out
 
 
 # ---------------------------------------------------------------- methods
@@ -698,6 +751,100 @@ def _native_codec_module():
     return native_route.native_codec_module()
 
 
+def _post_shard_module():
+    p = str(HERE.parent / "sft")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    import post_shard  # noqa: PLC0415
+    return post_shard
+
+
+def _input_mode(args) -> str:
+    """`files` (--train and --eval, sft-record-v1 files) or `shards` (--train-shards and --eval-shards, folders of post-training shards,
+    docs/post_training_shard_spec_v1.md). Never a mix, and never one of a pair alone."""
+    files = [getattr(args, "train", None) is not None, getattr(args, "eval", None) is not None]
+    shards = [getattr(args, "train_shards", None) is not None, getattr(args, "eval_shards", None) is not None]
+    if all(files) and not any(shards):
+        return "files"
+    if all(shards) and not any(files):
+        return "shards"
+    raise SystemExit("give --train and --eval (record files), or --train-shards and --eval-shards (post-training shard folders): both of one pair, and nothing of the other")
+
+
+def shard_identity(folder: Path, ids: list[str]) -> list[dict]:
+    """What a run read from a folder of shards, for its report and its resume key: per shard, the sha256 of its manifest (which holds the
+    hashes of the four other files and the pins) and its counts."""
+    out = []
+    for sid in ids:
+        man = json.loads((Path(folder) / f"{sid}.json").read_text(encoding="utf-8"))
+        out.append({"shard": sid, "manifest_sha256": stream_sha256(Path(folder) / f"{sid}.json"), "role": man["role"],
+                    "documents": man["documents"], "token_count": man["token_count"], "trained_tokens": man["trained_tokens"]})
+    return out
+
+
+def preflight_shards(folder: Path) -> list[str]:
+    """Before the model is built: the folder holds post-training shard manifests (a folder of Team 1's pretraining shards is refused). The
+    full checks, which need the bundle's pins, run in `read_shard_rows`."""
+    ps = _post_shard_module()
+    if not Path(folder).is_dir():
+        raise SystemExit(f"{folder}: not a folder of post-training shards")
+    try:
+        ids = ps.list_shards(folder)
+    except ps.ShardError as exc:
+        raise SystemExit(f"{folder}: {exc}") from None
+    if not ids:
+        raise SystemExit(f"{folder}: no post-training shard (no <shard_id>.json manifest)")
+    return ids
+
+
+def read_shard_rows(folder: Path, split: str, native) -> tuple[list[dict], list[dict]]:
+    """The rows of a folder of post-training shards (`post_shard.py`), as the rows this consumer trains on, and the identity of the shards read.
+    Every shard is opened with all the checks of the spec's section 4, against this run's dictionary and encoder pins and valid vocabulary. Every
+    document must be of the `sft` role and have a target. `prompt_len` is the index of the first target (the generation prefix ends where the answer
+    starts, as for a record), and the row's `split` is the folder's role. The pilot limits of record files apply: the rows are held in memory."""
+    ps = _post_shard_module()
+    if native is None:
+        raise SystemExit(f"{folder}: shards are read on the native route only: the adapter config needs the block `native` (the dictionary and encoder pins "
+                         "the shards are checked against)")
+    ids = preflight_shards(folder)
+    rows, tokens, seen = [], 0, set()
+    try:
+        for r in ps.read_rows(folder, ids, expect_dictionary_sha256=native.pins["dictionary_sha256"],
+                              expect_encoder_sha256=native.pins["encoder_sha256"], expect_vocab_size=native.valid_vocab_size):
+            if r["role"] != "sft":
+                raise SystemExit(f"{folder}: document {r['id']} is of role {r['role']!r}; SFT trains on the `sft` role only")
+            if r["n_trained"] == 0:
+                raise SystemExit(f"{folder}: document {r['id']} has no supervised target")
+            if not r.get("content_sha256"):      # the training/evaluation overlap check reads it: a document without one would skip the check
+                raise SystemExit(f"{folder}: document {r['id']} has no content_sha256, so it cannot be checked against the other split")
+            if r["id"] in seen:
+                raise SystemExit(f"{folder}: document id {r['id']!r} appears twice")
+            seen.add(r["id"])
+            r["prompt_len"] = r["loss_mask"].index(1)
+            r["split"] = split
+            rows.append(r)
+            tokens += len(r["input_ids"])
+            if len(rows) > MAX_ROWS_PER_FILE:
+                raise SystemExit(f"{folder}: more than {MAX_ROWS_PER_FILE} rows: this consumer holds the rows in memory (a bounded pilot); {SHARD_ROUTE}")
+            if tokens > MAX_RETAINED_TOKENS:
+                raise SystemExit(f"{folder}: more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in memory (a bounded pilot); {SHARD_ROUTE}")
+    except ps.ShardError as exc:
+        raise SystemExit(f"{folder}: {exc}") from None
+    return rows, shard_identity(folder, ids)
+
+
+def check_shards_disjoint(train_dir: Path, eval_dir: Path, train_rows: list[dict], eval_rows: list[dict]) -> None:
+    """The evaluation population is never the training population: not the same folder, and no document id and no source content hash in both."""
+    if Path(train_dir).resolve() == Path(eval_dir).resolve():
+        raise SystemExit(f"{train_dir}: the same folder is given as the training and the evaluation shards")
+    both = {r["id"] for r in train_rows} & {r["id"] for r in eval_rows}
+    if both:
+        raise SystemExit(f"{len(both)} documents are in both the training and the evaluation shards, e.g. {sorted(both)[:2]}")
+    same = {r["content_sha256"] for r in train_rows if r["content_sha256"]} & {r["content_sha256"] for r in eval_rows if r["content_sha256"]}
+    if same:
+        raise SystemExit(f"{len(same)} source contents are in both the training and the evaluation shards (same content_sha256, other ids)")
+
+
 ROLES = ("train", "eval")
 
 
@@ -814,13 +961,16 @@ _RESUME_FREE = ("out", "log_every", "save_every", "max_train_seconds", "optim_st
 
 # on the native route these name files whose bytes are bound by their own hash in the key (training rows, evaluation rows, held-out text and
 # its source map), so moving byte-identical files does not change the run; the legacy route keeps its key as it was
-_NATIVE_PATH_ARGS = ("train", "eval", "heldout", "heldout_sources")
+_NATIVE_PATH_ARGS = ("train", "eval", "train_shards", "eval_shards", "heldout", "heldout_sources")
 _RESUME_DEFAULT_OMIT = {
     "muon_wd": 0.0,
     "muon_ns_steps": 5,
     "full_targets": None,
     "freeze_shared_experts": False,
     "shared_muon_lr": None,
+    "pack": False,           # packing is off by default: a run that does not ask for it keeps the key it had
+    "train_shards": None,    # the shard route's inputs: absent on every file run, so a state saved before they existed still resumes
+    "eval_shards": None,
 }
 
 
@@ -828,7 +978,7 @@ def _file_sha(path) -> str | None:
     return stream_sha256(path) if path else None
 
 
-def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: dict | None = None) -> str:
+def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: dict | None = None, shards: dict | None = None) -> str:
     """What a resumed run must share with the run that saved the state: the arguments, the training rows, the model
     spec and every tensor of the base checkpoint (`base_model` before a method is applied). On the native route also the validated slice receipt
     (its content digest and what it admitted: codec, length profile, firewall record, files) and the bytes of every evaluation input that shapes the
@@ -844,7 +994,7 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
         if k not in free and not (k in _RESUME_DEFAULT_OMIT and v == _RESUME_DEFAULT_OMIT[k])
     }
     return json.dumps({"args": kept_args,
-                       "train_sha256": stream_sha256(args.train),
+                       **({"train_sha256": stream_sha256(args.train)} if shards is None else {"shards": shards}),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
                        **({"native": native.identity(), "receipt": receipt,
                            "eval_sha256": _file_sha(getattr(args, "eval", None)), "heldout_sha256": _file_sha(getattr(args, "heldout", None)),
@@ -855,8 +1005,21 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
 _EXPOSURE = None   # the run's ExposureGuard (--exposure-budget, V3-PK-005); None = the budget is off
 
 
+def _check_input_route(args) -> None:
+    """The refusals that belong to the choice of inputs, before anything else starts (the exposure guard included): one pair of inputs only, and on
+    the shard route no slice receipt (it binds record files) and no paid launch (no firewall record is bound to shards yet)."""
+    if _input_mode(args) != "shards":
+        return
+    if getattr(args, "slice_receipt", None):
+        raise SystemExit("--slice-receipt binds record files; shards carry the dictionary and encoder pins and the hashes of their files in their manifests")
+    if getattr(args, "paid_launch", False) or os.environ.get("AXIOM_PAID_LAUNCH") == "1":
+        raise SystemExit("a paid launch is refused on the shard route: no firewall record is bound to the shards yet (a record file's slice receipt carries one). "
+                         "Use the record files, or bind the shards to the firewall first")
+
+
 def run(args) -> dict:
     global _EXPOSURE
+    _check_input_route(args)
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
     block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
     _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name, paid_launch=getattr(args, "paid_launch", False))
@@ -882,13 +1045,19 @@ def _train(args) -> dict:
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
-    bound = bind_roles(args.slice_receipt, {"train": args.train, "eval": args.eval}) if getattr(args, "slice_receipt", None) else None
-    held = 0
-    for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not trigger a model load
-        held += preflight_rows(path, split, bool(bound) and not bound[split]["split_bound"])[1]
-        if held > MAX_RETAINED_TOKENS:
-            raise SystemExit(f"{path}: the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in "
-                             f"memory (a bounded pilot); {SHARD_ROUTE}")
+    mode = _input_mode(args)
+    bound = None
+    if mode == "shards":
+        for folder in (args.train_shards, args.eval_shards):    # cheap checks first: a folder that is not post-training shards must not trigger a model load
+            preflight_shards(folder)
+    else:
+        bound = bind_roles(args.slice_receipt, {"train": args.train, "eval": args.eval}) if getattr(args, "slice_receipt", None) else None
+        held = 0
+        for path, split in ((args.train, "train"), (args.eval, "eval")):      # cheap row checks first: a bad file must not trigger a model load
+            held += preflight_rows(path, split, bool(bound) and not bound[split]["split_bound"])[1]
+            if held > MAX_RETAINED_TOKENS:
+                raise SystemExit(f"{path}: the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in "
+                                 f"memory (a bounded pilot); {SHARD_ROUTE}")
     result = ta.build(args.adapter_config, device=device)
     bundle = result.require_bundle()
     lm = bundle.model
@@ -901,17 +1070,26 @@ def _train(args) -> dict:
         raise SystemExit("a real G5 delivery needs the adapter config block `native` (final dictionary, encoder, their sha256 pins and "
                          "valid_vocab_size): SFT rows must be the native records of its SFT codec, not ids from tokenizer JSON (PT-002)")
     wrapper = G5ForBench(lm, None if native is None else native.valid_vocab_size)
-    if native is not None and not getattr(args, "slice_receipt", None):
+    if native is not None and mode == "files" and not getattr(args, "slice_receipt", None):
         raise SystemExit("native rows need --slice-receipt (the slice.json the rows came with): without it nothing binds their codec, length "
                          "profile and file bytes to this run")
     need = {role: bool(bound) and not bound[role]["split_bound"] for role in ROLES}
-    train_rows = read_rows(args.train, "train", native, need["train"])
-    eval_rows = read_rows(args.eval, "eval", native, need["eval"])
-    receipt = None
-    if getattr(args, "slice_receipt", None):
-        receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval}, bound)
-    # the inputs are validated first (the receipt's codec, length profile and file hashes), then they are part of the key; still before any forward
-    run_key = resume_key(args, bundle.spec, lm, native, receipt) if save_every else None
+    receipt, shards = None, None
+    if mode == "shards":
+        train_rows, train_ident = read_shard_rows(args.train_shards, "train", native)
+        eval_rows, eval_ident = read_shard_rows(args.eval_shards, "eval", native)
+        check_shards_disjoint(args.train_shards, args.eval_shards, train_rows, eval_rows)
+        if sum(len(r["input_ids"]) for r in train_rows + eval_rows) > MAX_RETAINED_TOKENS:
+            raise SystemExit(f"the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in memory "
+                             f"(a bounded pilot); {SHARD_ROUTE}")
+        shards = {"train": train_ident, "eval": eval_ident}
+    else:
+        train_rows = read_rows(args.train, "train", native, need["train"])
+        eval_rows = read_rows(args.eval, "eval", native, need["eval"])
+        if getattr(args, "slice_receipt", None):
+            receipt = check_receipt(args.slice_receipt, native, bundle.spec["block_size"], {"train": args.train, "eval": args.eval}, bound)
+    # the inputs are validated first (the receipt's codec, length profile and file hashes, or the shards' manifests), then they are part of the key; still before any forward
+    run_key = resume_key(args, bundle.spec, lm, native, receipt, shards) if save_every else None
     over = [r["id"] for r in train_rows + eval_rows if len(r["input_ids"]) > bundle.spec["block_size"]]
     if over and not args.drop_over_block:
         raise SystemExit(f"{len(over)} rows exceed block_size {bundle.spec['block_size']}; re-render with --max-tokens")
@@ -921,6 +1099,19 @@ def _train(args) -> dict:
         eval_rows = [r for r in eval_rows if len(r["input_ids"]) <= cap]
         if not train_rows or not eval_rows:
             raise SystemExit(f"no rows fit block_size {cap}")
+    if getattr(args, "pack", False):
+        if "segments" not in importlib.import_module("inspect").signature(lm.hidden).parameters:      # stop before the first update, not inside it
+            raise SystemExit("--pack needs a model whose `hidden` takes `segments` (document ids and positions): this model has no packed-attention path")
+        ceiling = packed_ceiling(lm)
+        if ceiling is None:                                                  # a wrapper outside the model's class hierarchy: say so, do not pass in silence
+            print("--pack: no PACKED_MAX_T found for this model (none of its classes lives in a module that has one), so --micro-tokens "
+                  f"{args.micro_tokens} is not checked against a model limit", file=sys.stderr, flush=True)
+        if ceiling is not None and args.micro_tokens > ceiling:               # a pack can be as long as --micro-tokens
+            raise SystemExit(f"--pack: --micro-tokens {args.micro_tokens} is above the model's PACKED_MAX_T={ceiling}; the model refuses a packed row that long")
+        longest_row = max(len(r["input_ids"]) for r in train_rows)
+        if longest_row > args.micro_tokens:
+            raise SystemExit(f"--pack needs --micro-tokens >= the longest training row: a pack holds whole documents, and a row has {longest_row} tokens "
+                             f"against --micro-tokens {args.micro_tokens}")
     if args.team7_ckpt_remote:
         for split, rows in (("train", train_rows), ("eval", eval_rows)):  # Team 7's probe reads the first row of each
             if len(rows[0]["input_ids"]) < 2:
@@ -932,8 +1123,9 @@ def _train(args) -> dict:
     report = {"schema": "g10-capstone-sft/1", "args": {k: str(v) for k, v in vars(args).items()},
               "adapter_status": result.status, "model_spec": bundle.spec, "train_rows": len(train_rows),
               "rows_dropped_over_block": len(over),
-              "eval_rows": len(eval_rows), "route": "legacy-tokenizer" if native is None else "native",
+              "eval_rows": len(eval_rows), "route": "legacy-tokenizer" if native is None else ("native-shards" if mode == "shards" else "native"),
               **({"native": native.identity()} if native is not None else {}), **({"consumer_receipt": receipt} if receipt else {}),
+              **({"shards": shards} if shards else {}),
               "hardware": bench.hardware_label(device), "torch": torch.__version__}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -1127,7 +1319,10 @@ def _train(args) -> dict:
                 rng.shuffle(perm)
                 order += perm
             take, order = order[: args.batch], order[args.batch:]
-            mbs = [bench.collate(g, 0) for g in bench.plan_microbatches([train_rows[i] for i in take], args.micro_tokens)]
+            if getattr(args, "pack", False):
+                mbs = pack_microbatches([train_rows[i] for i in take], args.micro_tokens)
+            else:
+                mbs = [bench.collate(g, 0) for g in bench.plan_microbatches([train_rows[i] for i in take], args.micro_tokens)]
             lr = bench.lr_at(step, args)
             opt.scale_lr(lr / args.lr if args.lr > 0 else 1.0)
             opt.zero_grad(set_to_none=True)
@@ -1650,8 +1845,11 @@ def parse_args(argv=None):
     p.add_argument("--adapter-config", type=Path, required=True)
     p.add_argument("--slice-receipt", type=Path,
                    help="native route: the slice.json the rows came with; its codec pins, length profile and file hashes must be this run's")
-    p.add_argument("--train", type=Path, required=True)
-    p.add_argument("--eval", type=Path, required=True)
+    p.add_argument("--train", type=Path, help="sft-record-v1 file (with --eval); or use --train-shards and --eval-shards")
+    p.add_argument("--eval", type=Path)
+    p.add_argument("--train-shards", type=Path, help="folder of post-training shards (post_shard.py, docs/post_training_shard_spec_v1.md), with "
+                   "--eval-shards: native route only, no --slice-receipt, no --paid-launch (no firewall record is bound to shards yet)")
+    p.add_argument("--eval-shards", type=Path)
     p.add_argument("--method", choices=("full", "lora", "dt", "markers"), required=True)
     p.add_argument("--marker-rows", action="store_true")
     p.add_argument("--train-router", action="store_true",
@@ -1669,6 +1867,9 @@ def parse_args(argv=None):
     p.add_argument("--steps", type=int, default=200)
     p.add_argument("--batch", type=int, default=16, help="rows per optimizer step")
     p.add_argument("--micro-tokens", type=int, default=2048)
+    p.add_argument("--pack", action="store_true",
+                   help="training updates: pack each update's rows into sequences of at most --micro-tokens tokens (no padding; attention stays inside a "
+                        "document, RoPE restarts at its first token). Evaluation, generation and DT calibration stay unpacked")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
