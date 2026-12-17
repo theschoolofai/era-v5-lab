@@ -1,0 +1,200 @@
+{
+  "basis": "98c80ab479487a998750f59ce1eacbc4c251e9c2",
+  "scope": "CPU, one thread, synthetic byte rows and projection, FP32 output. KAS input fold only. Peak RSS covers each worker process.",
+  "source_sha256": {
+    "export_hf.py": "4d62d57f20f4c2a3ebd0b1b5071f1bdc1557bf3686cede0d9a43df68d12e9196",
+    "bench_kas_input_fold.py": "89f4c3792c205be9adc1c234556770d3a666f1d9cf30fcb30556b1afad428452",
+    "kas_v2.py": "46d0819e6190fbeec08089c77de4579c935518a1edc91c972b378d31f766b52b"
+  },
+  "cases": [
+    {
+      "config": {
+        "rows": 32768,
+        "width": 2048,
+        "chunk": 8192,
+        "seed": 1234,
+        "runs": 3,
+        "arm": null
+      },
+      "summary": {
+        "harness": {
+          "median_seconds": 0.6820985419908538,
+          "max_rss_mib": 863.75
+        },
+        "reuse": {
+          "median_seconds": 0.5232835829956457,
+          "max_rss_mib": 847.140625
+        }
+      },
+      "samples": {
+        "harness": [
+          {
+            "seconds": 0.7169238749193028,
+            "peak_rss_mib": 856.953125,
+            "sha256": "8d18310eebfeb0110b94768d1af4d977d82b4cd51cfebd3080690d18528007c1",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.6820985419908538,
+            "peak_rss_mib": 863.75,
+            "sha256": "8d18310eebfeb0110b94768d1af4d977d82b4cd51cfebd3080690d18528007c1",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.6754221249138936,
+            "peak_rss_mib": 863.640625,
+            "sha256": "8d18310eebfeb0110b94768d1af4d977d82b4cd51cfebd3080690d18528007c1",
+            "torch": "2.15.0"
+          }
+        ],
+        "reuse": [
+          {
+            "seconds": 0.5285905409837142,
+            "peak_rss_mib": 847.0625,
+            "sha256": "8d18310eebfeb0110b94768d1af4d977d82b4cd51cfebd3080690d18528007c1",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.5232835829956457,
+            "peak_rss_mib": 847.140625,
+            "sha256": "8d18310eebfeb0110b94768d1af4d977d82b4cd51cfebd3080690d18528007c1",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.5083379170391709,
+            "peak_rss_mib": 847.0,
+            "sha256": "8d18310eebfeb0110b94768d1af4d977d82b4cd51cfebd3080690d18528007c1",
+            "torch": "2.15.0"
+          }
+        ]
+      },
+      "command": "OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python teams/12-quantization/scripts/bench_kas_input_fold.py --rows 32768 --width 2048 --chunk 8192 --seed 1234 --runs 3"
+    },
+    {
+      "config": {
+        "rows": 131072,
+        "width": 256,
+        "chunk": 8192,
+        "seed": 1234,
+        "runs": 3,
+        "arm": null
+      },
+      "summary": {
+        "harness": {
+          "median_seconds": 0.31891849997919053,
+          "max_rss_mib": 399.296875
+        },
+        "reuse": {
+          "median_seconds": 0.19713949994184077,
+          "max_rss_mib": 404.59375
+        }
+      },
+      "samples": {
+        "harness": [
+          {
+            "seconds": 0.31749124999623746,
+            "peak_rss_mib": 399.296875,
+            "sha256": "ec527bc250db83298cb85cd9fc3d61a4c68748a561c8634c257e9f119c93edde",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.3236230839975178,
+            "peak_rss_mib": 381.703125,
+            "sha256": "ec527bc250db83298cb85cd9fc3d61a4c68748a561c8634c257e9f119c93edde",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.31891849997919053,
+            "peak_rss_mib": 392.09375,
+            "sha256": "ec527bc250db83298cb85cd9fc3d61a4c68748a561c8634c257e9f119c93edde",
+            "torch": "2.15.0"
+          }
+        ],
+        "reuse": [
+          {
+            "seconds": 0.18629362503997982,
+            "peak_rss_mib": 404.515625,
+            "sha256": "ec527bc250db83298cb85cd9fc3d61a4c68748a561c8634c257e9f119c93edde",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.2126831670757383,
+            "peak_rss_mib": 404.515625,
+            "sha256": "ec527bc250db83298cb85cd9fc3d61a4c68748a561c8634c257e9f119c93edde",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.19713949994184077,
+            "peak_rss_mib": 404.59375,
+            "sha256": "ec527bc250db83298cb85cd9fc3d61a4c68748a561c8634c257e9f119c93edde",
+            "torch": "2.15.0"
+          }
+        ]
+      },
+      "command": "OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python teams/12-quantization/scripts/bench_kas_input_fold.py --rows 131072 --width 256 --chunk 8192 --seed 1234 --runs 3"
+    },
+    {
+      "config": {
+        "rows": 1287967,
+        "width": 64,
+        "chunk": 8192,
+        "seed": 1234,
+        "runs": 3,
+        "arm": null
+      },
+      "summary": {
+        "harness": {
+          "median_seconds": 0.6874915000516921,
+          "max_rss_mib": 646.25
+        },
+        "reuse": {
+          "median_seconds": 0.5480074579827487,
+          "max_rss_mib": 642.3125
+        }
+      },
+      "samples": {
+        "harness": [
+          {
+            "seconds": 0.7357498329365626,
+            "peak_rss_mib": 529.859375,
+            "sha256": "abec7d4e21fc019726e325b996ae759f303e1b1bb633be577c4ba9808c5376d7",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.671393166994676,
+            "peak_rss_mib": 646.234375,
+            "sha256": "abec7d4e21fc019726e325b996ae759f303e1b1bb633be577c4ba9808c5376d7",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.6874915000516921,
+            "peak_rss_mib": 646.25,
+            "sha256": "abec7d4e21fc019726e325b996ae759f303e1b1bb633be577c4ba9808c5376d7",
+            "torch": "2.15.0"
+          }
+        ],
+        "reuse": [
+          {
+            "seconds": 0.5480510409688577,
+            "peak_rss_mib": 642.3125,
+            "sha256": "abec7d4e21fc019726e325b996ae759f303e1b1bb633be577c4ba9808c5376d7",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.5480074579827487,
+            "peak_rss_mib": 642.25,
+            "sha256": "abec7d4e21fc019726e325b996ae759f303e1b1bb633be577c4ba9808c5376d7",
+            "torch": "2.15.0"
+          },
+          {
+            "seconds": 0.5467199169797823,
+            "peak_rss_mib": 642.203125,
+            "sha256": "abec7d4e21fc019726e325b996ae759f303e1b1bb633be577c4ba9808c5376d7",
+            "torch": "2.15.0"
+          }
+        ]
+      },
+      "command": "OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python teams/12-quantization/scripts/bench_kas_input_fold.py --rows 1287967 --width 64 --chunk 8192 --seed 1234 --runs 3"
+    }
+  ]
+}
