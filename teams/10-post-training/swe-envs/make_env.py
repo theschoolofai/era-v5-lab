@@ -121,8 +121,18 @@ def python_for(year: int) -> str:
 
 
 def image_digest(ref: str) -> str:
-    out = sh(["docker", "buildx", "imagetools", "inspect", ref])
-    return re.search(r"^Digest:\s+(sha256:[0-9a-f]+)", out, re.M).group(1)
+    """The sha256 digest of an image tag. `docker buildx imagetools inspect` when the buildx plugin exists; without it (a plain Docker engine) the tag is pulled and the
+    digest is read from the image's RepoDigests, which holds the same index digest the registry lists."""
+    try:
+        out = sh(["docker", "buildx", "imagetools", "inspect", ref])
+        return re.search(r"^Digest:\s+(sha256:[0-9a-f]+)", out, re.M).group(1)
+    except (subprocess.CalledProcessError, AttributeError, OSError):
+        sh(["docker", "pull", "--quiet", ref])
+        out = sh(["docker", "image", "inspect", ref, "--format", "{{json .RepoDigests}}"])
+        digests = [d.split("@", 1)[1] for d in json.loads(out) if "@sha256:" in d]
+        if not digests:
+            raise RuntimeError(f"no registry digest for {ref}")
+        return digests[0]
 
 
 def dockerfile(base_image: str, repo: str, sha: str, install: str, lang: str = "python") -> str:

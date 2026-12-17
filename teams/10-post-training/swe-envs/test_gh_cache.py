@@ -50,3 +50,23 @@ def test_fetch_script_saves_the_four_answers_and_skips_bad_lines(fake_gh, monkey
     assert len(list((tmp_path / "gc").glob("*.json"))) == 4
     monkeypatch.setenv("G10_GH_CACHE", str(tmp_path / "gc")); monkeypatch.setenv("G10_GH_OFFLINE", "1")
     assert m.gh_json("repos/pallets/click/pulls/1934/commits")
+
+
+def test_image_digest_falls_back_to_the_pulled_image_when_buildx_is_missing(monkeypatch):
+    seen = []
+
+    def sh(cmd, **kw):
+        seen.append(cmd[:3])
+        if cmd[:2] == ["docker", "buildx"]:
+            raise m.subprocess.CalledProcessError(1, cmd)
+        if cmd[:2] == ["docker", "pull"]:
+            return ""
+        return json.dumps(["python@sha256:" + "ab" * 32])
+    monkeypatch.setattr(m, "sh", sh)
+    assert m.image_digest("python:3.10-slim") == "sha256:" + "ab" * 32
+    assert seen[0][:2] == ["docker", "buildx"] and seen[1][:2] == ["docker", "pull"]
+
+
+def test_image_digest_uses_buildx_when_present(monkeypatch):
+    monkeypatch.setattr(m, "sh", lambda cmd, **kw: "Name: x\nDigest:   sha256:" + "cd" * 32 + "\n")
+    assert m.image_digest("python:3.10-slim") == "sha256:" + "cd" * 32
