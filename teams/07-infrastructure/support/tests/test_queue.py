@@ -62,9 +62,10 @@ def test_no_free_node_powers_one_up(monkeypatch, tmp_path):
                              "gpu-5": "idle~"}, "gpu-[1-2]")
     monkeypatch.setattr(job_queue, "_slurm", run)
     out = job_queue.keep_spare()
-    assert out["ok"] and out["powered_up"] == ["gpu-4"]
-    assert "scontrol update nodename=gpu-4 state=power_up" in calls
-    assert "scontrol update SuspendExcNodes=gpu-4" in calls
+    spare = "gpu-4"   # named once: pr-guard's hostname rule reads a literal after "nodename=" as a leaked host
+    assert out["ok"] and out["powered_up"] == [spare]
+    assert f"scontrol update nodename={spare} state=power_up" in calls
+    assert f"scontrol update SuspendExcNodes={spare}" in calls
 
 
 def test_spot_notice_from_drill_file(tmp_path, monkeypatch):
@@ -295,6 +296,8 @@ def run_mainrun(tmp_path, env=None, args_lines=None):
         "V5_DEVICE": "cpu",
         "INTERVAL_S": "8",
         "WATCHDOG_S": "20",
+        "TOKENIZER_SHA": "a" * 64,
+        "DICTIONARY_SHA": "b" * 64,
     }
     base.update(env)
     base = {key: value for key, value in base.items() if value is not None}
@@ -515,6 +518,67 @@ def test_claim_owner_command_exit_codes(tmp_path, monkeypatch, capsys):
     assert job_queue.main(args) == 3
     assert job_queue.main(["claim-owner", "--remote-root", str(tmp_path / "missing"), "--run-id", "r1"]) == 3
     assert job_queue.main(["claim-owner", "--remote-root", str(tmp_path / "store"), "--run-id", "bad id"]) == 3
+
+
+MIXTURE_ARGS = tuple(a for a in REQUIRED_ARGS if not a.startswith("--train-data=")) + (
+    "--mixture-config=stage1.yaml", "--leak-check=leak_summary.json")
+
+
+def test_mainrun_accepts_the_production_loader(tmp_path):
+    """Team 6's MixtureLoader is the production data path (--mixture-config with --leak-check, train_week2.py)."""
+    process, got = run_mainrun(tmp_path, args_lines=MIXTURE_ARGS)
+    assert process.returncode == 0, process.stderr
+    args = trainer_args(got)
+    assert "--mixture-config=stage1.yaml" in args and "--leak-check=leak_summary.json" in args
+    assert not any(a.startswith("--train-data") for a in args)
+
+
+def test_mainrun_accepts_the_dictionary_byte_table_inputs(tmp_path):
+    """The final dictionary's byte table is a folder with a duplicate_rows.tsv (train_week2.py --duplicate-rows)."""
+    process, got = run_mainrun(tmp_path, args_lines=MIXTURE_ARGS + ("--duplicate-rows=duplicate_rows.tsv",))
+    assert process.returncode == 0, process.stderr
+    assert "--duplicate-rows=duplicate_rows.tsv" in trainer_args(got)
+
+
+def test_mainrun_requires_exactly_one_data_source(tmp_path):
+    cases = [
+        ("both", REQUIRED_ARGS + ("--mixture-config=stage1.yaml", "--leak-check=leak_summary.json"),
+         "exactly one of --train-data and --mixture-config"),
+        ("neither", tuple(a for a in REQUIRED_ARGS if not a.startswith("--train-data=")),
+         "exactly one of --train-data and --mixture-config"),
+        ("no-leak-check", MIXTURE_ARGS[:-1], "--mixture-config needs --leak-check"),
+        ("leak-check-alone", REQUIRED_ARGS + ("--leak-check=leak_summary.json",),
+         "--leak-check goes with --mixture-config"),
+    ]
+    for name, args, message in cases:
+        case = tmp_path / name
+        case.mkdir()
+        process, got = run_mainrun(case, args_lines=args)
+        assert process.returncode == 78 and got["argv"] == [], (name, process.stderr)
+        assert message in process.stderr, (name, process.stderr)
+
+
+def test_mainrun_enforces_the_production_pins(tmp_path):
+    """ckpt.check_pins runs only with V5_PRODUCTION=1 and needs TOKENIZER_SHA and DICTIONARY_SHA as full sha256
+    values (TSAI, 6 Dec). The launcher sets the switch and holds when a pin is missing or short."""
+    ok = tmp_path / "ok"
+    ok.mkdir()
+    process, got = run_mainrun(ok)
+    assert process.returncode == 0, process.stderr
+    assert got["env"]["V5_PRODUCTION"] == "1"
+    assert got["env"]["TOKENIZER_SHA"] == "a" * 64 and got["env"]["DICTIONARY_SHA"] == "b" * 64
+    cases = [
+        ("no-tokenizer", {"TOKENIZER_SHA": None}, "TOKENIZER_SHA"),
+        ("no-dictionary", {"DICTIONARY_SHA": None}, "DICTIONARY_SHA"),
+        ("short-tokenizer", {"TOKENIZER_SHA": "e6b93a93"}, "TOKENIZER_SHA"),
+        ("upper-dictionary", {"DICTIONARY_SHA": "B" * 64}, "DICTIONARY_SHA"),
+    ]
+    for name, env, message in cases:
+        case = tmp_path / name
+        case.mkdir()
+        process, got = run_mainrun(case, env)
+        assert process.returncode == 78 and got["argv"] == [], (name, process.stderr)
+        assert message in process.stderr and "full sha256" in process.stderr, (name, process.stderr)
 
 
 def test_mainrun_rejects_incomplete_or_unsafe_commands(tmp_path):

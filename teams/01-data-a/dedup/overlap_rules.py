@@ -16,7 +16,8 @@ CODE_LEXERS = {"code-cpp": "cpp", "code-go": "go", "code-java": "java",
                # Mixed-language packs: Pygments' python lexer for python-heavy packs, the same lexer for the rest (the plain "text"
                # lexer returns one token, so it gives no 5-grams; only # comments are stripped). Overlap measurement only; nothing is removed.
                "code-swallow-code-v2": "python", "code-opc-annealing": "python", "code-ling-coder-sqa": "python",
-               "code-nemotron-cc-code": "python", "code-nemotron-code-v2": "python", "code-stack-v3": "python"}
+               "code-nemotron-cc-code": "python", "code-nemotron-code-v2": "python", "code-stack-v3": "python",
+               "code-ifm-code-reasoning": "python", "code-nemotron-spec-v1-1": "python"}   # 16 Dec 2026: reasoning text with code blocks; concept and logic text
 THRESHOLDS = {"prose": 0.80, "code": 0.85, "math": 0.90}
 NUMBERS = re.compile(r"[+\-−]?(?:\d+(?:[.,]\d+)*|\.\d+)(?:[eE][+-]?\d+)?")
 

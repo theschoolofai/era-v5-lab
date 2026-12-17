@@ -8,7 +8,7 @@
 Data route: the rows are encoded either with the legacy tokenizer file and KE2 table (default, `route: legacy-tokenizer`, for --origin
 g10_rehearsal) or with the final dictionary's codec (--native-dictionary-dir --native-encoder --native-dictionary-sha --native-encoder-sha:
 the rows are sft-record-v1 records, the adapter config gets its `native` block, and the pins step checks the dictionary files and that the
-run folder's model head is wide enough for the dictionary's ids). --origin g5_delivery on the legacy route prints a warning (the adapter refuses a delivered model without the native block). --tokenizer and
+run folder's model head is wide enough for the dictionary's ids). --origin g5_delivery on the legacy route prints a warning (sft_g5 refuses a delivered model without the native block, as the adapter does for RL). --tokenizer and
 --byte-table stay required on both: the adapter's artifacts still use them for completion bytes. A native run using a plain byte-table
 folder also needs --duplicate-rows and --pos-dim.
 

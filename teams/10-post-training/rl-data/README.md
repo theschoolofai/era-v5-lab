@@ -9,7 +9,7 @@ GRPO learns only from groups whose rewards differ (see `rl-loop/grpo.py`). A tas
 # 1. stdio tasks from a local copy of deepmind/code_contests (no network; TSAI publishes approved sets as packs)
 python teams/10-post-training/rl-data/build.py --source code_contests --parquet <train-*.parquet> --out out/tasks.jsonl
 
-# 2. the easy rung, from templates written by people on the team (empty until TSAI answers; see easy_rung.py)
+# 2. the easy rung, from 90 shipped templates (17 Dec 2026; see easy_rung.py)
 python teams/10-post-training/rl-data/easy_rung.py --templates teams/10-post-training/rl-data/templates/easy_rung_templates.yaml --out out/easy.jsonl
 
 # 3. keep tasks with 0 < pass rate < 1 for a given starting model (any OpenAI-compatible endpoint, e.g. llama-server)

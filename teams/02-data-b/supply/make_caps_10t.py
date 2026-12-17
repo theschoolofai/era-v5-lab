@@ -12,6 +12,10 @@ HERE = pathlib.Path(__file__).resolve().parent
 REG = HERE.parent / "registry" / "source_registry_v1.csv"
 SHARE = {"code": 0.498, "code-adjacent": 0.0, "english": 0.245, "math": 0.117, "indic": 0.080, "science": 0.047}   # code-adjacent is inside the code family share
 TOTAL_T = 10.0
+# Fixed caps, in billions of p1536 tokens, of the slots the TSAI lead sized on 16 Dec 2026 (IFM Code-Reasoning: the D2 code-reasoning slot; the two Dolma 3
+# Longmino sets: D3). A pack listed here gets exactly this cap, whatever its supply estimate, and stays outside its lane's scaling: it does not count in the
+# lane's supply, so no other pack's cap moves. Every other pack is capped as before.
+PACK_CAP_B = {"code-ifm-code-reasoning": 180.0, "en-dolma3-longmino-mix": 100.0, "en-dolma3-longmino-pool": 10.0}
 GROUP = {"code-adjacent": "code"}
 
 
@@ -42,17 +46,20 @@ def main(out):
             supply[c["pack_id"]] = 0.0
     lane_supply = defaultdict(float)
     for c in caps:
-        if c["pack_id"] in ready:
+        if c["pack_id"] in ready and c["pack_id"] not in PACK_CAP_B:
             lane_supply[GROUP.get(c["source_lane"], c["source_lane"])] += supply[c["pack_id"]]
     for c in caps:
         p, lane = c["pack_id"], GROUP.get(c["source_lane"], c["source_lane"])
+        fixed = p in PACK_CAP_B
+        if fixed:
+            supply[p] = PACK_CAP_B[p]
         on = p in ready and supply[p] > 0
         demand_b = SHARE.get(lane, 0.0) * TOTAL_T * 1000
-        scale = min(1.0, demand_b / lane_supply[lane]) if lane_supply[lane] else 0.0
+        scale = 1.0 if fixed else (min(1.0, demand_b / lane_supply[lane]) if lane_supply[lane] else 0.0)
         cap = supply[p] * scale if on else 0.0
         c.update(queued="yes" if on else "no", supply_tokens_b=f"{supply[p]:.6f}", cap_tokens_b=f"{cap:.6f}", demand_tokens_b=f"{demand_b:.1f}" if on else "",
                  unique_tokens_to_shard_b=f"{cap:.6f}", pilot_cap_tokens="", status="corpus v1 (10T)")
-        c["note"] = ("10T plan; " + ("supply ESTIMATED from stored bytes; " if est.get(p) else "") + (f"lane scaled to {scale:.2f} of supply" if on and scale < 1 else "read whole")) if on \
+        c["note"] = ("10T plan; " + ("fixed cap of the slot, set by the TSAI lead (outside the lane scaling)" if fixed else ("supply ESTIMATED from stored bytes; " if est.get(p) else "") + (f"lane scaled to {scale:.2f} of supply" if on and scale < 1 else "read whole"))) if on \
             else ("not queued: " + ("registry does not mark its dataset READY" if p not in ready else "no supply"))
     with open(out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=cols); w.writeheader(); w.writerows(caps)

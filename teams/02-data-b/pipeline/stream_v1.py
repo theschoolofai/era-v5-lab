@@ -551,11 +551,25 @@ def hf_urlopen(req, timeout=120):
 
 class RangeFile(io.RawIOBase):
     """A read-only seekable view of an http(s) file that reads only the byte ranges asked for (HTTP Range), with a small block cache:
-    pyarrow reads a parquet footer and then only the row groups it needs. A local path uses open_source() instead."""
+    pyarrow reads a parquet footer and then only the row groups it needs. A local path uses open_source() instead.
+    attach_span(start, path): reads inside [start, start + size of path) come from that local file, a span of the source fetched
+    in one request (extract_subpart: the footer and the selected row groups); every other read is a Range request of BLOCK bytes,
+    as before."""
     BLOCK = 1 << 20
 
     def __init__(self, url, size, opener=hf_urlopen, timeout=120):
         self.url, self.size, self.pos, self.opener, self.timeout, self.cache = url, int(size), 0, opener, timeout, {}
+        self.spans = []   # [(start, end, open local file)], one per attach_span
+
+    def attach_span(self, start, path):
+        fh = open(path, "rb")
+        self.spans.append((int(start), int(start) + os.fstat(fh.fileno()).st_size, fh))
+
+    def close(self):
+        for _, _, fh in self.spans:
+            fh.close()
+        self.spans = []
+        super().close()
 
     def readable(self): return True
     def seekable(self): return True
@@ -584,6 +598,16 @@ class RangeFile(io.RawIOBase):
             return 0
         out, p = bytearray(), self.pos
         while len(out) < n:
+            span = next((x for x in self.spans if x[0] <= p < x[1]), None)
+            if span:   # inside a fetched span: its local file
+                start, end, fh = span
+                fh.seek(p - start)
+                take = fh.read(min(n - len(out), end - p))
+                if not take:
+                    raise RuntimeError(f"{self.url}: the local span ends early at byte {p}")
+                out += take
+                p += len(take)
+                continue
             blk = p // self.BLOCK
             if blk not in self.cache:
                 a = blk * self.BLOCK
@@ -618,29 +642,75 @@ def subpart_name(name, first, last):
     return f"{name[:-len('.parquet')]}__rg{first:04d}-{last:04d}.parquet"   # no dot: part_signature.py names the signature files by the file name up to its first dot
 
 
-def extract_subpart(f, dest):
+def row_group_span(md, first, last):
+    """(start, end): the byte range [start, end) of a parquet file that holds the column chunks of row groups first..last, from its footer
+    metadata; None if the footer gives no usable offsets. A column chunk starts at its dictionary page when it has one, else at its first data page."""
+    lo, hi = None, 0
+    for i in range(first, last + 1):
+        rg = md.row_group(i)
+        for j in range(rg.num_columns):
+            c = rg.column(j)
+            start = c.dictionary_page_offset if (c.has_dictionary_page and c.dictionary_page_offset) else c.data_page_offset
+            if start is None or start < 0 or c.total_compressed_size is None or c.total_compressed_size <= 0:
+                return None
+            lo = start if lo is None else min(lo, start)
+            hi = max(hi, start + c.total_compressed_size)
+    return (lo, hi) if lo is not None and hi > lo else None
+
+
+def _fetch_footer(src, path, dl):
+    """A parquet footer larger than one RangeFile block, fetched with one request into `path` and attached to src: the footer of a big file
+    (about 9.4 MB for a 4.8 GB FineWeb-2 file of about 4,800 row groups) is otherwise read 1 MiB at a time, one request each."""
+    src.seek(src.size - 8)
+    tail = src.read(8)
+    if len(tail) != 8 or tail[4:] != b"PAR1":
+        return   # not a parquet tail: pyarrow says so when it reads the file
+    start = src.size - 8 - int.from_bytes(tail[:4], "little")
+    if 0 < start < src.size - src.BLOCK:   # the last block, already read, does not hold the whole footer
+        start = min(start, src.size - (64 << 10))   # pyarrow first reads the last 64 KiB whatever the footer's length: keep that read local too
+        fetch_resumable(src.url, path, src.size - start, offset=start, **dl)
+        src.attach_span(start, path)
+    src.seek(0)
+
+
+def extract_subpart(f, dest, **dl):
     """Write the row groups f['row_groups'] = [first, last] of the source file f['url'] as a standalone parquet file at dest (a temp file, then a rename:
-    a file at dest is always complete). Only those row groups are read from the source."""
+    a file at dest is always complete). Only those row groups are read from the source. For an http(s) source, the footer is read with a few small Range
+    requests, then the bytes of the selected row groups (row_group_span) are fetched with ONE resumable Range request (fetch_resumable, `dl`: its attempts,
+    backoff, sleep, opener, log) into <dest>.span, and the row groups are read from there. A footer larger than one block is fetched the same way first
+    (<dest>.footer). Both files are deleted at the end. Reading every 1 MiB block with its own request cost about 0.75 s of waiting per block on the Hub,
+    about 1 MB/s (rehearsal finding 8, #1979)."""
     import pyarrow.parquet as pq
     first, last = f["row_groups"]
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".tmp")
+    span_path, footer_path = dest.with_name(dest.name + ".span"), dest.with_name(dest.name + ".footer")
     # V5-PA-001: the selected row groups are streamed into the output file ONE AT A TIME, so the decoded memory is one row group, not the whole selection
     rows = 0
-    with open_source(f["url"], f["bytes"]) as src:
-        pf = pq.ParquetFile(src)
-        if pf.metadata.num_row_groups <= last:
-            raise ValueError(f"{f['url']}: has {pf.metadata.num_row_groups} row groups, the queue asks for {first}-{last}")
-        writer = pq.ParquetWriter(tmp, pf.schema_arrow, compression="zstd")
-        try:
-            for i in range(first, last + 1):
-                group = pf.read_row_group(i)
-                rows += group.num_rows
-                writer.write_table(group)
-                del group
-        finally:
-            writer.close()
+    try:
+        with open_source(f["url"], f["bytes"]) as src:
+            if isinstance(src, RangeFile):
+                _fetch_footer(src, footer_path, dl)
+            pf = pq.ParquetFile(src)
+            if pf.metadata.num_row_groups <= last:
+                raise ValueError(f"{f['url']}: has {pf.metadata.num_row_groups} row groups, the queue asks for {first}-{last}")
+            span = row_group_span(pf.metadata, first, last) if isinstance(src, RangeFile) else None
+            if span and span[1] <= src.size:
+                fetch_resumable(src.url, span_path, span[1] - span[0], offset=span[0], **dl)
+                src.attach_span(span[0], span_path)
+            writer = pq.ParquetWriter(tmp, pf.schema_arrow, compression="zstd")
+            try:
+                for i in range(first, last + 1):
+                    group = pf.read_row_group(i)
+                    rows += group.num_rows
+                    writer.write_table(group)
+                    del group
+            finally:
+                writer.close()
+    finally:
+        span_path.unlink(missing_ok=True)
+        footer_path.unlink(missing_ok=True)
     if f.get("rows") is not None and rows != f["rows"]:
         Path(tmp).unlink(missing_ok=True)
         raise ValueError(f"{f['url']}: row groups {first}-{last} hold {rows} rows, the queue says {f['rows']}")
@@ -1374,18 +1444,21 @@ class _DiskError(Exception):
     """A write to dest failed (full disk, permission): not a network error, so not retried."""
 
 
-def _http_attempt(url, dest, size, expected, timeout, opener):
+def _http_attempt(url, dest, size, expected, timeout, opener, offset=0):
     """One request: from byte `size` on (a Range request), appended to dest. Returns when the body ends or dest holds
     `expected` bytes; True if the server says the file on disk is the whole file. Network errors propagate; so do disk
-    errors (they are not retried)."""
+    errors (they are not retried). With `offset`, dest holds the source's bytes [offset, offset + expected): the request is
+    the closed range from offset + size, and a server that ignores Range (200) is an error, not a restart."""
     headers = {"User-Agent": USER_AGENT, **hf_auth_headers(url)}
-    if size:
+    if offset:
+        headers["Range"] = f"bytes={offset + size}-{offset + expected - 1}"
+    elif size:
         headers["Range"] = f"bytes={size}-"
     try:
         r = opener(urllib.request.Request(url, headers=headers), timeout=timeout)
     except urllib.error.HTTPError as e:
         try:
-            if e.code == 416 and size:
+            if e.code == 416 and size and not offset:
                 m = re.match(r"bytes \*/(\d+)", e.headers.get("Content-Range", "") if e.headers else "")
                 if m and int(m.group(1)) == size:
                     return True  # the server says the file is exactly what is on disk: complete (the caller checks)
@@ -1398,10 +1471,12 @@ def _http_attempt(url, dest, size, expected, timeout, opener):
         status = getattr(r, "status", None) or r.getcode()
         if status == 206:
             m = re.match(r"bytes (\d+)-", r.headers.get("Content-Range", "") or "")
-            if not m or int(m.group(1)) != size:
+            if not m or int(m.group(1)) != offset + size:
                 dest.unlink(missing_ok=True)
-                raise _Retry(f"206 with Content-Range {r.headers.get('Content-Range')!r}, asked for byte {size}")
+                raise _Retry(f"206 with Content-Range {r.headers.get('Content-Range')!r}, asked for byte {offset + size}")
             mode = "ab"
+        elif status == 200 and offset:
+            raise RuntimeError(f"{url}: the server ignored the Range request for bytes {offset}-{offset + expected - 1} (HTTP 200)")
         elif status == 200:
             mode, size = "wb", 0  # the server ignored Range: the body is the whole file
         else:
@@ -1428,7 +1503,7 @@ def _http_attempt(url, dest, size, expected, timeout, opener):
 
 
 def fetch_resumable(url, dest, expected_bytes, *, attempts=8, backoff=2.0, max_backoff=60, timeout=120,
-                    sleep=time.sleep, opener=hf_urlopen, log=None):
+                    sleep=time.sleep, opener=hf_urlopen, log=None, offset=0):
     """Download an http(s) url to dest, resuming from the bytes already in dest with an HTTP Range request (a partial
     file from an earlier attempt or process is continued, not restarted). Any network error, a 5xx or 429, or a short
     body is retried after a wait that doubles from `backoff` up to `max_backoff` seconds. `attempts` counts only
@@ -1436,9 +1511,12 @@ def fetch_resumable(url, dest, expected_bytes, *, attempts=8, backoff=2.0, max_b
     link still finishes. A 4xx other than 416 and 429 raises at once. A server that ignores Range (200) is written from
     byte 0; a 206 whose Content-Range does not start where asked, or a 416 for a partial file, restarts the file.
     Returns True if dest held bytes at the start or any request resumed it (so a checksum failure may be a splice of
-    two versions of the file), else False. A local path is copied as fetch() does."""
+    two versions of the file), else False. A local path is copied as fetch() does. With `offset`, dest gets only the
+    source's bytes [offset, offset + expected_bytes) (closed Range requests, resumed the same way; http(s) only)."""
     dest = Path(dest)
     if not url.startswith(("http://", "https://")):
+        if offset:
+            raise ValueError(f"{url}: a byte range (offset {offset}) is fetched from an http(s) url only")
         fetch(url, dest)
         return False
     expected = int(expected_bytes)
@@ -1454,7 +1532,7 @@ def fetch_resumable(url, dest, expected_bytes, *, attempts=8, backoff=2.0, max_b
     while size < expected:
         before, err = size, None
         try:
-            if _http_attempt(url, dest, size, expected, timeout, opener):
+            if _http_attempt(url, dest, size, expected, timeout, opener, offset):
                 break
         except urllib.error.HTTPError as e:
             if e.code != 429 and e.code < 500:
@@ -1494,7 +1572,7 @@ def download(part, folder, fetcher=fetch, **dl):
             continue
         if f.get("row_groups"):   # a sub-part: only its row groups are read from the source, and the file is complete or absent (extract_subpart renames)
             if not dest.exists():
-                extract_subpart(f, dest)
+                extract_subpart(f, dest, **dl)
             continue
         want = int(f["bytes"])
         if dest.exists() and dest.stat().st_size == want:
@@ -1613,6 +1691,7 @@ GUARDIAN_MARK = "axiom-stage-guardian"
 _GUARDIAN_SRC = """
 import os, signal, sys, threading, time
 pgid, grace = int(sys.argv[1]), float(sys.argv[2])
+HAVE_PROC = os.path.isdir('/proc')
 def members():
     out = set()
     try:
@@ -1624,7 +1703,7 @@ def members():
             try:
                 st = open('/proc/%s/stat' % d).read()
                 f = st[st.rindex(')') + 2:].split()
-                if int(f[2]) == pgid or int(f[3]) == pgid:
+                if f[0] not in ('Z', 'X') and (int(f[2]) == pgid or int(f[3]) == pgid):   # a zombie runs nothing: it is not alive
                     out.add(int(d))
             except (OSError, ValueError, IndexError):
                 pass
@@ -1638,7 +1717,8 @@ def group_alive():
     except PermissionError:
         return True
 def alive():
-    return group_alive() or any(m != os.getpid() for m in members())
+    # with /proc, a group whose only members are zombies is ended: killpg(pgid, 0) still succeeds on a zombie (the stage's own leader stays one until the worker reaps it)
+    return any(m != os.getpid() for m in members()) if HAVE_PROC else group_alive()
 def send(sig):
     try:
         os.killpg(pgid, sig)
@@ -1656,6 +1736,17 @@ def watch():
         if not alive():
             os._exit(0)
 threading.Thread(target=watch, daemon=True).start()
+class _ReadyOut:
+    # the worker can die before it reads "ready" (its end of the pipe is gone). That is the loss of the worker: the write must not raise
+    # BrokenPipeError and end the guardian with the stage's descendants still running; it goes on to end the group below.
+    def write(self, s):
+        try:
+            return os.write(1, s.encode())
+        except OSError:
+            return 0
+    def flush(self):
+        pass
+sys.stdout = _ReadyOut()
 sys.stdout.write("ready\\n")      # V8-LD-001: the worker waits for this line before it trusts the guardian
 sys.stdout.flush()
 data = sys.stdin.buffer.read()
@@ -1671,9 +1762,11 @@ for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
 """
 
 
-def _owned_pids(pgid):
-    """Pids whose process group or session is pgid (the stage's own), found through /proc; empty where /proc is missing. A child that moved to
-    another process group keeps the stage's session and is found here (V7-LD-001). One that starts a new session needs a host cgroup."""
+def _owned_pids(pgid, session=True):
+    """Pids of LIVE processes whose process group (or, with session, session) is pgid (the stage's own), found through /proc; empty where /proc is
+    missing. A child that moved to another process group keeps the stage's session and is found here (V7-LD-001). One that starts a new session
+    needs a host cgroup. A zombie is not counted: it runs nothing, and the stage's own leader stays one until this worker reaps it, which it does
+    not do while it is in its SIGTERM handler or a stage's cleanup (os.killpg(pgid, 0) still succeeds on it)."""
     out = set()
     try:
         names = os.listdir("/proc")
@@ -1684,12 +1777,26 @@ def _owned_pids(pgid):
             try:
                 st = open(f"/proc/{d}/stat").read()
                 f = st[st.rindex(")") + 2:].split()
-                if int(f[2]) == pgid or int(f[3]) == pgid:
+                if f[0] not in ("Z", "X") and (int(f[2]) == pgid or (session and int(f[3]) == pgid)):
                     out.add(int(d))
             except (OSError, ValueError, IndexError):
                 pass
     out.discard(os.getpid())
     return out
+
+
+def _group_alive(pgid, eperm=True):
+    """True while a live (not zombie) process is in the process group pgid. Without /proc, os.killpg(pgid, 0) decides (zombies included), and
+    `eperm` is the answer when it raises PermissionError: no process left in the group can be signalled."""
+    if os.path.isdir("/proc"):
+        return bool(_owned_pids(pgid, session=False))
+    try:
+        os.killpg(pgid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return eperm
 
 
 def end_owned(pgid, grace=STAGE_GRACE_S):
@@ -1698,14 +1805,7 @@ def end_owned(pgid, grace=STAGE_GRACE_S):
     import signal
 
     def alive():
-        try:
-            os.killpg(pgid, 0)
-            return True
-        except ProcessLookupError:
-            pass
-        except PermissionError:
-            return True
-        return bool(_owned_pids(pgid))
+        return _group_alive(pgid) or bool(_owned_pids(pgid))
 
     for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5)):
         if not alive():
@@ -1774,9 +1874,9 @@ def kill_group(pgid, grace=STAGE_GRACE_S):
             return
         end = time.monotonic() + wait
         while time.monotonic() < end:
-            try:
-                os.killpg(pgid, 0)
-            except (ProcessLookupError, PermissionError):
+            # a group of zombies only is gone: waiting for it would last the whole grace (the worker reaps its leader later). eperm=False: a group
+            # this process may not signal is not waited for, SIGKILL could not reach it either
+            if not _group_alive(pgid, eperm=False):
                 return
             time.sleep(0.05)
 
@@ -1856,11 +1956,8 @@ def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage"
                     proc.wait()
                     raise StageTimeout(f"stage {name} {why}; its process group was ended (log {Path(log_path).name})")
         finally:
-            try:  # a stage that exited but left descendants: end them too
-                os.killpg(pgid, 0)
+            if _group_alive(pgid):  # a stage that exited but left descendants: end them too
                 kill_group(pgid, grace=2)
-            except (ProcessLookupError, PermissionError):
-                pass
             acknowledged = _release_guardian(guardian)
             # V9-LD-001: the group is unregistered only after the release is acknowledged AND no process of the stage's group or session is left. If the
             # guardian failed, timed out or could not be told, the same session-wide rule it applies (end_owned) runs here and the result is verified.
@@ -2846,7 +2943,7 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     dl = dict(download_opts or {}, attempts=download_attempts)
     dl.setdefault("log", log)
     counts = Counts(done=0, failed=0, claimed_elsewhere=0,
-                    skipped=sum(1 for p in read_queue(queue_path) if store.exists(f"done/{p['part']}.json")))
+                    skipped=len(done_parts(store, read_queue(queue_path))))
     failed, tries, claim_errors = set(), {}, {}
     dl_seconds = {}   # part id -> seconds of its last claim + download (filled by the prefetch thread)
     receipts = VerifiedReceipts(verify_dir if verify_dir is not None else work.parent / ".verified", store, verify_ttl)
@@ -2868,10 +2965,11 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             for p in queue:
                 ident[p["part"]] = part_identity(p, stages, upload, skip, expected, fp_cache, code)
                 claims.fingerprints[p["part"]] = ident[p["part"]][0]
+            done_now = done_parts(store, queue)   # one listing of done/, not one exists() per part
             for p in queue:
                 if p["part"] in failed:
                     continue
-                if store.exists(f"done/{p['part']}.json"):
+                if p["part"] in done_now:
                     if p["part"] not in reusable:
                         marker = store.get_json(f"done/{p['part']}.json")
                         bad = done_pins_differ(marker, expected) if expected else ""  # #1502 follow-up: done with this run's pins?
@@ -3041,6 +3139,21 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
             sleep(poll)
 
 
+def done_parts(store, queue):
+    """The ids of the queue's parts that have a done marker, from ONE listing of done/ (store.names: 1 request per 1,000 markers on S3) instead
+    of one exists() per part. Every worker scans the whole queue at its start and on every pass, and an idle worker every `poll` seconds: one
+    HEAD request per part per scan per worker, all on the one done/ prefix, which S3 serves at about 5,500 requests a second. A part id with a '/' (its marker in a sub-folder of done/) and a store without names() are asked with exists(), as before. A part
+    is still checked with exists() right before it is claimed (_download_state), so a marker written after the listing is never missed."""
+    names = getattr(store, "names", None)
+    listed = {n[:-len(".json")] for n in names("done/") if n.endswith(".json")} if names is not None else None
+    out = set()
+    for p in queue:
+        pid = p["part"]
+        if (pid in listed) if (listed is not None and "/" not in pid) else store.exists(f"done/{pid}.json"):
+            out.add(pid)
+    return out
+
+
 def _give_up(pwork):
     """A part given up: delete its raw files and stage outputs, keep its stage logs (<NN>-<stage>.log, named in the
     error), and remove the folder if nothing is left."""
@@ -3063,9 +3176,11 @@ def _held_by_others(queue_path, store, claims, failed, counts, log):
     """The parts that are not done and not failed and whose claim belongs to another worker: logged with the claim's
     expiry, and counted as claimed_elsewhere."""
     held = {}
-    for p in read_queue(queue_path):
+    queue = read_queue(queue_path)
+    done_now = done_parts(store, queue)
+    for p in queue:
         pid = p["part"]
-        if pid in failed or store.exists(f"done/{pid}.json"):
+        if pid in failed or pid in done_now:
             continue
         cur, _ = store.get_json_etag(f"claims/{pid}.json")
         if cur and cur.get("status") == "claimed" and cur.get("worker") != claims.worker:

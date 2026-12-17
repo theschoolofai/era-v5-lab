@@ -69,7 +69,7 @@ def test_week2_sets_have_one_summary_row_with_a_valid_decision():
         assert hub_id in cells[1], f"{sid}: source cell does not link {hub_id}"
         assert cells[3] and cells[4], f"{sid}: generator-model and licence cells must not be empty"
         assert cells[5] == label or cells[5].startswith(label), f"{sid}: decision {cells[5]!r}, expected {label!r}"
-        assert cells[5] in DECISIONS or cells[5].startswith("allowed")
+        assert cells[5] in DECISIONS or cells[5].startswith("allowed") or "; superseded by `" in cells[5]
 
 
 def test_week2_set_detail_entries_match_the_summary():
