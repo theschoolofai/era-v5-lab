@@ -1,0 +1,393 @@
+{
+  "plan": {
+    "name": "Muon_RLVR_HiddenCFA_lam2_s8888",
+    "mode": "rlvr_cfa",
+    "muon_lr": 0.0001,
+    "cfa_lambda": 2.0,
+    "freeze_shared": true,
+    "partition_qkv": true,
+    "steps": 4
+  },
+  "seed": 8888,
+  "code_eval_seed": 8888,
+  "routing": {
+    "optimizer": "muon_only",
+    "use_muonh": false,
+    "freeze_shared": true,
+    "partition_qkv": true,
+    "partitioned_qkv_matrices": 30,
+    "muon_lr": 0.0001,
+    "muon_matrices": 120,
+    "muon_params": 954204160,
+    "shared_matrices_frozen": 120,
+    "adamw_matrices": 0,
+    "adamw_params": 0,
+    "routed_tensors_frozen": 80,
+    "skip_zero_grad": true,
+    "momentum": 0.95,
+    "nesterov": true,
+    "ns_steps": 5,
+    "weight_decay": 0.0
+  },
+  "displacement": {
+    "delta_frobenius_total": 0.23869788004353573,
+    "delta_rms_mean": 8.256845790006735e-06,
+    "delta_spectral_norm_mean": 0.0008098196382818441,
+    "delta_stable_rank_mean": 539.856218686184,
+    "nonzero_delta_matrices": 120,
+    "zero_grad_skipped_total": 0,
+    "max_rel_matrix_norm_drift": 4.364526380173064e-06,
+    "mean_rel_matrix_norm_drift": 5.457408273888106e-07,
+    "sphere_gate_pass": true,
+    "frozen_routed_digest": {
+      "before": "3bfaf24663201b3762ceafe31596dc41cb1749484856f4de1a63eaea0df8c386",
+      "after": "3bfaf24663201b3762ceafe31596dc41cb1749484856f4de1a63eaea0df8c386",
+      "pass": true
+    },
+    "frozen_shared_digest": {
+      "before": "e5e5f1029bc241b887d7bf7cc49fe65cdd4dba7c7bc9c3ec30a7efe5b4637977",
+      "after": "e5e5f1029bc241b887d7bf7cc49fe65cdd4dba7c7bc9c3ec30a7efe5b4637977",
+      "enforced": true,
+      "pass": true
+    }
+  },
+  "arch_displacement": {
+    "gate": {
+      "matrices": 40,
+      "delta_frobenius": 0.043496
+    },
+    "linear_attn": {
+      "matrices": 60,
+      "delta_frobenius": 0.206733
+    },
+    "self_attn": {
+      "matrices": 20,
+      "delta_frobenius": 0.111115
+    }
+  },
+  "grad_geometry_summary": {
+    "n_updates": 6,
+    "mean_rl_grad_norm": 1.0902671494892733,
+    "mean_cfa_scaled_grad_norm": 3.009919865377135,
+    "mean_cfa_to_rl_grad_ratio": 2.959341204230143,
+    "mean_cos_rl_cfa": -0.00037686257546922674,
+    "mean_cos_total_rl": 0.4703188802175881
+  },
+  "echo": {
+    "common_mode_norm": 1.693775,
+    "total_rms_drift": 13.118196,
+    "common_mode_energy_frac": 0.016671,
+    "vocab_well_max": 0.21341,
+    "vocab_well_z": 6.8983
+  },
+  "code": {
+    "success_counts": [
+      4,
+      1,
+      3,
+      0,
+      0,
+      2,
+      0,
+      4,
+      4,
+      3,
+      0,
+      4,
+      0,
+      4,
+      0,
+      4,
+      4,
+      4,
+      0,
+      4,
+      4,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      4,
+      4,
+      4,
+      0,
+      0,
+      4,
+      0,
+      0,
+      2,
+      4,
+      0,
+      4,
+      4,
+      4,
+      4,
+      0,
+      0,
+      4,
+      0,
+      0,
+      4,
+      4,
+      4,
+      3,
+      0,
+      4,
+      0,
+      4,
+      1,
+      3,
+      4,
+      4,
+      4,
+      0,
+      0,
+      0
+    ],
+    "ordered_cohort_sha256": "f49ba4f21d15f41a6b43c6239d3e2c01ec9a2874e4e1230cda80f3fd40a12123",
+    "problems": 64,
+    "samples": 256,
+    "pass1": 0.5078125,
+    "pass_at_1": 0.5078125,
+    "pass4": 0.5625,
+    "pass_at_4": 0.5625,
+    "truncation": 0.375,
+    "extractable": 0.625,
+    "mean_tokens": 497.21484375,
+    "outcomes": {
+      "pass": 130,
+      "no_code": 96,
+      "wrong": 22,
+      "runtime": 8
+    },
+    "seconds": 355.8778430379998,
+    "batch_seconds": [
+      179.50346823200016,
+      176.37417296900003
+    ]
+  },
+  "optimizer_updates": 6,
+  "train_seconds": 277.89,
+  "total_seconds": 659.54,
+  "peak_vram_gib": 104.1,
+  "step_logs": [
+    {
+      "step": 0,
+      "rollouts": 32,
+      "rollout_temperature": 0.6,
+      "prompts_scanned": 8,
+      "mixed_groups": 0,
+      "all_pass_groups": 1,
+      "all_fail_groups": 7,
+      "optimizer_updates": 0,
+      "epochs": [],
+      "rollout_pass_rate": 0.125,
+      "rollout_extraction_rate": 0.3125,
+      "rollout_mean_tokens": 631.90625,
+      "rollout_truncation_rate": 0.6875,
+      "rollout_outcomes": {
+        "pass": 4,
+        "no_code": 22,
+        "wrong": 6
+      },
+      "tis_clip_frac": null,
+      "teacher_route_flip_rate": null,
+      "rollout_score_seconds": 59.32,
+      "seconds": 59.33
+    },
+    {
+      "step": 1,
+      "rollouts": 32,
+      "rollout_temperature": 0.6,
+      "prompts_scanned": 8,
+      "mixed_groups": 2,
+      "all_pass_groups": 2,
+      "all_fail_groups": 4,
+      "optimizer_updates": 2,
+      "epochs": [
+        {
+          "epoch": 1,
+          "loss": 0.0314705278724432,
+          "cfa_loss": 0.0,
+          "clip_frac": 0.0,
+          "grad_norm": 1.1644983291625977,
+          "zero_grad_skipped": 0,
+          "tokens": 3810,
+          "teacher_route_flip_rate": 0.0,
+          "grad_geometry": {
+            "n_tensors": 120,
+            "rl_grad_norm": 1.1644984130185951,
+            "cfa_scaled_grad_norm": 0.0,
+            "total_grad_norm": 1.1644984130185951,
+            "cfa_to_rl_grad_ratio": 0.0,
+            "cos_rl_cfa": 0.0,
+            "cos_total_rl": 0.9999999999999999
+          }
+        },
+        {
+          "epoch": 2,
+          "loss": 0.029664048925042152,
+          "cfa_loss": 0.03192,
+          "clip_frac": 0.004199475065616798,
+          "grad_norm": 4.314158916473389,
+          "zero_grad_skipped": 0,
+          "tokens": 3810,
+          "teacher_route_flip_rate": 0.0,
+          "grad_geometry": {
+            "n_tensors": 120,
+            "rl_grad_norm": 0.945414020062254,
+            "cfa_scaled_grad_norm": 4.209860987937958,
+            "total_grad_norm": 4.314158920149576,
+            "cfa_to_rl_grad_ratio": 4.452928451030106,
+            "cos_rl_cfa": -0.0005991029598265516,
+            "cos_total_rl": 0.21855752125404576
+          }
+        }
+      ],
+      "rollout_pass_rate": 0.375,
+      "rollout_extraction_rate": 0.4375,
+      "rollout_mean_tokens": 580.59375,
+      "rollout_truncation_rate": 0.5625,
+      "rollout_outcomes": {
+        "pass": 12,
+        "no_code": 18,
+        "runtime": 1,
+        "wrong": 1
+      },
+      "tis_clip_frac": 0.0,
+      "teacher_route_flip_rate": 0.0,
+      "rollout_score_seconds": 55.88,
+      "seconds": 68.83
+    },
+    {
+      "step": 2,
+      "rollouts": 32,
+      "rollout_temperature": 0.6,
+      "prompts_scanned": 8,
+      "mixed_groups": 2,
+      "all_pass_groups": 2,
+      "all_fail_groups": 4,
+      "optimizer_updates": 2,
+      "epochs": [
+        {
+          "epoch": 1,
+          "loss": 0.11070790886878967,
+          "cfa_loss": 0.01911,
+          "clip_frac": 0.0,
+          "grad_norm": 2.238065004348755,
+          "zero_grad_skipped": 0,
+          "tokens": 5031,
+          "teacher_route_flip_rate": 0.0,
+          "grad_geometry": {
+            "n_tensors": 120,
+            "rl_grad_norm": 1.3284228432805913,
+            "cfa_scaled_grad_norm": 1.7888095630191545,
+            "total_grad_norm": 2.238065052887954,
+            "cfa_to_rl_grad_ratio": 1.346566397941201,
+            "cos_rl_cfa": 0.009339807572525735,
+            "cos_total_rl": 0.6010236291600888
+          }
+        },
+        {
+          "epoch": 2,
+          "loss": 0.10816382244229317,
+          "cfa_loss": 0.01898,
+          "clip_frac": 0.009739614390777182,
+          "grad_norm": 2.0519587993621826,
+          "zero_grad_skipped": 0,
+          "tokens": 5031,
+          "teacher_route_flip_rate": 0.0,
+          "grad_geometry": {
+            "n_tensors": 120,
+            "rl_grad_norm": 1.2090573422437583,
+            "cfa_scaled_grad_norm": 1.6612115292207834,
+            "total_grad_norm": 2.0519589459339227,
+            "cfa_to_rl_grad_ratio": 1.3739724917743945,
+            "cos_rl_cfa": -0.002715422045791623,
+            "cos_total_rl": 0.5870226859175076
+          }
+        }
+      ],
+      "rollout_pass_rate": 0.375,
+      "rollout_extraction_rate": 0.5,
+      "rollout_mean_tokens": 536.21875,
+      "rollout_truncation_rate": 0.5,
+      "rollout_outcomes": {
+        "no_code": 16,
+        "wrong": 4,
+        "pass": 12
+      },
+      "tis_clip_frac": 0.0,
+      "teacher_route_flip_rate": 0.0,
+      "rollout_score_seconds": 66.97,
+      "seconds": 79.77
+    },
+    {
+      "step": 3,
+      "rollouts": 32,
+      "rollout_temperature": 0.6,
+      "prompts_scanned": 8,
+      "mixed_groups": 2,
+      "all_pass_groups": 1,
+      "all_fail_groups": 5,
+      "optimizer_updates": 2,
+      "epochs": [
+        {
+          "epoch": 1,
+          "loss": 0.021468445658683777,
+          "cfa_loss": 0.02865,
+          "clip_frac": 0.0,
+          "grad_norm": 7.619442462921143,
+          "zero_grad_skipped": 0,
+          "tokens": 3624,
+          "teacher_route_flip_rate": 0.0,
+          "grad_geometry": {
+            "n_tensors": 120,
+            "rl_grad_norm": 1.0441889530423287,
+            "cfa_scaled_grad_norm": 7.551565095483379,
+            "total_grad_norm": 7.619442341145199,
+            "cfa_to_rl_grad_ratio": 7.231990985425851,
+            "cos_rl_cfa": -0.0038400777356056718,
+            "cos_total_rl": 0.1332368315943714
+          }
+        },
+        {
+          "epoch": 2,
+          "loss": 0.02026602253317833,
+          "cfa_loss": 0.02457,
+          "clip_frac": 0.0041390728476821195,
+          "grad_norm": 2.9685893058776855,
+          "zero_grad_skipped": 0,
+          "tokens": 3624,
+          "teacher_route_flip_rate": 0.0,
+          "grad_geometry": {
+            "n_tensors": 120,
+            "rl_grad_norm": 0.8500213252881127,
+            "cfa_scaled_grad_norm": 2.8480720166015336,
+            "total_grad_norm": 2.9685892011753903,
+            "cfa_to_rl_grad_ratio": 3.3505888992093067,
+            "cos_rl_cfa": -0.0044463802841172495,
+            "cos_total_rl": 0.2820726133795151
+          }
+        }
+      ],
+      "rollout_pass_rate": 0.28125,
+      "rollout_extraction_rate": 0.40625,
+      "rollout_mean_tokens": 617.71875,
+      "rollout_truncation_rate": 0.59375,
+      "rollout_outcomes": {
+        "no_code": 19,
+        "runtime": 3,
+        "pass": 9,
+        "wrong": 1
+      },
+      "tis_clip_frac": 0.0,
+      "teacher_route_flip_rate": 0.0,
+      "rollout_score_seconds": 57.6,
+      "seconds": 69.59
+    }
+  ]
+}
