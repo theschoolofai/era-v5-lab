@@ -654,7 +654,7 @@ Between the input and the shards, a run writes Parquet three times: `clean/` (wh
 | **Use it for** | the cleaner audit (task 5), which reads the parts before and after `clean.py`; trials; any run you may resume | a run whose product is the shards |
 | **At the end of the run** | nothing is deleted | in `deduped/` and `final/`, the Parquet of every part **whose kept documents are all in shards, or left out by the shard writer for a stated reason,** is deleted |
 | **Needs** | nothing | a run that ends at `reconcile`, or at `leak` after it (so `stages.shards` and `stages.reconcile`, and no earlier `"to"`) |
-| **Afterwards** | `"from"` works as usual | the run cannot be resumed or rerun in place: a new run needs a new `run_id` |
+| **Afterwards** | `"from"` works as usual | the run cannot be resumed or rerun in place: a new run needs a new `run_id`. Its shards were verified before the drop; `shards/verify_shards.py` run on them again names each shard of a deleted part as a problem (it reads the shard's first and last document from `final/`), while `audit/check_shard.py` reads only the shard folder and gives the same results as before the drop |
 
 **Which parts go.** The drop reads `reconcile/reconcile_docs.parquet`, the reconciliation's one row per kept document. A part's Parquet is deleted only when **every** kept document of that part has the status `in_shard` or `left_out:<reason>`, and `shards_summary.json` reports the part as `written`. Anything else keeps the whole part, in both folders:
 
