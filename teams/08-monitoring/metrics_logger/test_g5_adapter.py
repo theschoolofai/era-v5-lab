@@ -65,6 +65,8 @@ def test_g5_adapter_rows_bill_in_cost_panel(tmp_path):
     t08 = str(Path(__file__).resolve().parents[1])
     if t08 not in sys.path:
         sys.path.insert(0, t08)
+    if not (Path(t08) / "cost").is_dir():
+        pytest.skip("cost/ is not in this copy (the public repo takes metrics_logger/ but not cost/)")
     from cost.cost_panel import summary
 
     writer = make_writer(tmp_path)

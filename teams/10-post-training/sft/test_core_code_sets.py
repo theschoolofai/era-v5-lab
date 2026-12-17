@@ -221,3 +221,67 @@ def test_conversational_indic_alternation_is_enforced():
     for bad in (conv[1:], conv[:3], [conv[0], conv[0]], [conv[0], {"role": "assistant", "content": " "}], conv[:1], []):
         with pytest.raises(Skip):
             convert.conversations_roles({"conversations": bad})
+
+
+def test_think_inline_chat_moves_the_think_block_and_brackets_user_tags():
+    row = {"messages": [{"role": "user", "content": "Solve <think> x"},
+                        {"role": "assistant", "content": "<think>\nstep one\n</think>\n\nThe answer is 4."}]}
+    out = convert.think_inline_chat(row)
+    assert out[0]["content"] == "Solve [think] x"
+    assert out[1] == {"role": "assistant", "content": "The answer is 4.", "think": "step one"}
+
+
+def test_think_inline_chat_keeps_an_answer_without_a_think_block():
+    row = {"messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}]}
+    assert convert.think_inline_chat(row)[1] == {"role": "assistant", "content": "hello"}
+
+
+def test_glaive_reasoning_and_messages_plain():
+    assert convert.glaive_reasoning({"prompt": "q", "response": "<think>t</think>a"})[1]["think"] == "t"
+    with pytest.raises(convert.Skip):
+        convert.glaive_reasoning({"prompt": "q", "response": "no think"})
+    ok = [{"role": "system", "content": ""}, {"role": "user", "content": "u"}, {"role": "assistant", "content": "a"}]
+    assert [m["role"] for m in convert.messages_plain({"messages": ok})] == ["user", "assistant"]
+    with pytest.raises(convert.Skip):
+        convert.messages_plain({"messages": ok[1:2]})
+
+
+def test_toolmind_moves_think_and_keeps_tool_calls():
+    row = {"conversations": [{"role": "user", "content": "time in NY?"},
+                             {"role": "assistant", "content": "<think>\ncall it\n</think>", "tool_calls": [{"function": {"name": "get_time", "arguments": {"tz": "NY"}}}]},
+                             {"role": "tool", "content": "10:00"},
+                             {"role": "assistant", "content": "It is 10:00."}],
+           "tools": [{"type": "function", "function": {"name": "get_time", "description": "t", "parameters": {"type": "object", "properties": {}}}}]}
+    out = convert.toolmind(row)
+    assert out[0]["role"] == "system" and "get_time" in out[0]["content"]
+    asst = [m for m in out if m["role"] == "assistant"]
+    assert asst[0]["think"] == "call it" and asst[0]["tool_calls"][0]["function"]["name"] == "get_time"
+    with pytest.raises(convert.Skip):
+        convert.toolmind({"conversations": []})
+
+
+def test_openorca_builds_system_user_assistant_and_skips_empty():
+    out = convert.openorca({"system_prompt": "be brief", "question": "q", "response": "a"})
+    assert [m["role"] for m in out] == ["system", "user", "assistant"]
+    assert [m["role"] for m in convert.openorca({"system_prompt": "", "question": "q", "response": "a"})] == ["user", "assistant"]
+    with pytest.raises(convert.Skip):
+        convert.openorca({"question": "q", "response": " "})
+
+
+def test_smolagents_traces_brackets_plain_tool_tags():
+    row = {"messages": [{"role": "user", "content": "go"},
+                        {"role": "assistant", "content": "<tool_call>\n{\"name\": \"f\"}\n</tool_call>"},
+                        {"role": "user", "content": "<tool_response>ok</tool_response>"},
+                        {"role": "assistant", "content": "done"}]}
+    out = convert.smolagents_traces(row)
+    assert out[1]["content"].startswith("[tool_call]") and "[/tool_call]" in out[1]["content"] and out[2]["content"] == "[tool_response]ok[/tool_response]"
+
+
+def test_swe_zero_12m_keeps_submitted_runs_whatever_the_case():
+    assert convert.swe_zero_12m_ok({"exit_status": "Submitted"}) and convert.swe_zero_12m_ok({"exit_status": "submitted"})
+    assert not convert.swe_zero_12m_ok({"exit_status": "incomplete"}) and not convert.swe_zero_12m_ok({})
+
+def test_flan_pair_reads_inputs_and_targets():
+    assert convert.flan_pair({"inputs": "Q?", "targets": "A"}) == [{"role": "user", "content": "Q?"}, {"role": "assistant", "content": "A"}]
+    with pytest.raises(convert.Skip):
+        convert.flan_pair({"inputs": "Q?", "targets": " "})

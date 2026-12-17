@@ -51,7 +51,7 @@ Full numbers: `results_r2_seedtest.json`, `results_r2_seedtest.md`. Indic is sti
 ## Rerun
 
 ```
-pip install tokenizers pyarrow pytest
+pip install tokenizers==0.23.3 pyarrow pytest
 # public lanes (needs raw.githubusercontent.com):
 python teams/03-tokenizer/speed_r2/bench_lanes.py --public /tmp/r2_public \
     --tokenizer teams/03-tokenizer/release/tokenizer.json --out teams/03-tokenizer/speed_r2/results_r2

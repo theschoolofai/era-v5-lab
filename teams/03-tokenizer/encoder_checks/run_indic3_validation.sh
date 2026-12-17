@@ -17,7 +17,11 @@ ENC_SHA=f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44
 BIN=supertok_enc_v2_linux_x86_64
 fail=0; blocked=0
 say() { echo "[$1] $2"; [ "$1" = FAIL ] && fail=$((fail + 1)); [ "$1" = BLOCKED ] && blocked=$((blocked + 1)); return 0; }
-sha() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1 || sha256sum "$1" | cut -d' ' -f1; }
+# Pick the sha256 tool once: a fallback after `| cut` never runs, since the pipe's status is cut's.
+if command -v shasum >/dev/null 2>&1; then SHA256=(shasum -a 256)
+elif command -v sha256sum >/dev/null 2>&1; then SHA256=(sha256sum)
+else echo "ERROR: need shasum or sha256sum" >&2; exit 2; fi
+sha() { "${SHA256[@]}" "$1" | cut -d' ' -f1; }
 
 # 1. availability
 missing=()
@@ -34,14 +38,14 @@ if [ ${#missing[@]} -eq 0 ]; then say PASS "1 artifacts present"; else say BLOCK
 
 # 2. bundle: every listed file (bundle sums are file-level; not the dictionary digest)
 if [ -f "$SHARE/BUNDLE_SHA256SUMS.txt" ]; then
-  if (cd "$SHARE" && shasum -a 256 -c BUNDLE_SHA256SUMS.txt >"$OUT/bundle.log" 2>&1); then
+  if (cd "$SHARE" && "${SHA256[@]}" -c BUNDLE_SHA256SUMS.txt >"$OUT/bundle.log" 2>&1); then
     say PASS "2 bundle: $(grep -c ': OK$' "$OUT/bundle.log") files OK"
   else say FAIL "2 bundle: $(grep -vc ': OK$' "$OUT/bundle.log") lines not OK (see $OUT/bundle.log)"; fi
 else say BLOCKED "2 bundle: no BUNDLE_SHA256SUMS.txt"; fi
 
 # 3. dictionary: SHA256SUMS, MANIFEST pin, byte table vs #1510's published list, then dict_checks (no encoder)
 if [ -f "$SHARE/dictionary/SHA256SUMS" ]; then
-  (cd "$SHARE/dictionary" && shasum -a 256 -c SHA256SUMS >"$OUT/dict_sums.log" 2>&1) \
+  (cd "$SHARE/dictionary" && "${SHA256[@]}" -c SHA256SUMS >"$OUT/dict_sums.log" 2>&1) \
     && say PASS "3a dictionary/SHA256SUMS: $(grep -c ': OK$' "$OUT/dict_sums.log") files OK" \
     || say FAIL "3a dictionary/SHA256SUMS (see $OUT/dict_sums.log)"
   m=$("$PY" -c "import json,sys;print(json.load(open(sys.argv[1]))['dictionary_sha256'])" "$SHARE/dictionary/MANIFEST.json")

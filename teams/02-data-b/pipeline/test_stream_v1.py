@@ -209,6 +209,45 @@ class Loop(Base):
         self.assertEqual(c, {"done": 0, "failed": 0, "skipped": 3, "claimed_elsewhere": 0})
         self.assertEqual(stamps, {p: p.stat().st_mtime_ns for p in (self.tmp / "corpus" / "shared").rglob("*") if p.is_file()})
 
+    def test_a_scan_lists_done_once_instead_of_asking_for_each_part(self):
+        """A restart over a queue whose parts are all done: the done markers come from listings of done/, not one exists() per part (on S3 each
+        exists() is a HEAD request, per part, per scan, per worker)."""
+        self.run_once()
+        asked, listed = [], []
+        store = self.store
+
+        class Counting(sv.LocalStore):
+            def exists(self, key):
+                asked.append(key)
+                return super().exists(key)
+
+            def names(self, prefix):
+                listed.append(prefix)
+                return super().names(prefix)
+        self.store = Counting(store.root)
+        c = self.run_once()
+        self.assertEqual(c, {"done": 0, "failed": 0, "skipped": 3, "claimed_elsewhere": 0})
+        self.assertEqual([k for k in asked if k.startswith("done/")], [])
+        self.assertIn("done/", listed)
+
+    def test_done_parts_falls_back_to_exists_where_a_listing_cannot_answer(self):
+        """A part id with a '/' keeps its marker in a sub-folder of done/, which names() does not list; a store without names() is asked per part."""
+        self.store.put_json("done/a.json", {})
+        self.store.put_json("done/sub/b.json", {})
+        q = [{"part": "a"}, {"part": "sub/b"}, {"part": "c"}]
+        self.assertEqual(sv.done_parts(self.store, q), {"a", "sub/b"})
+
+        class NoNames:
+            def __init__(self, inner):
+                self.inner, self.asked = inner, []
+
+            def exists(self, key):
+                self.asked.append(key)
+                return self.inner.exists(key)
+        plain = NoNames(self.store)
+        self.assertEqual(sv.done_parts(plain, q), {"a", "sub/b"})
+        self.assertEqual(plain.asked, ["done/a.json", "done/sub/b.json", "done/c.json"])
+
     def test_killed_run_resumes(self):
         third = self.parts[2]["part"]
 
@@ -800,8 +839,33 @@ class FakeS3:
             data = self.objects[Key][0]
         return {"Body": io.BytesIO(data), "ETag": self.etag(data)}
 
+    def list_objects_v2(self, Bucket, Prefix="", Delimiter=None, ContinuationToken=None, MaxKeys=1000):
+        """S3's listing: keys under Prefix in key order, at most MaxKeys a page; with Delimiter, keys below a further '/' are left out
+        (S3 reports them as CommonPrefixes, which S3Store does not read)."""
+        self.list_calls = getattr(self, "list_calls", 0) + 1
+        with self.lock:
+            keys = sorted(k for k in self.objects if k.startswith(Prefix) and not (Delimiter and Delimiter in k[len(Prefix):]))
+        start = int(ContinuationToken or 0)
+        page = keys[start:start + MaxKeys]
+        r = {"Contents": [{"Key": k, "Size": len(self.objects[k][0])} for k in page]}
+        if start + MaxKeys < len(keys):
+            r["NextContinuationToken"] = str(start + MaxKeys)
+        return r
+
 
 class S3(Base):
+    def test_names_pages_through_a_listing_of_more_than_one_page(self):
+        fake = FakeS3()
+        store = sv.S3Store("s3://b/corpus/shared", client=fake)
+        for i in range(2500):
+            store.put_json(f"done/p{i:04d}.json", {})
+        store.put_json("done/sub/q.json", {})
+        names = store.names("done/")
+        self.assertEqual(len(names), 2500)                                       # three pages of 1,000; the sub-folder's key is not listed
+        self.assertEqual(fake.list_calls, 3)
+        q = [{"part": f"p{i:04d}"} for i in range(0, 3000, 7)] + [{"part": "sub/q"}]
+        self.assertEqual(sv.done_parts(store, q), {p["part"] for p in q if p["part"] == "sub/q" or int(p["part"][1:]) < 2500})
+
     def test_s3_store_end_to_end_with_a_stub_client(self):
         fake = FakeS3()
         self.store = sv.S3Store("s3://bucket/corpus/shared/run1", client=fake)
@@ -844,18 +908,21 @@ class Hub:
                 if "status" in beh:
                     return self.send_error(beh["status"])
                 data, start, code = r.data, 0, 200
+                end = len(data) - 1
                 if rng and not r.ignore_range:
-                    start, code = int(re.match(r"bytes=(\d+)-", rng).group(1)), 206
+                    m = re.match(r"bytes=(\d+)-(\d*)", rng)   # an open range (bytes=N-) or a closed one (bytes=N-M)
+                    start, code = int(m.group(1)), 206
+                    end = min(int(m.group(2)), len(data) - 1) if m.group(2) else end
                     if start >= len(data) or beh.get("range416"):
                         self.send_response(416)
                         self.send_header("Content-Range", f"bytes */{len(data)}")
                         self.send_header("Content-Length", "0")
                         return self.end_headers()
-                body = data[start:]
+                body = data[start:end + 1]
                 self.send_response(code)
                 self.send_header("Content-Length", str(len(body)))
                 if code == 206:
-                    self.send_header("Content-Range", f"bytes {beh.get('cr_start', start)}-{len(data) - 1}/{len(data)}")
+                    self.send_header("Content-Range", f"bytes {beh.get('cr_start', start)}-{end}/{len(data)}")
                 self.end_headers()
                 n = beh.get("drop", len(body))
                 self.wfile.write(body[:n])
@@ -1067,6 +1134,95 @@ class Resume(unittest.TestCase):
         with self.assertRaises(OSError):
             self.get()
         self.assertEqual(self.sleeps, [])
+
+
+class SubPartDownload(unittest.TestCase):
+    """Rehearsal finding 8 (#1979): a sub-part read every 1 MiB block with its own Range request, about 1 MB/s on the Hub. Its row groups are now
+    one span of the file, fetched with one resumable Range request; only the footer is read in small requests."""
+
+    GROUPS, ROWS, TEXT = 6, 40, 64_000   # 6 row groups of about 1.3 MB each once compressed (random hex compresses about 2x)
+
+    def setUp(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hub = Hub()
+        src = self.tmp / "big.parquet"
+        w = None
+        for g in range(self.GROUPS):
+            t = pa.table({"doc_id": [f"d{g}-{i}" for i in range(self.ROWS)],
+                          "text": [os.urandom(self.TEXT // 2).hex() for _ in range(self.ROWS)]})
+            w = w or pq.ParquetWriter(src, t.schema, compression="zstd")
+            w.write_table(t)
+        w.close()
+        self.src, self.data = src, src.read_bytes()
+        self.url = self.hub.add("/big.parquet", self.data)
+        self.res = self.hub.res["/big.parquet"]
+
+    def tearDown(self):
+        self.hub.close()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_row_group_span_covers_exactly_the_column_chunks_of_the_groups(self):
+        import pyarrow.parquet as pq
+        md = pq.ParquetFile(self.src).metadata
+        a, b = sv.row_group_span(md, 1, 4)
+        chunks = [md.row_group(i).column(j) for i in range(1, 5) for j in range(md.num_columns)]
+        self.assertEqual(b - a, sum(c.total_compressed_size for c in chunks))   # contiguous: nothing else is fetched
+        self.assertEqual(a, min(c.dictionary_page_offset if c.has_dictionary_page and c.dictionary_page_offset else c.data_page_offset for c in chunks))
+
+    def test_a_sub_part_over_http_fetches_its_row_groups_in_one_request(self):
+        import pyarrow.parquet as pq
+        md = pq.ParquetFile(self.src).metadata
+        f = {"url": self.url, "bytes": len(self.data), "row_groups": [1, 4], "rows": 4 * self.ROWS}
+        dest = self.tmp / "out" / "sub.parquet"
+        sv.extract_subpart(f, dest, sleep=lambda s: None)
+        self.assertTrue(pq.read_table(dest).equals(pq.ParquetFile(self.src).read_row_groups([1, 2, 3, 4])))
+        a, b = sv.row_group_span(md, 1, 4)
+        self.assertGreater(b - a, 4 * sv.RangeFile.BLOCK)                         # the old way: one request per MiB, at least five here
+        in_span = [r for r in self.res.requests if r and a <= int(r.split("=")[1].split("-")[0]) < b]
+        self.assertEqual(in_span, [f"bytes={a}-{b - 1}"])                         # one closed range for all four row groups
+        self.assertLessEqual(len(self.res.requests), 3)                          # plus the footer's one or two blocks
+        self.assertEqual(sorted(x.name for x in dest.parent.iterdir()), ["sub.parquet"])   # no .span or .tmp left
+
+    def test_a_footer_larger_than_a_block_is_one_request_too(self):
+        """A 4.8 GB FineWeb-2 file has a footer of about 9.4 MB: 1 MiB blocks made that about ten requests per sub-part. Here the block is made
+        small instead, so this file's footer spans many blocks."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+        src = self.tmp / "many.parquet"
+        pq.write_table(pa.table({"doc_id": [f"d{i}" for i in range(3000)], "text": [f"t{i}" for i in range(3000)]}), src, row_group_size=10)
+        data = src.read_bytes()
+        url = self.hub.add("/many.parquet", data)
+        flen = int.from_bytes(data[-8:-4], "little")
+        block = 4096
+        self.assertGreater(flen, 10 * block)
+        f = {"url": url, "bytes": len(data), "row_groups": [5, 9], "rows": 50}
+        dest = self.tmp / "out" / "many.parquet"
+        with unittest.mock.patch.object(sv.RangeFile, "BLOCK", block):
+            sv.extract_subpart(f, dest, sleep=lambda s: None)
+        self.assertTrue(pq.read_table(dest).equals(pq.ParquetFile(src).read_row_groups([5, 6, 7, 8, 9])))
+        reqs = self.hub.res["/many.parquet"].requests
+        start = min(len(data) - 8 - flen, len(data) - (64 << 10))              # pyarrow's first read is the last 64 KiB
+        self.assertIn(f"bytes={start}-{len(data) - 1}", reqs)                   # the whole footer, one closed range
+        self.assertLessEqual(len(reqs), 3)                                       # the last block, the footer, the row groups
+        self.assertEqual(sorted(x.name for x in dest.parent.iterdir()), ["many.parquet"])
+
+    def test_the_span_resumes_after_a_dropped_connection_with_a_closed_range(self):
+        a, n = 100_000, 2_000_000
+        self.res.script = [{"drop": 700_000}]
+        span = self.tmp / "s.span"
+        sv.fetch_resumable(self.url, span, n, offset=a, sleep=lambda s: None)
+        self.assertEqual(span.read_bytes(), self.data[a:a + n])
+        self.assertEqual(self.res.requests, [f"bytes={a}-{a + n - 1}", f"bytes={a + 700_000}-{a + n - 1}"])
+
+    def test_a_server_that_ignores_range_is_an_error_not_a_restart(self):
+        self.res.ignore_range = True
+        with self.assertRaises(RuntimeError):
+            sv.fetch_resumable(self.url, self.tmp / "s.span", 1000, offset=5000, sleep=lambda s: None)
+        self.assertEqual(len(self.res.requests), 1)
+        with self.assertRaises(ValueError):                                      # a local path has no byte-range fetch
+            sv.fetch_resumable(str(self.src), self.tmp / "t.span", 1000, offset=5000)
 
 
 class RunWithDownloads(unittest.TestCase):
@@ -2639,7 +2795,7 @@ class DoneRecord(Base):
         """Lab 6, section 4: "A part whose manifest names a different pin is refused." pins_v1.json holds the full values
         of cleaner 1.3 and the frozen p1536 tokenizer; main() gives done_record() them, so another value, or a cleaner
         that is not recorded, leaves the part without a done marker (exit 1), with nothing uploaded."""
-        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "9d9e5b2e", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
+        self.assertEqual({k: v[:8] for k, v in PINS.items()}, {"cleaner_sha256": "34b4e63e", "tokenizer_sha256": "e6b93a93", "dictionary_sha256": "12940dda", "encoder_sha256": "f88045b1"})
         m = self.tmp / "m"
 
         def manifests(cleaner=CLEANER, tokenizer=TOK):
@@ -2652,12 +2808,12 @@ class DoneRecord(Base):
                 p.write_text(json.dumps(d))
             return m
         self.assertEqual(_done_record(manifests(), COMMIT, PINS)["pins"]["cleaner_sha256"], CLEANER)
-        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 9d9e5b2e67ad \(pins_v1"):
+        with self.assertRaisesRegex(sv.PinsMissing, r"cleaner_sha256 cccccccccccc, but the run pins 34b4e63e7706 \(pins_v1"):
             _done_record(manifests(cleaner="c" * 64), COMMIT, PINS)
         with self.assertRaisesRegex(sv.PinsMissing, r"tokenizer_sha256 aaaaaaaaaaaa, but the run pins e6b93a93a605"):
             _done_record(manifests(tokenizer="a" * 64), COMMIT, PINS)
         (manifests() / self.PART).unlink()  # shard manifests only: no cleaner recorded
-        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 9d9e5b2e67ad"):
+        with self.assertRaisesRegex(sv.PinsMissing, "cleaner_sha256: not recorded, the run pins 34b4e63e7706"):
             _done_record(m, COMMIT, PINS)
         self.assertEqual(_done_record(manifests(cleaner="c" * 64), COMMIT)["pins"]["cleaner_sha256"], "c" * 64)  # no `expected`
         st = self.tmp / "stages.json"
@@ -2678,7 +2834,7 @@ class DoneRecord(Base):
             self.assertEqual(_main(args), 1)  # the run: every part fails
         self.assertEqual(self.done(), [])
         self.assertFalse((self.tmp / "corpus" / "shared" / "out").exists())
-        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 9d9e5b2e67ad",
+        self.assertIn("cleaner_sha256 cccccccccccc, but the run pins 34b4e63e7706",
                       self.store.get_json(f"state/{self.parts[0]['part']}.json")["error"])
 
     @unittest.skipUnless(subprocess.run(["git", "--version"], capture_output=True).returncode == 0
@@ -2738,10 +2894,10 @@ class PinsFollowUp(Base):
     def test_a_done_marker_with_other_pins_stops_the_run_before_any_claim(self):
         self.mark_done(dict(PINS, cleaner_sha256="c" * 64))  # done under another cleaner (say v1.3, the run pins v1.4)
         with self.assertRaisesRegex(sv.StorePinsRefused, r"3 done marker\(s\) made with other pins than pins_v1.json: "
-                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 9d9e5b2e67ad\).*new store"):
+                                    r"ind-xx-fw2.* \(cleaner_sha256 cccccccccccc, the run pins 34b4e63e7706\).*new store"):
             self.run_once(expected=PINS)
         self.mark_done({})  # a marker without pins (a rehearsal before Lab 6)
-        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 9d9e5b2e67ad; "
+        with self.assertRaisesRegex(sv.StorePinsRefused, "cleaner_sha256 not recorded, the run pins 34b4e63e7706; "
                                     "dictionary_sha256 not recorded, the run pins 12940ddad79d; "
                                     "encoder_sha256 not recorded, the run pins f88045b11fb7; tokenizer_sha256 not recorded"):
             self.run_once(expected=PINS)
@@ -2979,6 +3135,74 @@ class StageLimits(Base):
         time.sleep(0.5)
         self.assertFalse(_alive(child), "stop left the stage's descendant running")
 
+    @unittest.skipUnless(os.path.isdir("/proc"), "needs /proc: without it a zombie still counts as alive")
+    def test_stop_ends_the_worker_in_seconds_not_after_the_grace_times(self):
+        """The stage's leader is the worker's child, so once ended it stays a zombie until the worker reaps it, which the SIGTERM handler and the
+        stage's cleanup do not do. A zombie must not count as alive: else every wait for the group lasts its whole grace (3 + 5 s in the handler,
+        2 + 5 s in the cleanup, then the guardian's 10 + 5 s), about 37 s in all, past start_workers.sh stop's 30 s before its SIGKILL."""
+        import signal
+        raw = self.tmp / "raw"
+        raw.mkdir()
+        script = self.tmp / "w.py"
+        script.write_text(f"import sys, signal\nsys.path.insert(0, {str(HERE)!r})\nimport stream_v1 as sv\n"
+                          "signal.signal(signal.SIGTERM, lambda *a: (sv.kill_live_groups(), sys.exit(1)))\n"
+                          f"sv.run_stages({self.parts[0]!r}, __import__('pathlib').Path({str(raw)!r}), __import__('pathlib').Path({str(self.tmp / 'w')!r}), {BLOCKED!r})\n")
+        p = subprocess.Popen([sys.executable, str(script)])
+        pidfile = self.tmp / "w" / "00-blocked" / "child.pid"
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text():
+                break
+            time.sleep(0.1)
+        child = int(pidfile.read_text())
+        t0 = time.monotonic()
+        p.send_signal(signal.SIGTERM)
+        try:
+            p.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait()
+            self.fail("the worker took more than 10 s to stop after SIGTERM")
+        self.assertLess(time.monotonic() - t0, 10)
+        time.sleep(0.5)
+        self.assertFalse(_alive(child), "stop left the stage's descendant running")
+
+    @unittest.skipUnless(os.path.isdir("/proc"), "needs /proc")
+    def test_a_group_of_zombies_only_is_ended(self):
+        """os.killpg(pgid, 0) succeeds on a zombie; the stage's liveness checks do not count it, so kill_group and end_owned return at once."""
+        proc = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+        try:
+            for _ in range(200):   # wait until it has exited; not reaped, so it is a zombie
+                if Path(f"/proc/{proc.pid}/stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                    break
+                time.sleep(0.02)
+            os.killpg(proc.pid, 0)   # the group still "exists" for the kernel: this does not raise
+            self.assertFalse(sv._group_alive(proc.pid))
+            self.assertEqual(sv._owned_pids(proc.pid), set())
+            t0 = time.monotonic()
+            sv.kill_group(proc.pid, grace=5)
+            sv.end_owned(proc.pid, grace=5)
+            self.assertLess(time.monotonic() - t0, 2)
+        finally:
+            proc.wait()
+
+    def test_without_proc_kill_group_returns_at_once_on_a_permission_error(self):
+        """Without /proc the check is os.killpg(pgid, 0). When it raises PermissionError, nothing left in the group can be signalled: kill_group
+        returns at once, with no grace wait and no SIGKILL. end_owned still counts such a group as alive (_group_alive's default)."""
+        import signal
+        sent, isdir = [], os.path.isdir
+
+        def killpg(pgid, sig):
+            sent.append(sig)
+            if sig == 0:
+                raise PermissionError(1, "Operation not permitted")
+        with unittest.mock.patch.object(sv.os.path, "isdir", lambda p: p != "/proc" and isdir(p)), \
+                unittest.mock.patch.object(sv.os, "killpg", killpg):
+            t0 = time.monotonic()
+            sv.kill_group(12345, grace=3)
+            self.assertLess(time.monotonic() - t0, 1)
+            self.assertEqual(sent, [signal.SIGTERM, 0])
+            self.assertTrue(sv._group_alive(12345))
+
 
 # V3-LD-003: a stage and an encoder-like descendant that both keep writing into the work folder
 WRITER = [{"name": "writer", "cmd": ["{python}", "-I", "-c",
@@ -3001,11 +3225,28 @@ class WorkerLoss(Base):
                           f"sv.run_stages({self.parts[0]!r}, __import__('pathlib').Path({str(raw)!r}), __import__('pathlib').Path({str(self.tmp / 'w')!r}), {WRITER!r})\n")
         p = subprocess.Popen([sys.executable, str(script)])
         out = self.tmp / "w" / "00-writer"
-        for _ in range(100):
-            if (out / "child.pid").exists() and (out / "child.pid").read_text() and (out / "stage.pid").exists() and (out / "stage.pid").read_text():
+        for _ in range(100):   # both pids written AND both processes writing: the test below compares the two logs' sizes
+            if all((out / n).exists() and (out / n).stat().st_size for n in ("child.pid", "stage.pid", "child.log", "stage.log")):
                 break
             time.sleep(0.1)
         return p, out, int((out / "stage.pid").read_text()), int((out / "child.pid").read_text())
+
+    def test_a_guardian_whose_worker_died_before_it_said_ready_still_ends_the_group(self):
+        """The worker can die between starting the guardian and reading its "ready" line. The guardian's write then fails (broken pipe); it must
+        still end the group (the stage's descendants have no PDEATHSIG of their own), not leave on BrokenPipeError."""
+        group = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
+        try:
+            g = subprocess.Popen([sys.executable, "-I", "-c", sv._GUARDIAN_SRC, str(group.pid), "1", sv.GUARDIAN_MARK],
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True, close_fds=True)
+            g.stdout.close()          # the worker is gone: no reader for "ready", and its end of the stdin pipe closes too
+            g.stdin.close()
+            self.assertEqual(g.wait(timeout=30), 0, g.stderr.read().decode(errors="replace"))
+            g.stderr.close()
+            group.wait(timeout=10)    # raises TimeoutExpired if the guardian left the group running
+        finally:
+            if group.poll() is None:
+                group.kill()
+                group.wait()
 
     def test_sigkill_of_the_worker_ends_the_stage_and_its_descendant_and_stops_all_writes(self):
         import signal

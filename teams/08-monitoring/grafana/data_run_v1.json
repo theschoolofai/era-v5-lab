@@ -562,14 +562,85 @@
       },
       "id": 12,
       "type": "table",
-      "title": "Parts in progress",
+      "title": "Parts in progress (running for, against part_overdue's limit)",
       "gridPos": {
         "h": 8,
-        "w": 24,
+        "w": 12,
         "x": 0,
         "y": 22
       },
-      "description": "Claimed parts without a done marker or a failure: the stream_v1 stage they are at (downloading, downloaded, processed, uploaded), since when, and by which worker.",
+      "description": "Claimed parts without a done marker or a failure: the stream_v1 stage they are at (downloading, downloaded, processed, uploaded), how long the current attempt has run (from its start to the latest load), and the worker. A part past r1_rules.py's part_limit_s (default 3,600 s) is the part_overdue alarm (a page).",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "running for (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 3600
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "${ds}"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT run_id, part, stage, attempt, worker, claimed_at, dateDiff('second', claimed_at, loaded_at) AS `running for (s)` FROM data_run_parts FINAL WHERE run_id IN ($data_run) AND status = 'in_progress' ORDER BY claimed_at",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "${ds}"
+      },
+      "id": 13,
+      "type": "table",
+      "title": "Data-run alarms (part_overdue, data_part_failed, worker_no_event)",
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "description": "Alarm hits from alarms/r1_rules.py --parts <store>/state, loaded with clickhouse/load_run_events.py --alarms under the same run id: a part past its time limit, a part that failed twice, a worker with no event. All three page.",
       "fieldConfig": {
         "defaults": {},
         "overrides": []
@@ -586,8 +657,8 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT run_id, part, stage, attempt, worker, claimed_at, downloaded_at FROM data_run_parts FINAL WHERE run_id IN ($data_run) AND status = 'in_progress' ORDER BY claimed_at",
-          "refId": "A"
+          "refId": "A",
+          "rawSql": "SELECT run_id, replaceOne(event, 'alarm.', '') AS rule, severity, JSONExtractString(detail, 'metric') AS `part or worker`, JSONExtractString(detail, 'detail') AS message FROM run_events FINAL WHERE run_id IN ($data_run) AND kind = 'alarm' AND event IN ('alarm.part_overdue', 'alarm.data_part_failed', 'alarm.worker_no_event') ORDER BY rule, `part or worker`"
         }
       ]
     }

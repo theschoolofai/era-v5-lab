@@ -67,6 +67,11 @@ def run_fixture(root, mode):
             time.sleep(8)
         if mode in ("off", "cli") and evaluations == 1:
             time.sleep(1.75)
+        if mode == "slow_eval" and evaluations == 2:
+            # #2051: an evaluation longer than the 1.5 s limit in all, whose batches each finish well within it
+            for _ in range(4):
+                time.sleep(0.9)
+                kwargs["on_batch"]()
         return evaluate(*args, **kwargs)
 
     with ExitStack() as stack:
@@ -183,6 +188,19 @@ class StepWatchdogTests(unittest.TestCase):
 
     def test_recovery_step_zero_wait_remains_watchdog_protected(self):
         self.assert_timeout("recovery_wait", 0, "in stalled_wait")
+
+    def test_a_long_evaluation_that_makes_progress_is_not_a_hang_and_its_time_is_recorded(self):
+        # #2051: 3.6 s of evaluation against a 1.5 s limit, in batches of 0.9 s: the watchdog times each batch.
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            result = self.launch(root, "slow_eval")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("G5 step watchdog", result.stderr)
+            rows = [json.loads(line) for line in (root / "out" / "metrics.jsonl").read_text().splitlines()]
+            timed = [r for r in rows if "val/bpb" in r]
+            self.assertTrue(timed and all("perf/eval_s" in r for r in timed), timed)
+            self.assertGreaterEqual(max(r["perf/eval_s"] for r in timed), 3.6)
+            self.assertEqual(json.loads((root / "out" / "summary.json").read_text())["steps"], 2)
 
     def test_explicit_zero_and_cli_timeout_override_environment(self):
         for mode in ("off", "cli"):

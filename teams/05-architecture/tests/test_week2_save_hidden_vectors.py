@@ -135,7 +135,18 @@ class SaveHiddenVectorsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "budget"):
             list(_batches(self.data.windows, order, 1))
 
+    def test_cli_starts_documents_with_the_runs_start_token(self):
+        """The loader's start token from the manifest (#1865); None, the trainer's default, for a run without one."""
+        for source, start in (({"mixture_config": "m.yaml", "start_token": 130822}, 130822),
+                              ({"mixture_config": "m.yaml"}, None), ("train_data", None), (None, None)):
+            with self.subTest(batch_source=source):
+                self.assertEqual(self.run_cli(source), start)
+
     def test_cli_uses_saved_tokenizer_identity_and_kas_metadata(self):
+        self.run_cli()
+
+    def run_cli(self, batch_source=None):
+        """The command on a small kas_v2 run: checks the file it writes, and returns the start token it asked for."""
         helper = kas_fixture.ModelIntegration()
         self.addCleanup(helper.doCleanups)
         cfg, byte_rows, lengths, model = helper.model()
@@ -152,6 +163,7 @@ class SaveHiddenVectorsTests(unittest.TestCase):
                 "config": cfg, "artifacts": recorded,
                 "identity_sha256": "test-run-identity", "status": "SMOKE_NOT_A_QUALITY_RESULT",
                 "heldout_sha256": "c" * 64,
+                **({} if batch_source is None else {"batch_source": batch_source}),
             }), encoding="utf8")
             torch.save({"model": model.state_dict(), "identity_sha256": "test-run-identity", "step": 1},
                        root / "checkpoint.pt")
@@ -162,7 +174,7 @@ class SaveHiddenVectorsTests(unittest.TestCase):
                     "--byte-table", "raw.npz", "--heldout-data", str(heldout), "--out", str(output),
                     "--rows", "7"]
             with patch.object(sys, "argv", args), patch.object(exporter, "Artifacts", return_value=artifacts) as loader, \
-                    patch.object(exporter, "DocumentWindows", return_value=Windows()):
+                    patch.object(exporter, "DocumentWindows", return_value=Windows()) as windows:
                 exporter.main()
             loader.assert_called_once_with(Path("p1536.json"), Path("raw.npz"),
                                            expected_tokenizer_sha=recorded["tokenizer_sha256"], expected_vocab=31)
@@ -172,6 +184,7 @@ class SaveHiddenVectorsTests(unittest.TestCase):
                 self.assertEqual(int(z["ke2_code_dim"]), 2048)
                 self.assertEqual(z["vectors"].shape, (7, 16))
                 self.assertEqual(float(z["head_top1"]), float(z["dense_head_top1"]))
+        return windows.call_args.kwargs.get("start_id")
 
 
 if __name__ == "__main__":

@@ -13,8 +13,16 @@ DEFAULT_CACHE_TOL = 0.05
 
 
 def parse_guard_log(text: str, overrides: dict) -> dict:
-    """The last guard run in a log (the log is appended to): its result, cache diff and any WARN lines."""
+    """The last guard run in a log (the log is appended to): its result, cache diff and any WARN lines.
+
+    A run starts at its "guard start" line. A run that stopped before its result line (a crash, a model that cannot be
+    loaded) is a FAIL; it does not inherit the result of an earlier run in the same log. Logs written before the marker
+    existed are read from their last "cache max diff" line, as before.
+    """
     lines = text.splitlines()
+    marks = [i for i, line in enumerate(lines) if line.startswith("guard start")]
+    if marks:
+        lines = lines[marks[-1]:]
     starts = [i for i, line in enumerate(lines) if "cache max diff" in line]
     if not starts:
         return {"result": "FAIL", "cache_diff": None, "warnings": [], "line": "", "overrides": dict(overrides)}

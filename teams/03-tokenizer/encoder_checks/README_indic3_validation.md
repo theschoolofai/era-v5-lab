@@ -28,7 +28,7 @@ These are the values in `dict_checks.py` on main (`VERSION`, `DICT_SHA`, `ENCODE
 - **sample-1pct** (for the corpus checks). Check the zip against `59fa869f4faade1ada4f6e119d62fb08cf53bc6a871e8f6127ec69385666b928`
   (the value in #1478), then unzip it.
 
-Environment: `pip install tokenizers numpy pyarrow pytest`.
+Environment: `pip install tokenizers==0.23.3 numpy pyarrow pytest`.
 
 Before running the scripts, check the files themselves:
 

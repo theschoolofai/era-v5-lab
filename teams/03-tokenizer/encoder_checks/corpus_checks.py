@@ -3,7 +3,8 @@ CPU only. Needs: tokenizers, numpy, pyarrow (for --heldout). Uses encoder_checks
 (KE2's dictionary + encoder v2) reruns these checks too.
 
   C1 shards reproduce   every document of TSAI's sample-1pct (p1536 shards, brahmic_u32_v2: 256 uint32 header words,
-                        then ids; idx = doc_count + 1 offsets after the header): ends in one eos, no special id inside,
+                        then ids; idx = doc_count + 1 offsets after the header; a top-1M dictionary shard is refused):
+                        ends in one eos, no special id inside,
                         encode(decode(ids)) == ids (the production encoder writes exactly these shards),
                         byte table joined == decode as UTF-8
   C2 raw text           every held-out document of sample v0 (text is private; only counts are written):
@@ -32,6 +33,24 @@ ec = importlib.util.module_from_spec(_spec)
 sys.modules["t03_encoder_checks"] = ec
 _spec.loader.exec_module(ec)
 MAGIC, HEADER = 20261025, 256
+PIN = slice(3, 11)  # header words 3-10: the sha256 the ids were made with (Data A's R5); zeros in a shard written before R5
+
+
+def not_this_tokenizer(m, a, sha):
+    """Why a shard (manifest m, .bin words a) is not a p1536 brahmic_u32_v2 shard of the tokenizer with this sha256, or
+    None. A top-1M dictionary shard keeps tokenizer_sha256 = p1536's (the file inside the dictionary package) and names
+    its dictionary in dictionary_sha256 / encoder_sha256 and in header words 3-10 (Data A's shard_writer.py), so those
+    are read too: its ids run past p1536's 131,072 and p1536 cannot decode them."""
+    if a[0] != MAGIC or int(a[2]) != m["token_count"]:
+        return "header magic or token count"
+    if m.get("tokenizer_sha256") != sha:
+        return f"tokenizer_sha256 {str(m.get('tokenizer_sha256'))[:12]}..."
+    if m.get("dictionary_sha256") or m.get("encoder_sha256"):
+        return f"a dictionary shard, dictionary_sha256 {str(m.get('dictionary_sha256'))[:12]}..."
+    pin = a[PIN].astype("<u4").tobytes().hex()
+    if pin not in (sha, "0" * 64):
+        return f"header words 3-10 hold {pin[:12]}..."
+    return None
 
 
 def shard_docs(folder):
@@ -40,12 +59,14 @@ def shard_docs(folder):
     shards = sorted(glob.glob(os.path.join(folder, "shards", "*.json")))
     if not shards:
         raise SystemExit(f"{folder}: no shards/*.json")
+    sha = ec.sha_file(ec.RELEASE / "tokenizer.json")
     for j in shards:
         m = json.loads(Path(j).read_text(encoding="utf-8"))
         d = os.path.dirname(j)
         a = np.fromfile(os.path.join(d, m["payload_uri"]), dtype=np.uint32)
-        if a[0] != MAGIC or int(a[2]) != m["token_count"] or m["tokenizer_sha256"] != ec.sha_file(ec.RELEASE / "tokenizer.json"):
-            raise SystemExit(f"{j}: not a p1536 brahmic_u32_v2 shard of this tokenizer")
+        why = not_this_tokenizer(m, a, sha)
+        if why:
+            raise SystemExit(f"{j}: not a p1536 brahmic_u32_v2 shard of this tokenizer ({why})")
         ids = a[HEADER:]
         idx = np.load(os.path.join(d, m["index_uri"]))
         if len(ids) != m["token_count"] or len(idx) != m["doc_count"] + 1 or int(idx[-1]) != len(ids):
