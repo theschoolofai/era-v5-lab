@@ -287,6 +287,13 @@ def test_v9_a_task_file_with_the_same_ids_and_changed_statements_is_a_different_
 
 # ---------------------------------------------------------------------------- V10-PT-003: sealed before dispatch, verified by the collector
 
+def test_an_unpadded_selected_model_with_valid_equal_to_head_is_accepted_by_the_report(home):
+    prof = produce(home, make_run(home, "a", model_over={"vocab_size": 1287967}))
+    assert prof["valid_vocab_size"] == prof["head_vocab_size"] == 1287967
+    assert prof["head_vocab_size"] - prof["valid_vocab_size"] == 0
+    assert prof["measured"] is True
+
+
 def test_v10_the_profile_names_the_selected_model_not_a_lab_default(home):
     prof = produce(home, make_run(home, "a", model_over={"n_layer": 6, "n_embd": 256, "block_size": 1024, "ke_max_pos": 1024}))
     assert prof["model"]["n_layer"] == 6 and prof["model"]["n_embd"] == 256 and prof["context"] == 1024
