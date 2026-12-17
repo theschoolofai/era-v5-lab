@@ -1082,6 +1082,14 @@ def smolagents_traces(row: dict) -> list[dict]:
 
 
 
+def claude_code_sessions(row: dict) -> list[dict]:
+    """One Claude Code session per row, already assembled by claude_sessions.py from a scrubbed local copy (G10_LOCAL_ROOT/<dataset>/sessions.jsonl)."""
+    if not isinstance(row.get("messages"), list) or len(row["messages"]) < 2:
+        raise Skip("no messages")
+    return nemotron_chat(row)
+
+
+
 def flan_pair(row: dict) -> list[dict]:
     """Open-Orca/FLAN: `inputs` is the full prompt, `targets` the answer. Task-formatted instruction data (short answers)."""
     q, a = row.get("inputs"), row.get("targets")
@@ -1490,6 +1498,8 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-code-swe-gym-trajectories": (swe_gym_openhands, "", ("file", "data/train.success.oss-00000-of-00001.parquet"), None, "the success file (491 trajectories)"),
     "sft-indic-code-oss-codes-cs": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
     "sft-agentic-toolmind": (toolmind, "", ("file", "graph_syn_datasets/graphsyn.jsonl|open_datasets/APIGen-MT-5k-query.jsonl|open_datasets/BUTTONInstruct-query.jsonl|open_datasets/ToolACE-query.jsonl|open_datasets/When2Call-query.jsonl|open_datasets/glaive-function-calling-v2-query.jsonl|open_datasets/tau-train-query.jsonl|open_datasets/xlam-function-calling-60k-query.jsonl"), None, "graphsyn and the 7 open_datasets query files"),
+    "sft-agentic-claude-code-mimo": (claude_code_sessions, "id", ("file", "sessions.jsonl"), None, "scrubbed local copy only (claude_sessions.py after full/scrub_traces.py); one session per row"),
+    "sft-agentic-claude-code-fable": (claude_code_sessions, "id", ("file", "sessions.jsonl"), None, "scrubbed local copy only (claude_sessions.py after full/scrub_traces.py); one session per row"),
     "sft-chat-openorca": (openorca, "id", ("file", "1M-GPT4-Augmented.parquet|3_5M-GPT3_5-Augmented.parquet"), None, "both augmented files"),
     "sft-chat-smoltalk2-smoltalk": (think_inline_chat, "", ("file", "glob:SFT/smoltalk_*.parquet"), None, "the smoltalk_* SFT subsets (everyday, multilingual, smollm3 rewriting, summarize, magpie-ultra, systemchats)"),
     "sft-longctx-smoltalk2-longalign": (think_inline_chat, "", ("file", "glob:SFT/LongAlign*.parquet"), None, "LongAlign 64k long-context subsets (think and no-think)"),
