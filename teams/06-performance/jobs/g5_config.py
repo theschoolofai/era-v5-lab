@@ -2,7 +2,12 @@
 
 run_dryrun1_prof.py (class #486) and run_dryrun1_nsys.py (class #492) must profile the same model, so they use this
 one mapping. A non-null G5 setting either reaches the model or stops the job: an unknown key, an unknown
-loss.train_on value or a tokenizer other than the pinned one raises ValueError instead of being dropped.
+loss.train_on value, a tokenizer other than the pinned one or a vocab_size other than that tokenizer's raises
+ValueError instead of being dropped.
+
+The jobs read SIGNED_CONFIG_V1, a copy of Team 5's signed config_v1.yaml (main 2cc9ca14, Gate 2 plus #725, #736 and
+#749), checked by sha256 on every load. Team 5's live file can then move to the final dictionary's vocabulary
+(#2040) without changing the model dry run 1 times.
 
 Null values (open full-width dimensions in the Gate-2 config_v1.yaml) keep base.yaml's small-width defaults until
 G5/G7 lock them; results stay labelled small-width. "kronecker" maps to ke2 and the stack keeps base.yaml's
@@ -10,6 +15,7 @@ reversible default; both stay as they are until G5/CAP confirm the dry-run-1 con
 """
 from __future__ import annotations
 
+import hashlib
 import sys
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -18,6 +24,10 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # teams/06-performance, for dataio (stdlib only)
 from dataio.tokenizer import NAME as TOKENIZER_NAME, SHA256 as TOKENIZER_SHA256  # noqa: E402
+from dataio.tokenizer import VOCAB_SIZE as TOKENIZER_VOCAB_SIZE  # noqa: E402
+
+SIGNED_CONFIG_V1 = Path(__file__).resolve().parents[1] / "configs" / "dryrun1_config_v1.yaml"
+SIGNED_CONFIG_V1_SHA256 = "f180591809903bb8b0c74ac4da12d03414f2b0be0a8b8d6d719632a5be825241"
 
 # G5 config_v1.yaml `settings:` key -> G6 configs/base.yaml key
 G5_TO_BASE_KEY = {
@@ -26,7 +36,6 @@ G5_TO_BASE_KEY = {
     "optim.name": "optim.name",
     "optim.lr": "optim.lr",
     "optim.muon_lr": "optim.muon_lr",
-    "tokenizer.vocab_size": "model.vocab_size",
     "embedding.pos_dim": "model.ke_max_pos",
     "attention.impl": "model.attn_impl",
     "moe.n_expert": "model.moe.num_experts",
@@ -44,6 +53,8 @@ G5_TO_BASE_KEY = {
 # TOKENIZER_NAME is the tokenizer perfkit actually loads, read from dataio/tokenizer.py (which pins its file by
 # revision + SHA256 and checks its 131,072-id vocab; perfkit/bench.py records the same name in every run). A different
 # name in config_v1 cannot be honoured, so it stops the job. Re-pinning dataio/tokenizer.py moves this check with it.
+# tokenizer.vocab_size is checked the same way and never mapped: base.yaml's model.vocab_size is already that
+# tokenizer's 131,072, and dataio/loader.py refuses any other value, so a different one stops the job here, by name.
 
 
 def load_g5_overrides(cfg_path: Path) -> Tuple[List[str], Dict[str, object]]:
@@ -53,7 +64,12 @@ def load_g5_overrides(cfg_path: Path) -> Tuple[List[str], Dict[str, object]]:
     config (with model:/run:, no settings: list) gives no overrides, so perfkit loads it as it is.
     Raises ValueError, naming every offending setting, if a non-null G5 setting has no mapping.
     """
-    raw = yaml.safe_load(Path(cfg_path).read_text(encoding="utf-8")) or {}
+    data = Path(cfg_path).read_bytes()
+    if Path(cfg_path).resolve() == Path(SIGNED_CONFIG_V1).resolve():
+        sha = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()   # same on a CRLF checkout
+        if sha != SIGNED_CONFIG_V1_SHA256:
+            raise ValueError(f"{cfg_path}: sha256 {sha} is not the signed copy's {SIGNED_CONFIG_V1_SHA256}")
+    raw = yaml.safe_load(data.decode("utf-8")) or {}
     if not isinstance(raw.get("settings"), list):
         return [], {}
 
@@ -73,6 +89,10 @@ def load_g5_overrides(cfg_path: Path) -> Tuple[List[str], Dict[str, object]]:
         if key == "tokenizer.name":
             if str(val) != TOKENIZER_NAME:
                 unmapped.append(f"{key}={val} (perfkit loads only {TOKENIZER_NAME}, sha256 {TOKENIZER_SHA256[:12]}…)")
+            continue
+        if key == "tokenizer.vocab_size":
+            if isinstance(val, bool) or val != TOKENIZER_VOCAB_SIZE:
+                unmapped.append(f"{key}={val} (perfkit's {TOKENIZER_NAME} holds {TOKENIZER_VOCAB_SIZE} ids)")
             continue
         if key == "embedding.type":
             overrides.append(f"model.embedding={'ke2' if str(val).lower() in ('kronecker', 'ke2') else val}")
