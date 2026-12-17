@@ -20,8 +20,13 @@ import time
 
 EXIT_DONE, EXIT_RETRY, EXIT_FATAL = 0, 75, 78
 
-ROLLBACK = ("roll back: sbatch --export=ALL,TRAIN_EXTRA=\"--from-step <last good step> --skip <N> "
-            "--branch <new name>\" slurm/mainrun.sbatch (last good step: python ckpt/ckpt.py list --run <run>)")
+# The main run rolls back only through a reviewed record (#1943, common/approval.py; runbook section 6). Its trainer
+# restores the committed step and nothing more (D4: no --skip, no --branch); Team 7's test trainer takes all three.
+ROLLBACK = ("roll back: cancel the held job (scancel <id>), write a rollback record (common/approval.py: from_step "
+            "= the last good step from python ckpt/ckpt.py list --run <run>, a new id, approved_by, reference, "
+            "reason), then submit as usual with V5_ROLLBACK=<record> added to --export. The main run restores that "
+            "step only (D4: no --skip or --branch); Team 7's test trainer takes TRAIN_EXTRA=\"--from-step <step> "
+            "--skip <N> --branch <new name>\"")
 
 # ------------------------------------------------------------------ exit codes of a training job (ADR 0001 §6)
 EXIT_CODES = {
@@ -134,8 +139,11 @@ CAUSES = {
         meaning="A tensor that must never train (e.g. the KE2 Kronecker tables) changed since the last checkpoint. "
                 "Training touched it: a missing requires_grad=False, or an optimizer that includes it.",
         auto="nothing saved (the previous checkpoint is still good); job held",
-        you_do="find which code trains the named tensor (the job log lists it), fix it, then roll back to the last "
-               "checkpoint: " + ROLLBACK, alert="CK-06"),
+        # The last checkpoint passed this check, so the run continues from it with the fix. A rollback restores
+        # with strict identity (D4) and cannot take a code fix, so the fix goes through a change record (#1943).
+        you_do="find which code trains the named tensor (the job log lists it) and fix it. The last checkpoint is "
+               "still good: continue from it with the fix through a reviewed change record (V5_CHANGE_APPROVAL; "
+               "see EnvMismatchError)", alert="CK-06"),
     "DataManifestError": dict(
         title="other data: held", severity="high",
         meaning="The data loader's shard list differs from the one this checkpoint was trained on. Resuming "
@@ -148,13 +156,14 @@ CAUSES = {
         meaning="The software, code or config differs from the checkpoint (image digest, torch/CUDA/NCCL, code and "
                 "config sha256, tokenizer and dictionary sha256, OMP_NUM_THREADS, embedding policy).",
         auto="restore refused; the differences are listed in the job log",
-        # #1943: on the main run mainrun.sbatch holds TRAIN_EXTRA and lists --allow-env-change as unsupported, and
-        # train_week2.py takes --resume-allow-change only with --smoke, so the text names the steps that work there.
+        # #1943: the main run refuses TRAIN_EXTRA and --allow-env-change; a reviewed change record (common/
+        # approval.py) continues across exactly the differences it lists, and nothing else.
         you_do="go back to the image, code and config of the checkpoint (the job log lists what differs) and "
-               "resubmit, or start a new RUN_ID from step 0. The main run has no override: mainrun.sbatch refuses "
-               "TRAIN_EXTRA and --allow-env-change, and train_week2.py takes --resume-allow-change only with "
-               "--smoke. Whether an approved change may continue is TSAI's call (#1943). Team 7's test trainer "
-               "still takes TRAIN_EXTRA=--allow-env-change (logged)", alert="CK-06"),
+               "resubmit, or start a new RUN_ID from step 0. If the change is reviewed and approved: the job log "
+               "prints a change record; fill in approved_by, reference and reason, cancel the held job (scancel "
+               "<id>), and submit as usual with V5_CHANGE_APPROVAL=<record> added to --export (runbook section 5). "
+               "Only the differences the record lists continue, and tensors still load strictly. Team 7's test "
+               "trainer takes TRAIN_EXTRA=--allow-env-change (logged)", alert="CK-06"),
     "PinMissingError": dict(
         title="tokenizer or dictionary hash not set: held", severity="high",
         meaning="A production run (V5_PRODUCTION=1) started with TOKENIZER_SHA or DICTIONARY_SHA unset, so its "
