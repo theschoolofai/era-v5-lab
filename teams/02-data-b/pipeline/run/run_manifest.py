@@ -187,11 +187,26 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
                    "supply_bytes": sum(v.get("materialization", {}).get("supply_bytes", 0) for v in packs.values())},
         "materialization_required": bool(require_materialization),
     }
+    manifest["allocation"] = load_allocation()
     if extra:
         manifest.update(extra)
     manifest["digest"] = digest_of(manifest)
     validate(manifest)
     return manifest
+
+
+ALLOCATION_FILE = PIPELINE.parent / "registry" / "stage_allocation_10t.json"
+
+
+def load_allocation(path=None):
+    """FL/ROOT-001: the one machine-readable stage allocation. The ceilings must add up to the total (to a millionth of a trillion), in one stated unit."""
+    p = Path(path or ALLOCATION_FILE)
+    a = json.loads(p.read_text(encoding="utf-8"))
+    if a.get("schema") != "era-stage-allocation/1" or not isinstance(a.get("stages_t"), dict) or not a["stages_t"]:
+        raise ManifestRefused(f"{p} is not an era-stage-allocation/1")
+    if abs(sum(a["stages_t"].values()) - a["total_t"]) > 1e-6:
+        raise ManifestRefused(f"{p}: the stage ceilings add up to {sum(a['stages_t'].values())}, not {a['total_t']}")
+    return dict(a, sha256=sha256_file(p))
 
 
 ENVELOPE_KEYS = ("threads_per_worker", "mem_gb_per_worker", "disk_gb_per_worker", "max_workers")
@@ -250,6 +265,10 @@ def validate(m):
             "supply_bytes": sum(v.get("materialization", {}).get("supply_bytes", 0) for v in packs.values())}
     if m["totals"] != want:
         raise ManifestRefused("totals do not match the packs")
+    if "allocation" in m:
+        a = m["allocation"]
+        if abs(sum(a["stages_t"].values()) - a["total_t"]) > 1e-6:
+            raise ManifestRefused("the manifest's stage allocation does not add up to its total")
     if m.get("materialization_required") and any("materialization" not in v for v in packs.values()):
         raise ManifestRefused("the manifest requires a materialization record for every pack")
     return m

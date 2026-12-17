@@ -186,3 +186,13 @@ def test_the_manifest_carries_the_envelope_and_the_workers_command_reads_it(tmp_
     assert receipt["run_id"] == "run-1" and receipt["manifest_digest"] == m["digest"] and receipt["limits"] == {"cpu": 12, "memory": 25, "disk": 25}
     plain, _ = manifest_for(tmp_path, e, w)                           # a manifest with no envelope: the node does not guess
     assert rm.main(["workers", "--manifest", str(tmp_path / "run_manifest.json"), "--vcpus", "96", "--mem-gb", "300", "--disk-gb", "2000"]) == 2
+
+
+def test_the_manifest_carries_the_one_stage_allocation_and_it_must_add_up(tmp_path):
+    e, w = two_bundles(tmp_path)
+    m, f = manifest_for(tmp_path, e, w)
+    assert m["allocation"]["stages_t"] == {"D1": 8.29, "D2": 1.5, "D3": 0.15, "post_training": 0.06} and m["allocation"]["total_t"] == 10.0
+    bad = tmp_path / "alloc.json"
+    bad.write_text(json.dumps({"schema": "era-stage-allocation/1", "stages_t": {"D1": 8.30, "post_training": 0.06, "D2": 1.5, "D3": 0.15}, "total_t": 10.0}))
+    with pytest.raises(rm.ManifestRefused, match="add up to"):
+        rm.load_allocation(bad)
