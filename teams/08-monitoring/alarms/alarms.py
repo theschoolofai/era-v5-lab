@@ -6,7 +6,7 @@ using the rules from Session 15:
   2. spike_score (page): OLMo 2 rule — loss_ntp, loss_mtp, or gradient_norm exceeds the
                          trailing 1,000-step mean by >= 7 standard deviations. The standard deviation used is at
                          least spike_rel_std_floor (1e-3) times the mean, so a flat window does not page on a
-                         tiny move (#2157).
+                         tiny move (#2157). spike_rel_std_floor=0 turns this floor off.
   3. ema_z (warn):       ZClip EMA z-score (alpha=0.97) on gradient_norm exceeds 2.5.
   4. throughput_drop (warn): tokens_per_second drops > 10% below the trailing 100-step
                          mean for 100 consecutive steps (step 0 setup is skipped).
