@@ -102,21 +102,31 @@ def scored_ntp_loss(model, ids, targets, segments=None, chunk=0):
 
 
 HEAD_CHUNK_MULTIPLE = 64
+# [positions, V] fp32 copies at the peak of a dense head's chunk (logits, log-softmax, gradient): about 3.7 measured as
+# process memory on a CPU (#2050), rounded up. A head with its own count says so in CHUNK_COPIES (week2.kas_v2.KASHead).
+DENSE_CHUNK_COPIES = 4
 
 
-def head_chunk_size(run, vocab, element_bytes=4):
+def head_chunk_copies(head):
+    """[positions, V] fp32 copies one head chunk holds at its peak (#2050): the head's CHUNK_COPIES, else a dense head's."""
+    return getattr(head, "CHUNK_COPIES", DENSE_CHUNK_COPIES)
+
+
+def head_chunk_size(run, vocab, element_bytes=4, copies=1):
     """Positions per head chunk (run.head_chunk): the number given, or with `auto` the largest multiple of 64 whose
-    vocabulary-wide scores fit run.head_chunk_budget_mb: budget / (vocab x bytes per element), rounded down to a
-    multiple of 64 (TSAI's review of #891, 30 Nov). The KAS head scores in fp32 (4 bytes) whatever the autocast.
-    Raises ValueError when the budget holds fewer than 64 positions."""
+    vocabulary-wide scores fit run.head_chunk_budget_mb: budget / (vocab x bytes per element x copies), rounded down
+    to a multiple of 64 (TSAI's review of #891, 30 Nov). The KAS head scores in fp32 (4 bytes) whatever the autocast.
+    `copies` is how many [positions, V] tensors a chunk holds at its peak (head_chunk_copies, #2050): the trainer passes
+    the head's; 1 counts the scores alone, as before. Raises ValueError when the budget holds fewer than 64 positions."""
     value = run.get("head_chunk") or 0
     if value != "auto":
         return value
     budget = run["head_chunk_budget_mb"] * 2**20
-    chunk = int(budget // (vocab * element_bytes)) // HEAD_CHUNK_MULTIPLE * HEAD_CHUNK_MULTIPLE
+    chunk = int(budget // (vocab * element_bytes * copies)) // HEAD_CHUNK_MULTIPLE * HEAD_CHUNK_MULTIPLE
     if chunk < HEAD_CHUNK_MULTIPLE:
         raise ValueError(f"run.head_chunk_budget_mb {run['head_chunk_budget_mb']} holds fewer than "
-                         f"{HEAD_CHUNK_MULTIPLE} positions of {vocab:,} scores ({element_bytes} bytes each)")
+                         f"{HEAD_CHUNK_MULTIPLE} positions of {vocab:,} scores ({element_bytes} bytes each, {copies} "
+                         f"cop{'y' if copies == 1 else 'ies'} at the peak)")
     return chunk
 
 
@@ -151,6 +161,23 @@ def scored_ntp_and_z(model, ids, targets, segments=None, chunk=0):
         part = checkpoint(piece, h[i:i + chunk], y[i:i + chunk], correction, use_reentrant=False)
         total = part if total is None else total + part
     return total[0], total[1], total[2]
+
+
+# #2047: the held-out text is encoded with --tokenizer (Artifacts.encode). Up to p1536's 131,072 ids that is the
+# encoder that wrote the training shards. Above them the ids are a dictionary's, written by Team 1's unit encoder,
+# which tokenizer.json does not reproduce (Team 9 measured 112 of 113 documents with other ids, #1945), so the
+# held-out loss would score a segmentation the model never trains on, from step 0 and with no error.
+HELDOUT_TEXT_MAX_VOCAB = 131072
+
+
+def heldout_text_refusal(vocab):
+    """Why --heldout-data text cannot be scored at this vocabulary, or None when it can (#2047)."""
+    if vocab <= HELDOUT_TEXT_MAX_VOCAB:
+        return None
+    return (f"--heldout-data: the vocabulary has {vocab:,} ids, above p1536's {HELDOUT_TEXT_MAX_VOCAB:,}. "
+            "The held-out text would be encoded with --tokenizer, not with the dictionary's encoder that wrote the "
+            "training shards, so val/bpb would score other ids (#2047). Score the held-out set as shards written by "
+            "that encoder instead; the trainer does not read them yet (#2047, part 2).")
 
 
 # G7 exit-note detail is capped at 500 characters. Keep the complete G5 error
@@ -202,6 +229,24 @@ def checked_step_losses(micro_losses, grad_norm, model=None):
             message = nonfinite_error_message(message, model, gradients=True)
         raise NonfiniteTrainingError(message)
     return tuple(sum(losses[i::3]) for i in range(3))
+
+
+def update_weight_ratio(before, params):
+    """Team 8 dashboard (G2): how far one optimizer step moved the weights, ||W_after - W_before||_2 / ||W_before||_2.
+
+    One number over every trained parameter, the same definition as Team 8's
+    metrics_logger.compute_update_weight_ratio. None when the weights before the step are all zero or not finite.
+    Overwrites `before` in place (it ends up holding W_before - W_after), so the step needs no second copy;
+    the caller drops `before` right after.
+    """
+    with torch.no_grad():
+        weight_norm = torch.stack([n.double() for n in torch._foreach_norm(before)]).norm()
+        torch._foreach_sub_(before, [p.detach() for p in params])
+        step_norm = torch.stack([n.double() for n in torch._foreach_norm(before)]).norm()
+        step_norm, weight_norm = torch.stack((step_norm, weight_norm)).tolist()
+    if weight_norm == 0 or not math.isfinite(weight_norm):
+        return None
+    return step_norm / weight_norm
 
 
 def model_hash(model):
@@ -320,6 +365,19 @@ class LossSpikeGuard:
                 return
         self.run = 0
         self.window.append(loss)
+
+
+def _checkpoint_cache_root(out, override, store):
+    """Keep disposable local retention away from the durable checkpoint tree."""
+    cache_path = override if override is not None else Path(out) / "checkpoint-cache"
+    cache_root = Path(cache_path).expanduser().resolve()
+    if store and not store.startswith("s3://"):
+        store_root = Path(store).expanduser().resolve()
+        if (cache_root == store_root
+                or cache_root in store_root.parents
+                or store_root in cache_root.parents):
+            raise ValueError("Checkpoint cache and local checkpoint store must be separate, non-overlapping paths")
+    return cache_root
 
 
 def main():
@@ -481,6 +539,11 @@ def main():
         "design task 3). A resume inside the window continues the saved one and ignores this flag.",
     )
     resume.add_argument("--growth-initial", type=Path, help="Verified converted step-zero initializer for a new scientific stage")
+    p.add_argument(
+        "--checkpoint-cache-dir", type=Path,
+        help="Local G7 checkpoint cache root (G7 appends the run ID). "
+             "Default: OUT/checkpoint-cache. Launcher owns placement and cleanup.",
+    )
     p.add_argument("--local-retain", type=int, default=0, help="Local single-writer checkpoint retention; 0 disables")
     p.add_argument("--reserve-gib", type=float, default=3.0)
     p.add_argument("--family-distinct", action="store_true", help="During the routing window choose distinct parent families")
@@ -496,6 +559,12 @@ def main():
     args = p.parse_args()
     if not math.isfinite(args.final_checkpoint_timeout_s) or args.final_checkpoint_timeout_s <= 0:
         p.error("--final-checkpoint-timeout-s must be a positive finite number")
+    if args.checkpoint_cache_dir is not None and not args.checkpoint_store:
+        p.error("--checkpoint-cache-dir requires --checkpoint-store")
+    try:
+        cache_root = _checkpoint_cache_root(args.out, args.checkpoint_cache_dir, args.checkpoint_store)
+    except (OSError, RuntimeError, ValueError) as error:
+        p.error(str(error))
     exposure = None
     exposure_restored = False
     if args.exposure_budget or args.paid_launch or os.environ.get("AXIOM_PAID_LAUNCH", "").strip().lower() in ("1", "true", "yes"):
@@ -721,6 +790,9 @@ def main():
         p.error("Model/tokenizer vocabulary mismatch")
     if artifacts.pos_dim != cfg["model"]["ke_max_pos"]:
         p.error("Byte-table P differs from model config")
+    refusal = heldout_text_refusal(len(artifacts.lengths))
+    if refusal:
+        p.error(refusal)
     mixture = None
     leak_record = None
     if args.mixture_config is not None:
@@ -1004,13 +1076,16 @@ def main():
         growth_lineage = native.get("lineage", {})
         if growth_stage["kind"] != "dense" and not growth_lineage.get("conversion_sha256"):
             p.error("Non-dense growth checkpoint lacks its conversion lineage")
+    chunk_copies = head_chunk_copies(model.head)
     try:
-        head_chunk = head_chunk_size(cfg["run"], model.head.out_features)
+        head_chunk = head_chunk_size(cfg["run"], model.head.out_features, copies=chunk_copies)
     except ValueError as error:
         p.error(str(error))
     if cfg["run"].get("head_chunk") == "auto":
-        print(f"run.head_chunk auto: {head_chunk} positions per head chunk "
-              f"({cfg['run']['head_chunk_budget_mb']} MB budget, {model.head.out_features:,} scores per position)")
+        peak_mb = head_chunk * model.head.out_features * 4 * chunk_copies / 2**20
+        print(f"run.head_chunk auto: {head_chunk} positions per head chunk; at its peak a chunk holds about "
+              f"{chunk_copies} fp32 copies of {head_chunk} x {model.head.out_features:,} scores, {peak_mb:,.0f} MB of the "
+              f"{cfg['run']['head_chunk_budget_mb']} MB budget (#2050)")
 
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {
@@ -1091,7 +1166,7 @@ def main():
                 probe_model.train(training)
 
         checkpointer = Checkpointer(
-            run_id, str(args.out / "checkpoint-cache"), args.checkpoint_store,
+            run_id, str(cache_root), args.checkpoint_store,
             config_path=str(args.config), seed=seed,
             **({"keep_local": args.local_retain} if args.local_retain else {}),
             frozen_keys=("embedding.rows", "embedding.lengths") + (("codec.G", "codec.Phi") if hasattr(model, "codec") else ()), code_paths=source_files,
@@ -1111,6 +1186,7 @@ def main():
         progress = CheckpointProgress(stream, identity_hash, run_id, allow_change=args.resume_allow_change,
                                       train_sha256=train_hash if mixture is None else None)
         manifest["team7_checkpoint"] = {
+            "cache_root": str(cache_root),
             "store": args.checkpoint_store,
             "run_id": run_id,
             "interval_s": args.checkpoint_interval_s,
@@ -1403,7 +1479,8 @@ def main():
         """The held-out evaluation with the keep-alive, and its wall time as perf/eval_s, so Team 7 can size
         --watchdog-s from a measurement (its rule: the watchdog must exceed one evaluation plus the save stall)."""
         started_at = time.perf_counter()
-        result = evaluate(model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens, on_batch=eval_keepalive)
+        result = evaluate(model, val, 1, device, amp, max_batch_tokens=args.eval_batch_tokens,
+                          head_chunk=head_chunk or None, on_batch=eval_keepalive)
         return {**result, "perf/eval_s": round(time.perf_counter() - started_at, 3)}
     final_watchdog = None
     try:
@@ -1467,6 +1544,7 @@ def main():
         checkpoint_deadline = (
             checkpoint_clock() + args.checkpoint_interval_s if checkpointer is not None else None
         )
+        interval_deferred = False   # an interval save put off behind a running upload (#2049); noted once per wait
         # T4 test 1 (#893): None = off (no z computed); 0.0 = log mean z only (the control); > 0 = add the z-loss.
         z_weight = cfg["run"].get("z_loss_weight")
         if z_weight is not None and model.mtp_head is not None:
@@ -1607,6 +1685,9 @@ def main():
             set_lr_scale(optimizer, scale)
             if growth_stage is not None and device.type == "cuda":
                 torch.cuda.synchronize()
+            # Team 8 dashboard (G2): on the sampled steps only, keep a copy of the weights the step moves.
+            uwr_params = [q for q in model.parameters() if q.requires_grad] if sample_expert_load else None
+            uwr_before = [q.detach().clone() for q in uwr_params] if sample_expert_load else None
             optimizer_tick = time.perf_counter()
             optimizer.step()
             if growth_stage is not None and device.type == "cuda":
@@ -1701,6 +1782,9 @@ def main():
                 for i, (peak, rms) in enumerate(model.finish_activation_stats()):
                     row[f"act/absmax_layer_{i}"] = peak
                     row[f"act/rms_layer_{i}"] = rms
+                # Team 8 private panel 24 and its ema_z rule read update_weight_ratio.
+                row["update_weight_ratio"] = update_weight_ratio(uwr_before, uwr_params)
+                uwr_before = None
                 families=[]
                 for layer, block in enumerate(model.blocks):
                     stats=getattr(block.moe, "_growth_family_stats", None)
@@ -1728,8 +1812,16 @@ def main():
                 break
             spiking = spike_guard is not None and spike_guard.run > 0   # #1873: never save in the middle of a spike
             if checkpoint_deadline is not None and step < steps and not spiking and checkpoint_clock() >= checkpoint_deadline:
-                save_committed("interval")
-                checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
+                # #2049: save() waits for the previous upload (its commit re-reads every object at verify_mode full)
+                # while the step watchdog is armed, so a commit slower than the interval became a "hang". Put the save
+                # off while that upload runs, and keep the deadline: the save happens at the first step after it ends.
+                in_flight = getattr(checkpointer, "upload_in_flight", None)
+                if in_flight is not None and in_flight(step, note=not interval_deferred):
+                    interval_deferred = True
+                else:
+                    interval_deferred = False
+                    save_committed("interval")
+                    checkpoint_deadline = checkpoint_clock() + args.checkpoint_interval_s
         if watchdog is not None:
             watchdog.disarm()
         if study is not None and not args.prepare_only:

@@ -133,20 +133,31 @@ Found on `main` `9b25ed41` (`grafana/private_v1.json` unless said otherwise). 5 
 
 ## Not built yet
 
+Checked on `main` `47b0d28a` (15 Dec 2026).
+
 - **System panels have no proof on training data (12).** Team 07's `teams/07-infrastructure/results/dashboard_feed/dryrun5-sys.jsonl`
-  (116 lines) loads and fills panels 50-73, but it is a tiny run, not training telemetry.
-- **Dashboard features (13):** tabs, metric search, step range, smoothing and the "paused, no new data" state.
-  **Panels:** activation outliers, idle time and loss spikes.
+  (116 lines) loads and fills panels 50-73, but it is a tiny run, not training telemetry. Still open: needs the main run.
+- **Dashboard features (13):** tabs, metric search, step range and smoothing are still open. The "paused, no new data"
+  state is **done on the public page** (#1962, `83cad928`).
+- **Panels (13):**
+  - Activation outliers: **done**, private panels 75 (largest activation per layer) and 76 (outlier ratio, absmax / RMS)
+    (#1965, `831749c9`; the trainer writes `act/absmax_layer_<i>` and `act/rms_layer_<i>` on sampled steps, #1958
+    `1d1475bd`), with the `act_outlier` warning (#1968, `94d3a6cc`).
+  - Idle time: **done** as batch wait, private panel 77 (batch wait as a share of step time) and panel 18 (#1965).
+  - Loss spikes: **done on the public page**, marked on the loss chart from `spike_score` alarms (#1962, `83cad928`).
+- **No data on the main run** (found 15 Dec by replaying dry run 2 through `metrics_logger` and tracing every name the
+  dashboards read): private panel 24 (`update_weight_ratio`: the trainer never calls `compute_update_weight_ratio`) and
+  private panel 7 (`model_flops_utilization`: the metric list takes it from Team 06's benchmark file, not the training run).
 
 ## Pending feeds
 
-The data Team 08 needs from other teams that has not arrived (14):
+The data Team 08 needs from other teams (14), checked on `main` `47b0d28a` (15 Dec 2026):
 
 | From | What | Status |
 |---|---|---|
 | Team 09 | evaluation rows (`eval_mini`) for the run on the dashboard | pending |
-| Team 10 | RL metrics (`metrics/metric_list_v1.yaml` RL list) | pending: live rows arrive with the first RL run; the six core fields are written by `teams/10-post-training/rl-loop/metrics_feed.py` and checked through this team's loader by `rl-loop/test_lab5_team8_and_muon_resume.py` (#1876) |
-| Team 06 | composition log (`dataio/mixture` `MixtureLoader`, one line per batch) | pending: no training run has written one yet; until then panels 35-37 stay empty for a live run |
+| Team 10 | RL metrics (`metrics/metric_list_v1.yaml` RL list) | **wired** (#1911, `2311ca00`, closes #1876): the six core fields are written by `teams/10-post-training/rl-loop/metrics_feed.py` and checked through this team's loader by `rl-loop/test_lab5_team8_and_muon_resume.py`; live rows arrive with the first RL run |
+| Team 06 | composition log (`dataio/mixture` `MixtureLoader`, one line per batch) | **wired**: the trainer adds `mixture.composition_row()` to each step's row when it trains from the mixture loader (`0564fa32`, 12 Dec), and Team 01's streamed-run rows load too (#1896, `d99cffdd`); panels 35-37 fill once a run uses the loader |
 
 ## Done since #1233
 

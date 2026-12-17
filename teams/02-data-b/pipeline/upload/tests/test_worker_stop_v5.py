@@ -18,13 +18,14 @@ def sh(cwd, body, env=None, timeout=90):
                           env=dict(os.environ, START_WORKERS=str(START), WORK_ROOT="out/w", **(env or {})))
 
 
-WORKER = '''
-start_worker() {  # start_worker NAME [ignore-term]: a heartbeat process, its pid and start time recorded like start_workers.sh does
-  local name=$1 term=${2:-}
-  bash -c "${term:+trap '' TERM;} while :; do echo x >> $LOGD/$name.hb; sleep 0.1; done" &
-  echo $! > "$LOGD/$name.pid"; ps -o lstart= -p "$!" | tr -s ' ' > "$LOGD/$name.pid.start"
-}
-beats() { wc -l < "$LOGD/$1.hb" | tr -d ' '; }
+WORKER = f'''
+source "{LAUNCH}"
+start_worker() {{  # start_worker NAME [ignore-term]: a heartbeat process, its pid and start identity recorded like start_workers.sh does
+  local name=$1 term=${{2:-}}
+  bash -c "${{term:+trap '' TERM;}} while :; do echo x >> $LOGD/$name.hb; sleep 0.1; done" &
+  echo $! > "$LOGD/$name.pid"; proc_start_id "$!" > "$LOGD/$name.pid.start"
+}}
+beats() {{ wc -l < "$LOGD/$1.hb" | tr -d ' '; }}
 '''
 
 
@@ -129,7 +130,7 @@ class LaunchBarrier(unittest.TestCase):
         self.assertGreater(self.beats(), 0)
 
     def test_a_failed_start_identity_write_stops_the_gated_worker_before_it_does_any_work(self):
-        r = self.run_launch("ps() { return 1; }\n")                     # the start identity cannot be read
+        r = self.run_launch("proc_start_id() { return 1; }\n")          # the start identity cannot be read (/proc on Linux, ps elsewhere)
         self.assertIn("REFUSED_3", r.stdout, r.stdout + r.stderr)
         self.assertEqual(self.beats(), 0, "the worker ran although its identity was never recorded")
         self.assertFalse((self.logd / "w1.pid").exists() or (self.logd / "w1.pid.start").exists())

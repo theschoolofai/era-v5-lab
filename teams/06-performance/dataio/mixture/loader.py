@@ -256,6 +256,9 @@ class MixtureLoader:
             raise ValueError("V5_PRODUCTION=1 (the main run): the stage config must pin the shard set it trains on, with "
                              "shards.shard_list_sha256 (Data A's leak_summary.json lists it as sets.train.shard_list_sha256) "
                              "or shards.catalog_sha256 (the loader's catalog), or both")
+        if cfg.get("fim") is not None and str(shard_cfg["split"]) != "train":
+            # FIM rewrites documents. A validation or evaluation read must see the stored documents, so FIM is refused on any other split.
+            raise ValueError(f"fim: only on the train split, but shards.split is {shard_cfg['split']!r}; validation and evaluation documents are never rewritten")
         roots = [resolve_path(r, base, "shards.roots") for r in shard_cfg["roots"]]
         tok_sha, self.eos = str(shard_cfg["tokenizer_sha256"]), int(shard_cfg["eos_id"])
         self.dictionary_sha256 = str(shard_cfg["dictionary_sha256"])
@@ -297,7 +300,7 @@ class MixtureLoader:
         self.fim, self._fim_sel, fim_cfg_sha = None, {}, None
         self.fim_src_ids = [0]   # source ids read for FIM windows (V2-LD-007): linear in the emitted tokens
         if cfg.get("fim") is not None:
-            fim_cfg_sha = self._init_fim(cfg["fim"], cfg["seed"])
+            fim_cfg_sha = self._init_fim(cfg["fim"], cfg["seed"], base)
         if max(self.eos, self.bos, self.pad) >= len(self.byte_len):
             raise ValueError(f"special id {max(self.eos, self.bos, self.pad)} is outside the byte table "
                              f"({len(self.byte_len)} ids)")
@@ -908,7 +911,7 @@ class MixtureLoader:
         return self._mmaps[key]
 
     @_locked
-    def _init_fim(self, fcfg, run_seed) -> str:
+    def _init_fim(self, fcfg, run_seed, base=None) -> str:
         """Fill-in-the-middle at load time (fim.py): documents of the chosen packs are chosen once by (seed, pack, doc index),
         their table length grows by 3 (the marker ids), and rows() reads such a document whole and rewrites it. The document number is its
         index in the pack's table AFTER the drop list: the same document gets the same result only under the same drop list (both are in
@@ -923,6 +926,7 @@ class MixtureLoader:
         ids = [int(fcfg[k]) for k in ("prefix_id", "suffix_id", "middle_id")]
         if len(set(ids)) != 3 or max(ids) >= len(self.byte_len) or min(ids) < 0:
             raise ValueError(f"fim: the three marker ids must differ and lie in the byte table, got {ids}")
+        self._check_fim_markers(fcfg, ids, base)
         packs, lanes = set(fcfg.get("packs") or ()), set(fcfg.get("lanes") or ())
         chosen = [p for p, t in self.tables.items() if p in packs or t.lane in lanes]
         if not chosen:
@@ -939,6 +943,30 @@ class MixtureLoader:
             self.tables[p] = dataclasses.replace(t, length=t.length + fim_mod.EXTRA * sel.astype(t.length.dtype), key=key)
         self._fim_note = (f"fim on {len(chosen)} pack(s), rate {self.fim['rate']}, {sum(int(s.sum()) for s in self._fim_sel.values())} documents rewritten")
         return hashlib.sha256(_canon({**self.fim, "packs": sorted(chosen)}).encode()).hexdigest()
+
+    @staticmethod
+    def _check_fim_markers(fcfg, ids, base) -> None:
+        """The three FIM ids must be the dictionary's own <|fim_prefix|>, <|fim_suffix|> and <|fim_middle|> (its tokenizer file's added_tokens), not
+        just three distinct ids. fim.markers_file names that file and fim.markers_sha256 pins it. The main run (V5_PRODUCTION=1) must give both."""
+        mf, msha = fcfg.get("markers_file"), fcfg.get("markers_sha256")
+        if mf is None and msha is None:
+            if os.environ.get("V5_PRODUCTION") == "1":
+                raise ValueError("fim: V5_PRODUCTION=1 needs fim.markers_file and fim.markers_sha256 (the dictionary's tokenizer_p1536.json): "
+                                 "the marker ids must be read from the dictionary, not only be three distinct ids")
+            return
+        if mf is None or msha is None:
+            raise ValueError("fim: markers_file and markers_sha256 go together")
+        path = resolve_path(mf, base, "fim.markers_file")
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != str(msha):
+            raise ValueError(f"fim: {path} has another sha256 than fim.markers_sha256")
+        added = {t["content"]: int(t["id"]) for t in json.loads(raw.decode("utf-8")).get("added_tokens", [])}
+        want = {"prefix_id": "<|fim_prefix|>", "suffix_id": "<|fim_suffix|>", "middle_id": "<|fim_middle|>"}
+        for (key, name), got in zip(want.items(), ids):
+            if name not in added:
+                raise ValueError(f"fim: {name} is not in the markers file {path}")
+            if added[name] != got:
+                raise ValueError(f"fim: marker {key} is {got}, but the dictionary's {name} is {added[name]}")
 
     def rows(self, batch_layout: Layout, which) -> np.ndarray:
         """int64 [len(which), 5, seq_len] (FIELDS) for global rows `which` of a layout."""

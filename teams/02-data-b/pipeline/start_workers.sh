@@ -1,10 +1,11 @@
 #!/bin/bash
 # Start N stream_v1 workers on one node, each with its own --work folder and a distinct --worker-id (part claims keep them off each other's parts). KE2, 4 Dec 2026.
 # usage:  start_workers.sh start N | stop | status       (run from the repository root)
-# env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  VERIFY_SAMPLE (the file teams/01-data-a/pipeline/verify_sample.py plan wrote from QUEUE before the stream: the parts whose cleaned output keep_sample keeps, TSAI on #1546)  DICT_DIR  ENCODER  DATASET_VERSION  BYTE_TABLE_DIR  BYTE_TABLE_SHA256 (the plain byte table folder of the dictionary and the sha256 of its byte_table.sha256, the pair in teams/06-performance/configs/mixture/byte_table_pins.json: no defaults)   (RUN and DICTIONARY_SHA256 default to the run of record and the final indic3 dictionary sha (12940dda); an env value overrides)
+# env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  VERIFY_SAMPLE (the file teams/01-data-a/pipeline/verify_sample.py plan wrote from QUEUE before the stream: the parts whose cleaned output keep_sample keeps, TSAI on #1546)  DICT_DIR  ENCODER  DATASET_VERSION  BYTE_TABLE_DIR  BYTE_TABLE_SHA256 (the plain byte table folder of the dictionary and the sha256 of its byte_table.sha256, the pair in teams/06-performance/configs/mixture/byte_table_pins.json: no defaults)   (RUN and DICTIONARY_SHA256 default to the run of record and the final indic3 dictionary sha (12940dda); an env value overrides)  RUN_ID (the data run id: worker.alive events carry it; give r1_rules.py --run-id the same string)
 # STORE must hold /corpus/shared/ (public sources, WORKER_CLASS=shared, the default) or /corpus/private/ (tsai-only, WORKER_CLASS=tsai-only) in its path: the R9 store guard refuses a queue part of the other class. make-queue --source-list takes each pack's class from source_list_v1.csv.
 # env (optional):  ALLOW_UNADMITTED (a boolean: 1/true/yes pass --allow-unadmitted, 0/false/no/unset do not; anything else is refused; TEST AND SAMPLE ONLY, refused when RELEASE_PROFILE=1)  RELEASE_PROFILE (1: the production profile, passes --release-profile)  PILOT_LEDGER (the shared pilot ledger; a queue with a PILOT pack needs it, and the worker checks it is the ledger the queue was made with)  STOP_GRACE (seconds `stop` waits for a worker, default 30)  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
 # The encoder threads per worker are VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
+# env (worker events): V5_EVENTS_DIR (worker.alive events for Team 8's alarm, default /var/log/v5/events; must be writable for a real start)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/worker_launch.sh"
 cmd=${1:?usage: start_workers.sh start N | stop | status}
@@ -15,6 +16,13 @@ LOG_DIR=${LOG_DIR:-$WORK_ROOT/logs}; mkdir -p "$LOG_DIR"
 case $cmd in
   start)
     N=${2:?usage: start_workers.sh start N}
+    # Team 8's worker-silence alarm (register row 3, #1934) reads each worker's worker.alive events: stream_v1 writes
+    # them only when V5_EVENTS_DIR is set, tagged with RUN_ID, so a real start needs both (DRY=1 starts nothing)
+    export V5_EVENTS_DIR=${V5_EVENTS_DIR:-/var/log/v5/events}
+    [ "${DRY:-0}" = 1 ] || export RUN_ID=${RUN_ID:?set RUN_ID (the data run id) for a real start: worker.alive events carry it}
+    # a node without the folder fails here, not 10 minutes later as a silent-worker page (Keshava, Team 2 review of #2125)
+    [ "${DRY:-0}" = 1 ] || { mkdir -p "$V5_EVENTS_DIR" 2>/dev/null && [ -w "$V5_EVENTS_DIR" ]; } || {
+      echo "V5_EVENTS_DIR=$V5_EVENTS_DIR cannot be written: workers would send no worker.alive events" >&2; exit 2; }
     : "${RUN:=teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record}" "${DICTIONARY_SHA256:=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584}"   # defaults: the v1.4 run of record (7 Dec 2026; the v1.3 one is Team 1, #1382: cfg/clean.json v1.3 with minhash, next to pipeline_manifest.json) and the final indic3 dictionary sha (12940dda)
 : "${QUEUE:?}" "${STORE:?}" "${STAGES_TEMPLATE:?}" "${VERIFY_SAMPLE:?set VERIFY_SAMPLE (verify_sample.py plan --queue \$QUEUE --out FILE, before the stream)}" "${RUN:?}" "${DICT_DIR:?}" "${ENCODER:?}" "${DICTIONARY_SHA256:?}" "${DATASET_VERSION:?}" "${BYTE_TABLE_DIR:?set BYTE_TABLE_DIR (the plain byte table folder)}" "${BYTE_TABLE_SHA256:?set BYTE_TABLE_SHA256 (the pin of its byte_table.sha256)}"
     WORKER_CLASS=${WORKER_CLASS:-shared}
@@ -57,6 +65,11 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       "<BYTE_TABLE_DIR>" "$BYTE_TABLE_DIR" "<BYTE_TABLE_SHA256>" "$BYTE_TABLE_SHA256" "<DICTIONARY_SHA256>" "$DICTIONARY_SHA256" \
       "<corpus version, e.g. corpus-v1>" "$DATASET_VERSION"
     if grep -q '<[A-Za-z_]*>' <(python3 -c "import json,sys;print(' '.join(a for s in json.load(open(sys.argv[1]))['stages'] for a in s['cmd']))" "$STAGES"); then echo "unfilled <...> value left in $STAGES" >&2; exit 1; fi
+    # this node's worker ids for Team 8's r1_rules.py --expect-workers; with several nodes, join every node's file:
+    #   cat <each node's LOG_DIR>/expect_workers_*.txt | paste -sd, -
+    # the join reads every PREFIX's file: delete files from earlier PREFIXes on the node first, or their workers page as never started (Nikhil, Team 8 review of #2125)
+    # give r1_rules.py --run-id the same RUN_ID as here: with #2181 it counts only that run's worker lines
+    [ "${DRY:-0}" = 1 ] || for i in $(seq 1 "$N"); do echo "$PREFIX-w$i"; done > "$LOG_DIR/expect_workers_$PREFIX.txt"
     for i in $(seq 1 "$N"); do
       id=$PREFIX-w$i; work=$WORK_ROOT/$id; mkdir -p "$work"
       # one live process per worker id and work folder: a second one would share the claims and the folder (LD-001); stream_v1 also refuses it
@@ -73,7 +86,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
       [ -f "$f" ] || continue
       p=$(cat "$f"); id=$(basename "$f" .pid)
       # V5-LD-001: a pid whose start time is not the recorded one is a reused pid, not our worker: never signal it
-      want=$(cat "$f.start" 2>/dev/null || true); have=$(ps -o lstart= -p "$p" 2>/dev/null | tr -s ' ' || true)
+      want=$(cat "$f.start" 2>/dev/null || true); have=$(proc_start_id "$p" || true)
       if [ -z "$want" ]; then echo "worker $id has no recorded start identity: not signalled (a bare pid is not an identity)" >&2; STOP_RC=4; continue; fi   # V6-LD-001: the pid file stays, so the lease stays
       if [ "$want" != "$have" ]; then echo "pid $p of $id is not the recorded worker (start time differs): not signalled"; rm -f "$f" "$f.start"; continue; fi
       if kill -0 "$p" 2>/dev/null; then

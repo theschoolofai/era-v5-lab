@@ -1,5 +1,6 @@
 """R1 alarms (TSAI, G8 3 Dec, and the 08 closure list, 4 Dec 19:20 IST): no new step for 10 minutes, node lost (a
-Spot node taken away), a data part that fails twice, and a worker with no event, plus a watcher that runs them with
+Spot node taken away), a data part that fails twice, a data part that exceeds its time, and a worker with no event,
+plus a watcher that runs them with
 the row rules of alarms.py (loss spike, NaN or Inf, tokens/s drop).
 
 Every rule in `alarms.py` runs when a metrics row arrives. A hung trainer writes no rows, so none of them runs. The
@@ -30,6 +31,20 @@ data_part_failed (page)
     try of a part adds 1 to attempt, and a try that fails writes status "failed". The rule fires once per part when a
     part is "failed" at attempt `fail_limit` (2) or later: it has failed twice, across runs too, and its data is not
     in the run. It also counts `part.failed` / `data.part.failed` event lines that carry `part` (one per attempt).
+
+part_overdue (page)
+    Data-run parts (stream_v1.py), next to data_part_failed: a part whose current attempt has been in progress for
+    `part_limit_s` (default 3,600 s) or more. In progress: `state/<part>.json` is downloading, downloaded, processed or
+    uploaded, and the store has no `done/<part>.json` (a done part's state stays "uploaded"; the watcher reads the
+    store's done/ folder next to state/ for that). The time counts from the attempt's `started`. stream_v1's heartbeat
+    keeps renewing the claim of a stage that never ends, so no other worker takes the part and no other rule fires:
+    this is the alarm for a hung download, stage or upload. Fires once per part and attempt; a new attempt re-arms it,
+    and a part that finishes or fails is no longer watched. Set the limit above the slowest healthy part.
+    It also fires, at once, when stream_v1 itself ended a part's stage for its time: the state is failed with
+    stream_v1's StageTimeout text ("ran past its deadline of N s" or "made no progress for N s"). stream_v1's stage
+    deadline (default max(7,200 s, input bytes / 20,000 B/s)) and stall limit (1,800 s) cover stages only; this
+    rule's clock covers the whole attempt, download and upload included. Without this, a timed-out part would page
+    only when it had failed twice (data_part_failed).
 
 worker_no_event (page)
     Data-run workers. Each worker writes `worker.alive` with its `worker` id (`worker_beacon(id)`, at most once a
@@ -73,7 +88,10 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 from alarms import AlarmMonitor  # noqa: E402
 
-RULES = ("no_new_step", "node_lost", "data_part_failed", "worker_no_event")
+RULES = ("no_new_step", "node_lost", "data_part_failed", "part_overdue", "worker_no_event")
+PART_IN_PROGRESS = ("downloading", "downloaded", "processed", "uploaded")
+PART_LIMIT_S = 3600.0
+STAGE_TIMEOUT_TEXT = ("ran past its deadline of", "made no progress for")   # stream_v1 StageTimeout messages
 PART_FAILED_EVENTS = ("part.failed", "data.part.failed")
 WORKER_END_EVENTS = ("worker.done", "worker.stopped")
 FAIL_LIMIT = 2
@@ -286,6 +304,61 @@ class PartFailedMonitor:
             "detail": (f"data part {part} failed {count} times (limit {self.fail_limit})"
                        + (f": {error}" if error else "")),
         }]
+
+
+class PartOverdueMonitor:
+    """Page once per data part and attempt that has been in progress for part_limit_s or more."""
+
+    def __init__(self, part_limit_s=PART_LIMIT_S):
+        if part_limit_s <= 0:
+            raise ValueError("part_limit_s must be > 0")
+        self.part_limit_s = float(part_limit_s)
+        self._running = {}    # part -> (attempt, started, stage)
+        self._done = set()
+        self._fired = set()   # (part, attempt)
+
+    def observe(self, rec):
+        """A stream_v1 state/<part>.json (status, attempt, started) or done/<part>.json (no status) record.
+        Returns a hit when the state says stream_v1 ended a stage of this part for its time."""
+        part = rec.get("part")
+        if not isinstance(part, str) or not part:
+            return []
+        status = rec.get("status")
+        if status is None and ("outputs" in rec or "counts" in rec or "at" in rec):   # a done marker
+            self._done.add(part)
+            self._running.pop(part, None)
+            return []
+        started = _event_time(rec.get("started"))
+        if status in PART_IN_PROGRESS and started is not None and part not in self._done:
+            self._running[part] = (_step(rec.get("attempt")), started, status)
+            return []
+        self._running.pop(part, None)                        # failed, or no usable start: not running
+        error = str(rec.get("error") or "")
+        attempt = _step(rec.get("attempt"))
+        if status != "failed" or not any(t in error for t in STAGE_TIMEOUT_TEXT) or (part, attempt) in self._fired:
+            return []
+        self._fired.add((part, attempt))
+        why = error.split(";")[0][:160]                      # "stage <name> ran past its deadline of N s"
+        return [{
+            "step": None, "metric": part, "rule": "part_overdue", "severity": "page", "value": None,
+            "part_limit_s": self.part_limit_s, "attempt": attempt,
+            "detail": f"data part {part} attempt {attempt} timed out in stream_v1: {why}",
+        }]
+
+    def check(self, now, step=None):
+        out = []
+        for part, (attempt, started, stage) in sorted(self._running.items()):
+            age = now - started
+            if age < self.part_limit_s or (part, attempt) in self._fired:
+                continue
+            self._fired.add((part, attempt))
+            out.append({
+                "step": step, "metric": part, "rule": "part_overdue", "severity": "page", "value": round(age, 1),
+                "part_limit_s": self.part_limit_s, "attempt": attempt,
+                "detail": (f"data part {part} attempt {attempt} has run for {age:.0f} s (limit "
+                           f"{self.part_limit_s:.0f} s), last at stage {stage}"),
+            })
+        return out
 
 
 class WorkerSilenceMonitor:
@@ -508,13 +581,15 @@ class Watcher:
 
     def __init__(self, metrics=None, events=None, router=None, run_id="", stall_s=STALL_S, lost_s=LOST_S,
                  final_step=None, monitor=None, parts=None, fail_limit=FAIL_LIMIT, silent_s=SILENT_S,
-                 expect_workers=(), run_dir=None, state=None):
+                 expect_workers=(), run_dir=None, state=None, part_limit_s=PART_LIMIT_S):
         if metrics and run_dir:
             raise ValueError("give metrics or run_dir, not both")
         self.metrics = JsonlTail(metrics) if metrics else (RunDirTail(run_dir) if run_dir else None)
         self.events = JsonlTail(events) if events else None
         self.parts = JsonDirReader(parts) if parts else None
+        self.done = JsonDirReader(Path(parts).parent / "done") if parts else None   # the store's done markers
         self.part_failed = PartFailedMonitor(fail_limit)
+        self.part_overdue = PartOverdueMonitor(part_limit_s)
         self.worker_silence = WorkerSilenceMonitor(silent_s, expect_workers)
         self.router = router
         self.run_id = run_id
@@ -532,7 +607,10 @@ class Watcher:
                 "last_step": getattr(self.metrics, "last_step", None),
                 "attempt": getattr(self.metrics, "attempt", None),
                 "seen": self.metrics.seen_dict() if isinstance(self.metrics, RunDirTail) else {},
-                "no_new_step": {"last_step": nns.last_step, "last_time": nns.last_time, "fired": nns._fired}}
+                "no_new_step": {"last_step": nns.last_step, "last_time": nns.last_time, "fired": nns._fired},
+                # parts already paged by part_overdue: a restarted watcher re-reads every state/ file, and must not page
+                # the same part and attempt again
+                "part_overdue_fired": sorted([p, a] for p, a in self.part_overdue._fired)}
 
     def _load_state(self):
         try:
@@ -554,6 +632,8 @@ class Watcher:
         self.no_new_step.last_step = _step(nns.get("last_step"))
         self.no_new_step.last_time = _finite(nns.get("last_time"))
         self.no_new_step._fired = bool(nns.get("fired")) and self.no_new_step.last_time is not None
+        fired = st.get("part_overdue_fired") or []            # absent in state files written before part_overdue
+        self.part_overdue._fired = {(p, _step(a)) for p, a in fired if isinstance(p, str)}
 
     def _save_state(self):
         tmp = self.state.with_name(self.state.name + ".tmp")
@@ -581,10 +661,15 @@ class Watcher:
                 self.worker_silence.observe(rec, now)
                 alarms += self.part_failed.observe(rec)
         if self.parts:
+            for rec in self.done.read():                   # done markers first: a finished part is not overdue
+                self.part_overdue.observe(rec)
             for rec in self.parts.read():
                 alarms += self.part_failed.observe(rec)
+                alarms += self.part_overdue.observe(rec)
         alarms += self.no_new_step.check(now)
         alarms += self.node_lost.check(now, step=self.no_new_step.last_step)
+        if self.parts:
+            alarms += self.part_overdue.check(now)
         if self.events or self.worker_silence.expected:
             alarms += self.worker_silence.check(now, step=self.no_new_step.last_step)
         if self.router is not None:
@@ -661,6 +746,8 @@ def main(argv=None):
     ap.add_argument("--final-step", type=int, help="the run's last step: no_new_step stays quiet after it")
     ap.add_argument("--parts", help="a data run's state/ folder (stream_v1 state/<part>.json files)")
     ap.add_argument("--fail-limit", type=int, default=FAIL_LIMIT, help="data_part_failed: failures (default 2)")
+    ap.add_argument("--part-limit-s", type=float, default=PART_LIMIT_S,
+                    help="part_overdue: longest a part attempt may run, seconds (default 3600)")
     ap.add_argument("--silent-s", type=float, default=SILENT_S, help="worker_no_event limit, seconds (default 600)")
     ap.add_argument("--expect-workers", default="", help="comma-separated worker ids that must write events")
     ap.add_argument("--interval", type=float, default=INTERVAL_S, help="seconds between checks (default 60)")
@@ -681,7 +768,7 @@ def main(argv=None):
     w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step,
                 parts=args.parts, fail_limit=args.fail_limit, silent_s=args.silent_s,
                 expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()],
-                run_dir=args.run_dir, state=args.state)
+                run_dir=args.run_dir, state=args.state, part_limit_s=args.part_limit_s)
     while True:
         for al in w.poll():
             print(json.dumps(al, sort_keys=True), flush=True)

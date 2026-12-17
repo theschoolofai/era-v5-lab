@@ -1,0 +1,21 @@
+# FIM block for a stage config (copy into teams/06-performance/configs/mixture/<stage>.yaml). Example from the 15 Dec decision.
+# Decision (TSAI lead, Rohan "ok" 15 Dec): FIM on about half of the code documents, as DeepSeek-Coder: rate 0.5, PSM only, lanes code and code-adjacent.
+# Needs the loader change of this PR (markers_file and markers_sha256 keys, train split only).
+fim:
+  lanes: [code]                     # TSAI lead, 15 Dec: FIM on code and on the two code-like adjacent packs, not on StackExchange prose
+  packs: [cadj-commits, cadj-notebooks]
+  rate: 0.5                         # share of documents of those packs that are rewritten, chosen once per document by (seed, pack, doc index)
+  spm_rate: 0.0                     # PSM only: <fim_prefix> prefix <fim_suffix> suffix <fim_middle> middle
+  prefix_id: 130801                 # <|fim_prefix|>  from tokenizer_p1536.json added_tokens of dictionary 12940dda
+  suffix_id: 130803                 # <|fim_suffix|>
+  middle_id: 130802                 # <|fim_middle|>
+  markers_file: $G6_DICTIONARY_DIR/tokenizer_p1536.json    # the loader reads the three ids from here and refuses any other value
+  markers_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b   # the frozen p1536 tokenizer file (same sha as shards.tokenizer_sha256)
+  # seed: omitted on purpose. The FIM seed is then the run's top-level `seed:` of this config (the "fixed seed from the run id": set `seed:` once for the run).
+  # To keep FIM independent of the data seed, add  seed: <int>  here; either way it is in config_sha256, so a resume with another value is refused.
+# Effects and checks:
+#  - Each rewritten document is 3 ids longer, so the pack tables and the config sha change; the batches differ from a run without FIM.
+#  - FIM is refused unless shards.split is train. Validation and evaluation reads are never rewritten (test_mixture_fim_guards.py).
+#  - Selection depends on the document's index AFTER the drop list: a new decontamination drop list between restarts is refused on resume (config_sha256).
+#  - Caution for Rohan: lane code-adjacent holds commits (diffs), notebooks (JSON cells) and StackExchange (question and answer prose). To limit FIM to files
+#    that are code, replace `lanes: [code, code-adjacent]` by `lanes: [code]` and `packs: [cadj-commits, cadj-notebooks]`.

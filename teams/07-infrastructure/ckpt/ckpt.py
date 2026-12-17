@@ -938,6 +938,23 @@ class Checkpointer:
             if local_rank() == 0:
                 self._local_retention()
 
+    def upload_in_flight(self, step: int, note: bool = True) -> bool:
+        """True on every rank when a rank's previous upload is still running and has not been given up (#2049).
+        save() would wait for it (backpressure) inside a caller's time budget, such as Team 05's step watchdog, and a
+        full-verify commit of a large checkpoint can take longer than that budget; the caller can put the interval
+        save off instead and save once the upload has ended. With `note`, rank 0 emits checkpoint.backpressure
+        (deferred=True, so CK-10 still counts an interval shorter than the upload). Collective: all ranks call it.
+        An upload with a store call that has not returned for upload_timeout_s is not "in flight": the caller's next
+        save() then gives it up at once and skips that save, as #1935 does (fence, checkpoint.failed cause
+        previous_upload_stuck); the trainer's next interval save runs as usual. Without that, a store that stops
+        answering would put off every later interval save and nothing would report it."""
+        busy = self._thread is not None and self._thread.is_alive() and not self._abandon.is_set()
+        stuck = busy and self._watch.oldest_call_s() > self.upload_timeout_s   # #1935: save() gives it up
+        busy = not all_true(not (busy and not stuck))
+        if busy and note and rank() == 0:
+            emit("checkpoint.backpressure", step=step, waited_s=0.0, deferred=True)
+        return busy
+
     def _append_history(self, step, rel, line):
         """Rank 0: add a commit's line to commits.jsonl (#1933).
 
