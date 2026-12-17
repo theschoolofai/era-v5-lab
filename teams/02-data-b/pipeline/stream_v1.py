@@ -1155,7 +1155,7 @@ def bind_allocation_namespace(store, manifest, adopt=False):
                                          "a changed splitter policy or catalog needs a NEW store (corpus generation), or the original policy")
 
 
-def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
+def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None, materialize=False):
     """PK-009/V2-PK-005/V2-PK-006: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv),
     print one line per pack and return (the cut list, the sources list, the UNSEALED admission manifest, registry/admission.py); make-queue seals it
     over the compiled queue and writes <out>.admission.json (V3-PK-002). A pack that is not admitted (registry, caps file, file pins) is refused;
@@ -1171,9 +1171,17 @@ def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None
     try:
         admission.build(registry_csv, caps_csv, rows, pilot_ledger_id="precheck")  # refuse before anything is reserved in the pilot ledger
         kept, report = limits.cut_rows(rows, registry_csv, pilot_ledger)
+        mat = None
+        if materialize:   # ROOT-001: a finite selection from the caps file; every pack in scope needs a bound
+            kept, mat = limits.materialize_rows(kept, caps_csv)
+            for p, v in report.items():
+                v["files"] = mat[p]["selected_files"]
+                v["bytes"] = mat[p]["selected_bytes"]
         import pilot_ledger as pl
         manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()},
                                    pilot_ledger_id=pl.ledger_id(pilot_ledger) if pilot_ledger else None)
+        if mat is not None:
+            manifest["inputs"] = dict(manifest.get("inputs") or {}, materialization=mat)
     except (limits.PackRefused, admission.AdmissionRefused) as e:
         raise QueueRefused(str(e))
     for p, v in report.items():
@@ -3345,6 +3353,8 @@ def main(argv=None):
                    "so a second queue build cannot take the same ceiling again (V2-PK-006)")
     q.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: build a queue with no registry and no caps file, so with no admission "
                    "digest. A worker refuses such a queue unless it is also given --allow-unadmitted")
+    q.add_argument("--materialize", action="store_true", help="ROOT-001: select a finite, deterministic part of each pack from the caps file (fraction = min(1, cap_tokens_b / supply_tokens_b), files in list "
+                   "order, the crossing file kept whole) and record it in the sealed admission manifest. Production always uses it; without it every file of the pack is queued")
     q.add_argument("--allocation-catalog", help="the canonical catalog the shard ranges are numbered from (a folder of source_list_v1_files*.csv, or one file; default "
                    "teams/02-data-b/supply): a part keeps its range whatever the queue's folder, name or selection (V3-PK-003)")
     q.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
@@ -3402,6 +3412,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd in ("make-queue", "run") and a.allow_unadmitted and a.release_profile:
         print("refused: --allow-unadmitted is refused under --release-profile (tests and samples only)", file=sys.stderr)
+        return 2
+    if a.cmd == "make-queue" and a.release_profile and a.source_list and not a.materialize:
+        print("refused: --release-profile needs --materialize (a queue of whole packs is not bounded by the caps)", file=sys.stderr)
         return 2
     if a.cmd == "check-queue":
         try:
@@ -3461,7 +3474,7 @@ def main(argv=None):
                     raise QueueRefused("make-queue --source-list needs --registry and --lanes (the caps file): no admission, no queue "
                                        "(V2-PK-005; --allow-unadmitted is for tests and samples only)")
             if a.registry:
-                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger)
+                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger, a.materialize)
             elif a.sha256sums and not a.allow_unadmitted:
                 raise QueueRefused("make-queue --sha256sums has no registry to admit its shards: it needs --allow-unadmitted (samples only)")
             places = None

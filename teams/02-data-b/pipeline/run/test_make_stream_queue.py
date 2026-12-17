@@ -96,3 +96,17 @@ def test_every_queued_pack_has_its_own_stages_file_so_no_pack_falls_back_to_a_de
     queued = [r["pack_id"] for r in csv.DictReader(open(CAPS, encoding="utf-8")) if r["queued"] == "yes"]
     have = {p.name for p in (PIPELINE / "stages_packs").glob("stages_top1m_*.json")}
     assert [p for p in queued if f"stages_top1m_{p}.json" not in have] == []
+
+
+def test_materialize_pieces_keeps_the_first_pieces_the_cap_allows(tmp_path):
+    import make_stream_queue as msq
+    caps = tmp_path / "caps.csv"
+    caps.write_text("pack_id,cap_tokens_b,supply_tokens_b\nind-hi-indiccorp,2.5,10.0\nother,9,3\n")
+    ids = [f"ind-hi-indiccorp--x--p{i:05d}" for i in range(100)]
+    kept, rep = msq.materialize_pieces("ind-hi-indiccorp", ids, caps, 128_000_000)
+    assert kept == ids[:25] and rep["selected_files"] == 25 and rep["fraction"] == 0.25 and rep["selected_bytes"] == 25 * 128_000_000
+    kept, rep = msq.materialize_pieces("other", ids, caps, 128_000_000)
+    assert kept == ids and rep["fraction"] == 1.0
+    caps.write_text("pack_id,cap_tokens_b,supply_tokens_b\nind-hi-indiccorp,2.5,\n")
+    with pytest.raises(msq.stream_v1.QueueRefused, match="cannot be turned into a selection"):
+        msq.materialize_pieces("ind-hi-indiccorp", ids, caps, 128_000_000)

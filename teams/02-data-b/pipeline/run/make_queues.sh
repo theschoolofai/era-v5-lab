@@ -5,7 +5,7 @@
 # Output: out/control/<pack>/..., out/control/PACKS.txt, out/control/RESULT.txt, out/control/PILOT_PACKS.txt, out/control.tgz (only when nothing is missing)
 # Exit 0 only when every queued pack is built or deliberately excluded. A refused helper makes this script fail and leaves no control.tgz (FL-002).
 set -uo pipefail
-: "${PY:?}" "${CAPS:?}" "${PILOT_LEDGER:?}"; HERE=${HERE:-$(dirname "$0")}; export PY CAPS PILOT_LEDGER
+: "${PY:?}" "${CAPS:?}" "${PILOT_LEDGER:?}"; HERE=${HERE:-$(dirname "$0")}; MATERIALIZE=${MATERIALIZE-1}; [ "$MATERIALIZE" = 0 ] && MATERIALIZE=; export PY CAPS PILOT_LEDGER MATERIALIZE   # ROOT-001: every pack is bounded by its cap unless MATERIALIZE=0 (tests only)
 mkdir -p out/control; Q=$(mktemp); trap 'rm -f "$Q"' EXIT
 "$PY" -I -c "
 import csv, sys

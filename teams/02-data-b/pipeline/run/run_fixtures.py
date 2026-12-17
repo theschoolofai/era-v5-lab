@@ -24,9 +24,20 @@ def entry(pack, name, worker="shared", size=5, url_base="https://example.invalid
             "files": [{"name": name, "sha256": hashlib.sha256(name.encode()).hexdigest(), "url": f"{url_base}/{pack}/{name}", "bytes": size}]}
 
 
-def sealed_pack(pack, names=("one.parquet", "two.parquet"), worker="shared", inputs=None, url_base="https://example.invalid"):
+def materialization(pack, parts, supply_files=None, fraction=1.0):
+    """The record make-queue --materialize puts in the sealed admission for `pack` (here: the queue is the selection)."""
+    files = {f["sha256"]: int(f["bytes"]) for p in parts for f in p["files"]}
+    sel_bytes = sum(files.values())
+    n = supply_files or len(files)
+    return {"unit": "stored source bytes", "cap_tokens_b": 1.0, "supply_tokens_b": 1.0 / fraction, "fraction": fraction, "supply_files": n, "supply_bytes": sel_bytes * n // max(1, len(files)),
+            "limit_bytes": sel_bytes, "selected_files": len(files), "selected_bytes": sel_bytes, "overshoot_bytes": 0, "selection": "list order"}
+
+
+def sealed_pack(pack, names=("one.parquet", "two.parquet"), worker="shared", inputs=None, url_base="https://example.invalid", materialize=True):
     """(queue_bytes, admission_bytes, sample_bytes) of a sealed queue of `pack`."""
     parts = [entry(pack, n, worker, url_base=url_base) for n in names]
+    if materialize and "materialization" not in (inputs or {}):
+        inputs = dict(inputs or {}, materialization={pack: materialization(pack, parts)})
     base = {"schema": admission.SCHEMA, "packs": {pack: {"dataset": pack, "cap_tokens_b": 1.0, "ceiling_tokens": None, "decision": "CORE"}},
             "parts": {}, "allocation": None, "inputs": {}, "parent": None, "pilot_ledger_id": None}
     base["digest"] = admission.manifest_digest(base)

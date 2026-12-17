@@ -92,7 +92,7 @@ def test_a_pack_in_both_bundles_fails(tmp_path, capsys):
 def test_the_manifest_compiles_and_both_regions_reconcile_to_it(tmp_path, capsys):
     e, w = two_bundles(tmp_path)
     m, f = manifest_for(tmp_path, e, w)
-    assert m["totals"] == {"packs": 2, "parts": 4}
+    assert m["totals"]["packs"] == 2 and m["totals"]["parts"] == 4 and m["totals"]["planned_materialization_bytes"] == 20
     assert cc.main(["--manifest", str(f), "--trusted-sha256", rm.sha256_file(f), str(e), str(w)]) == 0
     assert "CONTROL_CHECK PASS" in capsys.readouterr().out
 

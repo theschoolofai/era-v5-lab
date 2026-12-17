@@ -10,7 +10,7 @@ if [ -z "$SRC" ]; then echo "REFUSED $pack: no source list file names this pack"
 build=${BUILD_SCRIPT:-teams/02-data-b/pipeline/second_pack_queue.sh}
 if $PY -I teams/02-data-b/pipeline/run/make_stream_queue.py --is-stream "$pack"; then
   # IndicCorpV2 text packs: one logical stream per pack, cut into byte pieces by the join-aware converter (PT-001, PT-002)
-  $PY -I teams/02-data-b/pipeline/run/make_stream_queue.py --pack "$pack" --out "$d/queue.jsonl" --caps "$CAPS" > "$d/build.log" 2>&1
+  $PY -I teams/02-data-b/pipeline/run/make_stream_queue.py --pack "$pack" --out "$d/queue.jsonl" --caps "$CAPS" ${MATERIALIZE:+--materialize} > "$d/build.log" 2>&1
 else
   env PACK=$pack QUEUE=$d/queue.jsonl LANES=$CAPS PILOT_LEDGER=$PILOT_LEDGER PY=$PY HEADROOM_GB=10 FREE_KB=${FREE_KB:-9999999999} SPLIT_BYTES=134217728 PIECE_BYTES=0 SOURCE_LIST=$SRC \
     bash "$build" > "$d/build.log" 2>&1

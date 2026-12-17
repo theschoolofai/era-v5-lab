@@ -52,18 +52,40 @@ def converter_sha256():
     return h.hexdigest()
 
 
-def stream_parts(pack, source_list, worker, piece_bytes=txt_to_part.tp.PIECE_BYTES):
-    """The queue lines of a pack: one per piece of the stream, in stream order, with `files: []`."""
+def stream_parts(pack, source_list, worker, piece_bytes=txt_to_part.tp.PIECE_BYTES, caps=None, materialize=False):
+    """The queue lines of a pack: one per piece of the stream, in stream order, with `files: []`. With `materialize`, only the first pieces the caps allow (ROOT-001).
+    Returns (parts, places, report or None)."""
     ids = txt_to_part.part_ids(pack, Path(source_list), piece_bytes)
+    mat = None
+    if materialize:
+        ids, mat = materialize_pieces(pack, ids, caps, piece_bytes)
     if not ids or len(set(ids)) != len(ids):
         raise stream_v1.QueueRefused(f"pack {pack}: no pieces, or a piece twice")
     parts = [{"part": pid, "worker": worker, "files": [], "pack": pack, "claim_file": pid,
               "stream": {"index": i, "of": len(ids), "piece_bytes": piece_bytes, "rule": STREAM_RULE}} for i, pid in enumerate(ids)]
     places = {p["part"]: (i, len(ids)) for i, p in enumerate(parts)}
-    return parts, places
+    return parts, places, mat
 
 
-def build(pack, out, caps, registry, source_list, pilot_ledger=None, sources=None, piece_bytes=txt_to_part.tp.PIECE_BYTES):
+def materialize_pieces(pack, ids, caps, piece_bytes):
+    """ROOT-001 for a stream pack: the first ceil(fraction x pieces) pieces, fraction = min(1, cap_tokens_b / supply_tokens_b) from the caps file. The unit is a piece of
+    `piece_bytes` source bytes. Returns (kept ids, report). A positive cap with no supply cannot be bounded and is refused."""
+    import csv
+    lane = {r["pack_id"]: r for r in csv.DictReader(open(caps, encoding="utf-8", newline=""))}.get(pack)
+    if lane is None:
+        raise stream_v1.QueueRefused(f"pack {pack}: no row in the caps file {caps}")
+    cap, supply = float(lane["cap_tokens_b"] or 0), float(lane.get("supply_tokens_b") or 0)
+    if cap <= 0 or supply <= 0:
+        raise stream_v1.QueueRefused(f"pack {pack}: cap_tokens_b {cap} and supply_tokens_b {supply}: the cap cannot be turned into a selection")
+    fraction = min(1.0, cap / supply)
+    keep = len(ids) if fraction >= 1 else max(1, -(-int(len(ids) * fraction * 10**9) // 10**9))
+    return ids[:keep], {"unit": f"pieces of {piece_bytes} source bytes; the cap and supply are billions of p1536 tokens", "cap_tokens_b": cap, "supply_tokens_b": supply,
+                        "fraction": round(fraction, 9), "supply_files": len(ids), "supply_bytes": len(ids) * piece_bytes, "limit_bytes": int(len(ids) * piece_bytes * fraction),
+                        "selected_files": keep, "selected_bytes": keep * piece_bytes, "overshoot_bytes": max(0, keep * piece_bytes - int(len(ids) * piece_bytes * fraction)),
+                        "selection": "first pieces in stream order"}
+
+
+def build(pack, out, caps, registry, source_list, pilot_ledger=None, sources=None, piece_bytes=txt_to_part.tp.PIECE_BYTES, materialize=False):
     """Write out (queue.jsonl), out.admission.json and verify_sample.json beside it. Returns (parts, manifest)."""
     out = Path(out)
     if not is_stream_pack(pack):
@@ -75,13 +97,14 @@ def build(pack, out, caps, registry, source_list, pilot_ledger=None, sources=Non
     # the stages call the converter without --source-list: it reads ITS default file list, so the queue must be cut from that same file
     if Path(source_list).resolve() != Path(txt_to_part.SOURCE_FILES).resolve():
         raise stream_v1.QueueRefused(f"the converter reads {txt_to_part.SOURCE_FILES} at run time; the queue must be made from that file, not {source_list}")
-    parts, places = stream_parts(pack, source_list, workers[pack], piece_bytes)
+    parts, places, mat = stream_parts(pack, source_list, workers[pack], piece_bytes, caps, materialize)
     stream_v1.assign_first_shards(parts, places)
     stream_v1.add_lanes(parts, stream_v1.source_lanes(caps))
     allocation = stream_v1.allocation_identity(places, {pack}, 0, piece_bytes)
     allocation["stream_rule"] = STREAM_RULE
+    extra = {"materialization": {pack: mat}} if mat is not None else {}
     manifest = admission.seal(manifest, parts, allocation,
-                              {"registry_sha256": admission.file_sha256(registry), "caps_sha256": admission.file_sha256(caps),
+                              {**extra, "registry_sha256": admission.file_sha256(registry), "caps_sha256": admission.file_sha256(caps),
                                "source_list_sha256": admission.file_sha256(source_list), "stream_converter_sha256": converter_sha256()})
     for p in parts:
         p["admission"] = manifest["digest"]
@@ -102,6 +125,7 @@ def main(argv=None):
     ap.add_argument("--pack")
     ap.add_argument("--out")
     ap.add_argument("--caps")
+    ap.add_argument("--materialize", action="store_true", help="ROOT-001: queue only the first pieces the caps file allows")
     ap.add_argument("--registry", default=str(PIPELINE.parent / "registry" / "source_registry_v1.csv"))
     ap.add_argument("--source-list", default=str(txt_to_part.SOURCE_FILES))
     ap.add_argument("--pilot-ledger")
@@ -111,7 +135,7 @@ def main(argv=None):
     if not (a.pack and a.out and a.caps):
         ap.error("--pack, --out and --caps are required")
     try:
-        parts, manifest = build(a.pack, a.out, a.caps, a.registry, a.source_list, a.pilot_ledger)
+        parts, manifest = build(a.pack, a.out, a.caps, a.registry, a.source_list, a.pilot_ledger, materialize=a.materialize)
     except (stream_v1.QueueRefused, ValueError, OSError) as e:
         print(f"refused: {e}", file=sys.stderr)
         return 2

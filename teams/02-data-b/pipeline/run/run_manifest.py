@@ -106,7 +106,28 @@ def gated_packs(sources_csv):
         return {r["pack_id"] for r in csv.DictReader(f) if (r.get("gated") or "").strip().lower().startswith("yes")}
 
 
-def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None, sources_csv=None):
+def materialization_problems(pack, mat, parts):
+    """ROOT-001: the recorded selection must be the queue. Counts distinct source files (by sha256) or, for a stream pack, pieces."""
+    if not isinstance(mat, dict) or not mat.get("fraction") or mat.get("selected_files") is None:
+        return [f"{pack}: no materialization record in its sealed admission (a queue of whole packs is not bounded by the caps)"]
+    if parts and not parts[0].get("files"):
+        selected_files, selected_bytes = len(parts), len(parts) * int(parts[0].get("stream", {}).get("piece_bytes", 0))
+    else:
+        uniq = {f["sha256"]: int(f["bytes"]) for x in parts for f in x["files"]}
+        selected_files, selected_bytes = len(uniq), sum(uniq.values())
+    out = []
+    if selected_files != mat["selected_files"]:
+        out.append(f"{pack}: the queue holds {selected_files} source files or pieces, the materialization record says {mat['selected_files']}")
+    if mat.get("selected_bytes") is not None and selected_bytes != mat["selected_bytes"] and not (parts and not parts[0].get("files")):
+        out.append(f"{pack}: the queue holds {selected_bytes:,} source bytes, the record says {mat['selected_bytes']:,}")
+    if mat["fraction"] < 1 and mat["selected_bytes"] > mat["limit_bytes"] + mat.get("overshoot_bytes", 0):
+        out.append(f"{pack}: selected bytes are over the limit plus the recorded overshoot")
+    if mat["fraction"] < 1 and mat["selected_files"] >= mat["supply_files"] and mat["supply_files"] > 1:
+        out.append(f"{pack}: the cap allows {mat['fraction']:.4f} of the pack but every file is selected")
+    return out
+
+
+def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None, sources_csv=None, require_materialization=True):
     """bundles: {"east": path, "west": path}. identities: the six *_sha256 values (code_sha256 is the sha256 of the code archive). exclude: {pack: reason}."""
     if not RUN_ID.fullmatch(run_id or ""):
         raise ManifestRefused(f"run id {run_id!r} is not 3-64 characters of letters, digits, '.', '_' or '-'")
@@ -141,7 +162,11 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
             entry = {"region": region, "class": pack_class(parts), "gated": p in gated, "parts": len(parts), "queue_sha256": sha256_bytes(c["queue"]),
                      "admission_digest": adm.get("digest"), "sample_sha256": sha256_bytes(c["sample"]),
                      "part_ids": sorted(x["part"] for x in parts)}
-            mat = (adm.get("inputs") or {}).get("materialization")
+            mat = ((adm.get("inputs") or {}).get("materialization") or {}).get(p)
+            if require_materialization:
+                bad = materialization_problems(p, mat, parts)
+                if bad:
+                    raise ManifestRefused("; ".join(bad))
             if mat is not None:
                 entry["materialization"] = mat
             packs[p] = entry
@@ -157,7 +182,10 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
         "identities": dict(identities, caps_sha256=sha256_file(caps_csv)),
         "control_sha256": control_sha256 or {r: sha256_file(bundles[r]) for r in REGIONS},
         "packs": dict(sorted(packs.items())), "excluded": dict(sorted(exclude.items())),
-        "totals": {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values())},
+        "totals": {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values()),
+                   "planned_materialization_bytes": sum(v.get("materialization", {}).get("selected_bytes", 0) for v in packs.values()),
+                   "supply_bytes": sum(v.get("materialization", {}).get("supply_bytes", 0) for v in packs.values())},
+        "materialization_required": bool(require_materialization),
     }
     if extra:
         manifest.update(extra)
@@ -196,8 +224,13 @@ def validate(m):
     both = set(packs) & set(m.get("excluded") or {})
     if both:
         raise ManifestRefused(f"packs both built and excluded: {sorted(both)}")
-    if m["totals"] != {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values())}:
+    want = {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values()),
+            "planned_materialization_bytes": sum(v.get("materialization", {}).get("selected_bytes", 0) for v in packs.values()),
+            "supply_bytes": sum(v.get("materialization", {}).get("supply_bytes", 0) for v in packs.values())}
+    if m["totals"] != want:
         raise ManifestRefused("totals do not match the packs")
+    if m.get("materialization_required") and any("materialization" not in v for v in packs.values()):
+        raise ManifestRefused("the manifest requires a materialization record for every pack")
     return m
 
 
