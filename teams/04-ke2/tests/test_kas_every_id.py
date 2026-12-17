@@ -494,9 +494,9 @@ def loss_head(c: KASCodec, rows, lengths, seed: int = 0) -> KASHead:
 
 def loss_targets(t: ByteTable, extra=()) -> torch.Tensor:
     """Both ends of the vocabulary, a one-byte and a 32-byte token, a role token, and one ignored row (-100)."""
-    L = t.lengths
-    ids = [0, V - 1, int(np.flatnonzero(L == 1)[0]), int(np.flatnonzero(L == L.max())[0]), ROLE_IDS[1], *extra]
-    return torch.tensor(ids + [IGNORE], dtype=torch.long)
+    lens = t.lengths
+    ids = [0, V - 1, int(np.flatnonzero(lens == 1)[0]), int(np.flatnonzero(lens == lens.max())[0]), ROLE_IDS[1], *extra]
+    return torch.tensor([*ids, IGNORE], dtype=torch.long)
 
 
 def float64_loss(head: KASHead, c: KASCodec, rows, lengths, items, mask=None):
@@ -509,7 +509,7 @@ def float64_loss(head: KASHead, c: KASCodec, rows, lengths, items, mask=None):
     scale = prm["beta"][lengths] * lengths.double().rsqrt()  # [V]
     u = prm["tok_u"] if mask is None else prm["tok_u"] * mask.double()
     total = torch.zeros((), dtype=torch.float64)
-    for hh, (_, y, weight) in zip(hs, items):
+    for hh, (_, y, weight) in zip(hs, items, strict=True):
         S = (hh @ prm["W_out"]).reshape(len(hh), c.C, 32)
         T = torch.einsum("ncp,bc->npb", S, c.G.double())  # [n, 32, 256]: score of byte b at position p
         byte = torch.where(live, T[:, cells, rows.long()], torch.zeros((), dtype=torch.float64)).sum(-1) * scale
@@ -519,7 +519,7 @@ def float64_loss(head: KASHead, c: KASCodec, rows, lengths, items, mask=None):
         nll = torch.logsumexp(zc, 1) - zc.gather(1, y.clamp_min(0)[:, None])[:, 0]
         total = total + weight * (nll * ok).sum() / ok.sum()
     grads = torch.autograd.grad(total, [*prm.values(), *hs])
-    out = dict(zip((*prm, *(f"h{i}" for i in range(len(hs)))), grads))
+    out = dict(zip((*prm, *(f"h{i}" for i in range(len(hs)))), grads, strict=True))
     return float(total.detach()), out
 
 
@@ -527,7 +527,7 @@ def fast_loss(head: KASHead, items, vocab_chunk=None):
     """The production loss on CPU. vocab_chunk=None: head_ce.fused_kas_ce_multi (what the trainer calls); an int: the
     streamed module directly with that vocabulary chunk, so chunk boundaries fall inside the vocabulary."""
     hs = [h.clone().requires_grad_() for h, _, _ in items]
-    pairs = [(hh, y, w) for hh, (_, y, w) in zip(hs, items)]
+    pairs = [(hh, y, w) for hh, (_, y, w) in zip(hs, items, strict=True)]
     if vocab_chunk is None:
         loss = fused_kas_ce_multi(head, pairs)  # the default softcap, which must be the V4 value LOSS_CAP
     else:
@@ -562,13 +562,13 @@ def test_training_loss_and_gradients_match_float64(table, codec, vocab_chunk):
     got_loss, got_g = fast_loss(head, items, vocab_chunk)
     loss_err = abs(got_loss - ref_loss) / abs(ref_loss)
     errs = grad_errors(got_g, ref_g)
-    per_id = (got_g["unigram"] - ref_g["unigram"]).abs() / ref_g["unigram"].abs().max()
+    per_id = (got_g["unigram"] - ref_g["unigram"]).abs() / ref_g["unigram"].abs().clamp_min(1e-30)  # each ID against its own value
     record(check="kas_training_loss", codec=codec_name(codec), vocab_chunk=vocab_chunk, loss=ref_loss, loss_rel_err=loss_err,
            tol=FP32_OUT_TOL, grad_tol=FP32_GRAD_TOL, per_id_dunigram_worst=float(per_id.max()), **{f"{k}_rel_err": v for k, v in errs.items()})
     assert loss_err <= FP32_OUT_TOL, f"loss {got_loss} vs float64 {ref_loss}: rel err {loss_err:.3e}"
     for k, e in errs.items():
         assert e <= FP32_GRAD_TOL, f"gradient of {k}: rel err {e:.3e} > {FP32_GRAD_TOL}"
-    assert float(per_id.max()) <= FP32_GRAD_TOL, f"worst per-ID dunigram error {float(per_id.max()):.3e}"
+    assert float(per_id.max()) <= FP32_GRAD_TOL, f"worst per-ID dunigram relative error {float(per_id.max()):.3e}"
 
 
 def test_training_loss_with_row_dropout(table, codec):
