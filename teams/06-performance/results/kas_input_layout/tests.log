@@ -1,0 +1,3 @@
+$ PYTHONPATH=. python -m pytest correctness/test_kas_input_layout.py correctness/test_kas_input_rebuild.py head_v5/bag_fastpath/test_bags.py -q -p no:cacheprovider -rs
+......................................                                   [100%]
+38 passed in 6.46s
