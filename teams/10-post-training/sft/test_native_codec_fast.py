@@ -1,6 +1,7 @@
 """`native_codec.validate_record` has fast paths for the per-token checks (`_ints_in_range`, a mask comparison, a slice for the expected mask).
 They must give exactly the verdict and the words of the element-by-element code they replace. The reference below is that code, copied
-unchanged from before the fast paths; every test runs both on the same record and compares: the same record passes both, or both raise
+unchanged from `sft/native_codec.py` at lab main `1b4d9084` (before the fast paths; if the codec rule is changed on purpose, update the copy
+with it, or these tests fail on purpose); every test runs both on the same record and compares: the same record passes both, or both raise
 ValueError with the same message. Pure Python, no torch."""
 from __future__ import annotations
 
@@ -296,7 +297,39 @@ def test_the_fast_path_is_faster_on_a_long_record_and_not_slower_on_a_bad_one():
     assert best["fast"] < best["reference"], best                                      # a wide margin in practice (about 3x); the test asks only for "faster"
 
 
-if __name__ == "__main__":      # python sft/test_native_codec_fast.py [records] [turn body tokens, upper bound]: the reference and the fast path on the same records
+def _whole_cut(count: int, top: int) -> None:
+    """The whole `post_shard_cut.cut_records` on the same records, with the reference and then the fast `validate_record` (the cut imports
+    `native_codec` itself, so setting the module's function is what it calls). Needs `sft/post_shard_cut.py` (PR #2231)."""
+    import gzip
+    import json
+    import tempfile
+    import shutil
+    try:
+        import post_shard_cut as cut
+    except ImportError:
+        print("whole cut: sft/post_shard_cut.py is not in this tree (PR #2231), so only the check was timed")
+        return
+    gen = random.Random(11)
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        src = tmp / "records.jsonl.gz"
+        with gzip.open(src, "wt", encoding="utf-8", compresslevel=1) as h:
+            for _ in range(count):
+                h.write(json.dumps(make(gen, 3, top)) + "\n")
+        fast = nc.validate_record
+        for label, fn in (("reference", _reference_validate_record), ("fast     ", fast), ("reference", _reference_validate_record), ("fast     ", fast)):
+            nc.validate_record = fn
+            t = time.perf_counter()
+            rel = cut.cut_records([str(src)], str(tmp / f"out-{label.strip()}-{time.monotonic_ns()}"), tokenizer_sha256="ab" * 32,
+                                  dictionary_sha256=PIN["dictionary_sha256"], encoder_sha256=PIN["encoder_sha256"])
+            took = time.perf_counter() - t
+            print(f"whole cut, {label}: {took:6.2f} s  {rel['tokens'] / took / 1e6:6.2f}M tokens/s  ({rel['documents']} documents, {len(rel['left_out'])} left out)")
+        nc.validate_record = fast
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":      # python sft/test_native_codec_fast.py [records] [turn body tokens, upper bound]: the check alone, then the whole cut
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
     top = int(sys.argv[2]) if len(sys.argv) > 2 else 530
     gen = random.Random(9)
@@ -306,3 +339,5 @@ if __name__ == "__main__":      # python sft/test_native_codec_fast.py [records]
     for label, fn in (("reference", _reference_validate_record), ("fast     ", nc.validate_record)):
         took = min(timeit for timeit in (_timed(fn, records) for _ in range(2)))
         print(f"{label}: {took:6.2f} s  {tokens / took / 1e6:6.2f}M tokens/s")
+    del records
+    _whole_cut(count, top)
