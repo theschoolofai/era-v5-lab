@@ -1094,9 +1094,10 @@ class Checkpointer:
                 diff = env_diff(man["env"], env_manifest(self.config_path, self.code_paths), ENV_MUST_MATCH) or None
         diff = broadcast_obj(diff)
         if diff:
+            listed = json.dumps(diff, sort_keys=True)     # JSON, as #1977's refusal prints it (its test parses it)
             if rank() == 0:
-                emit("restore.refused_before_claim", cause="EnvMismatchError", detail=str(diff)[:800])
-            raise EnvMismatchError(f"environment differs from the checkpoint: {diff} (refused before the claim: "
+                emit("restore.refused_before_claim", cause="EnvMismatchError", detail=listed[:800])
+            raise EnvMismatchError(f"environment differs from the checkpoint: {listed} (refused before the claim: "
                                    f"the attempt that owns the run is not fenced)")
 
     def _repair_history(self, c: dict):
