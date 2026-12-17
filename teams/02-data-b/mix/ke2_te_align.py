@@ -4,10 +4,24 @@ A port of the check in ke2_validate.py (#1013) from Devanagari to Telugu: each L
 line up, in order, with a Telugu word, by consonant skeleton; initials must match initials.
 A word may match two or three joined words only at a higher similarity (MERGE_TH).
 """
+import os
 import re
 import unicodedata as ud
 from difflib import SequenceMatcher
 from functools import lru_cache
+
+try:
+    import te_align_rs as _rs
+    if not (
+        callable(getattr(_rs, "tskel_rs", None))
+        and callable(getattr(_rs, "lskel_rs", None))
+        and callable(getattr(_rs, "tsim_rs", None))
+        and callable(getattr(_rs, "aligned_rs", None))
+        and callable(getattr(_rs, "aligned_batch_rs", None))
+    ):
+        _rs = None
+except ImportError:
+    _rs = None
 
 # Telugu consonants -> Latin skeleton letters (aspiration and retroflex dropped, as in ke2_validate.py)
 TV = {'క': 'k', 'ఖ': 'k', 'గ': 'g', 'ఘ': 'g', 'ఙ': 'n', 'చ': 'c', 'ఛ': 'c', 'జ': 'j', 'ఝ': 'j', 'ఞ': 'n',
@@ -17,6 +31,8 @@ TV = {'క': 'k', 'ఖ': 'k', 'గ': 'g', 'ఘ': 'g', 'ఙ': 'n', 'చ': 'c', '�
 
 
 def tskel(s, rm=0):
+    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
+        return _rs.tskel_rs(s, int(rm))
     s = ud.normalize('NFC', s).replace('క్ష', 'ks').replace('జ్ఞ', 'G')
     s = s.replace('ృ', 'ర').replace('ౄ', 'ర')            # vocalic r: కృష్ణ = Krishna
     s = re.sub(r'ం(?=$|[పఫబభమ])', 'మ', s)               # anusvara written m at a word end or before p/b/m (Puram, Palem)
@@ -29,6 +45,8 @@ def tskel(s, rm=0):
 
 
 def lskel(s, mode=0):
+    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
+        return _rs.lskel_rs(s, int(mode))
     s = ud.normalize('NFKD', s.lower())
     s = ''.join(c for c in s if c.isalpha())
     s = s.replace('zh', 'l')  # Tamil names: Azhagam = అళగం
@@ -74,6 +92,8 @@ def split_initials(w):
 
 
 def tsim(d, l):
+    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
+        return _rs.tsim_rs(d, l)
     if len(l) == 1:  # a Latin initial must match a Telugu initial
         if d in LET.get(l.lower(), []):
             return 1.0
@@ -114,6 +134,8 @@ def tokens(te, latin):
 
 
 def aligned(te, latin, th=TH):
+    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
+        return _rs.aligned_rs(te, latin, float(th))
     D, L = tokens(te, latin)
     n, m = len(D), len(L)
     if not n or not m:
@@ -138,3 +160,9 @@ def aligned(te, latin, th=TH):
         return False
 
     return f(0, 0)
+
+
+def aligned_batch(pairs, th=TH):
+    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
+        return _rs.aligned_batch_rs(list(pairs), float(th))
+    return [aligned(te, lat, th) for te, lat in pairs]
