@@ -11,7 +11,7 @@ value does not, so a flapping value still alerts once. A watcher that restarts s
 it wrote before (in --events, and in V5_EVENTS_DIR when that is another folder), so it does not send every past
 alarm again.
 
-    python metrics/watch.py --events /s3/events --run v5main --nodes 2 --interval-s 600 --every 30
+    python metrics/watch.py --events /s3/events --run v5main --nodes 1 --interval-s 600 --every 30
 
 --interval-s is the main run's checkpoint interval (mainrun.sbatch, --checkpoint-interval-s 600). CK-01, CK-02,
 CK-08 and CK-14 are measured in it (docs/checkpoint_interval.md); the default, 1800, is the simulation's.
