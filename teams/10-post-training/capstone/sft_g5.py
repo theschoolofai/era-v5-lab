@@ -173,6 +173,16 @@ class G5ForBench(nn.Module):
 dataclass = dataclasses.dataclass     # undotted: pr-guard's email pattern matches "@dataclasses.dataclass"
 
 
+def packed_ceiling(lm: nn.Module) -> int | None:
+    """The longest packed row the model's own module accepts (`PACKED_MAX_T` of Team 5's week2 model), or None when its module has no such limit.
+    Team 5 refuses a longer row inside the forward; asking here stops the run before the first update."""
+    for cls in type(lm).__mro__:
+        ceiling = getattr(sys.modules.get(cls.__module__), "PACKED_MAX_T", None)
+        if isinstance(ceiling, int) and not isinstance(ceiling, bool):
+            return ceiling
+    return None
+
+
 @dataclass
 class PackedG5Batch(probe.Batch):
     """`probe.Batch` for one pack: `attention_mask` is the document ids (B, T) and `position_ids` restart at each document (see `_Body`)."""
@@ -1092,6 +1102,9 @@ def _train(args) -> dict:
     if getattr(args, "pack", False):
         if "segments" not in importlib.import_module("inspect").signature(lm.hidden).parameters:      # stop before the first update, not inside it
             raise SystemExit("--pack needs a model whose `hidden` takes `segments` (document ids and positions): this model has no packed-attention path")
+        ceiling = packed_ceiling(lm)
+        if ceiling is not None and args.micro_tokens > ceiling:               # a pack can be as long as --micro-tokens
+            raise SystemExit(f"--pack: --micro-tokens {args.micro_tokens} is above the model's PACKED_MAX_T={ceiling}; the model refuses a packed row that long")
         longest_row = max(len(r["input_ids"]) for r in train_rows)
         if longest_row > args.micro_tokens:
             raise SystemExit(f"--pack needs --micro-tokens >= the longest training row: a pack holds whole documents, and a row has {longest_row} tokens "

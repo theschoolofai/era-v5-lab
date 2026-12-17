@@ -120,6 +120,22 @@ def test_pack_is_refused_before_the_first_update_when_the_model_has_no_segments_
     assert not (d / "nopack" / "model.safetensors").exists()
 
 
+def test_pack_is_refused_before_the_first_update_when_micro_tokens_is_above_the_models_packed_ceiling(shard_standin, monkeypatch):
+    d, _ = shard_standin
+    import week2.model as wm
+    assert sft_g5.packed_ceiling(wm.LanguageModel.__new__(wm.LanguageModel)) == wm.PACKED_MAX_T == 65536       # the real limit of Team 5's model is read, not copied
+    monkeypatch.setattr(wm, "PACKED_MAX_T", 256)
+    with pytest.raises(SystemExit, match=r"--micro-tokens 512 is above the model's PACKED_MAX_T=256"):
+        sh._run_shards(d, "toolong", "full", "--pack", "--micro-tokens", "512", steps=2)
+    assert not (d / "toolong" / "model.safetensors").exists()
+    monkeypatch.setattr(wm, "PACKED_MAX_T", 512)                                      # at the ceiling it runs
+    done = sh._run_shards(d, "atceiling", "full", "--pack", "--micro-tokens", "512", steps=1)
+    assert len(done["log"]) == 1
+    class Plain(torch.nn.Module):                                                      # a model whose module has no such limit: nothing to ask
+        pass
+    assert sft_g5.packed_ceiling(Plain()) is None
+
+
 def test_pack_needs_a_capacity_for_the_longest_row_and_changes_the_resume_key_only_when_asked_for(shard_standin):
     d, _ = shard_standin
     with pytest.raises(SystemExit, match="--pack needs --micro-tokens"):
