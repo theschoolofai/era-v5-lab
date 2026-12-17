@@ -161,6 +161,36 @@ python prompt_dedup.py run --out-dir <out> --set sft-code-opencodereasoning=<row
 - **Who applies the id lists:** nothing applies them yet. They name rows by `id` of the converted rows, so the one place that may apply them is the step that builds the mix from the clean files. That step is not chosen; it is decided together with the owner order for the 18 sets, and the lists are not applied before that.
 - Not done here: the owner order for the 18 sets and the run on the full v3.2 sets. The tool has been run only on synthetic rows and on two partial slices of real sets, where it found no shared prompt.
 
+## Pack rows into long sequences (G10-C, part 2)
+
+`bench/train.py --pack` packs rows, but its `pack_bins` is slow at the mix's scale and `collate_packed` builds a dense (B, 1, T, T) attention mask (1,024 MiB at T = 32,768, the process peaks at 3.4 GB for one sequence, of which about 0.25 GB is Python and torch, measured). `pack_layout.py` packs fast and gives a layout that needs no mask matrix:
+
+```bash
+python pack_layout.py stats --lengths <rows.jsonl, rows.jsonl.gz or one length per line> --capacity 32768 --micro-tokens 32768
+```
+
+- `plan_packs(lengths, capacity)` gives the same packs as `pack_bins` (first-fit decreasing; a test compares them) in O(n log packs). Timing on random lengths of 50 to 2,000 tokens (generated, not the mix's; one CPU machine, idle): 100,000 rows 0.25 s against 4.6 s for `pack_bins`; 14.5 million rows 61 s, peak 1.5 GB (the Python list of lengths is most of it). To rerun, from the repo root:
+
+```bash
+python - <<'EOF'
+import random, sys, time
+sys.path[:0] = ["teams/10-post-training/sft", "teams/10-post-training/sft/bench"]
+import pack_layout as pl, train as bench
+rng = random.Random(0)
+for n in (20000, 50000, 100000):
+    L = [rng.randint(50, 2000) for _ in range(n)]
+    rows = [{"input_ids": range(k)} for k in L]
+    t = time.time(); pl.plan_packs(L, 32768); a = time.time() - t
+    t = time.time(); bench.pack_bins(rows, 32768); b = time.time() - t
+    print(n, f"plan_packs {a:.2f}s  pack_bins {b:.2f}s")
+EOF
+```
+
+- `layout(rows, capacity)` gives one pack as arrays of length `capacity`: `input_ids`, `loss_mask`, `doc_ids`, `pos_ids`, and `cu_seqlens` (it stops at `tokens`, so a variable-length kernel reads the arrays cut to `[:tokens]`; the padding is no segment). There is no mask matrix. `doc_ids` and `pos_ids` are the format of Team 6's `models.gpt.document_mask`. `shifted_labels` never gives a document's last token the next document's first token as its label.
+- **Memory:** the 1,024 MiB at T = 32,768 only goes away when the attention reads `cu_seqlens` (a variable-length kernel). Team 6's `document_mask` builds a dense (B, 1, T, T) mask again from `doc_ids` (`models/gpt.py`, `_document_allow`), so through that path only the packing is faster.
+- A test runs a small causal model on a pack and on its documents one by one: logits, summed loss and gradients agree with the document mask, and the logits do not without it.
+- Not done: a trainer that reads a pack. No trainer does yet, and the first reader is not chosen. The candidates are `sft/bench/train.py` (it builds its own dense mask today) and `capstone/sft_g5.py`, which takes right padding only and needs the attention change that Team 5's `docs/packing_plan.md` describes. Only a variable-length kernel on `cu_seqlens` gives the memory saving. Team 10 will choose with Teams 5 and 7. The fill of the real mix is not measured here (no per-row token lengths of the mix were at hand).
+
 ## Rules
 
 - **Team 9's tools.** They come from lab main, not from this folder. Point `G10_DECONTAM_TOOLS` at `teams/09-evaluation/decontam` of a lab main checkout that has fingerprints v2 (the report names the commit it used). The folder on an older branch does not have v2, and the tests that need it are skipped. A v3 run needs a lab main checkout at or after `b9419514`.
