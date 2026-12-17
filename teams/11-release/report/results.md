@@ -37,7 +37,7 @@ Each score records the rule that it used for the start and end of a document ([#
 
 During training, Evaluation scored each saved checkpoint on a small set of questions from MMLU and MILU.
 MMLU has questions on school and professional subjects, in English. MILU has questions from Indian exams.
-The answer of the model is the choice that it rates most likely.
+The answer of the model is the choice that it rates most likely, per byte of the choice.
 
 | Benchmark | Score | Score of a random guess |
 |---|---|---|
@@ -55,7 +55,7 @@ The other scores during training are diagnostics. They stay inside the lab, and 
 
 ### The base model next to open models
 
-Evaluation scores open models of a similar active size with the same questions, prompts and scoring as the lab's model ([peer table](../../09-evaluation/peer_table/README.md)).
+Evaluation scores open models of a similar size with the same questions, prompts and scoring as the lab's model ([peer table](../../09-evaluation/peer_table/README.md)).
 A row of that table compares with the lab's model only when its settings match.
 
 [text: waiting for TSAI. Whether the report shows this table for the model of the main run, and which models it names]
