@@ -1,0 +1,210 @@
+pack_check.py, 16 Dec 2026, one laptop, CPU only, Python 3.12.10: main's clean.py (34b4e63e) against this PR's (e74d0305), on every part of tokenizer sample v0 (86 parts, 38 packs).
+$ python3 -I -B teams/01-data-a/jobs/logs/2026-12-15-c7-005-repin/pack_check.py MAIN_CLEAN_PY teams/01-data-a/spec_v1_5/clean.py $(find "$SAMPLE_V0" -name "*.parquet" | sort)
+{
+ "scope": {
+  "DA-C7-005": [
+   "sci-finepdfs"
+  ],
+  "DA-C7-004": [
+   "sci-finepdfs"
+  ]
+ },
+ "seconds": 21.5,
+ "packs": {
+  "cadj-commits": {
+   "docs": 75579,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "cadj-notebooks": {
+   "docs": 15732,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "cadj-stackexchange": {
+   "docs": 41805,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "code-cpp": {
+   "docs": 56158,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "code-go": {
+   "docs": 84139,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "code-java": {
+   "docs": 86060,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "code-js-ts": {
+   "docs": 123172,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "code-python": {
+   "docs": 75661,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "code-rust": {
+   "docs": 60738,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "en-dclm": {
+   "docs": 61975,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "en-fineweb-edu": {
+   "docs": 72665,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "en-nemotroncc": {
+   "docs": 92774,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "en-nemotroncc-synth": {
+   "docs": 199094,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-bn-fw2": {
+   "docs": 11317,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-bn-sangraha-v": {
+   "docs": 10430,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-gu-fw2": {
+   "docs": 23357,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-hi-fw2": {
+   "docs": 14393,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-hi-hplt": {
+   "docs": 8840,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-hi-indiccorp": {
+   "docs": 111930,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-hi-sangraha-s": {
+   "docs": 8368,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-hi-sangraha-v": {
+   "docs": 14831,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-kn-fw2": {
+   "docs": 7916,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-kn-sangraha-s": {
+   "docs": 5244,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-kn-sangraha-v": {
+   "docs": 8640,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-ml-fw2": {
+   "docs": 19161,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-mr-fw2": {
+   "docs": 11555,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-mr-sangraha-v": {
+   "docs": 12299,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-or-fw2": {
+   "docs": 34012,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-sa-fw2": {
+   "docs": 5963,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-ta-fw2": {
+   "docs": 6824,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-ta-sangraha-s": {
+   "docs": 4372,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-ta-sangraha-v": {
+   "docs": 6861,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-te-fw2": {
+   "docs": 6056,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-te-sangraha-s": {
+   "docs": 4829,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "ind-te-sangraha-v": {
+   "docs": 8692,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "math-finemath": {
+   "docs": 29434,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "math-megamath": {
+   "docs": 17816,
+   "DA-C7-005": 0,
+   "DA-C7-004": 0
+  },
+  "sci-finepdfs": {
+   "docs": 6074,
+   "DA-C7-005": 53,
+   "DA-C7-004": 47
+  }
+ }
+}
+packs with a differing result: sci-finepdfs
+documents read: 1444766 in 38 packs
+real 21.81
+user 19.91
+sys 1.89

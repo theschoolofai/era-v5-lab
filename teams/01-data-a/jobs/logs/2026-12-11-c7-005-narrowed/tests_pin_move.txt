@@ -1,0 +1,4 @@
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/spec_v1_5/tests teams/02-data-b/pipeline/test_stream_v1.py -k "c7 or clean_v1_5 or audit or pin or Pin"
+........................................................................ [ 83%]
+..............                                                           [100%]
+86 passed, 223 deselected in 3.55s

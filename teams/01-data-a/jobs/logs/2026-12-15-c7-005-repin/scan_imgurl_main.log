@@ -1,0 +1,18 @@
+== main e4eb028a (pin 9d9e5b2e)
+$ time python3 -I teams/01-data-a/jobs/logs/2026-12-11-c7-005-narrowed/scan_imgurl.py teams/01-data-a/spec_v1_5/clean.py out/imgurl_docs_main.csv "$DIAG" "$PART1" "$HELDOUT"
+start 15 Dec 2026 11:38:52 IST
+Python 3.12.10, clean.py SHA-256 9d9e5b2e67ad8f2e43e134cc94c35bd3f7359e77bb3d53ddfe9e55750559cb1b
+DA-C7-004 in the pipeline: True | rules: 28
+documents read: {'medicine-spec/sci-finepdfs.parquet': 500, 'sci-finepdfs/part-00000.parquet': 63} total 6574
+raw   image links by target form: {'c7_004_form': 737, 'image-url': 72, 'url': 17, 'other_bare': 3}
+raw   documents by target form:   {'c7_004_form': 165, 'image-url': 56, 'other_bare': 2, 'url': 2}
+after image links by target form: {'image-url': 72, 'url': 17, 'other_bare': 3}
+after documents by target form:   {'image-url': 56, 'other_bare': 2, 'url': 2}
+'image-url' outside an image link (raw): 0
+top other_bare targets (raw): 3 targets, 1 link each (not shown: pack text)
+documents with an (image-url) link, by action: {'fix': 31, 'keep': 25}
+rows written: 56 -> imgurl_docs_main.csv
+seconds: 61.7
+real 62.10
+user 61.15
+sys 0.94

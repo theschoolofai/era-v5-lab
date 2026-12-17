@@ -1,0 +1,11 @@
+== main 5f5e5d46 (pin 34b4e63e)
+$ /usr/bin/time -p python3 -I -B teams/01-data-a/jobs/logs/2026-12-11-c7-005-narrowed/scan_c7e.py teams/01-data-a/spec_v1_5/clean.py out/c7e_drops_main.csv "$DIAG" "$PART1" "$HELDOUT"
+start 16 Dec 2026 20:44:11 IST
+Python 3.12.10, clean.py SHA-256 34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb
+documents read: {'DIAG sci-finepdfs.parquet': 500, 'PART1 Cap1-packs/sci-finepdfs/Part_1/part-00000.parquet': 6011, 'HELDOUT Cap1-packs/sci-finepdfs/Heldout/part-00000.parquet': 63}
+drops per rule: {'DA-F1-006': 9, 'DA-C4-003': 2, 'DA-C3-006': 1, 'DA-C7-005': 100, 'f1_rule.py': 1, 'DA-C9-002': 29, 'DA-B6-001': 42}
+DA-C7-005 drops written: 100 -> out/c7e_drops_main.csv
+seconds: 60.5
+real 60.82
+user 59.04
+sys 1.36
