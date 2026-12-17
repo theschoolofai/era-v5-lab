@@ -6,7 +6,7 @@
         --tokenizer teams/03-tokenizer/release/tokenizer.json --eval <items.json> --ctx <tokens>     # our checkpoint (week 3)
 
 Hub caches require a matching model/revision/tokenizer receipt and verified baseline hash. Old caches without a receipt
-are refused; use a new --work folder. Local checkpoint naming and export checks are unchanged.
+are refused; use a new --work folder. Local checkpoint names include the --tokenizer and BOS/EOS identity when supplied.
 
 Steps (each one is skipped when its verified output already exists, so a rerun resumes):
   1. get the Hugging Face model folder:
@@ -338,10 +338,13 @@ def roundtrip(args, py, src, work, name, bf16):
     return r
 
 
-def run_name(base, weights_sha256, target=GRANITE):
+def run_name(base, weights_sha256, target=GRANITE, tokenizer_sha256=None, bos=None, eos=None):
     """Name of the files of one checkpoint run. The weights' hash is in it, so a new checkpoint under an old name never
-    reuses old files; an ERNIE export adds -ernie, so both exports of one checkpoint can share a --work folder."""
-    return f'{base}-{weights_sha256[:8]}' + ('' if target == GRANITE else '-ernie')
+    reuses old files; ERNIE adds -ernie, and a tokenizer with BOS/EOS adds -tok-<hash>."""
+    name = f'{base}-{weights_sha256[:8]}' + ('' if target == GRANITE else '-ernie')
+    if tokenizer_sha256:
+        name += '-tok-' + hashlib.sha256(f'{tokenizer_sha256}|{bos}|{eos}'.encode('utf-8')).hexdigest()[:8]
+    return name
 
 
 def export_note(export):
@@ -598,7 +601,8 @@ def main():
         weights = checkpoint_weights(args.checkpoint)
         ckpt_sha = file_sha256(weights)
         base = args.name or (weights.parent.name if weights.name in ('checkpoint.pt', 'model.safetensors') else weights.stem)
-        name, model, revision = run_name(base, ckpt_sha, args.target), base, ckpt_sha
+        name, model, revision = run_name(base, ckpt_sha, args.target, tokenizer_sha256=tok_sha,
+                                         bos=args.bos, eos=args.eos), base, ckpt_sha
     else:
         name, model, revision = args.model.split('/')[-1], args.model, args.revision
     cache = None
