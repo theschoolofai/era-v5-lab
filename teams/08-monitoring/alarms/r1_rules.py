@@ -1,5 +1,6 @@
 """R1 alarms (TSAI, G8 3 Dec, and the 08 closure list, 4 Dec 19:20 IST): no new step for 10 minutes, node lost (a
-Spot node taken away), a data part that fails twice, and a worker with no event, plus a watcher that runs them with
+Spot node taken away), a data part that fails twice, a data part that exceeds its time, and a worker with no event,
+plus a watcher that runs them with
 the row rules of alarms.py (loss spike, NaN or Inf, tokens/s drop).
 
 Every rule in `alarms.py` runs when a metrics row arrives. A hung trainer writes no rows, so none of them runs. The
@@ -31,6 +32,20 @@ data_part_failed (page)
     part is "failed" at attempt `fail_limit` (2) or later: it has failed twice, across runs too, and its data is not
     in the run. It also counts `part.failed` / `data.part.failed` event lines that carry `part` (one per attempt).
 
+part_overdue (page)
+    Data-run parts (stream_v1.py), next to data_part_failed: a part whose current attempt has been in progress for
+    `part_limit_s` (default 3,600 s) or more. In progress: `state/<part>.json` is downloading, downloaded, processed or
+    uploaded, and the store has no `done/<part>.json` (a done part's state stays "uploaded"; the watcher reads the
+    store's done/ folder next to state/ for that). The time counts from the attempt's `started`. stream_v1's heartbeat
+    keeps renewing the claim of a stage that never ends, so no other worker takes the part and no other rule fires:
+    this is the alarm for a hung download, stage or upload. Fires once per part and attempt; a new attempt re-arms it,
+    and a part that finishes or fails is no longer watched. Set the limit above the slowest healthy part.
+    It also fires, at once, when stream_v1 itself ended a part's stage for its time: the state is failed with
+    stream_v1's StageTimeout text ("ran past its deadline of N s" or "made no progress for N s"). stream_v1's stage
+    deadline (default max(7,200 s, input bytes / 20,000 B/s)) and stall limit (1,800 s) cover stages only; this
+    rule's clock covers the whole attempt, download and upload included. Without this, a timed-out part would page
+    only when it had failed twice (data_part_failed).
+
 worker_no_event (page)
     Data-run workers. Each worker writes `worker.alive` with its `worker` id (`worker_beacon(id)`, at most once a
     minute). Fires once per worker that has written no event for `silent_s` (default 600 s), and, for each worker
@@ -45,7 +60,11 @@ worker_no_event (page)
 Watcher
     Reads new lines from metrics.jsonl and the events directory (whole lines only; a torn last line waits for the
     next read), runs the rows through `alarms.AlarmMonitor` (loss spike, NaN or Inf, tokens/s drop, ...) and then
-    the two clock rules. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
+    the two clock rules. The trainer writes expert_load only every --expert-load-every steps, so moe_routing counts
+    snapshots (#2062): the gap between snapshots is --moe-gap, or else the step gap between the first two rows that
+    carry expert_load (kept in --state), and the patience is --moe-patience-steps (default 1,000, the rule's 1,000
+    steps) turned into snapshots at that gap (20 at a gap of 50). --bound and --indic-* reach AlarmMonitor as in
+    `alarms.py --jsonl`, and a monitor rebuilt from --state keeps them. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
     `clickhouse/load_run_events.py --alarms` loads it as it is, and is passed to `notify.Router`.
 
 Usage:
@@ -73,9 +92,12 @@ import time
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-from alarms import AlarmMonitor  # noqa: E402
+from alarms import AlarmMonitor, parse_bound  # noqa: E402
 
-RULES = ("no_new_step", "node_lost", "data_part_failed", "worker_no_event")
+RULES = ("no_new_step", "node_lost", "data_part_failed", "part_overdue", "worker_no_event")
+PART_IN_PROGRESS = ("downloading", "downloaded", "processed", "uploaded")
+PART_LIMIT_S = 3600.0
+STAGE_TIMEOUT_TEXT = ("ran past its deadline of", "made no progress for")   # stream_v1 StageTimeout messages
 PART_FAILED_EVENTS = ("part.failed", "data.part.failed")
 WORKER_END_EVENTS = ("worker.done", "worker.stopped")
 FAIL_LIMIT = 2
@@ -288,6 +310,61 @@ class PartFailedMonitor:
             "detail": (f"data part {part} failed {count} times (limit {self.fail_limit})"
                        + (f": {error}" if error else "")),
         }]
+
+
+class PartOverdueMonitor:
+    """Page once per data part and attempt that has been in progress for part_limit_s or more."""
+
+    def __init__(self, part_limit_s=PART_LIMIT_S):
+        if part_limit_s <= 0:
+            raise ValueError("part_limit_s must be > 0")
+        self.part_limit_s = float(part_limit_s)
+        self._running = {}    # part -> (attempt, started, stage)
+        self._done = set()
+        self._fired = set()   # (part, attempt)
+
+    def observe(self, rec):
+        """A stream_v1 state/<part>.json (status, attempt, started) or done/<part>.json (no status) record.
+        Returns a hit when the state says stream_v1 ended a stage of this part for its time."""
+        part = rec.get("part")
+        if not isinstance(part, str) or not part:
+            return []
+        status = rec.get("status")
+        if status is None and ("outputs" in rec or "counts" in rec or "at" in rec):   # a done marker
+            self._done.add(part)
+            self._running.pop(part, None)
+            return []
+        started = _event_time(rec.get("started"))
+        if status in PART_IN_PROGRESS and started is not None and part not in self._done:
+            self._running[part] = (_step(rec.get("attempt")), started, status)
+            return []
+        self._running.pop(part, None)                        # failed, or no usable start: not running
+        error = str(rec.get("error") or "")
+        attempt = _step(rec.get("attempt"))
+        if status != "failed" or not any(t in error for t in STAGE_TIMEOUT_TEXT) or (part, attempt) in self._fired:
+            return []
+        self._fired.add((part, attempt))
+        why = error.split(";")[0][:160]                      # "stage <name> ran past its deadline of N s"
+        return [{
+            "step": None, "metric": part, "rule": "part_overdue", "severity": "page", "value": None,
+            "part_limit_s": self.part_limit_s, "attempt": attempt,
+            "detail": f"data part {part} attempt {attempt} timed out in stream_v1: {why}",
+        }]
+
+    def check(self, now, step=None):
+        out = []
+        for part, (attempt, started, stage) in sorted(self._running.items()):
+            age = now - started
+            if age < self.part_limit_s or (part, attempt) in self._fired:
+                continue
+            self._fired.add((part, attempt))
+            out.append({
+                "step": step, "metric": part, "rule": "part_overdue", "severity": "page", "value": round(age, 1),
+                "part_limit_s": self.part_limit_s, "attempt": attempt,
+                "detail": (f"data part {part} attempt {attempt} has run for {age:.0f} s (limit "
+                           f"{self.part_limit_s:.0f} s), last at stage {stage}"),
+            })
+        return out
 
 
 class WorkerSilenceMonitor:
@@ -508,22 +585,49 @@ class RunDirTail:
         return out
 
 
+MOE_PATIENCE_STEPS = 1000   # alarms.py's moe_patience, which it documents in steps of an every-step log
+
+
+def configure_moe(monitor, gap, patience_steps=MOE_PATIENCE_STEPS):
+    """moe_routing for snapshots `gap` steps apart: two snapshots `gap` apart are consecutive, and the patience is
+    `patience_steps` of training, ceil(patience_steps / gap) snapshots (#2062). Returns the patience in snapshots."""
+    if int(gap) < 1:
+        raise ValueError(f"the expert_load gap must be >= 1 step, got {gap}")
+    monitor.moe_gap_steps = int(gap)
+    monitor.moe_patience = max(1, math.ceil(patience_steps / int(gap)))
+    return monitor.moe_patience
+
+
 class Watcher:
     """Runs all R1 alarms over a run's files. `poll(now)` reads what is new, checks the clock rules, routes alarms."""
 
     def __init__(self, metrics=None, events=None, router=None, run_id="", stall_s=STALL_S, lost_s=LOST_S,
                  final_step=None, monitor=None, parts=None, fail_limit=FAIL_LIMIT, silent_s=SILENT_S,
-                 expect_workers=(), run_dir=None, state=None):
+                 expect_workers=(), run_dir=None, state=None, part_limit_s=PART_LIMIT_S, monitor_options=None,
+                 moe_gap=None, moe_patience_steps=MOE_PATIENCE_STEPS, learn_moe_gap=None):
         if metrics and run_dir:
             raise ValueError("give metrics or run_dir, not both")
         self.metrics = JsonlTail(metrics) if metrics else (RunDirTail(run_dir) if run_dir else None)
         self.events = JsonlTail(events) if events else None
         self.parts = JsonDirReader(parts) if parts else None
+        self.done = JsonDirReader(Path(parts).parent / "done") if parts else None   # the store's done markers
         self.part_failed = PartFailedMonitor(fail_limit)
+        self.part_overdue = PartOverdueMonitor(part_limit_s)
         self.worker_silence = WorkerSilenceMonitor(silent_s, expect_workers, run_id=run_id)
         self.router = router
         self.run_id = run_id
-        self.monitor = monitor if monitor is not None else AlarmMonitor()
+        # monitor_options: AlarmMonitor's settings (--bound, --indic-*), kept so a monitor rebuilt from the state file has
+        # them too. moe_routing counts the trainer's expert_load snapshots (#2062): with moe_gap the monitor is set now;
+        # without it the gap is learned from the first two expert_load rows, by default only for a monitor the watcher
+        # builds (a monitor passed in keeps its own settings), or as learn_moe_gap says. The gap is kept in the state.
+        self.monitor_options = dict(monitor_options or {})
+        self.monitor = monitor if monitor is not None else AlarmMonitor(**self.monitor_options)
+        self.moe_patience_steps = moe_patience_steps
+        self.moe_gap = None
+        self._moe_first = None
+        self._moe_auto = moe_gap is None and (monitor is None if learn_moe_gap is None else bool(learn_moe_gap))
+        if moe_gap is not None:
+            self._set_moe_gap(moe_gap)
         self.no_new_step = NoNewStepMonitor(stall_s, final_step)
         self.node_lost = NodeLostMonitor(lost_s)
         self.state = Path(state) if state else None
@@ -537,14 +641,18 @@ class Watcher:
                 "last_step": getattr(self.metrics, "last_step", None),
                 "attempt": getattr(self.metrics, "attempt", None),
                 "seen": self.metrics.seen_dict() if isinstance(self.metrics, RunDirTail) else {},
-                "no_new_step": {"last_step": nns.last_step, "last_time": nns.last_time, "fired": nns._fired}}
+                "no_new_step": {"last_step": nns.last_step, "last_time": nns.last_time, "fired": nns._fired},
+                # parts already paged by part_overdue: a restarted watcher re-reads every state/ file, and must not page
+                # the same part and attempt again
+                "part_overdue_fired": sorted([p, a] for p, a in self.part_overdue._fired),
+                "moe": {"gap": self.moe_gap, "first": self._moe_first}}
 
     def _load_state(self):
         try:
             st = json.loads(self.state.read_text(encoding="utf-8"))
             if not isinstance(st, dict) or st.get("schema") != STATE_SCHEMA:
                 raise ValueError("not a watcher state")
-            monitor = AlarmMonitor()
+            monitor = AlarmMonitor(**self.monitor_options)
             monitor.load_state_dict(st["monitor"])
         except FileNotFoundError:
             return
@@ -552,6 +660,13 @@ class Watcher:
             print(f"r1_rules: ignoring state file {self.state}: {exc}", file=sys.stderr)
             return
         self.monitor = monitor
+        moe = st.get("moe") or {}
+        if self.moe_gap is not None:                    # given, or learned before: the rebuilt monitor needs it again
+            self._set_moe_gap(self.moe_gap)
+        elif _step(moe.get("gap")):
+            self._set_moe_gap(_step(moe.get("gap")))
+        elif self._moe_auto and _step(moe.get("first")) is not None:
+            self._moe_first = _step(moe.get("first"))
         if isinstance(self.metrics, RunDirTail):
             self.metrics.last_step = _step(st.get("last_step"))
             self.metrics.load_seen(st.get("seen"))
@@ -559,6 +674,8 @@ class Watcher:
         self.no_new_step.last_step = _step(nns.get("last_step"))
         self.no_new_step.last_time = _finite(nns.get("last_time"))
         self.no_new_step._fired = bool(nns.get("fired")) and self.no_new_step.last_time is not None
+        fired = st.get("part_overdue_fired") or []            # absent in state files written before part_overdue
+        self.part_overdue._fired = {(p, _step(a)) for p, a in fired if isinstance(p, str)}
 
     def _save_state(self):
         tmp = self.state.with_name(self.state.name + ".tmp")
@@ -569,6 +686,21 @@ class Watcher:
         except OSError as exc:                         # never stop watching because the state cannot be saved
             print(f"r1_rules: cannot save state {self.state}: {exc}", file=sys.stderr)
 
+    def _set_moe_gap(self, gap):
+        self.moe_gap = int(gap)
+        self._moe_auto = False
+        return configure_moe(self.monitor, self.moe_gap, self.moe_patience_steps)
+
+    def _learn_moe_gap(self, step):
+        """Before the second expert_load row reaches the monitor, set moe_routing's gap to the step gap between the
+        first two, so that row continues the first one's streak."""
+        if self._moe_first is None:
+            self._moe_first = step
+        elif step > self._moe_first:
+            patience = self._set_moe_gap(step - self._moe_first)
+            print(f"r1_rules: expert_load every {self.moe_gap} steps: moe_routing needs {patience} bad snapshots in a "
+                  f"row ({self.moe_patience_steps} steps)", file=sys.stderr, flush=True)
+
     def poll(self, now=None):
         now = time.time() if now is None else now
         alarms = []
@@ -578,6 +710,8 @@ class Watcher:
                 if step is None:
                     continue
                 metrics = {k: v for k, v in row.items() if k not in ("step", "time", "run_id")}
+                if self._moe_auto and "expert_load" in metrics:
+                    self._learn_moe_gap(step)
                 alarms += self.monitor.step(step, **metrics)
                 self.no_new_step.observe({**row, "step": step}, now)
         if self.events:
@@ -586,10 +720,15 @@ class Watcher:
                 self.worker_silence.observe(rec, now)
                 alarms += self.part_failed.observe(rec)
         if self.parts:
+            for rec in self.done.read():                   # done markers first: a finished part is not overdue
+                self.part_overdue.observe(rec)
             for rec in self.parts.read():
                 alarms += self.part_failed.observe(rec)
+                alarms += self.part_overdue.observe(rec)
         alarms += self.no_new_step.check(now)
         alarms += self.node_lost.check(now, step=self.no_new_step.last_step)
+        if self.parts:
+            alarms += self.part_overdue.check(now)
         if self.events or self.worker_silence.expected:
             alarms += self.worker_silence.check(now, step=self.no_new_step.last_step)
         if self.router is not None:
@@ -667,6 +806,8 @@ def main(argv=None):
     ap.add_argument("--final-step", type=int, help="the run's last step: no_new_step stays quiet after it")
     ap.add_argument("--parts", help="a data run's state/ folder (stream_v1 state/<part>.json files)")
     ap.add_argument("--fail-limit", type=int, default=FAIL_LIMIT, help="data_part_failed: failures (default 2)")
+    ap.add_argument("--part-limit-s", type=float, default=PART_LIMIT_S,
+                    help="part_overdue: longest a part attempt may run, seconds (default 3600)")
     ap.add_argument("--silent-s", type=float, default=SILENT_S, help="worker_no_event limit, seconds (default 600)")
     ap.add_argument("--expect-workers", default="", help="comma-separated worker ids that must write events")
     ap.add_argument("--interval", type=float, default=INTERVAL_S, help="seconds between checks (default 60)")
@@ -674,7 +815,21 @@ def main(argv=None):
     ap.add_argument("--dry-run", action="store_true", help="print what each sender would send; send nothing")
     ap.add_argument("--rota", help="markdown file with the rota table (default: EVIDENCE_W5.md)")
     ap.add_argument("--no-notify", action="store_true", help="print alarms only; do not route them")
+    ap.add_argument("--moe-gap", type=int, default=None, metavar="STEPS",
+                    help="steps between expert_load rows (the trainer's --expert-load-every); default: the gap between "
+                         "the first two rows that carry it")
+    ap.add_argument("--moe-patience-steps", type=int, default=MOE_PATIENCE_STEPS, metavar="STEPS",
+                    help="moe_routing fires after this many steps of bad expert_load snapshots (default 1,000)")
+    ap.add_argument("--bound", action="append", type=parse_bound, default=None, metavar="NAME:LO:HI",
+                    help="static bound for one metric, as in alarms.py; an empty side is open; repeat once per metric")
+    ap.add_argument("--indic-target", type=float, default=None, help="indic_share target (alarms.py default 0.08)")
+    ap.add_argument("--indic-tolerance", type=float, default=None, help="indic_share tolerance (default 0.01)")
+    ap.add_argument("--indic-window", type=int, default=None, help="indic_share rolling window in batches (default 50)")
     args = ap.parse_args(argv)
+    if args.moe_gap is not None and args.moe_gap < 1:
+        ap.error("--moe-gap must be >= 1")
+    if args.moe_patience_steps < 1:
+        ap.error("--moe-patience-steps must be >= 1")
     if not (args.metrics or args.run_dir or args.events or args.parts):
         ap.error("give --metrics (or --run-dir), --events, --parts or a mix")
     if args.metrics and args.run_dir:
@@ -684,10 +839,15 @@ def main(argv=None):
     if not args.no_notify:
         import notify
         router = notify.router_from_env(dry_run=args.dry_run, rota_path=args.rota)
+    options = {k: v for k, v in dict(indic_target=args.indic_target, indic_tolerance=args.indic_tolerance,
+                                     indic_window=args.indic_window).items() if v is not None}
+    if args.bound:
+        options["bounds"] = dict(args.bound)
     w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step,
                 parts=args.parts, fail_limit=args.fail_limit, silent_s=args.silent_s,
                 expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()],
-                run_dir=args.run_dir, state=args.state)
+                run_dir=args.run_dir, state=args.state, part_limit_s=args.part_limit_s, monitor_options=options,
+                moe_gap=args.moe_gap, moe_patience_steps=args.moe_patience_steps)
     while True:
         for al in w.poll():
             print(json.dumps(al, sort_keys=True), flush=True)

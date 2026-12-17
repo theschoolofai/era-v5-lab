@@ -35,6 +35,18 @@ def test_parse_uses_the_last_run_of_an_appended_log():
     assert r["result"] == "PASS" and len(r["warnings"]) == 1
 
 
+
+def test_a_run_that_stopped_before_its_result_does_not_inherit_an_earlier_pass():
+    mark = "guard start model-Q5_K_M.gguf\n"
+    crashed = mark + "Traceback (most recent call last):\nRuntimeError: failed to load model\n"
+    r = g.parse_guard_log(mark + DEFAULT_LOG + crashed, {})
+    assert (r["result"], r["cache_diff"]) == ("FAIL", None)
+    # stopped after the cache line, before PASS: also a FAIL
+    assert g.parse_guard_log(mark + DEFAULT_LOG + mark + LINE + "\n", {})["result"] == "FAIL"
+    # marked runs: the last one is read
+    r = g.parse_guard_log(mark + FAIL_LOG + mark + WARN_LOG, WARN)
+    assert r["result"] == "PASS" and len(r["warnings"]) == 1
+
 def test_default_run_is_labelled_default_and_ships():
     guard = g.add_run(None, g.parse_guard_log(DEFAULT_LOG, {}), ["mmlu"], "t1")
     assert g.task_label(guard, "mmlu") == ("default", True)

@@ -1,4 +1,6 @@
-# G3 tokenizer card: p1536 (frozen)
+# G3 tokenizer card: p1536 (frozen) and the final dictionary (indic3)
+
+> 15 Dec: the main run reads its token ids from the **final dictionary, indic3** (`v5p-top1m-indic3-forced6-2026-12-06`, V = 1,287,967), written by **encoder v2**. Its rows 0 to 131,071 are p1536, unchanged. Section 0 below has its pins, its layout and Team 3's checks. Sections 1 to 8 describe p1536, the base layer, and stay as they were.
 
 > 15 Nov: TSAI froze p1536 (e6b93a93…a64b), replacing C3 from Gate 2 (#443). Token ids are identical and eos stays 130822. p1536 mean Indic FLORES is −24.81% (#436). The C3 sections below are kept for history.
 
@@ -16,7 +18,57 @@ Cite this card with the sha below. Every number links to the PR or file it comes
 | Base | BrahmicTokenizer-131K (`theschoolofai/BrahmicTokenizer-131K`, commit `7dfcf398`) |
 | Owners | Team 3 Tokenizer. Card: @rjvim |
 
-## 1. How to load
+## 0. The final dictionary: indic3
+
+The training shards of the main run carry indic3 ids. They are written by encoder v2 (the production encoder, run by Team 1's shard writer) from the dictionary below. p1536 (sections 1 to 8) is its first 131,072 rows.
+
+### 0.1 Pins
+
+The same values as `encoder_checks/dict_checks.py` on main (#1509), listed in `encoder_checks/README_indic3_validation.md`. Check any copy against them.
+
+| Field | Value |
+|---|---|
+| Version | `v5p-top1m-indic3-forced6-2026-12-06` |
+| dictionary_sha256 (MANIFEST digest) | `12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584` |
+| Rows (V) | 1,287,967 (ids 0 to 1,287,966). The output head pads to 1,288,064 |
+| EOS | 130,822, the same id as p1536 |
+| Encoder v2 binary (Linux x86_64) | `f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44` |
+| Plain byte table | `byte_table_lengths.u8` `41559201…`, `byte_table_bytes.bin` `fec73056…`, `byte_table_offsets.u32` `b3c8fc19…` |
+| Golden ids (`golden_in.jsonl`, EOS off) | `5aeabfd2528340985b087838253fea76e52a5a604ecb9406e18255fb4e628b98` |
+| Recipe | #1510 (open): builder, packaging, the Rust encoder source and golden tests |
+| Files | not in the repo. TSAI shares the archive (dictionary, byte table, encoder v2) by a signed link that expires; ask TSAI for a fresh one. Check it with its `BUNDLE_SHA256SUMS.txt` and `dictionary/SHA256SUMS` |
+
+### 0.2 Layout
+
+| Ids | Rows | What |
+|---|---:|---|
+| 0 to 131,071 | 131,072 | p1536, unchanged: EOS 130,822 and the 356 specials keep their ids (check D3) |
+| 131,072 to 1,131,071 | 1,000,000 | dictionary units, each 1 to 32 bytes (check D6) |
+| 1,131,072 to 1,131,083 | 12 | the forced rows, in a fixed order (check D7) |
+| 1,131,084 to 1,287,966 | 156,883 | extra Indic rows per script, as `variant_rule.json`: Devanagari 40,000, Bengali/Assamese 20,000, Gurmukhi 13,742, Gujarati 13,606, Odia 15,022, Tamil 13,517, Telugu 14,607, Kannada 14,506, Malayalam 11,883 (check D8) |
+
+Things to know:
+- **Duplicate rows.** 85,488 ids repeat the bytes of an earlier row, so the dictionary has 1,202,479 distinct row strings (check D10; the list is `duplicate_rows.tsv` in #1510). A Hugging Face `tokenizer.json` of the dictionary can hold each string once only.
+- **Encode with encoder v2.** Text encoded with an HF `tokenizer.json` does not give the ids encoder v2 writes above p1536. Tools that score text by its ids must refuse a tokenizer above 131,072 ids or take encoder v2's ids (Team 9 since #1945; Team 12's `quantize_eval.py` in #2066).
+- **Byte table.** The plain byte table (lengths, bytes, offsets) has the same rows as the dictionary (check D5). Read it, not a pickle.
+
+### 0.3 Team 3's checks: all PASS
+
+| Check | Result | PR |
+|---|---|---|
+| Pins in `dict_checks.py`: version, digest, encoder v2, V, forced and extra rows, byte table | merged | #1509 |
+| `dict_checks.py` on the released archive with encoder v2: D1 to D10, E1, E3 to E6 | PASS, 0 failed (`encoder_checks/results_dict_indic3_encoder.md`) | #1707 |
+| The same with sample-1pct: encoder v2 round trip per pack (E1) | PASS (`encoder_checks/results_dict_indic3_sample1pct.md`) | #1722 |
+| Release validation: checksums, dictionary, encoder and corpus checks in one run | PASS, 0 failed (`encoder_checks/results_indic3_release_validation.md`) | #1753 |
+| What to do when the encode step breaks during the run | runbook (`RUN_BREAKDOWN.md`) | #1855 |
+
+Not yet: the held-out round-trip checks C2/C3 need sample v0, which is private (#1753, section 7). The rechecks on the main run's own shards follow when the main run writes them.
+
+### 0.4 Unigram counts
+
+`counts/` holds p1536's counts (131,072 ids), for the KAS log-prior. The final dictionary's counts file is made by Team 4's `teams/04-ke2/src/unigram_counts.py` (#2012) in the same format, once TSAI names the shards to count (#1989).
+
+## 1. How to load (p1536)
 
 ```python
 import hashlib
@@ -179,3 +231,4 @@ No outside tokenizer passes the bar: every one that beats C3 on Indic (Gemma-4, 
 | C3 sample-v0 | `15468e66…ddc3` | o200k swap + slots_v2 + normalizer v1, retrained on sample v0 | #195, #340 |
 | p1536 (frozen) | `e6b93a93…a64b` | pruned o200k candidate, same ids as C3 | #414, #436 |
 | Special-token roles | (config only, ids unchanged) | eos 130822, bos, pad, unk | #407 |
+| indic3 (final dictionary) | dictionary_sha256 `12940dda…9584` | 1,287,967 rows: p1536 + 1,000,000 units + 12 forced + 156,883 extra Indic rows; encoder v2 `f88045b1…1b44` (section 0) | #1510, #1509 |

@@ -29,6 +29,8 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import codecs
+import csv
 import hashlib
 import http.client
 import io
@@ -527,14 +529,37 @@ def sharegpt_think(row: dict) -> list[dict]:
     return messages
 
 
+_OCR2_LOOKUP = None   # (path, ocr2_questions module, loaded Questions)
+
+
+def _ocr2_lookup():
+    """The question lookup built by ocr2_questions.py, named by $G10_OCR2_QUESTIONS; None when the variable is not set."""
+    global _OCR2_LOOKUP
+    path = os.environ.get("G10_OCR2_QUESTIONS")
+    if not path:
+        return None
+    if _OCR2_LOOKUP is None or _OCR2_LOOKUP[0] != path:
+        module = _load("g10_ocr2_questions", Path(__file__).resolve().parent / "ocr2_questions.py")
+        _OCR2_LOOKUP = (path, module, module.Questions.load(path))
+    return _OCR2_LOOKUP
+
+
 def opencodereasoning_2(row: dict) -> list[dict]:
-    # Most questions are withheld upstream and stored as "-"; without the question there is no prompt.
-    if row["question"].strip() in ("", "-"):
-        raise Skip("question is withheld upstream (stored as '-')")
+    # The Hub copy stores every question as "-". With the lookup the question is rejoined from its source set and the row is refused when
+    # its platform or difficulty differs from the source row (see ocr2_questions.py); without it there is no prompt.
+    question = row["question"]
+    if question.strip() in ("", "-"):
+        lookup = _ocr2_lookup()
+        if lookup is None:
+            raise Skip("question is withheld upstream (stored as '-')")
+        try:
+            question = lookup[2].question_for(row)
+        except lookup[1].Mismatch as exc:
+            raise Skip(f"question rejoin refused: {exc}") from None
     hit = _THINK.fullmatch(row["r1_generation"])
     if not hit:
         raise Skip("generation does not start with one <think>...</think> block")
-    return [{"role": "user", "content": row["question"]},
+    return [{"role": "user", "content": question},
             {"role": "assistant", "think": hit[1].strip(), "content": hit[2]}]
 
 
@@ -833,7 +858,723 @@ def swe_hero_license_ok(row: dict) -> bool:
     return row.get("license") in SWE_HERO_LICENCES
 
 
+# --- core code adapters (16 Dec 2026) ---------------------------------------------------------------------------------------------
+
+_PERMISSIVE_ROW_LICENCES = frozenset({"mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "cc-by-4.0"})
+
+
+def _pair(user, assistant, what: str = "row") -> list[dict]:
+    if not isinstance(user, str) or not user.strip():
+        raise Skip(f"{what}: empty prompt")
+    if not isinstance(assistant, str) or not assistant.strip():
+        raise Skip(f"{what}: empty answer")
+    return [{"role": "user", "content": user}, {"role": "assistant", "content": assistant}]
+
+
+def codefeedback(row: dict) -> list[dict]:
+    """CodeFeedback-Filtered-Instruction: query -> answer."""
+    return _pair(row.get("query"), row.get("answer"))
+
+
+def magicoder_oss(row: dict) -> list[dict]:
+    """Magicoder-OSS-Instruct-75K: problem -> solution. The seed snippet and the generator fingerprint are not part of the chat."""
+    return _pair(row.get("problem"), row.get("solution"))
+
+
+def self_oss_instruct(row: dict) -> list[dict]:
+    """self-oss-instruct-sc2-exec-filter-50k: instruction -> response. `prompt` is the generator's meta prompt and is not used."""
+    return _pair(row.get("instruction"), row.get("response"))
+
+
+def swe_fixer(row: dict) -> list[dict]:
+    """SWE-Fixer-Train-110K has no chat: it holds the issue and the merged patch. One turn pair is built from them: the user turn names the
+    repository and gives the issue text; the assistant turn is the gold patch as a diff block. Hints and the test patch are not used."""
+    patch = row.get("patch")
+    if not isinstance(patch, str) or not patch.strip():
+        raise Skip("no patch")
+    issue = row.get("problem_statement")
+    if not isinstance(issue, str) or not issue.strip():
+        raise Skip("no issue text")
+    if "```" in patch:
+        raise Skip("patch holds a code fence")
+    return _pair(f"Repository: {row.get('repo')}\n\nResolve the following issue by writing a patch.\n\n{issue.strip()}", f"```diff\n{patch.rstrip()}\n```")
+
+
+def afm_codeagent(row: dict) -> list[dict]:
+    """AFM-CodeAgent-SFT: instruction (+ optional input) -> output. `history` holds earlier [user, assistant] pairs when present."""
+    def brackets(text):
+        # The format is written with <think>...</think> inside the answer (every row), and the chat format refuses the literal tags in content, so they are
+        # written with square brackets, as think_tag_messages does for the Cascade prompts. The other tags (plan, code, observation, reflection, answer) stay.
+        return text.replace("</think>", "[/think]").replace("<think>", "[think]") if isinstance(text, str) else text
+
+    messages = []
+    for pair in row.get("history") or []:
+        if not (isinstance(pair, (list, tuple)) and len(pair) == 2 and all(isinstance(x, str) for x in pair)):
+            raise Skip("history is not a list of [user, assistant] pairs")
+        messages += _pair(brackets(pair[0]), brackets(pair[1]), "history")
+    prompt = row.get("instruction") or ""
+    if row.get("input"):
+        prompt = f"{prompt}\n\n{row['input']}"
+    return messages + _pair(brackets(prompt), brackets(row.get("output")))
+
+
+def rstar_seed_sft_ok(row: dict) -> bool:
+    """Same rule as adapters/post_adapters.rstar_seed_sft_positive: the solution was verified and passed."""
+    return row.get("verified") is True and row.get("is_passed") is True
+
+
+def rstar_seed_sft(row: dict) -> list[dict]:
+    """rStar-Coder seed_sft: the response is one reasoning text that ends the thought with </think> (no opening tag) and then gives the answer."""
+    question = row.get("question")
+    if not isinstance(question, str) or not question.strip():
+        raise Skip("empty question")
+    if row.get("starter_code"):
+        question = f"{question.rstrip()}\n\nStarter code:\n```python\n{row['starter_code'].rstrip()}\n```"
+    response = row.get("response") or ""
+    if response.count("</think>") != 1 or "<think>" in response:
+        raise Skip("response does not hold exactly one closing </think>")
+    thought, answer = response.split("</think>")
+    if not thought.strip() or not answer.strip():
+        raise Skip("empty thought or empty answer")
+    return [{"role": "user", "content": question}, {"role": "assistant", "think": thought.strip(), "content": answer.strip()}]
+
+
+def open_swe_traces(row: dict) -> list[dict]:
+    """open-swe-traces: Nemotron-style messages (reasoning_content, tool_calls, tool results) plus a `tools` column whose items are JSON strings."""
+    tools = []
+    for t in row.get("tools") or []:
+        try:
+            tools.append(json.loads(t) if isinstance(t, str) else t)
+        except ValueError:
+            raise Skip("a tool schema is not JSON") from None
+    return nemotron_chat({**row, "tools": tools})
+
+
+def open_swe_traces_ok(row: dict) -> bool:
+    """Resolved trajectories only, from repositories under MIT, Apache-2.0 or BSD (the `license` column)."""
+    return row.get("resolved") in (1, True) and row.get("license") in SWE_HERO_LICENCES
+
+
+def nemotron_swe_v3(row: dict) -> list[dict]:
+    """Nemotron-SFT-SWE-v3: like nemotron_chat, but each assistant turn holds `tool_calls` as a JSON string of OpenAI-style calls."""
+    messages = []
+    for m in row.get("messages") or []:
+        m = dict(m)
+        calls = m.get("tool_calls")
+        if isinstance(calls, str):
+            try:
+                calls = json.loads(calls)
+            except ValueError:
+                raise Skip("tool_calls is not JSON") from None
+            if not isinstance(calls, list) or not all(isinstance(c, dict) and isinstance(c.get("function"), dict) for c in calls):
+                raise Skip("tool_calls is not a list of calls")
+        m["tool_calls"] = calls
+        messages.append(m)
+    return nemotron_chat({**row, "messages": messages})
+
+
+def nemotron_swe_v3_ok(row: dict) -> bool:
+    return str(row.get("license") or "").lower() in _PERMISSIVE_ROW_LICENCES
+
+
+def swe_smith_trajectories(row: dict) -> list[dict]:
+    """SWE-smith-trajectories: `messages` is a JSON string of system, user and assistant turns (tool results come back as user turns)."""
+    try:
+        raw = json.loads(row["messages"]) if isinstance(row.get("messages"), str) else row.get("messages")
+    except ValueError:
+        raise Skip("messages is not JSON") from None
+    if not isinstance(raw, list) or not raw:
+        raise Skip("no messages")
+    out = [{"role": m["role"], "content": _text(m.get("content"))} for m in raw]
+    if out[-1]["role"] != "assistant":
+        raise Skip("trajectory does not end with an assistant turn")
+    return out
+
+
+def swe_smith_resolved(row: dict) -> bool:
+    return row.get("resolved") is True
+
+
+def swe_gym_openhands(row: dict) -> list[dict]:
+    """SWE-Gym OpenHands SFT: system, user and assistant turns with the tool call written as text (<function=...>) in the assistant turn and the
+    result in the next user turn."""
+    raw = row.get("messages")
+    if not isinstance(raw, list) or not raw:
+        raise Skip("no messages")
+    out = [{"role": m["role"], "content": _text(m.get("content"))} for m in raw]
+    if out[-1]["role"] != "assistant":
+        raise Skip("trajectory does not end with an assistant turn")
+    return out
+
+
+def conversations_roles(row: dict) -> list[dict]:
+    """Conversational Indic sets (oss-codes): `conversations` is a list of {role, content} that starts with the user and alternates."""
+    conv = row.get("conversations")
+    if not isinstance(conv, list) or len(conv) < 2:
+        raise Skip("fewer than two turns")
+    out = []
+    for i, m in enumerate(conv):
+        if m.get("role") != ("user" if i % 2 == 0 else "assistant") or not isinstance(m.get("content"), str) or not m["content"].strip():
+            raise Skip("turns do not alternate user and assistant, or a turn is empty")
+        out.append({"role": m["role"], "content": m["content"]})
+    if out[-1]["role"] != "assistant":
+        raise Skip("conversation does not end with an assistant turn")
+    return out
+
+
 # set id -> (adapter, source id field, Hugging Face config/split, row selection or None, selection note)
+def think_inline_chat(row: dict) -> list[dict]:
+    """Nemotron-Post-Training-Dataset-v1: the reasoning sits inside the assistant content as one leading <think>...</think> block (no reasoning_content field), and
+    the tool split also has tool_calls. The block is moved to the think field first, then nemotron_chat does the rest. Square brackets replace a literal tag in user text."""
+    fixed = []
+    for m in row["messages"]:
+        m = dict(m)
+        text = m.get("content")
+        if isinstance(text, str):
+            if m.get("role") == "assistant":
+                hit = _THINK.fullmatch(text)
+                if hit and hit[1].strip():
+                    m["reasoning_content"], m["content"] = hit[1].strip(), hit[2].strip()
+            else:
+                m["content"] = text.replace("</think>", "[/think]").replace("<think>", "[think]")
+        fixed.append(m)
+    return nemotron_chat({**row, "messages": fixed})
+
+
+
+def toolmind(row: dict) -> list[dict]:
+    """Nanbeige/ToolMind: `conversations` (role, content, optional tool_calls with a function dict, tool turns) and a `tools` list. An assistant turn may start with a
+    <think> block; think_inline_chat moves it to the think field and writes the tools into the system turn."""
+    conv = row.get("conversations")
+    if not isinstance(conv, list) or len(conv) < 2:
+        raise Skip("no conversation")
+    return think_inline_chat({"messages": conv, "tools": row.get("tools")})
+
+
+
+def openorca(row: dict) -> list[dict]:
+    """Open-Orca/OpenOrca: optional `system_prompt`, `question`, `response` (plain text)."""
+    q, r = row.get("question"), row.get("response")
+    if not isinstance(q, str) or not q.strip() or not isinstance(r, str) or not r.strip():
+        raise Skip("empty question or response")
+    out = [{"role": "system", "content": row["system_prompt"]}] if (row.get("system_prompt") or "").strip() else []
+    return out + [{"role": "user", "content": q}, {"role": "assistant", "content": r}]
+
+
+
+_PLAIN_TAGS = ("<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>")
+
+
+def bracket_plain_tags(row: dict) -> dict:
+    """smolagents traces write tool calls as plain text <tool_call>...</tool_call> in the content; the chat format refuses literal tags, so the tag names are written with
+    square brackets. The text between the tags is unchanged."""
+    out = []
+    for m in row["messages"]:
+        m = dict(m)
+        if isinstance(m.get("content"), str):
+            for tag in _PLAIN_TAGS:
+                m["content"] = m["content"].replace(tag, "[" + tag.strip("<>") + "]")
+        out.append(m)
+    return {**row, "messages": out}
+
+
+def smolagents_traces(row: dict) -> list[dict]:
+    return think_inline_chat(bracket_plain_tags(row))
+
+
+
+def claude_code_sessions(row: dict) -> list[dict]:
+    """One Claude Code session per row, already assembled by claude_sessions.py from a scrubbed local copy (G10_LOCAL_ROOT/<dataset>/sessions.jsonl)."""
+    if not isinstance(row.get("messages"), list) or len(row["messages"]) < 2:
+        raise Skip("no messages")
+    return nemotron_chat(row)
+
+
+
+def flan_pair(row: dict) -> list[dict]:
+    """Open-Orca/FLAN: `inputs` is the full prompt, `targets` the answer. Task-formatted instruction data (short answers)."""
+    q, a = row.get("inputs"), row.get("targets")
+    if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+        raise Skip("empty inputs or targets")
+    return [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+
+
+
+# --- D2 sources found on the Hub on 16 Dec 2026 --------------------------------------------------------------------------------------------
+def glaive_reasoning(row: dict) -> list[dict]:
+    """glaiveai/reasoning-v1-20m: `prompt` and a `response` that opens with one <think>...</think> block."""
+    prompt, response = row.get("prompt"), row.get("response")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Skip("empty prompt")
+    hit = _THINK.fullmatch(response or "")
+    if not hit or not hit[1].strip() or not hit[2].strip():
+        raise Skip("response is not one <think> block followed by an answer")
+    return [{"role": "user", "content": prompt}, {"role": "assistant", "think": hit[1].strip(), "content": hit[2].strip()}]
+
+
+def messages_plain(row: dict) -> list[dict]:
+    """Rows whose `messages` are plain role/content turns (tulu-3, SWE-ZERO-12M). Empty system turns are dropped."""
+    raw = row.get("messages")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise Skip("no messages")
+    out = []
+    for m in raw:
+        role, content = m.get("role"), _text(m.get("content"))
+        if role not in ("system", "user", "assistant"):
+            raise Skip(f"role {role!r}")
+        if role == "system" and not content.strip():
+            continue
+        if not content.strip():
+            raise Skip("an empty turn")
+        out.append({"role": role, "content": content})
+    if not out or out[-1]["role"] != "assistant":
+        raise Skip("conversation does not end with an assistant turn")
+    return out
+
+
+def swe_zero_12m_ok(row: dict) -> bool:
+    """AlienKevin/SWE-ZERO-12M: the agent finished by submitting; incomplete runs are left out."""
+    return str(row.get("exit_status") or "").strip().lower() == "submitted"
+
+
+
+# --- chat, reasoning and agent sources, batch B (16 Dec 2026) -------------------------------------------------------------------------------
+_CHAT_ROLE = {"human": "user", "user": "user", "gpt": "assistant", "assistant": "assistant", "ai": "assistant", "system": "system", "tool": "tool", "function": "tool"}
+_MARKER_TAGS = ("<think>", "</think>", "<tool_call>", "</tool_call>", "<tool_response>", "</tool_response>")
+
+
+def bracket_markers(text: str) -> str:
+    """Plain-text chat tags in content are written with square brackets: the chat format refuses a literal <think> or <tool_call> (prepare_row)."""
+    for tag in _MARKER_TAGS:
+        if tag in text:
+            text = text.replace(tag, "[" + tag.strip("<>") + "]")
+    return text
+
+
+def reasoning_turn(text: str, require_think: bool, allow_empty_think: bool = False) -> dict:
+    """One assistant turn whose reasoning is a leading <think>...</think> block. An unclosed block is refused (cut-off reasoning). An empty block
+    is refused when reasoning is required, unless `allow_empty_think` (a reply that needs no reasoning, such as a safety refusal): the reply is then kept without a think field."""
+    hit = _THINK.fullmatch(text)
+    if hit and hit[1].strip():
+        return {"role": "assistant", "think": bracket_markers(hit[1].strip()), "content": bracket_markers(hit[2].strip())}
+    if "<think>" in text and "</think>" not in text:
+        raise Skip("reasoning is not closed (no </think>)")
+    if hit and allow_empty_think and hit[2].strip():
+        return {"role": "assistant", "content": bracket_markers(hit[2].strip())}
+    if require_think:
+        raise Skip("empty <think> block" if hit else "assistant turn has no <think> block")
+    return {"role": "assistant", "content": bracket_markers(text)}
+
+
+def role_turns(raw, role_key: str = "from", value_key: str = "value", think: bool = False, require_think: bool = False) -> list[dict]:
+    """A list of role/text turns as chat messages: roles mapped, plain tags bracketed, empty system turns dropped. An empty user or assistant turn is
+    refused (a withheld prompt or a cut-off row). With `think`, an assistant turn's leading <think> block becomes its think field."""
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise Skip("fewer than two turns")
+    out = []
+    for t in raw:
+        role = _CHAT_ROLE.get(t.get(role_key))
+        if role is None:
+            raise Skip(f"role {t.get(role_key)!r}")
+        text = _text(t.get(value_key))
+        if role == "system" and not text.strip():
+            continue
+        if role != "tool" and not text.strip():
+            raise Skip("an empty turn")
+        out.append(reasoning_turn(text, require_think) if role == "assistant" and think else {"role": role, "content": bracket_markers(text)})
+    rest = [m for m in out if m["role"] != "system"]
+    if not rest or rest[0]["role"] != "user":
+        raise Skip("conversation does not start with a user turn")
+    if out[-1]["role"] != "assistant":
+        raise Skip("conversation does not end with an assistant turn")
+    return out
+
+
+def sharegpt_chat(row: dict) -> list[dict]:
+    """`conversations` of from/value turns (OpenHermes-2.5, WizardLM evol-instruct V2, The-Tome, Magpie, hermes-function-calling-v1)."""
+    return role_turns(row.get("conversations"))
+
+
+def capybara(row: dict) -> list[dict]:
+    """LDJnr/Capybara: `conversation` is a list of {input, output} exchanges."""
+    pairs = row.get("conversation")
+    if not isinstance(pairs, list) or not pairs:
+        raise Skip("no conversation")
+    turns = []
+    for p in pairs:
+        turns += [{"role": "user", "value": p.get("input")}, {"role": "assistant", "value": p.get("output")}]
+    return role_turns(turns, "role", "value")
+
+
+def openthoughts2(row: dict) -> list[dict]:
+    """open-thoughts/OpenThoughts2-1M: `conversations` of from/value turns (user, assistant); the assistant opens with one <think> block."""
+    messages = role_turns(row.get("conversations"), think=True, require_think=True)
+    return messages
+
+
+def messages_think(row: dict) -> list[dict]:
+    """`messages` of role/content turns whose assistant turns open with one <think> block (open-r1 Mixture-of-Thoughts, SYNTHETIC-2 SFT)."""
+    return role_turns(row.get("messages"), "role", "content", think=True, require_think=True)
+
+
+def synthetic2_verified(row: dict) -> bool:
+    """PrimeIntellect/SYNTHETIC-2-SFT-verified: keep rows whose verifier reward is 1."""
+    return float(row.get("reward") or 0) >= 1.0
+
+
+def synthetic1(row: dict) -> list[dict]:
+    """PrimeIntellect/SYNTHETIC-1: `prompt` and `llm_response` (one <think> block then the answer)."""
+    prompt, response = row.get("prompt"), row.get("llm_response")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Skip("empty prompt")
+    return [{"role": "user", "content": bracket_markers(prompt.strip())}, reasoning_turn(response or "", True)]
+
+
+def synthetic1_verified(row: dict) -> bool:
+    """SYNTHETIC-1: keep responses the task verifier scored 1."""
+    return float(row.get("score") or 0) >= 1.0
+
+
+def llama_nemotron(row: dict) -> list[dict]:
+    """nvidia/Llama-Nemotron-Post-Training-Dataset (SFT files): `input` is a list of role/content turns, `output` the reply and `system_prompt` the
+    thinking switch ("detailed thinking on" or "off"), which is kept as the system turn. With reasoning on, the output opens with one <think> block."""
+    turns = row.get("input")
+    if not isinstance(turns, list) or not turns:
+        raise Skip("no input turns")
+    out = []
+    system = (row.get("system_prompt") or "").strip()
+    if system:
+        out.append({"role": "system", "content": system})
+    for t in turns:
+        role = _CHAT_ROLE.get(t.get("role"))
+        text = _text(t.get("content"))
+        if role not in ("user", "assistant", "system") or not text.strip():
+            raise Skip("an empty or unknown input turn")
+        out.append({"role": role, "content": bracket_markers(text)})
+    reply = row.get("output")
+    if not isinstance(reply, str) or not reply.strip():
+        raise Skip("empty output")
+    out.append(reasoning_turn(reply, row.get("reasoning") == "on", allow_empty_think=True))
+    return out
+
+
+def nemotron_ptd_v2(row: dict) -> list[dict]:
+    """Nemotron-Post-Training-Dataset-v2: system / user / assistant turns. Every assistant reply starts with a <think> block: reasoning "on" rows hold the
+    reasoning, reasoning "off" rows hold an empty block that is dropped (the reply is kept without a think field). An empty user turn (a withheld prompt)
+    is refused, an empty system turn is dropped, plain tags in any turn are bracketed."""
+    raw = row.get("messages")
+    if not isinstance(raw, list) or len(raw) < 2:
+        raise Skip("fewer than two turns")
+    on = row.get("reasoning") == "on"
+    out = []
+    for t in raw:
+        role, text = t.get("role"), _text(t.get("content"))
+        if role == "system":
+            if text.strip():
+                out.append({"role": "system", "content": bracket_markers(text)})
+        elif role == "user":
+            if not text.strip():
+                raise Skip("empty user turn (a withheld prompt)")
+            out.append({"role": "user", "content": bracket_markers(text)})
+        elif role == "assistant":
+            if not text.strip():
+                raise Skip("assistant turn is empty")
+            out.append(reasoning_turn(text, on, allow_empty_think=not on))
+        else:
+            raise Skip(f"role {role!r}")
+    return out
+
+
+def wildguardmix_chat(row: dict) -> list[dict]:
+    """allenai/wildguardmix train: `prompt`, `response` (empty for the prompt-only rows), `adversarial`, and GPT-4 labels prompt_harm_label, response_harm_label,
+    response_refusal_label. A prompt with no response, and a response labelled harmful, are skipped: safety SFT teaches the refusal or the safe answer."""
+    prompt, reply = row.get("prompt"), row.get("response")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise Skip("empty prompt")
+    if not isinstance(reply, str) or not reply.strip():
+        raise Skip("no response (a prompt-only row)")
+    if row.get("response_harm_label") == "harmful":
+        raise Skip("response labelled harmful")
+    return [{"role": "user", "content": bracket_markers(prompt)}, {"role": "assistant", "content": bracket_markers(reply)}]
+
+
+def wildjailbreak_chat(row: dict) -> list[dict]:
+    """allenai/wildjailbreak train.tsv: `vanilla` (the plain request), `adversarial` (the jailbreak wording, empty for the vanilla rows), `completion` (a refusal for
+    harmful requests, a helpful answer for benign ones) and `data_type`. The prompt is the adversarial text when there is one."""
+    prompt = (row.get("adversarial") or "").strip() or (row.get("vanilla") or "").strip()
+    reply = row.get("completion")
+    if not prompt:
+        raise Skip("empty prompt")
+    if not isinstance(reply, str) or not reply.strip():
+        raise Skip("empty completion")
+    return [{"role": "user", "content": bracket_markers(prompt)}, {"role": "assistant", "content": bracket_markers(reply)}]
+
+
+def problem_answer(row: dict) -> list[dict]:
+    """SynthLabsAI/Big-Math-RL-Verified: `problem` and a closed-form `answer`, no worked solution (an RL set). The reply is the answer alone."""
+    q, a = row.get("problem"), row.get("answer")
+    if not isinstance(q, str) or not q.strip() or a is None or not str(a).strip():
+        raise Skip("empty problem or answer")
+    return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(str(a))}]
+
+
+def problem_solution(row: dict) -> list[dict]:
+    """EleutherAI/hendrycks_math: `problem` and a worked `solution` that ends in a boxed answer. Train files only; the test files are held out."""
+    q, a = row.get("problem"), row.get("solution")
+    if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+        raise Skip("empty problem or solution")
+    return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(a)}]
+
+
+def _qa_pair(question_key: str, answer_key: str):
+    """An adapter for rows that hold one question field and one answer field."""
+    def adapter(row: dict) -> list[dict]:
+        q, a = row.get(question_key), row.get(answer_key)
+        if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+            raise Skip(f"empty {question_key} or {answer_key}")
+        return [{"role": "user", "content": bracket_markers(q.strip())}, {"role": "assistant", "content": bracket_markers(a.strip())}]
+    adapter.__name__ = f"qa_{question_key}_{answer_key}".lower()
+    return adapter
+
+
+question_answer_caps = _qa_pair("Question", "Answer")           # Aryabhatta-Orca-Maths-Hindi
+problem_generated_solution = _qa_pair("problem", "generated_solution")  # OpenMathInstruct-2
+instruction_response = _qa_pair("instruction", "response")      # UltraInteract_sft
+question_r1_solution = _qa_pair("question", "r1_solution_1")    # DeepMath-103K
+enhanced_prompt_completion = _qa_pair("enhanced_prompt", "enhanced_completion")  # Telugu-MultiTask-Instruct-77K
+question_answer = _qa_pair("question", "answer")                # GSM8K-Tamil
+
+
+def instruction_input_output(row: dict) -> list[dict]:
+    """Alpaca-style rows (tamil-open-instruct): `instruction`, an optional `input`, and `output`."""
+    ins, inp, out = row.get("instruction"), row.get("input"), row.get("output")
+    if not isinstance(ins, str) or not ins.strip() or not isinstance(out, str) or not out.strip():
+        raise Skip("empty instruction or output")
+    prompt = ins.strip() + ("\n\n" + inp.strip() if isinstance(inp, str) and inp.strip() else "")
+    return [{"role": "user", "content": bracket_markers(prompt)}, {"role": "assistant", "content": bracket_markers(out.strip())}]
+
+
+def s1k_think(row: dict) -> list[dict]:
+    """simplescaling/s1K-1.1: the question, then the DeepSeek-R1 reasoning trace (think) and attempt (reply)."""
+    q, trace, attempt = row.get("question"), row.get("deepseek_thinking_trajectory"), row.get("deepseek_attempt")
+    if not isinstance(q, str) or not q.strip():
+        raise Skip("empty question")
+    if not isinstance(trace, str) or not trace.strip() or not isinstance(attempt, str) or not attempt.strip():
+        raise Skip("empty reasoning trace or attempt")
+    return [{"role": "user", "content": bracket_markers(q.strip())}, reasoning_turn(f"<think>\n{trace.strip()}\n</think>\n\n{attempt.strip()}", True)]
+
+
+def hermes_think_chat(row: dict) -> list[dict]:
+    """hermes_reasoning_tool_use: `conversations` of from/value turns, the gpt turns open with one <think> block."""
+    return role_turns(row.get("conversations"), think=True, require_think=True)
+
+
+def not_wildchat(row: dict) -> bool:
+    """Dolci-Think-SFT: drop the rows whose `source` is WildChat (real user conversations, not used)."""
+    return "wildchat" not in str(row.get("source", "")).lower()
+
+
+def generalthought(row: dict) -> list[dict]:
+    """GeneralReasoning/GeneralThought-430K: `question`, the reasoning trace `model_reasoning` (think) and the answer `model_answer`."""
+    q, trace, ans = row.get("question"), row.get("model_reasoning"), row.get("model_answer")
+    if not isinstance(q, str) or not q.strip():
+        raise Skip("empty question")
+    if not isinstance(trace, str) or not trace.strip() or not isinstance(ans, str) or not ans.strip():
+        raise Skip("empty reasoning trace or answer")
+    return [{"role": "user", "content": bracket_markers(q.strip())}, reasoning_turn(f"<think>\n{trace.strip()}\n</think>\n\n{ans.strip()}", True)]
+
+
+def numinamath_15_valid(row: dict) -> bool:
+    """NuminaMath-1.5: keep rows whose problem and solution are both marked valid."""
+    return row.get("problem_is_valid") == "Yes" and row.get("solution_is_valid") == "Yes"
+
+
+def afm_webagent_sft(row: dict) -> list[dict]:
+    """PersonalAILab/AFM-WebAgent-SFT-Dataset: `instruction` (the agent rules, as the system turn), `input` (the question) and `output` (the agent trace)."""
+    ins, q, out = row.get("instruction"), row.get("input"), row.get("output")
+    if not isinstance(q, str) or not q.strip() or not isinstance(out, str) or not out.strip():
+        raise Skip("empty input or output")
+    msgs = [{"role": "system", "content": bracket_markers(ins.strip())}] if isinstance(ins, str) and ins.strip() else []
+    return msgs + [{"role": "user", "content": bracket_markers(q.strip())}, {"role": "assistant", "content": bracket_markers(out.strip())}]
+
+
+def aya_inputs_targets(row: dict) -> list[dict]:
+    """Cognitive-Lab/Aya_Tamil: `inputs` (the prompt) and `targets` (the completion), with `split` train or test; only the train rows are used."""
+    q, a = row.get("inputs"), row.get("targets")
+    if not isinstance(q, str) or not q.strip() or not isinstance(a, str) or not a.strip():
+        raise Skip("empty inputs or targets")
+    return [{"role": "user", "content": bracket_markers(q)}, {"role": "assistant", "content": bracket_markers(a)}]
+
+
+def legoflow_swe(row: dict) -> list[dict]:
+    """Lego-X/LegoFlow-SWE trajectories: `messages` (with reasoning_content, tool_calls whose arguments are JSON strings, tool turns) and `tools`."""
+    fixed = []
+    for m in row["messages"]:
+        m = dict(m)
+        if isinstance(m.get("content"), str):
+            m["content"] = bracket_markers(m["content"])
+        fixed.append(m)
+    return nemotron_chat({**row, "messages": fixed})
+
+
+def legoflow_reward_one(row: dict) -> bool:
+    """LegoFlow-SWE: keep rollouts the verifier passed (reward 1); the file also holds failed and unscored runs."""
+    return row.get("reward") == 1
+
+
+_HERMES_CALL = re.compile(r"<tool_call>\s*(.*?)\s*</tool_call>", re.S)
+_HERMES_RESPONSE = re.compile(r"<tool_response>\s*(.*?)\s*</tool_response>", re.S)
+
+
+def _hermes_call(block: str) -> dict | None:
+    """One <tool_call> body, {"name": ..., "arguments": {...}} as JSON or as a Python dict literal (the glaive-5k file), as a structured call."""
+    import ast
+
+    for parse in (json.loads, ast.literal_eval):
+        try:
+            obj = parse(block)
+        except (ValueError, SyntaxError):
+            continue
+        if isinstance(obj, dict) and isinstance(obj.get("name"), str) and obj["name"] and isinstance(obj.get("arguments", {}), (dict, str)):
+            return {"function": {"name": obj["name"], "arguments": obj.get("arguments", {})}}
+    return None
+
+
+def hermes_function_calling(row: dict) -> list[dict]:
+    """NousResearch/hermes-function-calling-v1: sharegpt turns where an assistant turn holds <tool_call>{json}</tool_call> blocks and the tool turn
+    holds one <tool_response> block per call. Blocks that parse become structured tool calls with ids and results that name their call; a turn that
+    does not parse stays text with its tags in brackets."""
+    turns = role_turns(row.get("conversations"))        # roles, empty turns and the end of the chat are checked here; tags are bracketed
+    raw = [t for t in row["conversations"] if _CHAT_ROLE.get(t.get("from")) != "system" or _text(t.get("value")).strip()]
+    out, pending, made = [], [], 0
+    for message, source in zip(turns, raw):
+        text = _text(source.get("value"))
+        if message["role"] == "assistant" and "<tool_call>" in text:
+            blocks = _HERMES_CALL.findall(text)
+            calls = [_hermes_call(b) for b in blocks]
+            if blocks and all(calls) and text.count("<tool_call>") == len(blocks):
+                for call in calls:
+                    made += 1
+                    call["id"] = f"call_{made}"
+                pending = [c["id"] for c in calls]
+                out.append({"role": "assistant", "content": bracket_markers(_HERMES_CALL.sub("", text).strip()), "tool_calls": calls})
+                continue
+        if message["role"] == "tool" and pending and "<tool_response>" in text:
+            results = _HERMES_RESPONSE.findall(text)
+            if len(results) == len(pending) and text.count("<tool_response>") == len(results):
+                out += [{"role": "tool", "content": r, "tool_call_id": pid} for r, pid in zip(results, pending)]
+                pending = []
+                continue
+        pending = []
+        out.append(message)
+    return out
+
+
+_GLAIVE_TURN = re.compile(r"(?:^|\n\n+)(USER|ASSISTANT|FUNCTION RESPONSE): ", re.S)   # turns are separated by two or three line breaks
+
+
+def _glaive_call(text: str) -> dict | None:
+    """`<functioncall> {"name": "f", "arguments": '{"a": 1}'}` -> {"function": {"name", "arguments"}}; None when the text is not that shape."""
+    body = text.strip()
+    if not body.startswith("<functioncall>"):
+        return None
+    body = body[len("<functioncall>"):].strip()
+    name = re.search(r'"name":\s*"([^"]+)"', body)
+    if not name:
+        return None
+    args = re.search(r'"arguments":\s*(.*)\}\s*$', body, re.S)
+    raw = args[1].strip() if args else "{}"
+    if len(raw) >= 2 and raw[0] == "'" and raw[-1] == "'":
+        raw = raw[1:-1]
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    return {"function": {"name": name[1], "arguments": parsed}}
+
+
+def glaive_function_calling(row: dict) -> list[dict]:
+    """glaiveai/glaive-function-calling-v2: one `system` string and one `chat` string of USER / ASSISTANT / FUNCTION RESPONSE turns, each assistant
+    turn closed by the end-of-text marker. A `<functioncall>` turn becomes a structured tool call when it parses and stays text (tags in brackets) when
+    it does not."""
+    system, chat = row.get("system"), row.get("chat")
+    if not isinstance(chat, str) or not chat.strip():
+        raise Skip("no chat")
+    messages = []
+    system = (system or "").replace("SYSTEM: ", "", 1).strip() if isinstance(system, str) else ""
+    if system:
+        messages.append({"role": "system", "content": bracket_markers(system)})
+    parts = _GLAIVE_TURN.split(chat.strip())
+    if len(parts) < 3 or parts[0].strip():
+        raise Skip("chat does not start with a USER turn")
+    pending = 0
+    for kind, body in zip(parts[1::2], parts[2::2]):
+        body = body.replace("<|endoftext|>", "").strip()
+        if kind == "USER":
+            if not body:
+                raise Skip("an empty turn")
+            messages.append({"role": "user", "content": bracket_markers(body)})
+        elif kind == "ASSISTANT":
+            call = _glaive_call(body)
+            if call is not None:
+                pending += 1
+                call["id"] = f"call_{pending}"
+                messages.append({"role": "assistant", "content": "", "tool_calls": [call]})
+            elif not body:
+                raise Skip("an empty turn")
+            else:
+                messages.append({"role": "assistant", "content": bracket_markers(body)})
+        else:
+            tool = {"role": "tool", "content": body}
+            if pending and messages[-1].get("tool_calls"):
+                tool["tool_call_id"] = messages[-1]["tool_calls"][0]["id"]
+            messages.append(tool)
+    if messages[-1]["role"] != "assistant":
+        raise Skip("chat does not end with an assistant turn")   # a chat may end on the assistant's function call: that is the turn to learn
+    return messages
+
+
+def toolace(row: dict) -> list[dict]:
+    """Team-ACE/ToolACE: `system` (the function list and format rules) and `conversations` of user, assistant (a bracketed call list or a reply) and tool turns."""
+    turns = role_turns(row.get("conversations"), "from", "value")
+    system = row.get("system")
+    if isinstance(system, str) and system.strip():
+        turns.insert(0, {"role": "system", "content": bracket_markers(system.strip())})
+    return turns
+
+
+def swe_agent_trajectory(row: dict) -> list[dict]:
+    """nebius/SWE-agent-trajectories: `trajectory` of {role: system|user|ai, text, system_prompt}. The system turn holds its text in `system_prompt`. The
+    last observation (a user turn) after the final action is dropped."""
+    raw = row.get("trajectory")
+    if not isinstance(raw, list) or len(raw) < 3:
+        raise Skip("trajectory has fewer than three turns")
+    out = []
+    for t in raw:
+        role = _CHAT_ROLE.get(t.get("role"))
+        text = t.get("system_prompt") if role == "system" else t.get("text")
+        text = text if isinstance(text, str) else ""
+        if role is None:
+            raise Skip(f"role {t.get('role')!r}")
+        if role == "system" and not text.strip():
+            continue
+        if not text.strip():
+            raise Skip("an empty turn")
+        out.append({"role": role, "content": bracket_markers(text)})
+    while out and out[-1]["role"] != "assistant":
+        out.pop()
+    if not any(m["role"] == "assistant" for m in out) or not any(m["role"] == "user" for m in out):
+        raise Skip("no user and assistant turns")
+    return out
+
+
+def swe_agent_resolved(row: dict) -> bool:
+    """SWE-agent-trajectories: `target` is true when the patch resolved the issue."""
+    return row.get("target") is True
+
+
 ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Callable[[dict], bool] | None, str]] = {
     "sft-code-commitpackft": (commitpackft, "commit", ("file", "glob:data/*/data.jsonl"), None, "all 277 language files (data/<language>/data.jsonl)"),
     "sft-code-codeforces-cots": (codeforces_cots, "id", ("file", "glob:solutions/"), None, "solutions config"),
@@ -861,7 +1602,8 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-math-openr1-math-raw": (openr1_math_raw, "", ("file", "glob:data/"), _raw_verified,
         "all 39 shards; first generation, rows whose first generation passes llama_verification"),
     "sft-stem-code-openthoughts3": (sharegpt_think, first_user_turn_id, ("file", "glob:data/*.parquet"), None, "all 120 parquet shards"),
-    "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "train/python/train-00000-of-00070.parquet"), None, "python, first shard"),
+    "sft-code-opencodereasoning-2": (opencodereasoning_2, "id", ("file", "glob:train/"), None,
+        "python and cpp, all 129 shards (cpp first); the questions are rejoined from a lookup built by ocr2_questions.py (G10_OCR2_QUESTIONS), without it every row is skipped"),
     "sft-science-nemotron-science": (nemotron_chat, "uuid", ("file", "data/MCQ.jsonl"), None, "MCQ file"),
     "sft-agentic-when2call": (when2call_sft, "", ("file", "train/when2call_train_sft.jsonl"), None, "train_sft config (15,000 rows at the pinned revision)"),
     "sft-chat-nemotron-if-v1": (nemotron_chat, "uuid", ("file", "data/structured_outputs.jsonl"), None, "structured_outputs file"),
@@ -893,6 +1635,93 @@ ADAPTERS: dict[str, tuple[Callable[[dict], list[dict]], str, tuple[str, str], Ca
     "sft-code-swe-hero-openhands": (swe_zero, "trajectory_id", ("file", "glob:data/"), swe_hero_license_ok,
                                     "all 14 shards; repository licence in MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause (the card's own limit); rows with no model_patch are skipped; de-duplicate by instance_id against the other SWE sets"),
     "sft-agentic-toucan": (toucan, "uuid", ("file", "glob:OSS/"), None, "OSS config (GPT-OSS-120B trajectories), all 47 shards; Qwen3, Kimi-K2 and SFT configs are not read"),
+    "sft-code-codefeedback": (codefeedback, "", ("file", "CodeFeedback-Filtered-Instruction.jsonl"), None, "the one file"),
+    "sft-code-magicoder-oss": (magicoder_oss, "index", ("file", "data-oss_instruct-decontaminated.jsonl"), None, "the decontaminated file"),
+    "sft-code-self-oss-instruct": (self_oss_instruct, "id", ("file", "data/train-00000-of-00001.parquet"), None, "the one shard"),
+    "sft-code-swe-fixer": (swe_fixer, "instance_id", ("file", "swe-fixer-train-110k.jsonl"), None, "issue -> gold patch; no chat in the source"),
+    "sft-code-afm-codeagent": (afm_codeagent, "", ("file", "CodeAgentSFTDataset.json"), None, "one JSON array of 539 MB: read from a local copy (G10_LOCAL_ROOT)"),
+    "sft-rl-code-rstar-coder": (rstar_seed_sft, "question_id", ("file", "glob:seed_sft/"), rstar_seed_sft_ok, "seed_sft config, 20 shards; verified and passed rows only"),
+    "sft-code-open-swe-traces": (open_swe_traces, "trajectory_id", ("file", "glob:data/"), open_swe_traces_ok, "all 484 files; resolved rows from MIT, Apache-2.0 or BSD repositories"),
+    "sft-code-nemotron-swe-v3": (nemotron_swe_v3, "uuid", ("file", "glob:data/"), nemotron_swe_v3_ok, "all 96 shards; rows whose licence column is permissive"),
+    "sft-agentic-swe-smith-trajectories": (swe_smith_trajectories, "traj_id", ("file", "glob:data/"), swe_smith_resolved, "all 8 shards; resolved trajectories only"),
+    "sft-code-swe-gym-trajectories": (swe_gym_openhands, "", ("file", "data/train.success.oss-00000-of-00001.parquet"), None, "the success file (491 trajectories)"),
+    "sft-indic-code-oss-codes-cs": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
+    "sft-agentic-toolmind": (toolmind, "", ("file", "graph_syn_datasets/graphsyn.jsonl|open_datasets/APIGen-MT-5k-query.jsonl|open_datasets/BUTTONInstruct-query.jsonl|open_datasets/ToolACE-query.jsonl|open_datasets/When2Call-query.jsonl|open_datasets/glaive-function-calling-v2-query.jsonl|open_datasets/tau-train-query.jsonl|open_datasets/xlam-function-calling-60k-query.jsonl"), None, "graphsyn and the 7 open_datasets query files"),
+    "sft-agentic-claude-code-mimo": (claude_code_sessions, "id", ("file", "sessions.jsonl"), None, "scrubbed local copy only (claude_sessions.py after full/scrub_traces.py); one session per row"),
+    "sft-agentic-claude-code-fable": (claude_code_sessions, "id", ("file", "sessions.jsonl"), None, "scrubbed local copy only (claude_sessions.py after full/scrub_traces.py); one session per row"),
+    "sft-chat-openorca": (openorca, "id", ("file", "1M-GPT4-Augmented.parquet|3_5M-GPT3_5-Augmented.parquet"), None, "both augmented files"),
+    "sft-chat-smoltalk2-smoltalk": (think_inline_chat, "", ("file", "glob:SFT/smoltalk_*.parquet"), None, "the smoltalk_* SFT subsets (everyday, multilingual, smollm3 rewriting, summarize, magpie-ultra, systemchats)"),
+    "sft-longctx-smoltalk2-longalign": (think_inline_chat, "", ("file", "glob:SFT/LongAlign*.parquet"), None, "LongAlign 64k long-context subsets (think and no-think)"),
+    "sft-agentic-smoltalk2-smolagents": (smolagents_traces, "", ("file", "glob:SFT/smolagents_toolcalling_traces_think*.parquet"), None, "smolagents tool-calling traces"),
+    "sft-chat-flan-flan-zs": (flan_pair, "", ("file", "glob:flan_zs"), None, "FLAN-v2 zero-shot, with and without options (flan_zsopt_data, flan_zsnoopt_data); few-shot copies are the same tasks again and are not read"),
+    "sft-chat-flan-t0-zs": (flan_pair, "", ("file", "glob:t0_zs"), None, "T0 zero-shot (t0_zsopt_data, t0_zsnoopt_data)"),
+    "sft-chat-flan-niv2-zs": (flan_pair, "", ("file", "glob:niv2_zs"), None, "Natural Instructions v2 zero-shot (niv2_zsopt_data)"),
+    "sft-reasoning-glaive-reasoning-v1": (glaive_reasoning, "", ("file", "glob:data/"), None, "all 709 shards"),
+    "sft-chat-nemotron-ptd-v1-code": (think_inline_chat, "uuid", ("file", "glob:data/code-*.parquet"), None, "the code split (183 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v1-math": (think_inline_chat, "uuid", ("file", "glob:data/math-*.parquet"), None, "the math split (159 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v1-stem": (think_inline_chat, "uuid", ("file", "glob:data/stem-*.parquet"), None, "the stem split (660 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v1-tool": (think_inline_chat, "uuid", ("file", "data/tool-00000-of-00013.parquet|data/tool-00001-of-00013.parquet|data/tool-00002-of-00013.parquet|data/tool-00003-of-00013.parquet|data/tool-00004-of-00013.parquet|data/tool-00005-of-00013.parquet|data/tool-00006-of-00013.parquet|data/tool-00007-of-00013.parquet|data/tool-00008-of-00013.parquet|data/tool-00009-of-00013.parquet|data/tool-00010-of-00013.parquet|data/tool-00011-of-00013.parquet|data/tool-00012-of-00013.parquet"), None, "the tool split (13 files); the chat split is not read: its user prompts are withheld"),
+    "sft-chat-nemotron-ptd-v2-math": (nemotron_ptd_v2, "uuid", ("file", "glob:data/math-"), None, "the math split (2 files)"),
+    "sft-chat-nemotron-ptd-v2-code": (nemotron_ptd_v2, "uuid", ("file", "glob:data/code-"), None, "the code split (2 files)"),
+    "sft-chat-nemotron-ptd-v2-stem": (nemotron_ptd_v2, "uuid", ("file", "glob:data/stem-"), None, "the stem split (2 files)"),
+    "sft-chat-nemotron-ptd-v2-chat": (nemotron_ptd_v2, "uuid", ("file", "glob:data/chat-"), None, "the chat split (12 files); rows with an empty user turn are skipped"),
+    "sft-chat-nemotron-ptd-v2-ja": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_ja-"), None, "Japanese (37 files)"),
+    "sft-chat-nemotron-ptd-v2-de": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_de-"), None, "German (38 files)"),
+    "sft-chat-nemotron-ptd-v2-it": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_it-"), None, "Italian (38 files)"),
+    "sft-chat-nemotron-ptd-v2-es": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_es-"), None, "Spanish (33 files)"),
+    "sft-chat-nemotron-ptd-v2-fr": (nemotron_ptd_v2, "uuid", ("file", "glob:data/multilingual_fr-"), None, "French (37 files)"),
+    "sft-safety-wildguardmix-train": (wildguardmix_chat, "", ("file", "train/wildguard_train.parquet"), None, "the train file (86,759 rows; the 48,783 prompt-only rows and the rows with a harmful response are skipped)"),
+    "sft-safety-wildjailbreak-train": (wildjailbreak_chat, "", ("file", "train/train.tsv"), None, "the train file (262K rows, tab-separated)"),
+    "sft-math-big-math-verified": (problem_answer, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (251,122 problems with a closed-form answer, no worked solution)"),
+    "sft-math-hendrycks-math-train": (problem_solution, "", ("file", "algebra/train-00000-of-00001.parquet|counting_and_probability/train-00000-of-00001.parquet|geometry/train-00000-of-00001.parquet|intermediate_algebra/train-00000-of-00001.parquet|number_theory/train-00000-of-00001.parquet|prealgebra/train-00000-of-00001.parquet|precalculus/train-00000-of-00001.parquet"), None, "the 7 train files (7,500 problems); the 7 test files are not read"),
+    "sft-indic-samvaad-hi-all": (messages_plain, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (101,476 rows)"),
+    "sft-indic-math-aryabhatta-orca-hi-all": (question_answer_caps, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (200,000 rows)"),
+    "sft-math-openmathinstruct-2-all": (problem_generated_solution, "", ("file", "glob:data/train-"), None, "the train shards"),
+    "sft-math-numinamath-cot-all": (messages_plain, "", ("file", "glob:data/train-"), None, "the 5 train files; the test file is not read"),
+    "sft-math-numinamath-tir-all": (messages_plain, "", ("file", "data/train-00000-of-00001.parquet"), None, "the train file; the test file is not read"),
+    "sft-code-ultrainteract-sft-all": (instruction_response, "id", ("file", "0000_sft.parquet"), None, "the one file (288,579 rows)"),
+    "sft-chat-dolci-think-sft-no-wildchat": (messages_think, "id", ("file", "glob:data/train-"), not_wildchat, "all train shards except the rows whose source is WildChat"),
+    "sft-indic-tamil-open-instruct-all": (instruction_input_output, "", ("file", "glob:data/train-"), None, "the 4 train files"),
+    "sft-tool-hermes-reasoning-tool-use-all": (hermes_think_chat, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (51,004 rows)"),
+    "sft-math-s1k-1-1-all": (s1k_think, "", ("file", "data/train-00000-of-00001.parquet"), None, "the one file (1,000 rows); the DeepSeek trace"),
+    "sft-math-deepmath-103k-all": (question_r1_solution, "", ("file", "glob:data/train-"), None, "the 10 train files; the first R1 solution"),
+    "sft-indic-math-orca-math-hi-all": (question_answer_caps, "", ("file", "math_hi.jsonl"), None, "the one file"),
+    "sft-math-numinamath-1-5-all": (problem_solution, "", ("file", "glob:data/train-"), numinamath_15_valid, "the 3 train files; rows with a valid problem and solution"),
+    "sft-chat-puffin-all": (sharegpt_chat, "id", ("file", "Puffin.jsonl"), None, "the one file"),
+    "sft-reasoning-sky-t1-all": (sharegpt_chat, "", ("file", "Sky-T1_data_17k.json"), None, "the one file; the long-thought markers stay in the text, not a think block"),
+    "sft-reasoning-generalthought-430k-all": (generalthought, "question_id", ("file", "glob:traces_"), None, "all 18 part files"),
+    "sft-tool-apigen-function-calling-all": (xlam_function_calling, "id", ("file", "data/train-00000-of-00001.parquet"), None, "the one file"),
+    "sft-agentic-afm-webagent-sft-all": (afm_webagent_sft, "", ("file", "WebAgentSFTDataset.json"), None, "the one file; the agent trace stays plain text"),
+    "sft-indic-telugu-multitask-77k-all": (enhanced_prompt_completion, "", ("file", "Telugu-MultiTask-Instruct-77K.jsonl"), None, "the one file; the enhanced prompt and completion"),
+    "sft-indic-gsm8k-tamil-all": (question_answer, "", ("file", "gsm8k_tamil.json"), None, "the one file"),
+    "sft-safety-nemotron-sft-v2-all": (nemotron_chat_nonempty, "uuid", ("file", "data/train.jsonl"), None, "the one file"),
+    "sft-code-nemotron-cp-v2-all": (nemotron_chat_nonempty, "uuid", ("file", "glob:data/"), None, "the 6 files"),
+    "sft-indic-aya-tamil-complete": (aya_inputs_targets, "id", ("file", "glob:complete_dataset/"), lambda row: row.get("split") == "train", "complete_dataset, 10 files (3.58M rows); train rows only"),
+    "sft-chat-nemotron-if-v3": (nemotron_chat, "uuid", ("file", "data/instruction_following.jsonl"), None, "the instruction_following file; the chat file withholds its user prompts"),
+    "sft-chat-tulu-3-sft-mixture": (messages_plain, "id", ("file", "glob:data/"), None, "all 6 shards"),
+    "sft-code-swe-zero-12m": (messages_plain, "instance_id", ("file", "glob:data/"), swe_zero_12m_ok, "all 1,230 shards; submitted runs only"),
+    "sft-indic-code-oss-codes-coding": (conversations_roles, "", ("file", "glob:*_sharegpt_conversations.jsonl"), None, "all language folders"),
+    "sft-chat-openhermes-2-5": (sharegpt_chat, "", ("file", "openhermes2_5.json"), None, "the whole file (one JSON array of 1.0M rows, streamed)"),
+    "sft-chat-wizardlm-evol-v2": (sharegpt_chat, "idx", ("file", "WizardLM_evol_instruct_V2_143k.json"), None, "the whole file (one JSON array, streamed)"),
+    "sft-chat-capybara": (capybara, "", ("file", "CapybaraPure_Decontaminated.jsonl"), None, "the whole file"),
+    "sft-chat-the-tome": (sharegpt_chat, "", ("file", "the_tome.jsonl"), None, "the whole file"),
+    "sft-chat-magpie-qwen25-pro-300k": (sharegpt_chat, "uuid", ("file", "glob:data/"), None, "all 5 shards"),
+    "sft-chat-magpie-llama33-pro-1m": (sharegpt_chat, "uuid", ("file", "glob:data/"), None, "all 13 shards"),
+    "sft-reasoning-openthoughts2-1m-all": (openthoughts2, "", ("file", "glob:data/"), None, "all 38 shards"),
+    "sft-reasoning-mixture-of-thoughts-all": (messages_think, "", ("file", "glob:all/"), None, "config all (math, code, science), 15 shards"),
+    "sft-reasoning-synthetic-1": (synthetic1, "response_id", ("file", "glob:data/"), synthetic1_verified, "all 111 shards; responses with verifier score 1"),
+    "sft-reasoning-synthetic-2-sft-verified": (messages_think, "problem_id", ("file", "glob:data/"), synthetic2_verified, "all 6 shards; reward 1"),
+    "sft-chat-llama-nemotron-chat": (llama_nemotron, "", ("file", "SFT/chat/chat.jsonl"), None, "the chat file (reasoning off)"),
+    "sft-code-llama-nemotron-code": (llama_nemotron, "", ("file", "SFT/code/code_v1.jsonl|SFT/code/code_v1.1.jsonl"), None, "both code files"),
+    "sft-math-llama-nemotron-math": (llama_nemotron, "", ("file", "SFT/math/math_v1.jsonl|SFT/math/math_v1.1.jsonl"), None, "both math files"),
+    "sft-science-llama-nemotron-science": (llama_nemotron, "", ("file", "SFT/science/science.jsonl"), None, "the science file"),
+    "sft-chat-llama-nemotron-safety": (llama_nemotron, "", ("file", "SFT/safety/safety.jsonl"), None, "the safety file"),
+    "sft-agentic-hermes-function-calling-v1": (hermes_function_calling, "id", ("file", "func-calling-singleturn.json|func-calling.json|glaive-function-calling-5k.json|json-mode-agentic.json|json-mode-singleturn.json"), None, "all 5 files (streamed JSON arrays)"),
+    "sft-agentic-glaive-function-calling-v2": (glaive_function_calling, "", ("file", "glaive-function-calling-v2.json"), None, "the whole file (one JSON array, streamed)"),
+    "sft-agentic-toolace": (toolace, "", ("file", "data.json"), None, "the whole file (one JSON array, streamed)"),
+    "sft-code-nebius-swe-agent-trajectories": (swe_agent_trajectory, "instance_id", ("file", "glob:data/"), swe_agent_resolved, "all 12 shards; resolved rows (target true)"),
+    "sft-code-legoflow-swe": (legoflow_swe, "", ("file", "trajectories/legoflow-swe-glm-5.2-opencode-5k.jsonl|trajectories/legoflow-swe-glm-5.2-openhands-sdk-5k.jsonl"), legoflow_reward_one, "both trajectory files; reward 1"),
+    "sft-longctx-nemotron-long-context-transduction": (messages_plain, "", ("file", "data/train.jsonl"), None, "the whole file (10,000 synthetic long-input tasks: arithmetic, sorting, variable expansion, CSV)"),
 }
 
 
@@ -904,6 +1733,8 @@ if LICENCE_TABLE.exists() and f"| {CHAT_V4_SET} |" in LICENCE_TABLE.read_text(en
 
 
 # --- licence table ---------------------------------------------------------------------------
+
+
 
 def licence_row(set_id: str, table: Path = LICENCE_TABLE) -> dict:
     """Read one set's row from the Stage 1 (SFT) table of licence_table.md."""
@@ -1332,7 +2163,7 @@ class _RangeFile(io.RawIOBase):
     def __init__(self, url: str):
         self.url, self.pos = url, 0
         request = urllib.request.Request(url, headers={"Range": "bytes=0-0"})
-        with urllib.request.urlopen(request, timeout=120) as r:
+        with hub_urlopen(request, timeout=120) as r:
             self.size = int(r.headers["Content-Range"].rsplit("/", 1)[1])
 
     def readable(self) -> bool:
@@ -1355,7 +2186,7 @@ class _RangeFile(io.RawIOBase):
         for attempt in range(5):
             try:
                 request = urllib.request.Request(self.url, headers={"Range": f"bytes={self.pos}-{self.pos + want - 1}"})
-                with urllib.request.urlopen(request, timeout=120) as r:
+                with hub_urlopen(request, timeout=120) as r:
                     data = r.read()
                 break
             except (OSError, http.client.HTTPException):
@@ -1379,6 +2210,54 @@ def local_path(dataset: str, path: str) -> Path | None:
     return p if p.exists() else None
 
 
+class _DropAuthOnRedirect(urllib.request.HTTPRedirectHandler):
+    """The Hub answers a file request with a redirect to a signed storage URL. The login token goes to huggingface.co only, never along the redirect."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).hostname != urllib.parse.urlsplit(req.full_url).hostname:
+            new.headers.pop("Authorization", None)
+            new.unredirected_hdrs.pop("Authorization", None)
+        return new
+
+
+_HUB_OPENER = urllib.request.build_opener(_DropAuthOnRedirect)
+
+
+def hub_urlopen(url, timeout=120, headers=None):
+    """urlopen for a Hub URL. When the environment has HF_TOKEN, a request to huggingface.co carries it (a gated dataset the user has accepted reads with it); without it
+    the request is anonymous, as before. The token is never printed or stored."""
+    request = url if isinstance(url, urllib.request.Request) else urllib.request.Request(url)
+    for k, v in (headers or {}).items():
+        request.add_header(k, v)
+    token = os.environ.get("HF_TOKEN")
+    if token and urllib.parse.urlsplit(request.full_url).hostname == "huggingface.co":
+        request.add_header("Authorization", f"Bearer {token.strip()}")
+        return _HUB_OPENER.open(request, timeout=timeout)
+    return urllib.request.urlopen(request, timeout=timeout)
+
+
+def hub_tree(dataset: str, opener=hub_urlopen) -> list[dict]:
+    """Every entry of the dataset repo at its pinned revision. The Hub returns about 1,000 entries a page and names the next page in the Link header; a listing that stops at
+    the first page would silently drop the files of a repo with more than 1,000 (Nemotron-Post-Training, SWE-ZERO-12M, FLAN)."""
+    url = f"https://huggingface.co/api/datasets/{dataset}/tree/{hub_revision(dataset)}?recursive=1"
+    out: list[dict] = []
+    while url:
+        for attempt in range(4):
+            try:
+                with opener(url, timeout=60) as r:
+                    out += json.load(r)
+                    link = r.headers.get("Link", "") if getattr(r, "headers", None) else ""
+                break
+            except OSError:
+                if attempt == 3:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        m = re.search(r'<([^>]+)>;\s*rel="next"', link)
+        url = m.group(1) if m else None
+    return out
+
+
 def expand_paths(dataset: str, spec: str) -> list[str]:
     """`a|b` is a list of files; `glob:dir/` is every .parquet or .jsonl file directly under that prefix."""
     if spec.startswith("glob:"):
@@ -1391,15 +2270,7 @@ def expand_paths(dataset: str, spec: str) -> list[str]:
             if not names:
                 raise SystemExit(f"no data files under {prefix} in the local copy of {dataset}")
             return names
-        for attempt in range(4):
-            try:
-                with urllib.request.urlopen(f"https://huggingface.co/api/datasets/{dataset}/tree/{hub_revision(dataset)}?recursive=1", timeout=60) as r:
-                    tree = json.load(r)
-                break
-            except OSError:
-                if attempt == 3:
-                    raise
-                time.sleep(5 * (attempt + 1))
+        tree = hub_tree(dataset)
         names = sorted(x["path"] for x in tree if x["path"].startswith(prefix)
                        and x["path"].endswith(suffix or (".parquet", ".jsonl")))
         if not names:
@@ -1452,6 +2323,10 @@ def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
                     yield row
                 taken += 1
         return
+    if file.suffix == ".tsv":
+        with open(file, "rb") as f:
+            yield from tsv_rows(iter(lambda: f.read(1 << 20), b""), offset, n)
+        return
     if file.suffix == ".json":  # one JSON array (xLAM, 96 MB): read whole
         BYTES_READ += file.stat().st_size
         yield from json.loads(file.read_text(encoding="utf-8"))[offset:offset + n]
@@ -1466,6 +2341,86 @@ def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
             taken += 1
 
 
+def tsv_rows(chunks: Iterable[bytes], offset: int, n: int) -> Iterator[dict]:
+    """Rows `offset` to `offset + n` of a tab-separated file with a header line (WildJailbreak train.tsv), read as the bytes arrive. Fields may be quoted and may hold line
+    breaks, as pandas reads them. A field longer than the csv module's default limit is allowed. A download that ends mid-record is the caller's retry (OSError)."""
+    global BYTES_READ
+    csv.field_size_limit(1 << 27)
+    decode = codecs.getincrementaldecoder("utf-8")()
+
+    def lines():
+        global BYTES_READ
+        tail = ""
+        for chunk in chunks:
+            BYTES_READ += len(chunk)
+            tail += decode.decode(chunk)
+            parts = tail.split("\n")
+            tail = parts.pop()
+            for part in parts:
+                yield part + "\n"
+        tail += decode.decode(b"", final=True)
+        if tail:
+            yield tail
+
+    for taken, row in enumerate(csv.DictReader(lines(), delimiter="\t")):
+        if taken >= offset + n:
+            return
+        if taken >= offset:
+            yield row
+
+
+def json_array_rows(chunks: Iterable[bytes], offset: int, n: int, what: str = "file") -> Iterator[dict]:
+    """Rows `offset` to `offset + n` of one top-level JSON array of objects, parsed while the bytes arrive.
+
+    A single .json file (OpenHermes-2.5, WizardLM, glaive-function-calling-v2, ToolACE) has no line breaks to stream by, so the
+    array is decoded one element at a time from a growing buffer and the read stops after the last row that is needed.
+    A download that ends before the closing bracket raises OSError (hf_file_rows retries it); an element that is not an object or a
+    file that is not an array raises ValueError.
+    """
+    global BYTES_READ
+    decoder, text = json.JSONDecoder(), codecs.getincrementaldecoder("utf-8")()
+    source = iter(chunks)
+    buf, pos, taken, opened, eof = "", 0, 0, False, False
+    while True:
+        while pos < len(buf) and buf[pos] in " \t\r\n,":
+            pos += 1
+        obj = end = None
+        if pos < len(buf):
+            if not opened:
+                if buf[pos] != "[":
+                    raise ValueError(f"{what} is not a JSON array")
+                opened, pos = True, pos + 1
+                continue
+            if buf[pos] == "]":
+                return
+            try:
+                obj, end = decoder.raw_decode(buf, pos)
+            except json.JSONDecodeError:
+                obj = None                      # the element is cut by the end of the buffer: read more
+        if obj is None:
+            if eof:
+                raise OSError(f"truncated JSON array in {what} at row {taken}")
+            raw = next(source, None)
+            if raw is None:
+                eof = True
+                buf += text.decode(b"", final=True)
+            else:
+                BYTES_READ += len(raw)
+                _guard_bytes()
+                if pos > (1 << 20):
+                    buf, pos = buf[pos:], 0
+                buf += text.decode(raw)
+            continue
+        if not isinstance(obj, dict):
+            raise ValueError(f"{what} row {taken} is not an object")
+        pos = end
+        if taken >= offset + n:
+            return
+        if taken >= offset:
+            yield obj
+        taken += 1
+
+
 def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]:
     """First rows of one data file in a public Hugging Face dataset repo (.jsonl or .parquet), read from the start.
 
@@ -1478,8 +2433,14 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
     if local is not None and local.is_file():
         yield from _local_file_rows(local, offset, n)
         return
-    if path.endswith(".json"):  # one JSON array, not lines (xLAM 60k is also gated): it is read from a local copy
-        raise SystemExit(f"{dataset}/{path} is a single JSON array: download it and set G10_LOCAL_ROOT to the folder that holds it")
+    if path.endswith(".json"):  # one JSON array, not lines: streamed and closed after the last row that is needed
+        with hub_urlopen(url, timeout=120) as r:
+            yield from json_array_rows(iter(lambda: r.read(1 << 20), b""), offset, n, f"{dataset}/{path}")
+        return
+    if path.endswith(".tsv"):  # a tab-separated file with a header (WildJailbreak): streamed and closed after the last row that is needed
+        with hub_urlopen(url, timeout=120) as r:
+            yield from tsv_rows(iter(lambda: r.read(1 << 20), b""), offset, n)
+        return
     if path.endswith(".parquet"):
         import pyarrow.parquet as pq
 
@@ -1492,7 +2453,7 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
                     yield row
                 taken += 1
         return
-    with urllib.request.urlopen(url, timeout=120) as r:
+    with hub_urlopen(url, timeout=120) as r:
         global BYTES_READ
         for line in r:
             BYTES_READ += len(line)

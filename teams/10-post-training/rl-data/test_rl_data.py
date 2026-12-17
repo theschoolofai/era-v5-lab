@@ -122,12 +122,59 @@ def test_generated_answers_come_from_running_the_reference_solution():
         assert "by test" in t["source"] and t["generator"].startswith("none")
 
 
-def test_the_shipped_template_file_is_empty_until_people_write_templates():
+def _shipped():
     import yaml
-    assert yaml.safe_load((HERE / "templates" / "easy_rung_templates.yaml").read_text()) == []
+    return yaml.safe_load((HERE / "templates" / "easy_rung_templates.yaml").read_text())
 
 
-# --- the stdio checker (docker) ---------------------------------------------------------------
+def test_the_shipped_templates_are_valid_unique_and_generate_varied_tests():
+    tpls = _shipped()
+    assert len(tpls) >= 80 and len({t["id"] for t in tpls}) == len(tpls)
+    for tpl in tpls:
+        assert easy_rung.validate(tpl) == [], tpl["id"]
+        assert "{" not in tpl["statement"], tpl["id"]       # a statement has no placeholders: the reference solution reads everything from stdin
+        task = easy_rung.generate(tpl, 1, random.Random(7))[0]
+        outs = {t["output"] for t in task["tests"]}
+        assert len(task["tests"]) >= 10 and all(o.strip() for o in outs), tpl["id"]
+        assert len(outs) >= 2, f"{tpl['id']}: one constant answer would pass every test"
+        assert task["licence"] == "team-written"
+
+
+def test_reference_solutions_agree_with_independent_implementations():
+    """Each reference answer is compared with a second, differently written implementation on the same generated inputs."""
+    import math
+
+    def _collatz(n):
+        seq = [n]
+        while seq[-1] != 1:
+            seq.append(seq[-1] // 2 if seq[-1] % 2 == 0 else 3 * seq[-1] + 1)
+        return seq
+
+    indep = {
+        "gcd": lambda a, b: next(d for d in range(min(a, b), 0, -1) if a % d == 0 and b % d == 0) if min(a, b) <= 100 else math.gcd(a, b),
+        "sum1n": lambda n: sum(range(1, n + 1)) if n <= 100 else n * (n + 1) // 2,
+        "collatz": lambda n: len(_collatz(n)) - 1,
+        "nextprime": lambda n: next(k for k in range(max(n, 2), 10 ** 7) if all(k % d for d in range(2, int(k ** 0.5) + 1))),
+        "divcount": lambda n: sum(1 for d in range(1, n + 1) if n % d == 0) if n <= 100 else None,
+        "binary": lambda n: format(n, "b"),
+        "popcount": lambda n: sum(int(c) for c in format(n, "b")),
+        "digitsum": lambda n: sum(map(int, str(n))),
+        "leap": lambda y: "yes" if (y % 4 == 0) and not (y % 100 == 0 and y % 400 != 0) else "no",
+        "hms": lambda s: f"{s // 3600}:{(s // 60) % 60:02d}:{s % 60:02d}",
+    }
+    checked = 0
+    for tpl in _shipped():
+        base = tpl["id"].rsplit("-", 1)[0]
+        if base not in indep:
+            continue
+        for test in easy_rung.generate(tpl, 1, random.Random(3))[0]["tests"]:
+            expected = indep[base](*map(int, test["input"].split()))
+            if expected is None:
+                continue
+            assert test["output"].strip() == str(expected), (tpl["id"], test)
+            checked += 1
+    assert checked >= 100
+
 
 def test_expected_outputs_never_enter_the_sandbox(monkeypatch, tmp_path):
     seen = {}
@@ -182,3 +229,48 @@ def test_statement_check_flags_example_only_statements():
     assert not sc.has_description("Sum\n\nExample\n\nInput\n\n1 2\n\nOutput\n\n3")      # a title is not a description
     assert not sc.has_description("input\n1 2\noutput\n3")
     assert sc.has_description("x" * 40) and not sc.has_description("x" * 39)
+
+
+def test_easy_rung_batch_matches_single_run_with_fresh_globals_and_sys_exit():
+    code = (
+        "import sys\n"
+        "acc = globals().get('acc', 0) + int(input().strip())\n"
+        "print(acc)\n"
+        "sys.exit(0)\n"
+    )
+    stdins = ["3\n", "7\n", "11\n"]
+    expected = [easy_rung.run_solution(code, s) for s in stdins]
+    assert easy_rung.run_solution_batch(code, stdins) == expected == ["3\n", "7\n", "11\n"]
+
+
+def test_easy_rung_batch_fallback_preserves_runtime_error_and_cleans_tempfile():
+    bad_code = "x = int(input())\nif x == 2:\n    raise ValueError('boom')\nprint(x)\n"
+    with pytest.raises(RuntimeError, match=r"(?s)reference solution failed:.*boom"):
+        easy_rung.run_solution_batch(bad_code, ["1\n", "2\n"])
+
+
+def test_easy_rung_main_uses_single_subprocess_and_matches_generate_byte_for_byte(tmp_path, monkeypatch):
+    import yaml
+
+    tpls = [FIXTURE, {**FIXTURE, "id": "fixture-2"}]
+    tpl_path = tmp_path / "tpls.yaml"
+    tpl_path.write_text(yaml.safe_dump(tpls), encoding="utf-8")
+    out_path = tmp_path / "easy.jsonl"
+
+    rng = random.Random(42)
+    expected_tasks = [t for tpl in tpls for t in easy_rung.generate(tpl, 3, rng)]
+    expected_bytes = "".join(json.dumps(t) + "\n" for t in expected_tasks).encode("utf-8")
+
+    real_run = easy_rung.subprocess.run
+    spawn_count = 0
+
+    def counting_run(*args, **kwargs):
+        nonlocal spawn_count
+        spawn_count += 1
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(easy_rung.subprocess, "run", counting_run)
+    rc = easy_rung.main(["--templates", str(tpl_path), "--per-template", "3", "--seed", "42", "--out", str(out_path)])
+    assert rc == 0
+    assert spawn_count == 1
+    assert out_path.read_bytes() == expected_bytes

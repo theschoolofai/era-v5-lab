@@ -133,20 +133,22 @@ def test_scan_finds_each_kind():
         bad = {"mail.txt": "a.person" + "@" + "mail.com", "key.txt": "one\n" + "AKIA" + "A" * 16,
                "pem.txt": "-----BEGIN " + "PRIVATE KEY-----", "home.txt": "/home" + "/someone/x",
                "link.txt": "https://x/y?X-Amz-Sig" + "nature=" + "0a" * 32,
+               "mail2.txt": "a.person" + "@" + "mail.dev", "mail3.txt": "x\nsomeone" + "@" + "uni.ac.uk",
                "ok.txt": "user" + "@" + "example.com /home/user/x"}
         for n, s in bad.items():
             with open(os.path.join(d, n), "w") as h:
                 h.write(s)
         assert pr.scan(d, sorted(bad), pr.SECRETS) == {
             "access key": ["key.txt line 2"], "private key": ["pem.txt line 1"], "signed link": ["link.txt line 1"],
-            "e-mail address": ["mail.txt line 1"]}
+            "e-mail address": ["mail.txt line 1", "mail2.txt line 1", "mail3.txt line 2"]}
         assert pr.scan(d, sorted(bad), pr.TO_CLEAR) == {"home folder": ["home.txt line 1"]}
 
 
 MODELS = ["A" "100", "H" "200", "NVIDIA " "H" "100", "GeFor" "ce R" "TX 3" "090", "R" "TX 4" "090 Ti", "Tes" "la T" "4",
           "Apple " "M" "1", "EP" "YC", "Kaggle T" "4", "p5" ".48xlarge", "Kaggle (2x T" "4)", "Kaggle (2× T" "4, float16)", "on 2\\u00d7 T" "4 for", "on an M" "1", "one L" "4", "a T" "4 (14.6 GB)", "(private, T" "4)",
           "T" "4 runtime", "M" "4 (10 cores", "GH" "200", "NVIDIA GeFor" "ce", "NVIDIA Tes" "la", "a DG" "X node",
-          "Grace Hop" "per", "AMD Rade" "on", "Gau" "di 2", "TPU v" "4", "Core i" "7", "Grav" "iton3", "a Mac Stu" "dio"]
+          "Grace Hop" "per", "AMD Rade" "on", "Gau" "di 2", "TPU v" "4", "Core i" "7", "Grav" "iton3", "a Mac Stu" "dio",
+          "8x" "H" "100", "on 8×A" "100", "8 H" "100s", "8 A" "100s", "the A" "100's memory", "4 T" "4s"]
 FINE = ["", "a GPU", "the CPU of one laptop", "page A1", "T4x and XL4", "a/T4", "step 100", "sha100a200", "width 300", "a licence goes with M4",
         "ADR 0001 M9", "an ARM CPU", "the core idea", "a TPU", "a Mac", "grace period", "core i/o", "the NVIDIA R" "8 rows"]
 SHORT = ["speedup on T" "4:", "tests T" "4 and L" "4", "T" "4 recipe test 2", "| T" "4 | dies after", "both T" "4s", "(P" "4, floor)", '"T' '4"']
