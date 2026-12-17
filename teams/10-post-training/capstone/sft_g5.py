@@ -649,6 +649,41 @@ def _derive_prompt_len(r: dict, path) -> int:
     return first
 
 
+def head_first_ids(lm):
+    """[V] int64 numpy: for every id, the first id whose byte row is the same, as Team 5's head holds it (#2055, TSAI's ruling of 17 Dec), or
+    None when no row repeats an earlier one (p1536) or the head has no such rule (a dense head). Read from the model that computes the loss,
+    so the rows are mapped by the same table the head's logits were cut by."""
+    first = getattr(getattr(lm, "head", None), "first_ids", None)
+    return None if first is None else first.detach().cpu().numpy()
+
+
+def map_repeated_ids(rows: list[dict], first, marker_ids=()) -> dict:
+    """Write every repeated id of the rows' `input_ids` as its first id, in place (#2055). The encoder writes the higher of two ids with the
+    same bytes (Team 1's audit, "Duplicate rows"), the head gives a repeated id no logit, and a target still written as one gives an infinite
+    loss. `input_ids` are the inputs and, shifted, the targets, so one mapping covers both; `loss_mask`, `turns` and every length stay as they
+    are (the mapping is one id for one id). Called on the rows of either route, the file's or a shard's. A chat marker that is itself a repeated
+    id stops the run: it would train a different marker than the one the renderer writes. Returns what it changed."""
+    import numpy as np
+    from week2.repeated_ids import to_first_ids
+
+    moved = [m for m in marker_ids if m is not None and 0 <= m < len(first) and first[m] != m]
+    if moved:
+        raise SystemExit(f"chat marker id(s) {moved} repeat the bytes of a lower id ({[int(first[m]) for m in moved]}): mapping them would "
+                         "train a different marker than the one the renderer writes; the dictionary must not repeat a marker row")
+    rows_changed = ids_changed = 0
+    for r in rows:
+        ids = np.asarray(r["input_ids"], dtype=np.int64)
+        if ids.size and (ids.min() < 0 or ids.max() >= len(first)):
+            raise SystemExit(f"row {r.get('id')}: an id is outside 0..{len(first) - 1}, the table the head's repeated ids come from")
+        out = np.asarray(to_first_ids(ids, first), dtype=np.int64)
+        n = int((out != ids).sum())
+        if n:
+            r["input_ids"] = out.tolist()
+            rows_changed += 1
+            ids_changed += n
+    return {"rows_changed": rows_changed, "ids_changed": ids_changed, "repeated_ids_in_table": int((first != np.arange(len(first))).sum())}
+
+
 def preflight_rows(path: Path, split: str, require_split: bool = False) -> tuple[int, int]:
     """Before the model is built: the file is inside the byte limit and every native row of it is inside the record limit, is a self-consistent
     sft-record-v1 record with a derivable generation prefix (codec pins are checked once the bundle's protocol exists), and the rows and tokens
@@ -843,13 +878,16 @@ def resume_key(args, spec: dict, base_model: nn.Module, native=None, receipt: di
         for k, v in sorted(vars(args).items())
         if k not in free and not (k in _RESUME_DEFAULT_OMIT and v == _RESUME_DEFAULT_OMIT[k])
     }
+    first = head_first_ids(base_model)   # the rule that rewrites the rows' ids (#2055) is part of what the saved state was trained under
     return json.dumps({"args": kept_args,
                        "train_sha256": stream_sha256(args.train),
                        "spec": spec, "base_state_sha256": h.hexdigest(),
                        **({"native": native.identity(), "receipt": receipt,
                            "eval_sha256": _file_sha(getattr(args, "eval", None)), "heldout_sha256": _file_sha(getattr(args, "heldout", None)),
                            "heldout_sources_sha256": _file_sha(getattr(args, "heldout_sources", None))} if native is not None else {}),
-                       **({"exposure": _EXPOSURE.identity()} if _EXPOSURE is not None else {})}, sort_keys=True, default=str)
+                       **({"exposure": _EXPOSURE.identity()} if _EXPOSURE is not None else {}),
+                       **({"first_ids_sha256": hashlib.sha256(first.tobytes()).hexdigest()} if first is not None else {})},
+                      sort_keys=True, default=str)
 
 
 _EXPOSURE = None   # the run's ExposureGuard (--exposure-budget, V3-PK-005); None = the budget is off
@@ -921,6 +959,9 @@ def _train(args) -> dict:
         eval_rows = [r for r in eval_rows if len(r["input_ids"]) <= cap]
         if not train_rows or not eval_rows:
             raise SystemExit(f"no rows fit block_size {cap}")
+    first_ids = head_first_ids(lm)   # #2055: a repeated id is read as its first id, on either route, before anything uses the rows
+    repeated = None if first_ids is None else map_repeated_ids(
+        train_rows + eval_rows, first_ids, [bundle.artifacts.tokenizer.token_to_id(render.T[n]) for n in MARKER_NAMES])
     if args.team7_ckpt_remote:
         for split, rows in (("train", train_rows), ("eval", eval_rows)):  # Team 7's probe reads the first row of each
             if len(rows[0]["input_ids"]) < 2:
@@ -934,6 +975,7 @@ def _train(args) -> dict:
               "rows_dropped_over_block": len(over),
               "eval_rows": len(eval_rows), "route": "legacy-tokenizer" if native is None else "native",
               **({"native": native.identity()} if native is not None else {}), **({"consumer_receipt": receipt} if receipt else {}),
+              **({"repeated_ids": repeated} if repeated is not None else {}),
               "hardware": bench.hardware_label(device), "torch": torch.__version__}
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
