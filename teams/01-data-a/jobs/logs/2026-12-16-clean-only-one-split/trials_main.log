@@ -1,0 +1,48 @@
+main 8efea321. From the repository root, after make_trial.py (see README). The checkout's folder and the Python path are shortened.
+
+$ python3 -I teams/01-data-a/pipeline/run_pipeline.py --config out/gap14/train-only.json
+clean: {"rows": 21811, "by_split": {"train": 21811}}
+run_pipeline: overlap: overlap.py failed with exit code 1: $ python3 -I teams/01-data-a/dedup/overlap.py --config out/pipeline/gap14-train-only/cfg/overlap.json | ERROR: missing selected split folder: out/pipeline/gap14-train-only/clean/heldout
+real 121.42
+user 125.34
+sys 5.05
+
+out/pipeline/gap14-train-only/logs/overlap.log, last line:
+ERROR: missing selected split folder: out/pipeline/gap14-train-only/clean/heldout
+
+$ python3 -I teams/01-data-a/pipeline/run_pipeline.py --config out/gap14/heldout-only.json
+clean: {"rows": 2175, "by_split": {"heldout": 2175}}
+run_pipeline: overlap: overlap.py failed with exit code 1: $ python3 -I teams/01-data-a/dedup/overlap.py --config out/pipeline/gap14-heldout-only/cfg/overlap.json | ERROR: missing selected split folder: out/pipeline/gap14-heldout-only/clean/train
+real 9.20
+user 15.40
+sys 0.77
+
+out/pipeline/gap14-heldout-only/logs/overlap.log, last line:
+ERROR: missing selected split folder: out/pipeline/gap14-heldout-only/clean/train
+
+$ python3 -I teams/01-data-a/pipeline/run_pipeline.py --config out/gap14/both.json
+clean: {"rows": 17220, "by_split": {"train": 15045, "heldout": 2175}}
+overlap: {"documents_all": 17220, "parts": 6, "files_sha256": {"overlap_matches.csv": "7af88bccdc3c28121eea9025324c65de22f9af5fb711f13e804d36b6bf2a2265", "overlap_docs.parquet": "35ed4fd5bfafaf53b52a0a027a0a36d7ab1aad8f36929ef4250d09cc250ec1a1"}}
+dedup: {"remove_list_rows": 16, "removed": 16, "heldout_removed": 0, "groups": 2}
+{"cleaned": 17220}
+real 236.75
+user 241.34
+sys 6.88
+
+$ python3 -I teams/01-data-a/pipeline/run_pipeline.py --config out/gap14/plan-typo.json --plan
+run folder: out/pipeline/gap14-plan-typo   manifest: out/pipeline/gap14-plan-typo/pipeline_manifest.json
+01 clean         run    out/pipeline/gap14-plan-typo/clean
+     $ python -I teams/01-data-a/pipeline/clean_job.py --config out/pipeline/gap14-plan-typo/cfg/clean.json --only heldout/code-go/part-00000.parquet --only heldout/code-rust/part-00000.parquet --only heldout/en-dclm/part-00000.parquet --only heldout/ind-hi-sangraha-v/part-00000.parquet --only heldout/ind-ta-fw2/part-00000.parquet --only train/code-rust/part-00009.parquet
+     settings teams/01-data-a/pipeline/clean.json (sha256 57c0533d0740…)
+     generated config out/pipeline/gap14-plan-typo/cfg/clean.json: input_root = inputs/gap14, manifest = inputs/gap14/sample_manifest.json, workers = 2, output_root = out/pipeline/gap14-plan-typo/clean
+02 overlap       run    out/pipeline/gap14-plan-typo/overlap
+     $ python -I teams/01-data-a/dedup/overlap.py --config out/pipeline/gap14-plan-typo/cfg/overlap.json
+     settings teams/01-data-a/dedup/overlap.json (sha256 cb023fb87648…)
+     generated config out/pipeline/gap14-plan-typo/cfg/overlap.json: inputs = out/pipeline/gap14-plan-typo/clean, out = out/pipeline/gap14-plan-typo/overlap
+03 dedup         run    out/pipeline/gap14-plan-typo/dedup
+     $ python -I teams/01-data-a/dedup/dedup.py --config out/pipeline/gap14-plan-typo/cfg/dedup.json
+     settings teams/01-data-a/dedup/dedup.json (sha256 4ad067c0acb2…)
+     generated config out/pipeline/gap14-plan-typo/cfg/dedup.json: results = out/pipeline/gap14-plan-typo/overlap, inputs = out/pipeline/gap14-plan-typo/clean, out = out/pipeline/gap14-plan-typo/dedup
+intermediates: keep   every stage's Parquet stays on disk
+inventory: none   the run's parts and packs are not checked against an input manifest, and the raw ledger is not required: not a production run (set "inventory" for one)
+(exit 0)

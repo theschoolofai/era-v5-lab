@@ -50,6 +50,7 @@ RUN PARAMETERS (all in the config file; the manifest embeds the whole config)
   to                     stop after this stage; only the stages up to it are checked
   from                   resume at this stage: the earlier stages must be recorded in the manifest with unchanged digests
   stages.clean.only      run the clean job on these sample parts only (a list, for trials); overlap then expects no packs
+                         and reads only the splits those parts are in. --plan checks that the manifest holds them
   intermediates          "keep" (default): every stage's Parquet stays on disk, e.g. for the audit of the cleaner, which
                          reads the parts before and after clean.py. "drop": once reconcile has passed, the run deletes,
                          from <run>/deduped and <run>/final, the Parquet of every part whose kept documents are all in
