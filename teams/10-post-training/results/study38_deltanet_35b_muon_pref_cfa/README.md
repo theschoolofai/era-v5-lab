@@ -34,6 +34,8 @@ This is a 1-seed (`7777`), 16-step, 256-pair study on an external 3:1 Gated Delt
 
 ## Reproduction and Offline Verification
 
+This folder also bundles the shared pure-Python runner modules (`train_s28.py`, `study_io.py`, `recovery.py`, `s8_capture.py`, `verify_s19.py`, `verify_service.py`, resolving `muon_learner_s28`, `s7_capture`, `grpo`, `rollout`, and `stdio_check` directly from the repository) so Study 38 and all downstream DeltaNet/Qwen4 studies (`#2171 -> #2173 -> #2176 -> #2184 -> #2204 -> #2234 -> #2252`) import and run directly from the repository with pinned model revisions and SHA-256-identified input cohorts.
+
 ```bash
 python -m pytest -q teams/10-post-training/results/study38_deltanet_35b_muon_pref_cfa/test_s38.py
 python teams/10-post-training/results/study38_deltanet_35b_muon_pref_cfa/verify_study38.py

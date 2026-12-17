@@ -100,3 +100,20 @@ def test_forgetting_breakdown_and_ci():
     assert fb["hard_forgot_ge2"] == 1 and fb["hard_gained_ge2"] == 1
     ci = paired_bootstrap_ci([1, 1, 1, 0], [0, 0, 1, 0], n_boot=500, seed=1)
     assert ci["gained"] == 2 and ci["lost"] == 0 and ci["diff"] == 0.5
+
+
+def test_shared_runner_modules_import_from_repo():
+    import recovery
+    import s8_capture
+    import study_io
+    import train_s28
+    import verify_s19
+    import verify_service
+
+    assert callable(study_io.digest)
+    assert hasattr(recovery, "Checkpoint")
+    assert hasattr(s8_capture, "RolloutCapture")
+    assert hasattr(train_s28, "DetailedVerifier")
+    assert callable(train_s28.token_loss)
+    assert callable(verify_service.fixture)
+    assert callable(verify_s19.score)
