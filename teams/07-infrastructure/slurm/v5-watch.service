@@ -2,6 +2,8 @@
 # Started by launch.sh (step services). Copy to /etc/systemd/system/.
 # --interval-s 600 is mainrun.sbatch's --checkpoint-interval-s: CK-01, CK-02, CK-08 and CK-14 are measured in it
 # (docs/checkpoint_interval.md). Change both together.
+# --nodes 1 is the main run's node count (mainrun.sbatch #SBATCH --nodes=1; one Spot node per run): CK-02 is node-hours
+# since the last commit, --nodes x hours (#1871). Change both together.
 [Unit]
 Description=V5 alert watcher
 After=slurmctld.service
@@ -11,7 +13,7 @@ User=slurm
 EnvironmentFile=-/etc/v5/node.env
 Environment=V5_EVENTS_DIR=/var/log/v5/events RUN_ID=v5main
 WorkingDirectory=/opt/v5
-ExecStart=/opt/venv/bin/python metrics/watch.py --events /var/log/v5/events --run v5main --nodes 2 --interval-s 600 --every 30
+ExecStart=/opt/venv/bin/python metrics/watch.py --events /var/log/v5/events --run v5main --nodes 1 --interval-s 600 --every 30
 Restart=always
 RestartSec=10
 
