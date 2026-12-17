@@ -50,6 +50,33 @@ def test_spike_score_7sigma_and_no_window_poisoning():
     assert len(a2) == 1 and a2[0]["rule"] == "spike_score" and a2[0]["severity"] == "page"
 
 
+def _flat_then(value, steps=200, flat=0.25, **kw):
+    """A flat loss_mtp window (#2157's case), then `value` at the next five steps; the alarms of those five steps."""
+    mon = AlarmMonitor(**kw)
+    for s in range(steps):
+        assert mon.step(s, loss_mtp=flat) == []
+    return [a for s in range(steps, steps + 5) for a in mon.step(s, loss_mtp=value)]
+
+
+def test_spike_score_does_not_page_on_a_tiny_move_after_a_flat_window():
+    """#2157: 0.25 for 200 steps, then 0.25001 (a 4e-5 relative change) used to page at z = 10."""
+    assert _flat_then(0.25001) == []
+
+
+def test_spike_score_still_pages_a_real_jump_after_a_flat_window():
+    out = _flat_then(0.30)
+    assert len(out) == 5 and all(a["rule"] == "spike_score" and a["severity"] == "page" for a in out)
+    assert out[0]["trailing_std"] == round(1e-3 * 0.25, 6)      # the floor, 1e-3 times the mean, is the std used
+
+
+def test_spike_rel_std_floor_zero_keeps_the_fixed_floor():
+    """Team 8 can turn the scaled floor off: then the fixed 1e-6 floor pages the tiny move, as before #2157."""
+    out = _flat_then(0.25001, spike_rel_std_floor=0.0)
+    assert out and out[0]["rule"] == "spike_score"
+    with pytest.raises(ValueError, match="spike_rel_std_floor"):
+        AlarmMonitor(spike_rel_std_floor=-1e-3)
+
+
 def test_duplicate_nonfinite_loss_and_loss_ntp_both_stop():
     mon = AlarmMonitor()
     out = mon.step(0, loss_ntp=float("nan"), loss=float("nan"))

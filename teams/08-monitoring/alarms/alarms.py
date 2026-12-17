@@ -4,7 +4,9 @@ Runs inside the training loop on each step's metrics dict (or on a metrics.jsonl
 using the rules from Session 15:
   1. non_finite (stop):  any metric is NaN, Inf, or "-inf"/"nan"/"inf" string -> stop at once.
   2. spike_score (page): OLMo 2 rule — loss_ntp, loss_mtp, or gradient_norm exceeds the
-                         trailing 1,000-step mean by >= 7 standard deviations.
+                         trailing 1,000-step mean by >= 7 standard deviations. The standard deviation used is at
+                         least spike_rel_std_floor (1e-3) times the mean, so a flat window does not page on a
+                         tiny move (#2157).
   3. ema_z (warn):       ZClip EMA z-score (alpha=0.97) on gradient_norm exceeds 2.5.
   4. throughput_drop (warn): tokens_per_second drops > 10% below the trailing 100-step
                          mean for 100 consecutive steps (step 0 setup is skipped).
@@ -196,6 +198,7 @@ class AlarmMonitor:
         window=1000,
         min_window=100,
         sigma_threshold=7.0,
+        spike_rel_std_floor=1e-3,
         ema_alpha=0.97,
         ema_z_threshold=None,
         ema_warmup=100,
@@ -218,6 +221,9 @@ class AlarmMonitor:
         self.window = window
         self.min_window = min(min_window, window)
         self.sigma_threshold = sigma_threshold
+        if spike_rel_std_floor < 0:
+            raise ValueError("spike_rel_std_floor must be >= 0")
+        self.spike_rel_std_floor = spike_rel_std_floor
         self.ema_alpha = ema_alpha
         self.ema_z_threshold = ema_z_threshold
         self.ema_warmup = ema_warmup
@@ -466,6 +472,8 @@ class AlarmMonitor:
             if len(stats) >= self.min_window:
                 self._evaluated("spike_score", step)
                 mean, std = stats.mean_std()
+                # A flat window has a near-zero std; scale the floor with the metric so a tiny move is not 7 sigma (#2157).
+                std = max(std, self.spike_rel_std_floor * abs(mean))
                 z = (x - mean) / std
                 if z >= self.sigma_threshold:
                     spiked = True
