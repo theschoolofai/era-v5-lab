@@ -1,0 +1,40 @@
+{
+ "meta": {
+  "items_sha256": "574359d5b4aee5a16050efe597cbc9c140712cca653001e8c9dee8eb9b329de8",
+  "templates_sha256": "e5d04f6b1bd4e10c36fb275fac80b51490446e02e47359c1ec38b1fc17278eee",
+  "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+  "generate": "--per-template 200 --seed 1234 --allow-fewer"
+ },
+ "results": {
+  "hi": {
+   "templates": 6,
+   "items": 1200,
+   "train_items": 1000,
+   "prompt_tokens_mean": 43.403333333333336,
+   "prompt_tokens_median": 40.0,
+   "prompt_tokens_min": 35,
+   "prompt_tokens_max": 53,
+   "bytes_per_token": 6.948256662314722
+  },
+  "mr": {
+   "templates": 37,
+   "items": 6666,
+   "train_items": 4666,
+   "prompt_tokens_mean": 46.08775877587759,
+   "prompt_tokens_median": 45.0,
+   "prompt_tokens_min": 23,
+   "prompt_tokens_max": 93,
+   "bytes_per_token": 7.47503914120454
+  },
+  "ta": {
+   "templates": 2,
+   "items": 400,
+   "train_items": 400,
+   "prompt_tokens_mean": 50,
+   "prompt_tokens_median": 50.0,
+   "prompt_tokens_min": 47,
+   "prompt_tokens_max": 53,
+   "bytes_per_token": 9.9854
+  }
+ }
+}
