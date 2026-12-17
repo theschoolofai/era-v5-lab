@@ -1,5 +1,6 @@
 """Original G5 implementation of Team 4's public #765 KAS V2 contract."""
 
+import dataclasses
 import hashlib
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .kas_terms import correction_row_dropout, initialize_unigram_
+from .repeated_ids import first_ids, to_first_ids
 from .unigram import load_counts
 
 TEAMS = Path(__file__).resolve().parents[3]
@@ -130,6 +132,20 @@ class KASHead(nn.Module):
         self.register_buffer("lengths", lengths, persistent=False)
         # Keep canonical double weights for float64 parity and cast at use.
         self.register_buffer("scales", lengths.double().rsqrt().repeat_interleave(lengths), persistent=False)
+        # #2055: [V] first id with the same bytes, or None when no row repeats an earlier one (p1536). Read from the rows,
+        # so every model built on the table has the same rule; Artifacts checks them against duplicate_rows.tsv.
+        first = first_ids(rows.cpu().numpy(), lengths.cpu().numpy())
+        self.register_buffer("first_ids", None if first is None else torch.from_numpy(first).to(lengths.device),
+                             persistent=False)
+
+    def class_bias(self):
+        """`unigram` with -inf at every repeated id (TSAI's ruling on #2055): the softmax gives it probability 0 and no
+        gradient, and a target still written as a repeated id gives an infinite loss instead of a wrong one. Parameters
+        keep their [V] shapes. With no repeated row this is `unigram` itself."""
+        if self.first_ids is None:
+            return self.unigram
+        repeated = self.first_ids != torch.arange(self.out_features, device=self.first_ids.device)
+        return self.unigram.masked_fill(repeated, float("-inf"))
 
     def dropped_correction(self):
         """tok_u after this forward's row dropout: one mask per call (a no-op in eval). scored_ntp_loss draws it once
@@ -149,8 +165,18 @@ class KASHead(nn.Module):
             ).t()
             if correction is None:
                 correction = self.dropped_correction()
-            logits = scores * self.beta[self.lengths] + self.unigram + (h @ self.tok_c.t()) @ correction.t()
+            logits = scores * self.beta[self.lengths] + self.class_bias() + (h @ self.tok_c.t()) @ correction.t()
         return logits.reshape(*shape, self.out_features)
+
+
+def counts_at_first_ids(counts, first):
+    """Move each repeated id's count to its first id (#2055): the shards hold the repeated id, the targets its first id.
+    Returns the merged counts and how many tokens moved. The total is unchanged."""
+    raw = np.asarray(counts.counts, dtype=np.int64)
+    merged = np.zeros_like(raw)
+    np.add.at(merged, first, raw)
+    moved = int(raw[first != np.arange(len(first))].sum())
+    return dataclasses.replace(counts, counts=tuple(merged.tolist())), moved
 
 
 def initialize_prior(head, settings):
@@ -171,7 +197,11 @@ def initialize_prior(head, settings):
     counts = load_counts(path, expected_sha256=settings["sha256"],
                          expected_tokenizer_sha256=settings["tokenizer_sha256"],
                          expected_vocab_size=head.out_features, checksum_mode="lf")
-    return initialize_unigram_(head.unigram, counts, add_eos_per_document=settings["add_eos_per_document"])
+    if head.first_ids is None:
+        return initialize_unigram_(head.unigram, counts, add_eos_per_document=settings["add_eos_per_document"])
+    counts, moved = counts_at_first_ids(counts, head.first_ids.cpu().numpy())
+    identity = initialize_unigram_(head.unigram, counts, add_eos_per_document=settings["add_eos_per_document"])
+    return {**identity, "tokens_moved_to_first_ids": moved}
 
 
 @torch.no_grad()
@@ -181,6 +211,7 @@ def checkpoint_probe(model):
     device = next(model.parameters()).device
     vocab = model.head.out_features
     ids = torch.randint(0, vocab, (2, 32), generator=torch.Generator().manual_seed(1234)).to(device)
+    ids = to_first_ids(ids, getattr(model.head, "first_ids", None))   # #2055: a repeated id is never a target
     try:
         model.eval()
         logits = model(ids, torch.ones_like(ids, dtype=torch.bool))
