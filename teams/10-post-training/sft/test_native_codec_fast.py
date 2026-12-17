@@ -10,6 +10,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import native_codec as nc  # noqa: E402
@@ -165,6 +167,21 @@ def test_an_int_subclass_that_is_not_a_bool_is_accepted_by_both():
     rec = make(rng)
     rec["loss_mask"][0] = MyInt(0)
     assert same(reseal(rec)) == ("ok", None)
+
+
+def test_numpy_or_tuple_input_gets_the_same_verdict_and_words_as_before():
+    np = pytest.importorskip("numpy")
+    rng = random.Random(10)
+    for wrap in (tuple, np.array):
+        rec = make(rng)
+        rec["input_ids"] = wrap(rec["input_ids"])                                      # numpy ints are not `int`: the old code refuses the first one, with its words
+        same(rec)
+        rec = make(rng)
+        rec["loss_mask"] = wrap(rec["loss_mask"])
+        same(rec)
+    one = make(rng, 1, 2)
+    one["input_ids"], one["loss_mask"] = np.array(one["input_ids"][:1]), np.array([0])
+    same(one)
 
 
 def test_every_kind_of_bad_mask_gets_the_same_verdict_and_the_same_words():

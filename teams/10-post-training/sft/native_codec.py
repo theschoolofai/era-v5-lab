@@ -172,7 +172,7 @@ def _ints_in_range(xs, lo: int, hi: int) -> bool:
     """A fast path for the per-token checks, never a verdict: True only when `xs` is not empty, every element is exactly an `int` (so not a
     bool, and not a subclass) and lo <= x < hi. False means "look closer": the caller then runs the element-by-element loop, which decides
     and words the error. Runs at C speed (`map`, `set`, `min`, `max`), which matters at tens of millions of tokens."""
-    return bool(xs) and set(map(type, xs)) == {int} and min(xs) >= lo and max(xs) < hi
+    return len(xs) > 0 and set(map(type, xs)) == {int} and min(xs) >= lo and max(xs) < hi
 
 
 def validate_record(rec: dict, expect_codec: dict | None = None) -> None:
@@ -227,7 +227,7 @@ def validate_record(rec: dict, expect_codec: dict | None = None) -> None:
             if not _is_int(t.get("source_turn")):
                 raise ValueError(f"trained turn at {t['start']} has no source turn")
             expected[t["body"]:t["end"]] = [1] * (t["end"] - t["body"])
-    if not (mask and set(map(type, mask)) == {int} and mask == expected):         # fast path: exact ints equal to the expected mask; else the loop decides and words the error
+    if not (len(mask) > 0 and set(map(type, mask)) == {int} and mask == expected):         # fast path: exact ints equal to the expected mask; else the loop decides and words the error
         for i, m in enumerate(mask):
             if not _is_int(m) or m not in (0, 1):
                 raise ValueError(f"loss_mask[{i}] is {m!r}")
