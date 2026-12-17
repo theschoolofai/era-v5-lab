@@ -119,7 +119,7 @@ def test_prepare_reads_the_pinned_shards_and_dedupes(tmp_path, monkeypatch):
     monkeypatch.setitem(deepcoder.SHARD_SHA256S, shard.name, deepcoder.sha256_file(shard))
     out = tmp_path / "c.jsonl"
     deepcoder.prepare([shard], 0, out)
-    rows = [json.loads(l) for l in out.read_text().splitlines()]
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
     assert len(rows) == 1 and rows[0]["source"].endswith("/primeintellect/train-00001-of-00005.parquet#0")
     monkeypatch.setitem(deepcoder.SHARD_SHA256S, shard.name, "0" * 64)
     with pytest.raises(ValueError, match="not a pinned"):

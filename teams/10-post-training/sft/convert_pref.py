@@ -387,7 +387,11 @@ def main(argv=None) -> None:
     if a.revisions_json:
         convert.REVISIONS.update({repo: v["sha"] for repo, v in json.loads(a.revisions_json.read_text(encoding="utf-8"))["datasets"].items() if v.get("sha")})
     adapter, hub, language, cols = SET_ADAPTERS[a.set]
-    heldout = [l.strip() for l in a.heldout_families.read_text(encoding="utf-8").splitlines() if l.strip()] if a.heldout_families else None
+    heldout = [line.strip() for line in a.heldout_families.read_text(encoding="utf-8").splitlines() if line.strip()] if a.heldout_families else None
+    bad = [fam for fam in heldout or () if not convert.FAMILY_RE.fullmatch(fam)]
+    if bad:                     # the same rule as convert_pairs, checked here so the CLI stops with a message, not a traceback
+        raise SystemExit(f"{a.heldout_families}: {len(bad)} line(s) are not a problem family key (pf:<20 lowercase hex> or "
+                         f"sha256:<64 lowercase hex>), first {bad[0]!r}")
     if a.heldout_registry_sha256 and not a.heldout_registry:
         raise SystemExit("--heldout-registry-sha256 needs --heldout-registry")
     if a.heldout_registry:

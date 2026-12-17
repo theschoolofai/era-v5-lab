@@ -371,3 +371,13 @@ def test_the_cli_refuses_to_run_without_a_heldout_registry(tmp_path):
     with pytest.raises(SystemExit, match="heldout registry is required"):
         cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--dictionary-dir", str(tmp_path), "--encoder", str(tmp_path / "e"), "--max-len", "100",
                  "--out", str(tmp_path / "o.jsonl")])
+
+
+def test_the_cli_stops_with_a_message_when_a_heldout_families_line_is_not_a_key(tmp_path):
+    f = tmp_path / "rows.jsonl"
+    f.write_text(json.dumps({"chosen": [U("q"), A("a")], "rejected": [U("q"), A("b")]}) + "\n", encoding="utf-8")
+    fams = tmp_path / "families.txt"
+    fams.write_text("pf:" + "a" * 20 + "\nWhat is 2+2?\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match=r"1 line\(s\) are not a problem family key.*'What is 2\+2\?'"):
+        cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--dictionary-dir", str(tmp_path), "--encoder", str(tmp_path / "e"), "--max-len", "100",
+                 "--out", str(tmp_path / "o.jsonl"), "--heldout-families", str(fams)])
