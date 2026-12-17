@@ -239,7 +239,7 @@ python teams/12-quantization/ollama/package_ollama.py --hf-dir q-sample/hf --tok
 `--draft-card` is there because the card still has `waiting for` placeholders and no metadata header; without it the
 last command refuses (exit 1, 36 placeholders on main of 29 Nov, nothing created).
 
-What to check (measured on 29 Nov 2026, Apple M6 32 GB, macOS 27.2.1, llama.cpp b11669; every command exits 0 except
+What to check (measured on 29 Nov 2026, a laptop GPU with 32 GB of unified memory, llama.cpp b11669; every command exits 0 except
 the refusal just named):
 
 | Step | Check | Measured |

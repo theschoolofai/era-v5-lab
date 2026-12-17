@@ -12,7 +12,7 @@ A case is {"args": [...], "expected": <json>} or {"args": [...], "raises": "<Exc
 
 The candidate answers with one JS block that defines a function with the name given in entry_point.
 
-    python js_verifier.py --reward <task_dir> <completion.txt> [--sandbox docker]
+    python js_verifier.py --reward <task_dir> <completion.txt> [--sandbox process]   # docker unless told otherwise
     python js_verifier.py --check-task <task_dir> [--sandbox docker]   # lint + reference must score 1
 
 Sandboxes:
@@ -396,7 +396,10 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--reward", nargs=2, metavar=("TASK_DIR", "COMPLETION_FILE"))
     ap.add_argument("--check-task", metavar="TASK_DIR")
-    ap.add_argument("--sandbox", choices=("process", "docker"), default="process")
+    # A completion is untrusted, so --reward defaults to docker (as rl/verifier.py does). --check-task runs only the
+    # task's own reference and a stub, so it keeps the process sandbox. reward() keeps "process" as its library default.
+    ap.add_argument("--sandbox", choices=("process", "docker"), default=None,
+                    help="default: docker for --reward, process for --check-task")
     args = ap.parse_args(argv)
     if args.reward:
         task_dir, comp = args.reward
@@ -404,13 +407,19 @@ def main(argv: list[str] | None = None) -> int:
             if not p.is_file():
                 print(f"{what} not found: {p.parent if what == 'task folder' else p}", file=sys.stderr)
                 return 2
-        print(json.dumps(reward(task_dir, Path(comp).read_text(encoding="utf-8"), args.sandbox)))
+        sandbox = args.sandbox or "docker"
+        if _rl_verifier().docker_missing(sandbox):
+            return 2
+        print(json.dumps(reward(task_dir, Path(comp).read_text(encoding="utf-8"), sandbox)))
         return 0
     if args.check_task:
         if not (Path(args.check_task) / "task.json").is_file():
             print(f"task folder not found: {args.check_task}", file=sys.stderr)
             return 2
-        problems = check_task(args.check_task, args.sandbox)
+        sandbox = args.sandbox or "process"
+        if _rl_verifier().docker_missing(sandbox):
+            return 2
+        problems = check_task(args.check_task, sandbox)
         print("\n".join(problems) if problems else "task OK")
         return 1 if problems else 0
     ap.error("give --reward or --check-task")

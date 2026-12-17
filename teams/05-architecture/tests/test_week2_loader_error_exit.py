@@ -10,10 +10,11 @@ The smoke harness reads batches through BatchStream; the main run reads them thr
 here is raised where the loader would raise it.
 
 The run and its setup check (the step loop reached the second batch) are in setUpClass, so a broken setup is reported as
-an error, not as the expected failure.
+an error.
 
-Expected to fail on main 3d7c3f8f: CapReached escapes the trainer, so the process exits 1 with no exit note (#1872).
-Remove @unittest.expectedFailure with the fix; until then a pass is an unexpected success.
+On main 3d7c3f8f (the line numbers above are from it), CapReached escaped the trainer, so the process exited 1 with no
+exit note (#1872). Release's #1905 holds a loader error mid-run with exit 78 and its cause, and the test passes on main
+now.
 
   cd teams/05-architecture/tests && python -m pytest test_week2_loader_error_exit.py -q
 """

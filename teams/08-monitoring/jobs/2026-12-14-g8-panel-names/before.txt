@@ -1,0 +1,7 @@
+# The 5 new tests run against main 83af1b61 (main's metrics_logger and public-page, with this branch's two test files)
+$ cd teams/08-monitoring && python3 -m pytest -q -p no:cacheprovider -rfE metrics_logger/test_g5_adapter.py::test_training_bits_per_byte_inputs_are_kept metrics_logger/test_g5_adapter.py::test_slice_and_group_bpb_are_kept metrics_logger/test_g5_adapter.py::test_other_val_slice_names_are_still_skipped metrics_logger/test_g5_adapter.py::test_dryrun2_record_keeps_every_name_the_bpb_panels_read public-page/test_public_page.py::test_initial_evaluation_in_the_g8_file_removes_all_training_fields
+FAILED metrics_logger/test_g5_adapter.py::test_training_bits_per_byte_inputs_are_kept
+FAILED metrics_logger/test_g5_adapter.py::test_slice_and_group_bpb_are_kept
+FAILED metrics_logger/test_g5_adapter.py::test_dryrun2_record_keeps_every_name_the_bpb_panels_read
+FAILED public-page/test_public_page.py::test_initial_evaluation_in_the_g8_file_removes_all_training_fields
+4 failed, 1 passed in 0.38s

@@ -16,7 +16,7 @@ Needs: Python 3.10 or later with `pytest`, and `node` (26 or later) on `PATH`. `
 
 ```bash
 python teams/10-post-training/rl/js/js_verifier.py --check-task teams/10-post-training/rl/js/tasks/<task_id> [--sandbox docker]
-python teams/10-post-training/rl/js/js_verifier.py --reward teams/10-post-training/rl/js/tasks/<task_id> completion.txt [--sandbox docker]
+python teams/10-post-training/rl/js/js_verifier.py --reward teams/10-post-training/rl/js/tasks/<task_id> completion.txt [--sandbox process]   # docker by default: a completion is untrusted
 python -m pytest teams/10-post-training/rl/js/test_js_verifier.py -q -p no:cacheprovider
 ```
 

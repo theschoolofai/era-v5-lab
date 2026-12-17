@@ -1,0 +1,13 @@
+# From teams/01-data-a/dedup, this branch (fixture fix, new test file, 2 call sites of the attempt-layout test)
+/usr/bin/time -p python -B -m pytest -p no:cacheprovider tests -q -rfE
+
+........................................................................ [ 84%]
+........................................................................ [ 96%]
+..................                                                       [100%]
+594 passed in 70.22s (0:01:10)
+real 70.60
+user 38.10
+sys 13.59
+
+# the other file that loads Team 2's stream_v1.py the same way (teams/01-data-a/shards), unchanged:
+python -B -m pytest -p no:cacheprovider tests/test_shard_blocks.py -q   ->  16 passed in 2.62s

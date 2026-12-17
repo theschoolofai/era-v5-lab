@@ -1,0 +1,22 @@
+# Speed-rule grep audit of the three changed code files. This branch changes metrics_writer.py lines 94-97, 104-112, 592 and 595; g5_adapter.py lines 31-36 and 45; exporter.py lines 57-62 and 64. No hit is on a changed line.
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' metrics_writer.py g5_adapter.py exporter.py
+metrics_logger/metrics_writer.py:139:        expert_load = expert_load.tolist()
+metrics_logger/metrics_writer.py:146:    layers = [x.tolist() if hasattr(x, "tolist") else x for x in layers]
+metrics_logger/metrics_writer.py:178:        expert_load = expert_load.tolist()
+metrics_logger/metrics_writer.py:187:            layer = layer.tolist()
+metrics_logger/metrics_writer.py:211:        expert_load = expert_load.tolist()
+metrics_logger/metrics_writer.py:220:            layer = layer.tolist()
+metrics_logger/metrics_writer.py:248:        gradient_norm = gradient_norm.item()
+metrics_logger/metrics_writer.py:271:            mem_used_mib = mem_used_mib.item()
+metrics_logger/metrics_writer.py:289:        value = value.tolist()
+metrics_logger/metrics_writer.py:310:        nll_nats = nll_nats.item()
+metrics_logger/metrics_writer.py:312:        scored_tokens = scored_tokens.item()
+metrics_logger/metrics_writer.py:331:        nll_nats = nll_nats.item()
+metrics_logger/metrics_writer.py:333:        utf8_bytes = utf8_bytes.item()
+metrics_logger/metrics_writer.py:348:        bpb = bpb.item()
+metrics_logger/metrics_writer.py:361:        value = value.cpu()
+metrics_logger/metrics_writer.py:369:            n = float(value.norm().item() if hasattr(value.norm(), "item") else value.norm())
+metrics_logger/metrics_writer.py:374:        value = value.tolist()
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' metrics_writer.py g5_adapter.py exporter.py
+$ grep -nE 'for .* in .*(experts|tokens)' metrics_writer.py g5_adapter.py exporter.py
+public-page/exporter.py:197:    bpb, tok, step, pace = (tile(k) for k in ('tile_bpb', 'tile_tokens', 'tile_step', 'tile_throughput'))

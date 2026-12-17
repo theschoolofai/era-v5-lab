@@ -14,9 +14,9 @@ runs and the setup checks (each document has 200 or more words, none longer than
 words; the control word is longer than 2; the cleaner is the pinned one) are in setUpClass, so a broken setup is reported as an error, not as the
 expected failure.
 
-Expected to fail on main 0863fad3 (clean.json pins spec_v1_5/clean.py, caabce25...): clean() raises ValueError in
-DB-D4-012 for all four. Remove @unittest.expectedFailure when clean.json pins a cleaner with the fix (for example
-max(..., default=0), so such a document is kept); until then a pass is an unexpected success.
+Failed on main 0863fad3 (clean.json pinned spec_v1_5/clean.py, caabce25...): clean() raised ValueError in
+DB-D4-012 for all four. #1974 fixes DB-D4-012 (such a document is kept) and moves the pin, so the test passes and has
+no expected-failure mark.
 
   cd teams/01-data-a/pipeline/tests && python -m pytest test_pinned_cleaner_no_raise.py -q
 """
@@ -84,7 +84,6 @@ class TeluguShortWordsTests(unittest.TestCase):
         raised = {k: v for k, v in self.controls.items() if v.startswith("raised")}
         self.assertEqual(raised, {})
 
-    @unittest.expectedFailure
     def test_a_document_of_200_or_more_short_words_does_not_raise(self):
         raised = {f"{p} {n}": v for (p, n), v in self.hits.items() if v.startswith("raised")}
         self.assertEqual(raised, {}, f"clean() raised on {len(raised)} of {len(self.hits)} documents of 200 or more words, none over "

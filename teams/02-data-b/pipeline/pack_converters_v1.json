@@ -1236,6 +1236,357 @@
    "args": {
     "hub_id": "HuggingFaceFW/fineweb-2"
    }
+  },
+  "code-cpp": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "cpp/train-00000-of-00048.parquet",
+    "bytes": 347801355,
+    "files_in_pack": 48,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-go": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "go/train-00000-of-00024.parquet",
+    "bytes": 339259435,
+    "files_in_pack": 24,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-java": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "java/train-00000-of-00087.parquet",
+    "bytes": 349409487,
+    "files_in_pack": 87,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-js-ts": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "javascript/train-00000-of-00065.parquet",
+    "bytes": 390296507,
+    "files_in_pack": 92,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-python": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "python/train-00000-of-00059.parquet",
+    "bytes": 399133539,
+    "files_in_pack": 59,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-rust": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "bigcode/starcoderdata",
+    "split": "train",
+    "text_column": "content",
+    "id_column": "id",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "rust/train-00000-of-00009.parquet",
+    "bytes": 321683889,
+    "files_in_pack": 9,
+    "columns": [
+     "max_stars_repo_path:str",
+     "max_stars_repo_name:str",
+     "max_stars_count:int",
+     "id:str",
+     "content:str"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "en-dclm": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "mlfoundations/dclm-baseline-1.0-parquet",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "url_column": "url"
+   },
+   "evidence": {
+    "file": "filtered/OH_eli5_vs_rw_v2_bigram_200k_train/fasttext_openhermes_reddit_eli5_vs_rw_v2_bigram_200k_train/processed_data/global-shard_02_of_10/local-shard_9_of_10/shard_00000017_processed.parquet",
+    "bytes": 251477967,
+    "files_in_pack": 27938,
+    "columns": [
+     "text:str",
+     "url:str",
+     "id:str",
+     "language:str",
+     "language_score:float",
+     "fasttext_score:float"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "sci-finepdfs": {
+   "lane": "science",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/finepdfs",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "url_column": "url"
+   },
+   "evidence": {
+    "file": "data/eng_Latn/train/000_00000.parquet",
+    "bytes": 4833972460,
+    "files_in_pack": 579,
+    "columns": [
+     "text:str",
+     "id:str",
+     "dump:str",
+     "url:str",
+     "date:str",
+     "file_path:str",
+     "offset:int",
+     "token_count:int",
+     "language:str",
+     "page_average_lid:str",
+     "page_average_lid_score:float",
+     "full_doc_lid:str",
+     "full_doc_lid_score:float",
+     "per_page_languages:list"
+    ],
+    "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
+   }
+  },
+  "code-ifm-code-reasoning": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "IFM/Code-Reasoning",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "-",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "code-no-thinking-hard/code_solutions_no_reasoning_8k-hard_clean_oss_removal.chunk0-aa9ce462ac-00000.parquet",
+    "bytes": 2011177522,
+    "files_in_pack": 1635,
+    "columns": [
+     "text:string",
+     "token_count:int64"
+    ],
+    "rows": 338787,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
+  },
+  "en-dolma3-longmino-mix": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "allenai/dolma3_longmino_mix-100B-1125",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "meta_drop": [
+     "metadata"
+    ]
+   },
+   "evidence": {
+    "file": "data/olmocr_science_pdfs-high_quality-science_tech-length_2e15/science_tech_p020_shard_00002809.jsonl.zst",
+    "bytes": 4672704,
+    "files_in_pack": 59126,
+    "columns": [
+     "id:str",
+     "metadata:dict",
+     "text:str"
+    ],
+    "note": "columns read from the first science_tech PDF file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI); sub-sources differ in their other columns (the first file of the pack, a code-meta-reasoning part, has only id and text), every one has text and id"
+   }
+  },
+  "en-dolma3-longmino-pool": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "allenai/dolma3_longmino_pool",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "meta_drop": [
+     "metadata"
+    ]
+   },
+   "evidence": {
+    "file": "data/olmocr_science_pdfs-adult_content-2e13/p020_shard_00006069.jsonl.zst",
+    "bytes": 1552507,
+    "files_in_pack": 36775,
+    "columns": [
+     "added:str",
+     "created:str",
+     "id:str",
+     "metadata:dict",
+     "source:str",
+     "text:str"
+    ],
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI); sub-sources differ in their other columns, every one has text and id"
+   }
+  },
+  "stem-nemotron-spec-v1": {
+   "lane": "math",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Specialized-v1",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "en"
+   },
+   "evidence": {
+    "file": "Nemotron-Pretraining-InfiniByte-Reasoning/part_000000.parquet",
+    "bytes": 1412348603,
+    "files_in_pack": 330,
+    "columns": [
+     "text:large_string",
+     "license:large_string",
+     "metadata:struct",
+     "uuid:large_string"
+    ],
+    "rows": 50000,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
+  },
+  "code-nemotron-spec-v1-1": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "Nemotron-Pretraining-Code-Concepts/part_000000.parquet",
+    "bytes": 526444255,
+    "files_in_pack": 68,
+    "columns": [
+     "text:large_string",
+     "license:large_string",
+     "metadata:struct",
+     "uuid:large_string"
+    ],
+    "rows": 250000,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
+  },
+  "en-nemotron-spec-v1-2": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Specialized-v1.2",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "en"
+   },
+   "evidence": {
+    "file": "Nemotron-Pretraining-Fact-Seeking/part_000000.parquet",
+    "bytes": 738021706,
+    "files_in_pack": 90,
+    "columns": [
+     "text:large_string",
+     "license:large_string",
+     "metadata:struct",
+     "uuid:large_string"
+    ],
+    "rows": 8000000,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
   }
  }
 }
