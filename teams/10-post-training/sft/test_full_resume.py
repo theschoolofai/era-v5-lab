@@ -41,9 +41,9 @@ while i < total_rows:
     written += len(rows)
     fin = rows[-1] + 1 >= total_rows
     Path(f"{prefix}.part{n:04d}.jsonl.tmp").write_text(body)
-    Path(f"{prefix}.part{n:04d}.jsonl.tmp").rename(f"{prefix}.part{n:04d}.jsonl")
     Path(f"{prefix}.part{n:04d}.jsonl.cursor.json").write_text(json.dumps({"next_index": rows[-1] + 1, "scanned": rows[-1] + 1, "taken": rows[-1] + 1, "written": written, "tokens": 0, "trained": 0,
                                                                          "skipped": {}, "effort": {"1k": 0, "4k": 0, "16k": 0, "64k": 0}, "finished": fin}))
+    Path(f"{prefix}.part{n:04d}.jsonl.tmp").rename(f"{prefix}.part{n:04d}.jsonl")   # the rename publishes the part; its cursor is already there (as convert.RollingSink does)
     i, n, made = rows[-1] + 1, n + 1, made + 1
     if made >= crash_after and not fin:
         sys.exit(9)

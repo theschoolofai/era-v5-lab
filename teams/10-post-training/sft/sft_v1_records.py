@@ -697,7 +697,7 @@ def run_identity(a, route) -> dict:
     except OSError:   # a tokenizer file that is not there: the run will refuse later; the budget gates before it still answer
         route_id = {"route": route.kind, "tokenizer_unreadable": True}
     return {"set": a.set, "route": route_id, "revisions_json_sha256": revisions, "roll_mb": getattr(a, "roll_mb", None), "max_rows": getattr(a, "max_rows", None), "local_root": str(a.local_root) if getattr(a, "local_root", None) else None,
-            "acquisition_receipt_sha256": getattr(a, "acquisition_receipt_sha256", None), "code": code, "contract": "sft-run/2"}
+            "acquisition_receipt_sha256": (sha256_file(Path(os.environ["G10_ACQ_RECEIPT"])) if os.environ.get("G10_ACQ_RECEIPT") and Path(os.environ["G10_ACQ_RECEIPT"]).is_file() else None), "code": code, "contract": "sft-run/2"}
 
 
 def check_one_part(a, st, gz: Path, index) -> dict:

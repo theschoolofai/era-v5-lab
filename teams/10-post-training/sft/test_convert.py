@@ -618,7 +618,9 @@ def test_local_copy_of_a_repo_is_read_instead_of_the_hub(tmp_path, monkeypatch):
     pq.write_table(pa.table({"a": [4, 5]}), data / "x-1.parquet")
     (data / "x-2.jsonl").write_text('{"a": 6}\n{"a": 7}', encoding="utf-8")  # last line without a newline
     (data / "other.parquet").write_bytes(b"")
+    import acquisition
     monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(acquisition.make_for_tree(tmp_path, {"org/repo": "1" * 40}, tmp_path / "acq.json")))
     assert convert.expand_paths("org/repo", "glob:data/x-") == ["data/x-0.parquet", "data/x-1.parquet", "data/x-2.jsonl"]
     assert convert.expand_paths("org/repo", "glob:data/*.jsonl") == ["data/x-2.jsonl"]
     rows = list(convert.hf_file_rows("org/repo", "glob:data/x-", 0, 100))
@@ -691,14 +693,45 @@ def test_a_json_array_file_is_streamed_from_the_hub_and_a_local_copy_is_read_who
         def __enter__(self): return self
         def __exit__(self, *a): return False
 
+    import acquisition
     monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
-    monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))                    # no local copy of x.json: the Hub is read
-    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda url, timeout=0: R(raw))
-    assert [r["i"] for r in convert._one_file_rows("org/repo", "x.json", 1, 3)] == [1, 2, 3]
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda *a, **k: pytest.fail("the Hub must not be read in local mode"))
     (tmp_path / "org" / "repo").mkdir(parents=True)
-    (tmp_path / "org" / "repo" / "x.json").write_bytes(raw)                 # a local copy wins (and is not read from the Hub)
-    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda *a, **k: pytest.fail("the Hub must not be read"))
-    assert [r["i"] for r in convert._one_file_rows("org/repo", "x.json", 4, 5)] == [4, 5]
+    (tmp_path / "org" / "repo" / "x.json").write_bytes(raw)
+    monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
+    monkeypatch.delenv("G10_ACQ_RECEIPT", raising=False)
+    with pytest.raises(SystemExit, match="G10_ACQ_RECEIPT"):                  # POST-011: no receipt, no local mode
+        list(convert._one_file_rows("org/repo", "x.json", 4, 5))
+    rcpt = acquisition.make_for_tree(tmp_path, {"org/repo": "1" * 40}, tmp_path / "acq.json")
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(rcpt))
+    assert [r["i"] for r in convert._one_file_rows("org/repo", "x.json", 4, 5)] == [4, 5]   # a receipt file is read from disk, never from the Hub
+    with pytest.raises(SystemExit, match="not in the acquisition receipt"):   # a file that is not in the receipt is refused, not fetched
+        list(convert._one_file_rows("org/repo", "y.json", 0, 1))
+
+
+def test_local_mode_refuses_a_missing_extra_or_changed_file_and_a_wrong_commit(tmp_path, monkeypatch):
+    import acquisition
+    d = tmp_path / "org" / "repo" / "data"
+    d.mkdir(parents=True)
+    (d / "a-0.jsonl").write_text('{"a": 1}\n')
+    (d / "a-1.jsonl").write_text('{"a": 2}\n')
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "2" * 40)
+    monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(acquisition.make_for_tree(tmp_path, {"org/repo": "2" * 40}, tmp_path / "acq.json")))
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda *a, **k: pytest.fail("no network in local mode"))
+    assert convert.expand_paths("org/repo", "glob:data/a-") == ["data/a-0.jsonl", "data/a-1.jsonl"]
+    (d / "a-9.jsonl").write_text('{"a": 9}\n')                                  # an EXTRA file cannot change the selection
+    assert convert.expand_paths("org/repo", "glob:data/a-") == ["data/a-0.jsonl", "data/a-1.jsonl"]
+    (d / "a-1.jsonl").write_text('{"a": 7}\n')                                  # same length, other bytes
+    with pytest.raises(SystemExit, match="does not match the acquisition receipt"):
+        list(convert.hf_file_rows("org/repo", "glob:data/a-", 0, 10))
+    (d / "a-1.jsonl").write_text('{"a": 2}\n')
+    (d / "a-0.jsonl").unlink()                                                   # a MISSING file never falls back to the Hub
+    with pytest.raises(SystemExit, match="never falls back to the network"):
+        list(convert.hf_file_rows("org/repo", "glob:data/a-", 0, 10))
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "3" * 40)                 # the receipt names another commit than the converter pins
+    with pytest.raises(SystemExit, match="not the pinned commit"):
+        convert.expand_paths("org/repo", "glob:data/a-")
 
 
 def test_hub_tree_follows_the_next_page_link(monkeypatch):

@@ -212,6 +212,20 @@ def hist_percentile(hist: dict, q: float):
             return length
 
 
+def _tree_bytes(base, skip=None) -> int:
+    """Bytes of every file under base. A file that appears or vanishes while the scan runs (the converter renames its temporary parts) counts for what is left."""
+    total = 0
+    for f in Path(base).rglob("*"):
+        if skip and skip in f.parts:
+            continue
+        try:
+            if f.is_file():
+                total += f.stat().st_size
+        except FileNotFoundError:
+            pass
+    return total
+
+
 class Quota:
     """A disk allowance shared by every set that writes under `root`. All numbers are bytes. Reservations survive a crash (they are in the ledger file)."""
 
@@ -238,7 +252,7 @@ class Quota:
 
     def used_on_disk(self, root=None):
         base = Path(root) if root else self.dir.parent
-        return sum(f.stat().st_size for f in base.rglob("*") if f.is_file() and ".quota" not in f.parts)
+        return _tree_bytes(base, skip=".quota")
 
     def reserve(self, owner, nbytes, hold=0) -> bool:
         """Reserve nbytes for `owner` (a set's namespace). The cap covers: bytes already on disk + every OTHER owner's unspent reservation + this one."""
@@ -254,7 +268,7 @@ class Quota:
 
     def _owner_disk(self, owner):
         d = self.dir.parent / owner
-        return sum(f.stat().st_size for f in d.rglob("*") if f.is_file()) if d.exists() else 0
+        return _tree_bytes(d) if d.exists() else 0
 
     def headroom(self, owner) -> int:
         """Bytes this owner may still write: its reservation minus what it already wrote, and not more than the global cap leaves."""

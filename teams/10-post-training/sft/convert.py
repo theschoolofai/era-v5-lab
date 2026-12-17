@@ -2217,13 +2217,51 @@ class _RangeFile(io.RawIOBase):
         return len(data)
 
 
-def local_path(dataset: str, path: str) -> Path | None:
-    """`$G10_LOCAL_ROOT/<dataset>/<path>` when that variable is set and the file or folder exists (a downloaded copy)."""
+_ACQ_CACHE: dict = {}
+
+
+def acquisition(dataset: str):
+    """The acquisition-receipt entry of `dataset` when local mode is on (G10_LOCAL_ROOT), else None. Local mode REQUIRES G10_ACQ_RECEIPT (POST-011)."""
+    root = os.environ.get("G10_LOCAL_ROOT")
+    if not root:
+        return None
+    rp = os.environ.get("G10_ACQ_RECEIPT")
+    if not rp:
+        raise SystemExit("G10_LOCAL_ROOT is set but G10_ACQ_RECEIPT is not: a local copy must come with its acquisition receipt (acquisition.py make): exact commit, file list, size and sha256 of every file")
+    if rp not in _ACQ_CACHE:
+        _ACQ_CACHE[rp] = _load("g10_acquisition", Path(__file__).resolve().parent / "acquisition.py").load(rp)
+    entry = _ACQ_CACHE[rp]["datasets"].get(dataset)
+    if entry is None:
+        raise SystemExit(f"local mode: {dataset} is not in the acquisition receipt {rp}; local mode never reads the Hub")
+    if entry["commit"] != hub_revision(dataset):
+        raise SystemExit(f"local mode: the receipt's commit {entry['commit'][:12]} for {dataset} is not the pinned commit {hub_revision(dataset)[:12]}")
+    return entry
+
+
+def raw_local_path(dataset: str, path: str) -> Path | None:
+    """The unverified path of a staged file (a downloader's work area, where a file may still be incomplete). Never use it to READ source rows: `local_path` does that."""
     root = os.environ.get("G10_LOCAL_ROOT")
     if not root:
         return None
     p = Path(root) / dataset / path
     return p if p.exists() else None
+
+
+def local_path(dataset: str, path: str) -> Path | None:
+    """`$G10_LOCAL_ROOT/<dataset>/<path>` in local mode: only a file of the acquisition receipt, verified against its size and sha256 before it is read. A path that is not in the
+    receipt is refused, never fetched from the Hub and never taken from whatever else is in the folder."""
+    entry = acquisition(dataset)
+    if entry is None:
+        return None
+    root = Path(os.environ["G10_LOCAL_ROOT"])
+    if path in (".", ""):
+        return root / dataset
+    if path in entry["files"]:
+        _load("g10_acquisition", Path(__file__).resolve().parent / "acquisition.py").verify_file(root, dataset, path, entry)
+        return root / dataset / path
+    if any(f.startswith(path.rstrip("/") + "/") for f in entry["files"]):
+        return root / dataset / path
+    raise SystemExit(f"local mode: {dataset}/{path} is not in the acquisition receipt; local mode never falls back to the network")
 
 
 class _DropAuthOnRedirect(urllib.request.HTTPRedirectHandler):
@@ -2278,13 +2316,11 @@ def expand_paths(dataset: str, spec: str) -> list[str]:
     """`a|b` is a list of files; `glob:dir/` is every .parquet or .jsonl file directly under that prefix."""
     if spec.startswith("glob:"):
         prefix, _, suffix = spec[5:].partition("*")  # `glob:data/*.parquet` keeps one file type
-        local = local_path(dataset, prefix.rpartition("/")[0] or ".")
-        if local is not None and local.is_dir():  # a local copy of the repo (G10_LOCAL_ROOT)
-            names = sorted(p.relative_to(local_path(dataset, ".")).as_posix() for p in local.rglob("*")
-                           if p.is_file() and p.as_posix().endswith(suffix or (".parquet", ".jsonl"))
-                           and p.relative_to(local_path(dataset, ".")).as_posix().startswith(prefix))
+        entry = acquisition(dataset)
+        if entry is not None:   # local mode: the selection is the RECEIPT's file list, not whatever the folder holds
+            names = sorted(f for f in entry["files"] if f.startswith(prefix) and f.endswith(suffix or (".parquet", ".jsonl")))
             if not names:
-                raise SystemExit(f"no data files under {prefix} in the local copy of {dataset}")
+                raise SystemExit(f"no data files under {prefix} in the acquisition receipt of {dataset}")
             return names
         tree = hub_tree(dataset)
         names = sorted(x["path"] for x in tree if x["path"].startswith(prefix)
@@ -2509,10 +2545,10 @@ class RollingSink:
             os.fsync(self.f.fileno())
             self.f.close()
             final = Path(f"{self.prefix}.part{self.n:04d}.jsonl")
-            Path(f"{final}.tmp").rename(final)
-            side = Path(f"{final}.cursor.json")
+            side = Path(f"{final}.cursor.json")       # the sidecar first: the rename of the part is the signal a reader acts on, and it must find the cursor already there
             Path(f"{side}.tmp").write_text(json.dumps(self.snapshot or {}, sort_keys=True), encoding="utf-8")
             Path(f"{side}.tmp").rename(side)
+            Path(f"{final}.tmp").rename(final)
             self.parts.append(final)
             self.f, self.n = None, self.n + 1
 
