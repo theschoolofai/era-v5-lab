@@ -38,7 +38,8 @@ EXIT_CODES = {
              auto="Slurm holds the job (RequeueExitHold=78; squeue shows SPECIAL_EXIT / JobHeldUser). Nothing bad "
                   "was saved.",
              you_do="read the cause in the job comment (scontrol show job <id> | grep Comment) and follow its "
-                    "entry here; then `scontrol release <id>` or submit the fix", alert="Q-02"),
+                    "entry here; then submit the fix, or "
+                    "start the run again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`)", alert="Q-02"),
 }
 
 # What a raw exit code from the trainer usually means before the wrapper maps it to 75 (or 78 after a loop).
@@ -100,7 +101,8 @@ CAUSES = {
         meaning="The job crashed 3 times within 30 minutes, or 3 times in a row with no new checkpoint committed in "
                 "between (attempts more than 15 minutes apart never fit 3 in 30 minutes). It is not a one-off fault.",
         auto="job held so it stops burning GPU hours; after a release the count of crashes in a row starts again",
-        you_do="read the last job log for the real error, fix it, then `scontrol release <id>`", alert="Q-04"),
+        you_do="read the last job log for the real error, fix it, then "
+               "start the run again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`)", alert="Q-04"),
     "hang_loop": dict(
         title="hang loop: held", severity="high",
         meaning="The trainer hung HANGLOOP_N times in a row (3 by default; cause hang_watchdog or heartbeat_stale) "
@@ -108,7 +110,7 @@ CAUSES = {
         auto="job held (78) so it stops burning GPU hours; after a release the count starts again",
         you_do="read the stack dumps in the last job logs (which rank, which call); if it hangs before the first "
                "commit, compare the initial evaluation and step-0 save time with --watchdog-s; fix it, then "
-               "`scontrol release <id>`", alert="Q-02"),
+               "start the run again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`)", alert="Q-02"),
     "unknown_fatal": dict(
         title="stopped as fatal, no reason given", severity="high",
         meaning="The trainer exited 78 but left no exit note (a trainer that does not call write_exit_note).",
@@ -179,14 +181,16 @@ CAUSES = {
                 "(caps.max_source_passes or max_dataset_epochs). A retry stops at the same batch (#1872).",
         auto="no checkpoint written for that batch; job held",
         you_do="if the run should go on, raise the cap or fix the mixture config (a resume with other caps needs "
-               "caps.allow_change_on_resume: true), then `scontrol release <id>`; tell Teams 05 and 06",
+               "caps.allow_change_on_resume: true), then "
+               "start the run again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`); tell Teams 05 and 06",
         alert="Q-02"),
     "ShareOutOfBounds": dict(
         title="batch mix out of bounds: held", severity="high",
         meaning="A batch's lane or always-on share is outside its per-batch bound, and the mixture config says "
                 "bounds.on_violation: error. A retry builds the same batch (#1872).",
         auto="no checkpoint written for that batch; job held",
-        you_do="fix the mixture config's bounds or weights, then `scontrol release <id>`; tell Teams 05 and 06",
+        you_do="fix the mixture config's bounds or weights, then "
+               "start the run again (Slurm: `scontrol release <id>`; Spot: `spot/spot_launch.py launch`); tell Teams 05 and 06",
         alert="Q-02"),
     "BatchShapeError": dict(
         title="batch shape changed: held", severity="high",
