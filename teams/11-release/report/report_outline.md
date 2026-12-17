@@ -44,7 +44,7 @@ it ends.
 | [Model Design](model_design.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Growth](growth.md) | Architecture | in progress | Architecture lead OK | 12 Dec 2026 |
 | [Training Speed and Correctness](training_speed_and_correctness.md) | Performance, KE2 | in progress | Performance lead OK; KE2 lead OK | 12 Dec 2026 |
-| [Training Infrastructure](training_infrastructure.md) | Infrastructure | in progress | pending | 12 Dec 2026 |
+| [Training Infrastructure](training_infrastructure.md) | Infrastructure | in progress | Infrastructure lead OK | 12 Dec 2026 |
 | [Monitoring the Training Run](monitoring_the_training_run.md) | Monitoring | in progress | Monitoring lead OK | 12 Dec 2026 |
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
@@ -221,6 +221,7 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 14 Dec 2026: Release linked the first draft of the Post-training section, from Post-training's text in #1914, and
   added its claim rows.
 - 15 Dec 2026: Release drafted the first draft of Training Infrastructure (`training_infrastructure.md`) from the team's merged work, for the Infrastructure lead's OK. It added the claim rows.
+- 17 Dec 2026: The Infrastructure lead gave the OK on Training Infrastructure.
 
 ## Rules for every section
 
