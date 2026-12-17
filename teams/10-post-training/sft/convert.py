@@ -1008,15 +1008,19 @@ def swe_gym_openhands(row: dict) -> list[dict]:
 
 
 def conversations_roles(row: dict) -> list[dict]:
-    """Conversational Indic sets (oss-codes): `conversations` is a list of {role, content} that starts with the user and alternates."""
+    """Conversational Indic sets (oss-codes): `conversations` is a list of {role, content} that starts with the user and alternates.
+    Content goes through text_prep.prepare_text like the other Indic adapters (aya_dataset): U+200B and U+FEFF are stripped, ZWJ/ZWNJ stay, no NFKC."""
     conv = row.get("conversations")
     if not isinstance(conv, list) or len(conv) < 2:
         raise Skip("fewer than two turns")
     out = []
     for i, m in enumerate(conv):
-        if m.get("role") != ("user" if i % 2 == 0 else "assistant") or not isinstance(m.get("content"), str) or not m["content"].strip():
+        if not isinstance(m, dict) or m.get("role") != ("user" if i % 2 == 0 else "assistant") or not isinstance(m.get("content"), str):
             raise Skip("turns do not alternate user and assistant, or a turn is empty")
-        out.append({"role": m["role"], "content": m["content"]})
+        text = text_prep.prepare_text(m["content"])
+        if not text.strip():
+            raise Skip("turns do not alternate user and assistant, or a turn is empty")
+        out.append({"role": m["role"], "content": text})
     if out[-1]["role"] != "assistant":
         raise Skip("conversation does not end with an assistant turn")
     return out

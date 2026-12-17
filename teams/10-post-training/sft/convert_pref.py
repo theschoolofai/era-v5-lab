@@ -16,10 +16,13 @@ Rules the converter enforces, each counted in the manifest, never silent:
   ties          a tie, or two identical answers, is not a pair (skipped, counted).
   markers       a chat marker spelling inside a payload is refused by render.py (skipped, counted).
   length        prompt + longer branch above --max-len: the pair is refused whole, never cut.
-  empty         an empty answer is skipped.
+  empty         an empty answer, or a row with no prompt, is skipped.
+  held out      as the SFT native route (convert.py): a heldout family registry is required (--heldout-families or --heldout-registry), or
+                --no-heldout-registry declares that none applies; a pair whose first user turn is a registered family is skipped, and the
+                manifest's heldout_registry records the registry (or the opt-out).
 
   python3 convert_pref.py --set rl-ultrafeedback-clean --input rows.jsonl --out out/pairs.jsonl --max-len 4096 \\
-      --dictionary-dir DICT --encoder supertok_enc [--limit N] [--revisions-json pins.json] [--effort 4k]
+      --dictionary-dir DICT --encoder supertok_enc (--heldout-families FILE | --no-heldout-registry) [--limit N] [--revisions-json pins.json] [--effort 4k]
 
 Hub rows: --hf-file N [--file-spec a|b] (default: the set's own files) reads at the pinned revision: parquet and jsonl by ranged reads, jsonl.gz streamed. The datasets-server is refused, as in convert.py.
 The set table SET_ADAPTERS is where a new set is added: a config row names the adapter and the columns; code is needed only for a new row shape.
@@ -149,7 +152,10 @@ def adapt_nectar(row: dict, cols: dict) -> dict:
         turns = turns[:-1]
     if not turns or turns[-1]["role"] != "user":
         raise Skip("the prompt does not end with a user message")
-    answers = [a for a in row[cols.get("answers", "answers")] if isinstance(a.get("answer"), str) and a.get("rank") is not None]
+    raw = row[cols.get("answers", "answers")]
+    if not isinstance(raw, list):
+        raise Skip("answers is not a list")
+    answers = [a for a in raw if isinstance(a, dict) and isinstance(a.get("answer"), str) and a.get("rank") is not None]
     if len(answers) < 2:
         raise Skip("fewer than two ranked answers")
     best, worst = min(answers, key=lambda a: a["rank"]), max(answers, key=lambda a: a["rank"])
@@ -212,6 +218,8 @@ def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dic
         raise Skip("an answer is empty")
     if a == b:
         raise Skip("tie or identical responses")
+    if not prompt_msgs:
+        raise Skip("the row has no prompt")
     if prompt_msgs[-1]["role"] not in ("user", "tool"):
         raise Skip("the prompt does not end with a user or tool message")
     try:
@@ -237,8 +245,20 @@ def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dic
 
 
 def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
-                  limit: int | None = None, first_index: int = 0, licence: dict | None = None) -> tuple[list[dict], dict]:
+                  limit: int | None = None, first_index: int = 0, licence: dict | None = None, heldout_families=None,
+                  no_heldout_registry: bool = False, heldout_registry_sha256: str | None = None) -> tuple[list[dict], dict]:
+    """The held-out gate is the SFT native route's (convert.convert): a heldout family registry is required, or no_heldout_registry=True
+    declares that none applies; a pair whose first user turn matches a registered key (pf: or sha256: form) is skipped and counted,
+    and the manifest records the registry either way."""
     adapter, hub, language, cols = SET_ADAPTERS[set_id]
+    heldout = frozenset(heldout_families or ())
+    for fam in heldout:
+        if not isinstance(fam, str) or not convert.FAMILY_RE.fullmatch(fam):
+            raise ValueError(f"held-out family {fam!r} is not a problem family (pf:<20 lowercase hex> or sha256:<64 lowercase hex>)")
+    if not heldout and not no_heldout_registry:
+        raise ValueError("convert_pairs needs a heldout family registry (heldout_families, CLI --heldout-families or --heldout-registry); "
+                         "no_heldout_registry=True (CLI --no-heldout-registry) declares that none applies")
+    heldout_excluded = 0
     adapt = ADAPTER_FNS[adapter]
     stop_id = codec.markers["<|im_end|>"]
     out: list[dict] = []
@@ -262,6 +282,9 @@ def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_
                                 provenance={"source": hub, "revision": revision, "config": config, "split": split, "language": adapted.get("language") or language,
                                             "transformation": f"convert_pref:{adapter}:effort={effort}"})
             fam = pa.problem_family(first_user if isinstance(first_user, str) else json.dumps(first_user, ensure_ascii=False, sort_keys=True))
+            if heldout and any(pa.exclude_families([{"family": k}], heldout)[1] for k in convert.problem_family_keys_of(adapted["prompt"])):   # the SFT route's check
+                heldout_excluded += 1
+                raise Skip(convert.HELDOUT_FAMILY_REASON)
             rec["problem_family"] = fam
             if adapted.get("source_id") is not None:
                 rec["source_id"] = str(adapted["source_id"])
@@ -272,7 +295,7 @@ def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_
         except pr.PreferenceRecordError as exc:
             skipped["record refused: " + str(exc)[:80]] += 1
             continue
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, IndexError, AttributeError) as exc:
             skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
             continue
         out.append(rec)
@@ -282,6 +305,9 @@ def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_
     manifest = {"schema": pr.SCHEMA, "set": set_id, "source": hub, "revision": revision, "config": config, "split": split, "effort": effort, "max_len": max_len,
                 "rows_scanned": scanned, "pairs": len(out), "unique_families": len(families), "skipped": dict(sorted(skipped.items())),
                 "tokens": tokens, "branch_boundary_differs_from_joint_encoding": joint_differs, "route": "native", "codec": codec.provenance}
+    manifest["heldout_registry"] = ({"keys": len(heldout), "sha256": hashlib.sha256("\n".join(sorted(heldout)).encode("utf-8")).hexdigest(),
+                                     "excluded": heldout_excluded, **({"registry_sha256": heldout_registry_sha256} if heldout_registry_sha256 else {})}
+                                    if heldout else {"keys": 0, "sha256": None, "excluded": 0, "opt_out": True})
     if licence:
         manifest["licence"] = {k: licence[k] for k in ("licence", "decision", "generator_model")}
     return out, manifest
@@ -352,11 +378,30 @@ def main(argv=None) -> None:
     ap.add_argument("--revision", help="40-hex commit of a local --input copy (recorded in provenance); for Hub reads use --revisions-json")
     ap.add_argument("--revisions-json", type=Path)
     ap.add_argument("--licence-table", type=Path, default=LICENCE_TABLE)
+    ap.add_argument("--heldout-families", type=Path, help="one problem family key per line (pf:... or sha256:...); matching pairs are skipped")
+    ap.add_argument("--heldout-registry", type=Path, help="a reviewed held-out family registry (heldout_registry.py); needs --heldout-registry-sha256")
+    ap.add_argument("--heldout-registry-sha256", help="the sha256 of --heldout-registry that a reviewer pinned; a different file is refused")
+    ap.add_argument("--no-heldout-registry", action="store_true", help="declare that no heldout registry applies (recorded in the manifest)")
     ap.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     if a.revisions_json:
         convert.REVISIONS.update({repo: v["sha"] for repo, v in json.loads(a.revisions_json.read_text(encoding="utf-8"))["datasets"].items() if v.get("sha")})
     adapter, hub, language, cols = SET_ADAPTERS[a.set]
+    heldout = [line.strip() for line in a.heldout_families.read_text(encoding="utf-8").splitlines() if line.strip()] if a.heldout_families else None
+    bad = [fam for fam in heldout or () if not convert.FAMILY_RE.fullmatch(fam)]
+    if bad:                     # the same rule as convert_pairs, checked here so the CLI stops with a message, not a traceback
+        raise SystemExit(f"{a.heldout_families}: {len(bad)} line(s) are not a problem family key (pf:<20 lowercase hex> or "
+                         f"sha256:<64 lowercase hex>), first {bad[0]!r}")
+    if a.heldout_registry_sha256 and not a.heldout_registry:
+        raise SystemExit("--heldout-registry-sha256 needs --heldout-registry")
+    if a.heldout_registry:
+        registry = _load("g10_heldout_registry_pref", HERE / "heldout_registry.py")
+        try:
+            heldout = sorted(set(heldout or ()) | registry.load(a.heldout_registry, a.heldout_registry_sha256))
+        except registry.RegistryError as exc:
+            raise SystemExit(f"--heldout-registry: {exc}" + ("" if a.heldout_registry_sha256 else " (give --heldout-registry-sha256)")) from None
+    if not heldout and not a.no_heldout_registry:
+        raise SystemExit("a heldout registry is required (--heldout-families FILE or --heldout-registry), or --no-heldout-registry to declare that none applies")
     lic = pref_licence_row(a.set, a.licence_table)
     check_allowed(lic)
     revision = a.revision or convert.hub_revision(hub)
@@ -376,7 +421,8 @@ def main(argv=None) -> None:
             raise SystemExit("--hf-file needs --file-spec (this set has no default files)")
         rows = hub_rows(hub, a.file_spec, a.hf_offset, a.hf_file)
     recs, manifest = convert_pairs(a.set, rows, codec, effort=a.effort, max_len=a.max_len, revision=revision, config=a.config, split=a.split,
-                                   limit=a.limit, first_index=a.hf_offset if a.hf_file else 0, licence=lic)
+                                   limit=a.limit, first_index=a.hf_offset if a.hf_file else 0, licence=lic, heldout_families=heldout,
+                                   no_heldout_registry=a.no_heldout_registry, heldout_registry_sha256=a.heldout_registry_sha256)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     manifest["file_sha256"] = pr.write_records(a.out, recs)
     manifest["file"] = a.out.name
