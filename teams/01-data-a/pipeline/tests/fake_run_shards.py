@@ -8,6 +8,8 @@ that already holds a .bin, like the real one (exit 1, summary untouched). Enviro
   FAKE_SHARDS_TRUNCATE any value: mark the first written part truncated (cut short; exit 0, like the real one)
   FAKE_SHARDS_NONE     any value: write nothing and exit 2 (a crashed process)
   FAKE_SHARDS_BAD_RUN  any value: write another run_id in the summary
+  FAKE_SHARDS_PER_PART a number: write that many shards for each written part (default 1), as the real writer does
+                       when a part holds more than --tokens
 """
 import argparse, hashlib, json, os, sys
 from pathlib import Path
@@ -53,13 +55,20 @@ for f in sorted(a.input.glob("*/*/*.parquet")):
         parts[name] = {"pack_id": pack, "status": "failed", "reason": "made up"}
         counts["failed"] += 1
     else:
-        sid = f"{pack}-{split}-{int(f.stem.split('-')[1]):06d}"
-        (a.out / f"{sid}.bin").write_bytes(b"shard")
+        per = int(os.environ.get("FAKE_SHARDS_PER_PART") or 1)
+        sids = [f"{pack}-{split}-{int(f.stem.split('-')[1]) * per + k:06d}" for k in range(per)]
+        for sid in sids:
+            (a.out / f"{sid}.bin").write_bytes(b"shard")
         cut = bool(os.environ.get("FAKE_SHARDS_TRUNCATE")) and not counts["truncated"]
-        parts[name] = {"pack_id": pack, "status": "written", "shards": [{"shard_id": sid}], "truncated": cut}
+        parts[name] = {"pack_id": pack, "status": "written", "shards": [{"shard_id": s} for s in sids], "truncated": cut}
         counts["written"] += 1
-        counts["shards"] += 1
+        counts["shards"] += len(sids)
         counts["truncated"] += cut
+count = os.environ.get("FAKE_SHARDS_COUNT")  # "missing": a summary without counts.shards; a number: that count instead
+if count == "missing":
+    del counts["shards"]
+elif count:
+    counts["shards"] = int(count)
 manifest = json.loads(a.manifest.read_text(encoding="utf-8"))
 (a.out / "args.json").write_text(json.dumps({"tokens": a.tokens, "packs": a.pack, "any_tokenizer": a.any_tokenizer, "dataset_version": a.dataset_version, "workers": a.workers,
                                              "pack_table": str(a.pack_table), "vocab_size": a.vocab_size, "eos_id": a.eos_id,

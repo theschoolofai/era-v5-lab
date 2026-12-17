@@ -127,7 +127,9 @@ CHECKS (any failure stops the run; exit code 1)
             F2's; one fingerprint set, F2's (ledger.py also checks every final part holds the ledger's kept docs in order);
             per pack and split, its cleaned rows and removed_by_dedup = apply_dedup_summary.json's by_pack; the dedup
             survivors F2 dropped, in total and per pack = survivor_loss_summary.json's
-  shards    no part failed or was skipped; run_shards.py exited 0; at least one shard written; the summary is this run's;
+  shards    no part failed or was skipped; run_shards.py exited 0; at least one shard written; counts.shards is in the
+            summary and is the number of shards its written parts list (the manifest's shards_written; a resume past this
+            stage needs it in the recorded counts); the summary is this run's;
             the shards on disk verify (verify_shards.py, independent of the summary and of the shard script): files and
             sha256, .bin header and size, index, special ids, metadata, pack table row, tokenizer, F2 set, and the first and
             last document of every shard against the final part. This is the one verification of a pipeline run: the default
@@ -152,7 +154,8 @@ MANIFEST
 <out>/<run_id>/pipeline_manifest.json: the git commit, Python and pyarrow versions; per stage its mode, command, the script's
 sha256, its output folder's digest and file count, its counts, its checks and its seconds; all checks; totals (raw and dropped
 by clean when the ledger ran in mode B, cleaned, removed by dedup, dropped by F2, final, and shards_written when the shard
-stage ran), and by_pack: the same chain for every pack and split, from the ledger. At the end of a run the per-pack
+stage ran: the shard files it wrote, its summary's counts.shards; counts.written counts parts), and by_pack: the same
+chain for every pack and split, from the ledger. At the end of a run the per-pack
 table is also printed to stderr. A digest is the sha256 over the sorted relative path and sha256 of every file in the folder;
 JSON summaries are hashed without the fields that change between identical runs (timings, absolute paths, skip flags), so two
 runs on the same inputs give the same digests. The files are hashed in parallel threads, through the run's hash cache.
@@ -329,6 +332,13 @@ SHARD_MAGIC, SHARD_VERSION, SHARD_HEADER_BYTES = 20261025, 2, 1024  # shard form
 SHARD_FILES = (("payload_uri", "payload_sha256"), ("index_uri", "index_sha256"),
                ("sample_metadata_uri", "sample_metadata_sha256"), ("quality_report_uri", "quality_report_sha256"))
 SHARD_SUFFIXES = (".bin", ".idx.npy", ".docs.parquet", ".quality_report.json")  # <shard_id><suffix>, as shard_writer.py names them
+
+
+def listed_shards(summary):
+    """The shards the written parts of a shards_summary.json list: run_shards.py lists a part's shards (one or more,
+    after rollover) under "shards"; an entry that is itself one shard has a shard_id."""
+    entries = [e for e in (summary.get("parts") or {}).values() if isinstance(e, dict) and e.get("status") == "written"]
+    return sum(len(e["shards"]) if isinstance(e.get("shards"), list) else 1 if e.get("shard_id") else 0 for e in entries)
 
 
 def shard_problems(folder, shard_id, entry, cache):
@@ -1280,6 +1290,10 @@ class Run:
                    f"{counts}; first: {first}; see logs/shards.log")
         self.check("shards: run_shards.py exited 0", rc == 0, f"exit code {rc}: {tail(log)}")
         self.check("shards: at least one shard written", counts["written"] > 0, f"{counts}")
+        listed, n = listed_shards(s), counts.get("shards")
+        self.check("shards: counts.shards is the number of shards the written parts list",
+                   type(n) is int and n == listed,
+                   f"counts.shards {json.dumps(n) if 'shards' in counts else 'missing'}, the written parts list {listed} shard(s)")
         cut = sorted(name for name, e in s["parts"].items() if e.get("truncated"))
         self.check("shards: no part was cut short (every row of a written part was read into its shards)",
                    counts.get("truncated", 0) == 0 and not cut,
@@ -1374,6 +1388,9 @@ class Run:
                     raise Stop(f"\"from\": {start}: stage {stage} has no record in {self.manifest_path}; run it first")
                 if not out.exists() or digest(out, self.cache)[0] != old[stage]["digest"]:
                     raise Stop(f"{stage}: {out} changed after the manifest recorded it; rerun from {stage}")
+                if stage == "shards" and type(old[stage].get("counts", {}).get("shards")) is not int:
+                    raise Stop("shards: the manifest's shard record has no counts.shards (the shard files written); "
+                               "rerun from shards")
                 if stage == "dedup":
                     self.check_resumed_h3_remove(out)
                 self.done[stage] = old[stage]
@@ -1522,7 +1539,7 @@ class Run:
             totals["dropped_by_f2"] = c["f2"]["dropped_by_f2"]
             totals["final"] = c["f2"]["kept"]
         if "shards" in c:
-            totals["shards_written"] = c["shards"]["written"]
+            totals["shards_written"] = c["shards"]["shards"]  # the shard files (checked when recorded); "written" counts parts
         if "ledger" in c and self.done["ledger"].get("clean_mode") == "B":
             totals = {"raw": c["ledger"]["rows"], "dropped_by_clean": c["ledger"]["dropped_by_clean"], **totals}
         stages = [self.done[s] for s in STAGES if s in self.done]

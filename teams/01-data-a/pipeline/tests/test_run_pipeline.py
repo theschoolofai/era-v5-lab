@@ -560,7 +560,8 @@ def test_cli(tmp_path, config):
 @pytest.fixture
 def shard_config(tmp_path, tsai_outputs, config, monkeypatch):
     """A config with stages.shards, and the clean job's job_summary.json the shard stage needs. Returns the config path."""
-    for k in ("FAKE_SHARDS_FAIL", "FAKE_SHARDS_NONE", "FAKE_SHARDS_BAD_RUN", "FAKE_SHARDS_TRUNCATE"):
+    for k in ("FAKE_SHARDS_FAIL", "FAKE_SHARDS_NONE", "FAKE_SHARDS_BAD_RUN", "FAKE_SHARDS_TRUNCATE", "FAKE_SHARDS_PER_PART",
+              "FAKE_SHARDS_COUNT"):
         monkeypatch.delenv(k, raising=False)
     sys.path.insert(0, str(FAKE_SHARDS.parents[2] / "shards"))
     import verify_shards  # the stand-in writes dummy .bin files: the real verification is tested in shards/tests
@@ -589,6 +590,15 @@ def test_shards_run_after_f2_and_are_recorded(tmp_path, shard_config):
     assert json.loads((run / "shards" / "args.json").read_text(encoding="utf-8"))["workers"] == 3
     assert json.loads((run / "shards" / "args.json").read_text(encoding="utf-8"))["dataset_version"] == "sample"
     assert (run / "logs" / "shards.log").is_file() and s["digest"] and s["code_sha256"]
+
+
+def test_shards_written_counts_the_shard_files_not_the_parts(shard_config, monkeypatch):
+    """A part rolls over into more shards when it holds more than `tokens` (the 19 Nov 3-pack run: 4 parts written, 90
+    shards), so totals.shards_written is the shard summary's counts.shards, not its counts.written."""
+    monkeypatch.setenv("FAKE_SHARDS_PER_PART", "3")
+    m = rp.run(shard_config)
+    c = m["stages"][-1]["counts"]
+    assert (c["written"], c["shards"]) == (2, 6) and m["totals"]["shards_written"] == 6
 
 
 def test_without_stages_shards_the_run_stops_after_the_ledger(tmp_path, config):
@@ -1350,7 +1360,7 @@ def test_reconcile_runs_after_the_shards(tmp_path, shard_config, monkeypatch):
     def fake_shards(self):  # shard files in the writer's format, made from this run's final parts
         write_shards(self.dir, self.output("shards"), packs={"code-go"})
         return {"mode": "run", "command": ["fake"], "code_sha256": None, "output": "shards",
-                "counts": {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "parts": 3}}
+                "counts": {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 2, "parts": 3}}
     monkeypatch.setattr(rp.Run, "stage_shards", fake_shards)
     cfg = json.loads(shard_config.read_text(encoding="utf-8"))
     cfg["stages"]["reconcile"] = {}
@@ -1368,7 +1378,7 @@ def test_a_failed_reconciliation_stops_the_run(tmp_path, shard_config, monkeypat
     def fake_shards(self):
         write_shards(self.dir, self.output("shards"), packs={"code-go"}, rows_read={"train/code-go/part-00000.parquet": 2})
         return {"mode": "run", "command": ["fake"], "code_sha256": None, "output": "shards",
-                "counts": {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 1, "parts": 3}}
+                "counts": {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 1, "shards": 2, "parts": 3}}
     monkeypatch.setattr(rp.Run, "stage_shards", fake_shards)
     cfg = json.loads(shard_config.read_text(encoding="utf-8"))
     cfg["stages"]["reconcile"] = {}
@@ -1582,7 +1592,7 @@ def test_run_varying_fields_of_overlap_and_dedup_summaries_do_not_change_a_diges
 # The chain's kept documents: train code-go/part-00000 (g1-g4) and part-00001 (g5, g6), which the stand-in shard stage
 # puts in shards; train en-dclm/part-00000 (e0, e1), a pack the shard stage is not asked for (not_selected); heldout
 # code-go/part-00000 (h0), not_sharded. So a drop takes the two code-go train parts and leaves the other two.
-SHARD_COUNTS = {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "parts": 3}
+SHARD_COUNTS = {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 2, "parts": 3}
 THROUGH_LEDGER = tuple(s for s in rp.STAGES[: rp.STAGES.index("ledger") + 1] if s != "h3")
 SHARDED = ["train/code-go/part-00000.parquet", "train/code-go/part-00001.parquet"]
 NOT_IN_SHARDS = ["heldout/code-go/part-00000.parquet", "train/en-dclm/part-00000.parquet"]
@@ -2831,3 +2841,35 @@ def test_a_part_cut_short_by_the_shard_writer_stops_the_shard_stage(tmp_path, sh
     with pytest.raises(rp.Stop, match=r"no part was cut short.*1 part\(s\) cut short, e.g. "
                                       r"\['train/code-go/part-00000.parquet'\]"):
         rp.run(shard_config)
+
+
+# --- counts.shards (#2168 follow-up, 17 Dec): the manifest's shards_written is never a silent null ------------------------
+@pytest.mark.parametrize("count, shown", [("missing", "missing"), ("5", "5")])
+def test_a_shard_summary_without_its_shard_count_stops(shard_config, monkeypatch, count, shown):
+    """shards_written is the summary's counts.shards: a summary without it, or with a count its written parts do not list,
+    stops the shard stage instead of recording null or the wrong number."""
+    monkeypatch.setenv("FAKE_SHARDS_COUNT", count)
+    with pytest.raises(rp.Stop, match=rf"^check failed: shards: counts\.shards is the number of shards the written parts list: "
+                                      rf"counts\.shards {shown}, the written parts list 2 shard\(s\)$"):
+        rp.run(shard_config)
+
+
+def test_a_resume_after_a_shard_record_without_its_shard_count_stops(tmp_path, shard_config, monkeypatch):
+    """A manifest whose shard record has no counts.shards (a shard script that wrote none, before this check): a resume
+    after the shard stage stops instead of recording a null shards_written."""
+    import reconcile_shards
+
+    def made_up_reconcile(ledger, shards, out, packs):
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "reconcile_summary.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+        return {"checks": [], "code_sha256": None, "kept": 9, "in_shards": 2, "totals": {}}
+    monkeypatch.setattr(reconcile_shards, "reconcile", made_up_reconcile)
+    edit_stages(shard_config, lambda stages: stages.update(reconcile={}))
+    assert rp.run(shard_config)["totals"]["shards_written"] == 2
+    file = tmp_path / "runs" / "test-run" / "pipeline_manifest.json"
+    m = json.loads(file.read_text(encoding="utf-8"))
+    del stage_record(m, "shards")["counts"]["shards"]
+    file.write_text(json.dumps(m), encoding="utf-8")
+    with pytest.raises(rp.Stop, match=r"^shards: the manifest's shard record has no counts\.shards \(the shard files written\); "
+                                      r"rerun from shards$"):
+        rp.run(shard_config, start="reconcile")
