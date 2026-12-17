@@ -29,5 +29,5 @@ def test_scan_file_reads_jsonl_and_gz(tmp_path):
 
 def test_json_escapes_do_not_make_decorators_look_like_emails(tmp_path):
     p = tmp_path / "d.jsonl"
-    p.write_text(json.dumps({"t": "line\n@app.command\n@pytest.fixture\nmail me jo@site.org"}) + "\n")
+    p.write_text(json.dumps({"t": "line\n@app.command\n@pytest.fixture\nmail me jo" + AT + "site.org"}) + "\n")
     assert t.scan_file(p)["counts"] == {"email": 1}
