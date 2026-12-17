@@ -74,12 +74,14 @@ It scores 1 only if all of these hold:
 | `क्ष` | | `क्षि` (a vowel sign follows) |
 | `क्<ZWNJ>ष` | `क्<ZWNJ>ष` | `क्ष` (ZWNJ dropped), `क्<ZWJ>ष` (the other joiner) |
 
-**Other values of the tool result.** `others` holds every value the tool printed except the required ones. A reply
-that names one scores 0, because "it is either 1,180.00 or 1,250.00" and a copy of the whole tool result are hedges
-(#2154): "31.6 °C, feels like 34.2 °C" scores 0. Two kinds of value are not in `others`:
+**Other values of the tool result.** `others` holds every value with a digit that the tool printed, except the
+required ones. A reply that names one scores 0, because "it is either 1,180.00 or 1,250.00" and a copy of the whole
+tool result are hedges (#2154): "31.6 °C, feels like 34.2 °C" scores 0. Three kinds of value are not in `others`:
 - a value that is part of a required value, or holds one (`502` of `502 Bad Gateway`, `1` of `1 failed`);
 - a value the system or user text already names: repeating the question is not a hedge ("250 USD is 21033.13 INR"
-  scores 1).
+  scores 1);
+- a printed word with no digit (`INR`, `confirmed`, `out for delivery`): it is a label more often than an answer, so
+  "1,250.00 INR" scores 1 (Team 10's review of #2236).
 
 What a tool printed (`printed_values()`): in a JSON result, every string and number, as the tool wrote it; keys,
 `true`, `false` and `null` are not values. In any other text (a pytest log, an HTML page), every whole number.
@@ -145,9 +147,11 @@ The Marathi spelling in `parcel_city_joiner` still has to be confirmed by a nati
 
 - **It checks values, not meaning.** "It is not 31.6 °C" scores 1. `test_meaning_is_not_judged` keeps this limit
   visible. Judging meaning needs a judge model.
-- **Naming any other value scores 0, also when it is no hedge.** "Booking confirmed, event ID evt_7Hq2Lx", "1,250.00
-  INR" (`order_total_field`, where the question does not name INR) and "1 failed, 11 passed (assert 28 == 29)" score 0.
-  A value the question names may be repeated.
+- **Naming another printed number scores 0, also when it is no hedge.** "31.6 °C, feels like 34.2 °C"
+  (`weather_decimal`), "1 failed, 11 passed (assert 28 == 29)" (`pytest_failed_test`) and "For 3 items you pay
+  1,250.00." (`order_total_field`) score 0. A value the question names may be repeated.
+- **A hedge between two printed words is not caught.** A printed word with no digit is not in `others`, so a task
+  whose wrong answers are words gets no `others` check from them.
 - **Exact means exact.** `1,250` for `1,250.00`, `21,033.13` for `21033.13` or `3.7GiB` for `3.7 GiB` score 0. The system
   turn of every task asks the model to copy values exactly as the tool wrote them.
 - **One spelling, one encoding.** Marathi also writes the eyelash RA as `ऱ्` (U+0931 + virama). NFC keeps it apart
