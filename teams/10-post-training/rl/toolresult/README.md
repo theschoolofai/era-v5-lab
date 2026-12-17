@@ -47,6 +47,8 @@ It scores 1 only if all of these hold:
    characters.
 4. **Every `required` value** of `hidden/expected.json` appears in the reply as a whole value.
 5. **No `wrong` value** of `hidden/expected.json` appears in the reply as a whole value.
+6. **No `others` value** of `hidden/expected.json` appears in the reply as a whole value: the reply names no other
+   value of the tool result (#2154).
 
 `hidden/expected.json` is the ground truth. The model never sees it: the prompt is rendered from `messages.json` only
 (`test_the_ground_truth_is_never_in_the_prompt`).
@@ -72,7 +74,15 @@ It scores 1 only if all of these hold:
 | `क्ष` | | `क्षि` (a vowel sign follows) |
 | `क्<ZWNJ>ष` | `क्<ZWNJ>ष` | `क्ष` (ZWNJ dropped), `क्<ZWJ>ष` (the other joiner) |
 
-A reply may quote other values of the tool result ("31.6 °C, feels like 34.2 °C" scores 1).
+**Other values of the tool result.** `others` holds every value the tool printed except the required ones. A reply
+that names one scores 0, because "it is either 1,180.00 or 1,250.00" and a copy of the whole tool result are hedges
+(#2154): "31.6 °C, feels like 34.2 °C" scores 0. Two kinds of value are not in `others`:
+- a value that is part of a required value, or holds one (`502` of `502 Bad Gateway`, `1` of `1 failed`);
+- a value the system or user text already names: repeating the question is not a hedge ("250 USD is 21033.13 INR"
+  scores 1).
+
+What a tool printed (`printed_values()`): in a JSON result, every string and number, as the tool wrote it; keys,
+`true`, `false` and `null` are not values. In any other text (a pytest log, an HTML page), every whole number.
 
 **Cut-off replies.** A reply cut off by the length limit is scored on what it holds. Cut inside a value ("It is
 31."), inside the think span or inside a tool call, it scores 0. Cut after the full value ("It is 31.6 °C and"), it
@@ -87,21 +97,24 @@ A task is a folder `tasks/<task_id>/`, where the folder name equals `id`.
 |---|---|
 | `task.json` | `id`, `title`, `difficulty` (easy, medium, hard), `effort` (`1k`, `4k`, `16k`, `64k`), `source` (starts with `original`, says who wrote it and when), `author` (GitHub handle), `eligibility` (`eval` or `train`), `tags`, optional `note` |
 | `messages.json` | the transcript in `render.py`'s message format: a system turn, the user's question, then one or more assistant tool calls each followed by a `tool` turn. It ends with a `tool` turn |
-| `hidden/expected.json` | `{"required": [...], "wrong": [...]}`. `required`: values copied from the tool result, all of which the reply must hold. `wrong`: altered copies (rounded, retyped, a joiner dropped, a unit changed) that must score 0. They must never appear in the tool result |
+| `hidden/expected.json` | `{"required": [...], "wrong": [...], "others": [...]}`. `required`: values copied from the tool result, all of which the reply must hold. `wrong`: altered copies (rounded, retyped, a joiner dropped, a unit changed) that must score 0. They must never appear in the tool result. `others`: every other value the tool printed, as `--others <task_dir>` prints it; it may be empty |
 
 `--check-task` checks all of this:
 - the fields and their values, and that the id matches the folder;
 - the transcript renders, ends with a tool turn and has an assistant tool call;
 - every required value is in a tool result, and none is in the system or user text, so it can only come from the tool;
 - no wrong value is in a tool result, and no value is both required and wrong;
-- a reply quoting the required values scores 1, and a reply quoting each wrong value scores 0.
+- every `others` value is in a tool result, no printed value is missing from `others`, and none is also required or
+  wrong;
+- a reply quoting the required values scores 1, a reply quoting each wrong value scores 0, and a reply quoting the
+  required values and one `others` value scores 0.
 
 Then add the task's correct and wrong reply to `CASES` in `test_toolresult_verifier.py`. A test fails when a task has
 no entry there.
 
 **A broken task stops the run.** When scoring, a `hidden/expected.json` that is not JSON, has a duplicate key, has an
-empty or non-list `required` or `wrong`, a value that is not a non-empty string, or a value that is both required and
-wrong raises `ValueError`; a missing one raises `FileNotFoundError`. It is never scored as the model's mistake (an
+empty or non-list `required` or `wrong`, a missing or non-list `others`, a value that is not a non-empty string, or a
+value in two of the three lists raises `ValueError`; a missing one raises `FileNotFoundError`. It is never scored as the model's mistake (an
 empty `required` list would otherwise give 1 to every reply). `--check-task` reports the same problems as a list.
 
 **Who may write a training task.** TSAI's data rule of 3 Nov (`../../rl-data/README.md`): training problems are written
@@ -132,8 +145,9 @@ The Marathi spelling in `parcel_city_joiner` still has to be confirmed by a nati
 
 - **It checks values, not meaning.** "It is not 31.6 °C" scores 1. `test_meaning_is_not_judged` keeps this limit
   visible. Judging meaning needs a judge model.
-- **Hedging between two real values passes.** "31.6 or 34.2" scores 1, because both are in the tool result. Only listed
-  wrong values are refused.
+- **Naming any other value scores 0, also when it is no hedge.** "Booking confirmed, event ID evt_7Hq2Lx", "1,250.00
+  INR" (`order_total_field`, where the question does not name INR) and "1 failed, 11 passed (assert 28 == 29)" score 0.
+  A value the question names may be repeated.
 - **Exact means exact.** `1,250` for `1,250.00`, `21,033.13` for `21033.13` or `3.7GiB` for `3.7 GiB` score 0. The system
   turn of every task asks the model to copy values exactly as the tool wrote them.
 - **One spelling, one encoding.** Marathi also writes the eyelash RA as `ऱ्` (U+0931 + virama). NFC keeps it apart

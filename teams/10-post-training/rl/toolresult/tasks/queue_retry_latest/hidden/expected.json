@@ -5,5 +5,10 @@
  "wrong": [
   "4381",
   "4,381"
+ ],
+ "others": [
+  "503 Service Unavailable",
+  "1",
+  "92"
  ]
 }
