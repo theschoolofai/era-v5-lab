@@ -47,6 +47,17 @@ def _write(path, rows, gz=False):
     return path
 
 
+NINE = ("<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>", "<|endoftext|>")
+
+
+def _dictionary(folder, markers, drop=(), shift=None):
+    """A dictionary folder whose tokenizer_p1536.json carries the nine markers as added tokens (like the final dictionary's)."""
+    folder.mkdir(exist_ok=True)
+    added = [{"id": i + (1 if m == shift else 0), "content": m, "special": True} for m, i in markers.items() if m in NINE and m not in drop]
+    (folder / "tokenizer_p1536.json").write_text(json.dumps({"added_tokens": added}), encoding="utf-8")
+    return folder
+
+
 @pytest.fixture
 def recs(native_standin):
     d, codec = native_standin
@@ -86,9 +97,7 @@ def test_the_release_holds_ids_and_hashes_and_no_text(tmp_path, recs):
 def test_the_command_line_does_the_same_and_takes_the_tokenizer_from_the_dictionary_folder(tmp_path, recs, capsys):
     d, rows = recs
     a = _write(tmp_path / "a.jsonl", rows)
-    dic = tmp_path / "dic"
-    dic.mkdir()
-    (dic / "tokenizer_p1536.json").write_text('{"x": 1}', encoding="utf-8")
+    dic = _dictionary(tmp_path / "dic", rows[0]["provenance"]["codec"]["markers"])
     assert cut.main(["--records", str(a), "--out", str(tmp_path / "out"), "--dictionary-sha256", D, "--encoder-sha256", E, "--dictionary", str(dic)]) == 0
     summary = json.loads(capsys.readouterr().out)
     assert summary["documents"] == 8 and summary["records_in"] == 8 and summary["shards"] == 1 and summary["left_out_by_reason"] == {}
@@ -206,3 +215,125 @@ def test_the_cut_folder_trains_through_the_shard_route_of_sft_g5(tmp_path, nativ
     sh.cut(d / "eval_shards", sh.eval_records(codec, 3))
     report = sh._run_shards(d, "from-cli", "full", steps=2)
     assert report["route"] == "native-shards" and report["train_rows"] == 8
+
+
+def test_a_run_that_stops_leaves_no_partial_release_and_a_rerun_works(tmp_path, recs):
+    d, rows = recs
+    other = copy.deepcopy(rows[6])
+    other["provenance"]["codec"]["vocab_size"] += 1                                      # the second shard's records come from another vocabulary
+    a = _write(tmp_path / "a.jsonl", rows[:6] + [other])
+    out = tmp_path / "out"
+    with pytest.raises(SystemExit, match="vocabulary size or the markers differ"):
+        _cut([a], out, max_tokens=150)                                                    # small shards: the first is complete before the stop
+    assert not out.exists() and not (tmp_path / "out.tmp").exists()                       # nothing the shard route could pick up, and no debris
+    good = _write(tmp_path / "good.jsonl", rows)
+    rel = _cut([good], out, max_tokens=150)
+    assert len(rel["shards"]) > 1 and (out / "release.manifest").is_file() and not (tmp_path / "out.tmp").exists()
+    assert len(ps.list_shards(out)) == len(rel["shards"])
+
+
+def test_the_out_folder_may_be_absent_or_empty_and_anything_else_is_refused_untouched(tmp_path, recs):
+    d, rows = recs
+    a = _write(tmp_path / "a.jsonl", rows)
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    _cut([a], empty)                                                                     # an empty folder that was asked for is filled
+    assert (empty / "release.manifest").is_file() and not (tmp_path / "empty.tmp").exists()
+    held = tmp_path / "held"
+    held.mkdir()
+    (held / "notes.txt").write_text("mine", encoding="utf-8")
+    with pytest.raises(SystemExit, match="not an empty folder"):
+        _cut([a], held)
+    assert [f.name for f in held.iterdir()] == ["notes.txt"] and not (tmp_path / "held.tmp").exists()
+    afile = tmp_path / "afile"
+    afile.write_text("x", encoding="utf-8")
+    with pytest.raises(SystemExit, match="not an empty folder"):
+        _cut([a], afile)
+    assert afile.read_text(encoding="utf-8") == "x"
+
+
+def test_a_stopped_runs_own_staging_files_are_cleared_but_other_files_are_never_deleted(tmp_path, recs):
+    d, rows = recs
+    a = _write(tmp_path / "a.jsonl", rows)
+    stale = tmp_path / "out.tmp"
+    stale.mkdir()
+    (stale / "post-000000.bin").write_bytes(b"half")
+    (stale / "release.manifest.tmp").write_text("{", encoding="utf-8")
+    rel = _cut([a], tmp_path / "out")                                                    # what an earlier kill left is our own: cleared
+    assert rel["documents"] == 8 and not stale.exists()
+    foreign = tmp_path / "o2.tmp"
+    foreign.mkdir()
+    (foreign / "thesis.docx").write_text("keep", encoding="utf-8")
+    with pytest.raises(SystemExit, match="more than a stopped cut"):
+        _cut([a], tmp_path / "o2")
+    assert (foreign / "thesis.docx").read_text(encoding="utf-8") == "keep" and not (tmp_path / "o2").exists()
+    sub = tmp_path / "o3.tmp"
+    (sub / "post-000000").mkdir(parents=True)                                            # a folder, even one with our prefix, is not our file
+    with pytest.raises(SystemExit, match="more than a stopped cut"):
+        _cut([a], tmp_path / "o3")
+    assert (sub / "post-000000").is_dir()
+
+
+def test_marker_ids_must_be_nine_different_ids_inside_the_vocabulary(tmp_path, recs):
+    d, rows = recs
+    same = copy.deepcopy(rows)
+    for r in same:
+        m = r["provenance"]["codec"]["markers"]
+        m["<|think|>"] = m["<|im_start|>"]                                               # consistent in every record, but one id for two markers
+    with pytest.raises(SystemExit, match="one id to more than one of the nine markers"):
+        _cut([_write(tmp_path / "a.jsonl", same)], tmp_path / "o1")
+    wide = copy.deepcopy(rows)
+    for r in wide:
+        r["provenance"]["codec"]["markers"]["<|think|>"] = r["provenance"]["codec"]["vocab_size"]
+    with pytest.raises(SystemExit, match="outside the vocabulary"):
+        _cut([_write(tmp_path / "b.jsonl", wide)], tmp_path / "o2")
+    assert not (tmp_path / "o1").exists() and not (tmp_path / "o2").exists()
+
+
+def test_the_dictionarys_own_marker_ids_are_compared_with_the_records(tmp_path, recs):
+    d, rows = recs
+    a = _write(tmp_path / "a.jsonl", rows)
+    markers = rows[0]["provenance"]["codec"]["markers"]
+    rel = _cut([a], tmp_path / "ok", dictionary_dir=_dictionary(tmp_path / "d_ok", markers))
+    assert rel["documents"] == 8
+    with pytest.raises(SystemExit, match=r"differ from the dictionary's tokenizer_p1536.json"):
+        _cut([a], tmp_path / "o1", dictionary_dir=_dictionary(tmp_path / "d1", markers, shift="<|think|>"))
+    with pytest.raises(SystemExit, match=r"no id for \['<\|/think\|>'\]"):
+        _cut([a], tmp_path / "o2", dictionary_dir=_dictionary(tmp_path / "d2", markers, drop=("<|/think|>",)))
+    with pytest.raises(SystemExit, match="no such file"):
+        _cut([a], tmp_path / "o3", dictionary_dir=tmp_path / "nowhere")
+    (tmp_path / "d4").mkdir()
+    (tmp_path / "d4" / "tokenizer_p1536.json").write_text("[1]", encoding="utf-8")
+    with pytest.raises(SystemExit, match="cannot read its added tokens"):
+        _cut([a], tmp_path / "o4", dictionary_dir=tmp_path / "d4")
+    assert not any((tmp_path / f"o{i}").exists() for i in (1, 2, 3, 4))
+
+
+def test_a_buffer_in_which_every_document_is_refused_is_listed_and_the_run_goes_on(tmp_path, native_standin):
+    d, codec = native_standin
+    rows = nat.records(codec, 6, "train")
+    quiet = []
+    for i in range(3):
+        q = copy.deepcopy(rows[i])
+        q["id"] = f"train/quiet{i}"
+        for t in q["turns"]:
+            t["train"] = False
+        q.update(loss_mask=[0] * len(q["loss_mask"]), train_turns=[])
+        q["content_sha256"] = nat.g10._native().content_hash(q)
+        quiet.append(q)
+    room = max(len(r["input_ids"]) + 1 for r in rows[3:]) + 1                            # every real document fits a shard; the quiet ones fill a buffer first
+    assert sum(len(q["input_ids"]) + 1 for q in quiet) >= room
+    rel = _cut([_write(tmp_path / "a.jsonl", quiet + rows[3:])], tmp_path / "out", max_tokens=room)
+    refused = [e for e in rel["left_out"] if e["reason"] == "zero_targets"]
+    assert sorted(e["id"] for e in refused) == ["train/quiet0", "train/quiet1", "train/quiet2"]          # all three listed, none silently dropped
+    assert rel["documents"] == 3 and rel["records_in"] == 6 and rel["documents"] + len(rel["left_out"]) == rel["records_in"]
+    assert len(ps.list_shards(tmp_path / "out")) == len(rel["shards"])
+
+
+def test_the_command_line_passes_the_dictionary_folder_to_the_marker_check(tmp_path, recs):
+    d, rows = recs
+    a = _write(tmp_path / "a.jsonl", rows)
+    dic = _dictionary(tmp_path / "dic", rows[0]["provenance"]["codec"]["markers"], shift="<|im_end|>")
+    with pytest.raises(SystemExit, match=r"differ from the dictionary's tokenizer_p1536.json"):
+        cut.main(["--records", str(a), "--out", str(tmp_path / "out"), "--dictionary-sha256", D, "--encoder-sha256", E, "--dictionary", str(dic)])
+    assert not (tmp_path / "out").exists() and not (tmp_path / "out.tmp").exists()
