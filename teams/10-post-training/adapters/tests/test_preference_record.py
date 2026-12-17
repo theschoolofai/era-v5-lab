@@ -181,6 +181,27 @@ def test_the_final_file_is_private_0600(tmp_path):
     assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
 
 
+def test_write_records_streams_any_iterable_to_the_same_bytes(tmp_path):
+    recs = [pr.build_pair(f"p{i}", PROMPT + [i], branch(7, i), branch(9, i, 3), stop_id=STOP, provenance=PROV) for i in range(3)]
+    list_sha = pr.write_records(tmp_path / "list.jsonl", recs)
+    gen_sha = pr.write_records(tmp_path / "gen.jsonl", (r for r in recs))  # a generator: nothing materialises the whole set
+    assert gen_sha == list_sha
+    assert (tmp_path / "gen.jsonl").read_bytes() == (tmp_path / "list.jsonl").read_bytes()
+    assert pr.read_records(tmp_path / "gen.jsonl", expect_sha256=gen_sha) == recs
+
+
+def test_the_record_writer_aborts_without_touching_the_destination(tmp_path):
+    path = tmp_path / "pairs.jsonl"
+    original_sha = pr.write_records(path, [rec()])
+    original_bytes = path.read_bytes()
+    with pytest.raises(pr.PreferenceRecordError, match="duplicate"):
+        with pr.RecordWriter(path) as writer:
+            writer.write_record(rec())
+            writer.write_record(rec())
+    assert path.read_bytes() == original_bytes and path.read_bytes() and pr.read_records(path, expect_sha256=original_sha) == [rec()]
+    assert [p.name for p in tmp_path.iterdir()] == ["pairs.jsonl"]  # no temporary file left behind
+
+
 def test_the_directory_is_fsynced_after_the_atomic_rename(tmp_path, monkeypatch):
     import os
     import stat
@@ -194,3 +215,25 @@ def test_the_directory_is_fsynced_after_the_atomic_rename(tmp_path, monkeypatch)
     monkeypatch.setattr(os, "fsync", fsync)
     pr.write_records(tmp_path / "pairs.jsonl", [rec()])
     assert events == ["fsync-file", "replace", "fsync-dir"]
+
+
+def test_record_writer_streams_byte_identical_and_cleans_up_on_abort(tmp_path):
+    r1 = pr.build_pair("p/1", PROMPT, branch(7, 8), branch(9), stop_id=STOP, provenance=PROV)
+    r2 = pr.build_pair("p/2", PROMPT, branch(7, 8), branch(9), stop_id=STOP, provenance=PROV)
+    p_batch = tmp_path / "batch.jsonl"
+    p_stream = tmp_path / "stream.jsonl"
+    sha_batch = pr.write_records(p_batch, [r1, r2])
+    with pr.RecordWriter(p_stream) as w:
+        w.write_record(r1)
+        w.write_record(r2)
+    assert w.sha256 == sha_batch
+    assert p_stream.read_bytes() == p_batch.read_bytes()
+
+    p_bad = tmp_path / "bad.jsonl"
+    with pytest.raises(pr.PreferenceRecordError):
+        with pr.RecordWriter(p_bad) as w2:
+            w2.write_record(r1)
+            w2.write_record(r1)  # duplicate pair_id triggers abort
+    assert not p_bad.exists()
+    assert not any(p.name.startswith("bad.jsonl.") for p in tmp_path.iterdir())
+
