@@ -135,9 +135,9 @@ const set = (id,value) => { byId(id).textContent = value; };
 const el = () => ({append(){}});
 const number = String, compact = String, age = () => {};
 let current = null, hovering = null, pending = null, lastChart = '', initialAnchorPending = false;
-let shown;
+let shown, shownSeries;
 const draws = [];
-function drawChart(key,chart){draws.push(key);shown=[chart.revision, [...trainingLossRange]]}
+function drawChart(key,chart){draws.push(key);shown=[chart.revision, [...trainingLossRange]];shownSeries=trainingLossSeries.value}
 ''' + controls + render + '''
 const snapshot = revision => ({
     run:{}, tiles:{}, notices:[], charts:{training_loss:{revision}}, composition:{rows:[]},
@@ -189,6 +189,18 @@ assert.equal(pending,queued);
 byId('training-loss-end').value='25';
 render(queued);
 assert.equal(byId('training-loss-end').value,'25');
+
+hovering=null;
+byId('training-loss-series').value='Each step';
+handlers.change();
+assert.deepEqual(shown,['queued',[10,20]]);
+assert.equal(byId('training-loss-end').value,'25');
+render(snapshot('after refresh'));
+assert.equal(shownSeries,'Each step');
+assert.deepEqual(shown,['after refresh',[10,20]]);
+handlers.reset();
+assert.equal(shownSeries,'Each step');
+assert.deepEqual(shown,['after refresh',[null,null]]);
 '''
     out = subprocess.run(['node', '-e', script], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
@@ -200,16 +212,23 @@ def test_training_loss_single_raw_point_and_sparse_range_markers_are_drawn():
     script = '''
 const assert = require('node:assert/strict');
 const chartObservers = new Map(), nodes = [], messages = [];
-const number = String, tick = String, chartValue = String;
+const number = String, tick = String, chartValue = (_, value) => String(value);
 let trainingLossRange = [5,12];
+const trainingLossSeries = {value:''};
 const niceStep = () => 1;
 function el(tag,cls,text) {
     if(cls==='chart-empty')messages.push(text);
-    return {tag, textContent:text, clientWidth:440, clientHeight:200,
+    return {tag, className:cls, textContent:text, clientWidth:440, clientHeight:200, handlers:{},
         append(...children){this.lastChild=children.at(-1)},
-        prepend(){}, replaceChildren(){}, querySelector(){}, addEventListener(){}};
+        style:{}, prepend(){}, replaceChildren(){}, querySelector(){}, addEventListener(event,handler){this.handlers[event]=handler}};
 }
+const document={createTextNode:text=>text};
 const card=el('div');
+card.append=function(child){
+    if(!this.heading)this.heading=child;
+    if(child.className==='fig')this.figure=child;
+};
+card.replaceChildren=function(){this.heading=null};
 const byId=()=>card;
 function svg(tag,attrs){
     const node=Object.assign(el(tag),{attrs});
@@ -242,12 +261,45 @@ assert.equal(nodes.some(node=>node.tag==='polyline'),false);
 assert.deepEqual(markerLabels(),['Loss spike alarm at step 40','Loss spike alarm at step 50','Loss spike alarm at step 60']);
 assert.deepEqual(markerX(),[54,240,426]);
 
+const chart={
+    title:'Training loss', description:'',
+    series:[
+        {name:'Each step',x:[0,40,60,100],y:[5,4,3,2]},
+        {name:'Smoothed',x:[40,60],y:[2,1]},
+    ],
+    markers:[40,50,60],
+};
+const lines=()=>nodes.filter(node=>node.tag==='polyline');
+for (const [series, latest, count] of [['',1,2],['Each step',3,1],['Smoothed',1,1]]) {
+    nodes.length=0;
+    trainingLossSeries.value=series;
+    drawChart('training_loss',chart);
+    assert.equal(lines().length,count);
+    assert.equal(lines()[0].attrs.opacity,series===''?.3:1);
+    const lastCircle=nodes.find(node=>node.tag==='circle' && node.attrs.visibility!=='hidden');
+    assert.equal(!!lastCircle,series!=='Each step');
+    assert.equal(card.heading.lastChild.textContent, String(latest));
+    assert.equal(typeof card.figure.handlers.pointermove,'function');
+    assert.equal(lines()[0].attrs.points.split(' ').length,2);
+    assert.deepEqual(markerX(),[54,240,426]);
+}
+nodes.length=0;
+messages.length=0;
+drawChart('training_loss',{...chart,series:chart.series.slice(0,1)});
+assert.deepEqual(messages,['No smoothed loss points in this range']);
+assert.equal(card.heading.lastChild.textContent,'');
+assert.equal(card.figure.handlers.pointermove,undefined);
+assert.equal(lines().length,0);
+assert.deepEqual(markerX(),[54,240,426]);
+
 nodes.length=0;
 drawChart('tokens_per_second',{
     title:'Tokens per second', description:'',
     series:[{name:'Each step',x:[10],y:[2]}],
 });
 assert.equal(nodes.some(node=>node.tag==='circle'&&node.attrs.visibility!=='hidden'),false);
+assert.equal(lines().length,1);
+assert.equal(lines()[0].attrs.opacity,.3);
 '''
     out = subprocess.run(['node', '-e', script], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr

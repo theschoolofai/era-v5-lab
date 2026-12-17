@@ -65,7 +65,7 @@ main{padding:clamp(16px,2.4vw,28px) 0 48px}
 /* training loss step filter */
 .step-range{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:12px}
 .step-range label{display:grid;gap:2px;flex:0 1 7rem;color:var(--ink-2);font-size:12.5px}
-.step-range input,.step-range button{min-height:36px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;padding:4px 8px}
+.step-range input,.step-range button,.step-range select{min-height:36px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--ink);font:inherit;padding:4px 8px}
 .step-range input{width:100%;font-variant-numeric:tabular-nums}
 .step-range button{cursor:pointer;font-size:13px}
 .step-range button[type=submit]{color:var(--accent)}
@@ -99,6 +99,15 @@ footer{border-top:1px solid var(--border);color:var(--ink-3);font-size:13px;padd
 <main class="wrap"><div id="overview"><section class="tiles" aria-label="Headline figures"><div class="card tile"><div class="l">Held-out bits per byte</div><div id="bpb" class="v num">Not available</div><div id="change" class="d"></div></div><div class="card tile"><div class="l">Tokens trained</div><div id="tokens" class="v num">Not available</div><div class="d">Scored tokens, excluding padding</div></div><div class="card tile"><div class="l">Training step</div><div id="training-step" class="v num">Not available</div></div><div class="card tile"><div class="l">Tokens per second</div><div id="throughput" class="v num">Not available</div><div class="d">Across the last 10 steps</div></div></section>
 <section id="hero-charts" class="grid" aria-label="Training charts"><article class="card c8" id="chart-heldout_bpb"></article><article class="card c4"><h3>Notices</h3><div id="notices" class="notice-list"></div></article><article class="card c6">
   <div id="chart-training_loss"></div>
+  <div class="step-range">
+    <label>Loss series
+      <select id="training-loss-series">
+        <option value="">Both</option>
+        <option value="Each step">Raw</option>
+        <option value="Smoothed">Smoothed</option>
+      </select>
+    </label>
+  </div>
   <form id="training-loss-range" class="step-range" aria-label="Training loss step range">
     <label>Start step<input id="training-loss-start" type="number" min="0" step="1" inputmode="numeric"></label>
     <label>End step<input id="training-loss-end" type="number" min="0" step="1" inputmode="numeric"></label>
@@ -140,6 +149,8 @@ function tick(v){if(Math.abs(v)<1e-12)return '0';if(Math.abs(v)>=1e9)return (v/1
 function niceStep(raw){const n=Math.pow(10,Math.floor(Math.log10(raw||1))),f=raw/n;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*n}
 const chartObservers=new Map();
 let trainingLossRange=[null,null];
+const trainingLossSeries=byId('training-loss-series');
+trainingLossSeries.addEventListener('change',updateTrainingLoss);
 function stepInRange(step,[start,end]){return (start===null||step>=start)&&(end===null||step<=end)}
 function updateTrainingLoss(){
  if(hovering==='training_loss'){
@@ -190,10 +201,13 @@ function drawChart(key,chart){
  if(!steps.length){fig.append(el('div','chart-empty','No data recorded'));return}
  const firstStep=Math.max(Math.min(...steps),range[0]??-Infinity);
  const lastStep=Math.min(Math.max(...steps),range[1]??Infinity);
- const visiblePoints=points.filter(p=>stepInRange(p.step,range));
+ const selectedSeries=key==='training_loss'?trainingLossSeries.value:'';
+ const visiblePoints=points.filter(p=>stepInRange(p.step,range)&&(!selectedSeries||p.series===selectedSeries));
  const visibleMarkers=markers.filter(step=>step>=firstStep&&step<=lastStep);
  if(!visiblePoints.length){
-  fig.append(el('div','chart-empty','No loss points in this range'));
+  const emptyMessage=selectedSeries==='Each step'?'No raw loss points in this range'
+   :selectedSeries==='Smoothed'?'No smoothed loss points in this range':'No loss points in this range';
+  fig.append(el('div','chart-empty',emptyMessage));
   if(!visibleMarkers.length)return;
  }
  const groups=new Map();for(const p of visiblePoints){if(!groups.has(p.series))groups.set(p.series,[]);groups.get(p.series).push(p)}
@@ -215,7 +229,8 @@ function drawChart(key,chart){
   const direct=[];
   for(const [name,rows] of ordered){rows.sort((a,b)=>a.step-b.step);const col=colors.get(name);
    if(key==='heldout_bpb'){const defs=svg('defs',{}),grad=svg('linearGradient',{id:'hero-fill',x1:'0',x2:'0',y1:'0',y2:'1'});grad.append(svg('stop',{offset:'0%','stop-color':col,'stop-opacity':.22}),svg('stop',{offset:'100%','stop-color':col,'stop-opacity':0}));defs.append(grad);graph.append(defs);const area=rows.map(p=>`${x(p.step)},${y(p.value)}`).join(' ')+` ${x(rows.at(-1).step)},${H-B} ${x(rows[0].step)},${H-B}`;graph.append(svg('polygon',{points:area,fill:'url(#hero-fill)'}))}
-   graph.append(svg('polyline',{points:rows.map(p=>`${x(p.step)},${y(p.value)}`).join(' '),fill:'none',stroke:col,'stroke-width':name==='Each step'?1:2,opacity:name==='Each step'?.3:1,'stroke-linejoin':'round','stroke-linecap':'round'}));
+   const rawOverlay=name==='Each step'&&!(key==='training_loss'&&selectedSeries);
+   graph.append(svg('polyline',{points:rows.map(p=>`${x(p.step)},${y(p.value)}`).join(' '),fill:'none',stroke:col,'stroke-width':rawOverlay?1:2,opacity:rawOverlay?.3:1,'stroke-linejoin':'round','stroke-linecap':'round'}));
    const last=rows.at(-1);if(name!=='Each step'||(key==='training_loss'&&rows.length===1))graph.append(svg('circle',{cx:x(last.step),cy:y(last.value),r:4,fill:col,stroke:'var(--surface)','stroke-width':2}));
    if(labelRoom)direct.push({name,color:col,pos:y(last.value)});
    if(key==='heldout_bpb')for(const p of rows)graph.append(svg('circle',{cx:x(p.step),cy:y(p.value),r:2.5,fill:col}));
