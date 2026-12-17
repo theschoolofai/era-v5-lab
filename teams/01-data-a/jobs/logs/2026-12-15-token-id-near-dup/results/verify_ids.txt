@@ -1,0 +1,4 @@
+verify_ids.py on the 86 p1536 shards of the D3 freeze proof (shards/ and the shard stage's input final/), 15 Dec 2026.
+Last line of the output (one line per shard above it, all "0 different"):
+
+{"shards": 86, "docs": 14057, "equal": 14057, "different": 0}
