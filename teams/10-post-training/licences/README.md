@@ -8,12 +8,12 @@ Decisions used in the table:
 |---|---|
 | `TSAI reserves` | The final decision is TSAI's. It is the default for a set that is not excluded, and many entries note which TSAI rules the set passes. |
 | `allowed` | TSAI ruled it in (for example CC-BY-SA with attribution, or the SWE environments). |
-| `excluded` | Out of every training mix, with the reason in the entry (non-commercial licence, text made by closed OpenAI or Anthropic models, a Llama or custom licence, unstated licence or generator, or sources we cannot trace). |
+| `excluded` | Out of every training mix, with the reason in the entry: text made by a closed OpenAI or Llama model (or another model rule the entry names), benchmark data, a licence term TSAI ruled out (for example `Updesh_beta` in the 3 Dec ruling on [#1039](https://github.com/theschoolofai/era-v5-lab/pull/1039#issuecomment-7371873074)), or sources we cannot trace. Since TSAI's lab rule 1 of 28 Nov, a non-commercial, no-derivatives or unstated licence alone does not exclude a set: the entry records the licence, where it was found and, for model-made data, the model and its licence terms. Older entries that are `excluded` only for an NC or unstated licence are historical until they are reviewed again. |
 | `needs TSAI decision` | A question only TSAI can answer, written in the entry. |
 
 A Hugging Face tag is not legal clearance. `sft/convert.py` reads this table and refuses any set that is `excluded` or missing. `tests/test_licence_table_week2_sets.py` checks five Week 2 rows and that set ids are unique.
 
-To add a set, add a summary row in the right stage and a detail entry in the same format, and open a pull request to the lead's branch.
+To add a set, add a summary row in the right stage and a detail entry in the same format, and open a pull request against `main` (title "T10 <task>: <one line>").
 
 ## Gate
 
