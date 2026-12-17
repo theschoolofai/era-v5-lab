@@ -53,10 +53,11 @@ RUN PARAMETERS (all in the config file; the manifest embeds the whole config)
   intermediates          "keep" (default): every stage's Parquet stays on disk, e.g. for the audit of the cleaner, which
                          reads the parts before and after clean.py. "drop": once reconcile has passed, the run deletes,
                          from <run>/deduped and <run>/final, the Parquet of every part whose kept documents are all in
-                         shards (or left out by the shard writer for a stated reason), after checking every one of those
+                         shards (or left out by the shard writer as unusable), after checking every one of those
                          shards on disk against its manifest (files, sha256, header, size, index, rows: shard_problems;
-                         one that fails stops the drop before anything is deleted). A held-out part, a part of a pack
-                         the shard stage was not asked for and a part without kept documents stay, in both folders. The
+                         one that fails stops the drop before anything is deleted). A held-out part (in no shard, or with
+                         documents outside a validation slice), a part of a pack the shard stage was not asked for and a
+                         part without kept documents stay, in both folders. The
                          cleaned folder is never touched (other runs adopt it), nor the raw input, the reports, summaries,
                          ledger, manifest and shards. It needs a run that ends at reconcile (or at leak, after it), and such a run cannot be
                          resumed or rerun in place afterwards (new run_id)
@@ -847,9 +848,10 @@ class Run:
                 lines.append(f"{n:02d} {stage:13} run    {out}")
         if self.cfg.get("intermediates", "keep") == "drop":
             lines.append("intermediates: drop   after reconcile passes, the Parquet of every part whose kept documents are all "
-                         "in shards (or left out by the shard writer for a stated reason) is deleted from "
+                         "in shards (or left out by the shard writer as unusable) is deleted from "
                          + " and ".join(self.shown(f) for f in self.drop_folders().values())
-                         + "; held-out and unselected parts, the cleaned folder, reports, the ledger and the shards stay")
+                         + "; held-out parts not wholly in shards, unselected parts, the cleaned folder, reports, the ledger "
+                         "and the shards stay")
         else:
             lines.append("intermediates: keep   every stage's Parquet stays on disk")
         if self.inventory is not None:  # validated: the run ends at reconcile, so both check points are reached
@@ -1401,11 +1403,16 @@ class Run:
     def droppable_parts(self):
         """(the parts <split>/<pack>/<file> whose Parquet a drop deletes, how many parts with kept documents it leaves).
         A part goes only when reconcile_docs.parquet shows every kept document of it in a shard, or left out by the shard
-        writer for a stated reason, and the shard stage reports the part as written. So a held-out part (not_sharded), a
-        part of a pack the shard stage was not asked for (not_selected) and a part without kept documents all stay.
+        writer as unusable (left_out:<reason> with a reason of reconcile_shards.REASONS, the writer's LEFT_OUT lists; any
+        other left_out status keeps the part), and the shard stage reports the part as written. So a
+        held-out part (not_sharded), a held-out part with documents outside a validation slice (left_out:not_in_slice: they
+        are in no shard, final/heldout/ is their only filtered copy, and a larger slice takes them), a part of a pack the
+        shard stage was not asked for (not_selected) and a part without kept documents all stay.
         Read a batch at a time: two columns of one row per kept document."""
         import pyarrow as pa, pyarrow.parquet as pq
         from collections import Counter
+        import reconcile_shards
+        unusable = {f"left_out:{r}" for r in reconcile_shards.REASONS}  # never left_out:not_in_slice, held out on purpose
         written = {name for name, e in load_json(self.output("shards") / "shards_summary.json").get("parts", {}).items()
                    if e.get("status") == "written"}
         ok, other = Counter(), Counter()
@@ -1414,7 +1421,7 @@ class Run:
                 groups = pa.Table.from_batches([batch]).group_by(["input_part", "shard_status"]).aggregate([([], "count_all")])
                 for g in groups.to_pylist():
                     status = g["shard_status"] or ""
-                    (ok if status == "in_shard" or status.startswith("left_out:") else other)[g["input_part"]] += g["count_all"]
+                    (ok if status == "in_shard" or status in unusable else other)[g["input_part"]] += g["count_all"]
         parts = sorted(p for p in ok if p not in other and p in written)
         return parts, len(set(ok) | set(other)) - len(parts)
 
@@ -1472,7 +1479,7 @@ class Run:
 
     def drop(self):
         """Delete, from deduped/ and final/, the Parquet of every part whose kept documents are all in shards or left out by
-        the shard writer for a stated reason (see droppable_parts and drop_files; nothing else is deleted). The manifest
+        the shard writer as unusable (see droppable_parts and drop_files; nothing else is deleted). The manifest
         says "started" before the first file goes and "done" with the counts afterwards: "parts" counts parts, "folders"
         the files deleted. If the very first deletion fails the mark is taken back, since the run folder is then whole;
         with nothing to delete there is no mark at all, and the run stays resumable. A hard-linked part loses only this

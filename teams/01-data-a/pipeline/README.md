@@ -652,16 +652,17 @@ Between the input and the shards, a run writes Parquet three times: `clean/` (wh
 | | `"intermediates": "keep"` (default) | `"intermediates": "drop"` |
 |---|---|---|
 | **Use it for** | the cleaner audit (task 5), which reads the parts before and after `clean.py`; trials; any run you may resume | a run whose product is the shards |
-| **At the end of the run** | nothing is deleted | in `deduped/` and `final/`, the Parquet of every part **whose kept documents are all in shards, or left out by the shard writer for a stated reason,** is deleted |
+| **At the end of the run** | nothing is deleted | in `deduped/` and `final/`, the Parquet of every part **whose kept documents are all in shards, or left out by the shard writer as unusable,** is deleted |
 | **Needs** | nothing | a run that ends at `reconcile`, or at `leak` after it (so `stages.shards` and `stages.reconcile`, and no earlier `"to"`) |
 | **Afterwards** | `"from"` works as usual | the run cannot be resumed or rerun in place: a new run needs a new `run_id` |
 
-**Which parts go.** The drop reads `reconcile/reconcile_docs.parquet`, the reconciliation's one row per kept document. A part's Parquet is deleted only when **every** kept document of that part has the status `in_shard` or `left_out:<reason>`, and `shards_summary.json` reports the part as `written`. Anything else keeps the whole part, in both folders:
+**Which parts go.** The drop reads `reconcile/reconcile_docs.parquet`, the reconciliation's one row per kept document. A part's Parquet is deleted only when **every** kept document of that part has the status `in_shard` or `left_out:<reason>` for an unusable document (`secret`, `empty`, `special`, `roundtrip`, `oversize`; not `not_in_slice`), and `shards_summary.json` reports the part as `written`. Anything else keeps the whole part, in both folders:
 
 | Part | Status of its kept documents | Its Parquet in `deduped/` and `final/` |
 |---|---|---|
 | a train part the shard stage wrote | `in_shard`, `left_out:<reason>` | **deleted** |
 | a held-out part | `not_sharded` | stays: `final/heldout/` is the only filtered copy of the held-out set |
+| a held-out part written with a validation slice (`stages.shards.validation_fraction` below 1) | `in_shard`, `left_out:not_in_slice` | stays: the documents outside the slice are in no shard, and `final/heldout/` is their only filtered copy |
 | a part of a pack the shard stage was not asked for (`stages.shards.packs`) | `not_selected` | stays |
 | a part with no kept document | (no row) | stays |
 

@@ -1,0 +1,23 @@
+run_pipeline.Run.droppable_parts on a synthetic reconciliation, best of 3; main b4838a31 and this branch alternating, twice.
+
+$ python3 -I -B teams/01-data-a/jobs/logs/2026-12-16-drop-sliced-heldout/timing_droppable_parts.py
+
+== main
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.22 s; parts to drop 250 (train 200, held-out 50), left 0
+== this branch
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.22 s; parts to drop 200 (train 200, held-out 0), left 50
+== main
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.22 s; parts to drop 250 (train 200, held-out 50), left 0
+== this branch
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.22 s; parts to drop 200 (train 200, held-out 0), left 50
+
+Commit 2 (review of e117918a), the same script: e117918a and commit 2 alternating, twice.
+
+== e117918a (commit 1)
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.21 s; parts to drop 200 (train 200, held-out 0), left 50
+== commit 2
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.21 s; parts to drop 200 (train 200, held-out 0), left 50
+== e117918a (commit 1)
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.21 s; parts to drop 200 (train 200, held-out 0), left 50
+== commit 2
+5,000,000 kept documents in 200 train and 50 held-out parts: best of 3 0.21 s; parts to drop 200 (train 200, held-out 0), left 50
