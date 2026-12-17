@@ -196,6 +196,13 @@ def test_real_encoder_run(tmp_path, monkeypatch):
     assert chk.returncode == 0, chk.stderr[-400:]
 
 
+def test_the_joiner_counter_sees_a_dropped_zwnj_as_well_as_a_dropped_zwj():
+    """Lab rule 2 names both joiners; the real Replace test below folds only ZWJ, so ZWNJ is pinned here (Team 10 review of #2221)."""
+    assert rec._joiners_dropped("a\u200cb", "ab") and rec._joiners_dropped("a\u200db", "ab")
+    assert rec._joiners_dropped("a\u200c\u200cb", "a\u200cb")                     # one of two dropped still counts
+    assert not rec._joiners_dropped("a\u200cb", "a\u200cb") and not rec._joiners_dropped("ab", "ab")
+
+
 def test_a_real_replace_rule_is_info_and_a_dropped_joiner_is_counted_apart(tmp_path, monkeypatch):
     """Review of #2142: the native check compares the decode with the dictionary's own normaliser. Here the normaliser is the real p1536
     one (Team 3's release tokenizer.json: NFC plus Replace rules, e.g. Malayalam na + virama + ZWJ -> chillu nn). The stub encoder applies
