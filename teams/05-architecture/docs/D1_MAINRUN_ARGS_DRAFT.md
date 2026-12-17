@@ -2,56 +2,108 @@
 
 **Status: draft, in progress (owner @deepjyotisaha). No values are proposed for approval yet. Team 5 lead review needed.**
 
-Checked against main `e4eb028a` (15 Dec 2026).
+Checked against main `b725816f` (17 Dec 2026). The first version was checked against `e4eb028a` (15 Dec).
 
-Team 7's main-run checklist (`teams/07-infrastructure/docs/mainrun_command_checklist.md`, row D1) asks Team 5 for one reviewed
-argument file. `mainrun.sbatch` reads it through `V5_TRAIN_ARGS_FILE`, one `--option=value` per line, and holds the job
-before training if anything is missing, repeated, abbreviated or not on its allowlist. Team 7 checks the form; Team 5 chooses
-the values.
+## What D1 is
 
-## What the launcher on main requires today, and the values so far
+The main run reads its trainer arguments from one text file, `mainrun.args`. `mainrun.sbatch` reads it through
+`V5_TRAIN_ARGS_FILE`: one `--option=value` per line, or a switch on its own. It holds the job before training if an option
+is missing, repeated, abbreviated or not on its allowlist. Team 7's main-run checklist
+(`teams/07-infrastructure/docs/mainrun_command_checklist.md`, row D1) asks Team 5 for this file, reviewed. Team 7 checks the
+form. Team 5 chooses the values, many of which come from other teams or TSAI.
 
-Dry run 2 (`jobs/2026-11-22-dryrun2.md`) is the last full command Team 5 recorded for `train_week2.py`, so it is the starting point.
-The main-run column says what changes and who decides it.
+The checklist keeps the main run no-go until Team 5 answers D1, D2, D5 and D6. This page is the D1 answer in progress: every
+argument the main run needs, with its value where one is known, and otherwise what it waits on.
 
-| Option | What it sets | Dry run 2 | Main run | Status |
-|---|---|---|---|---|
-| `--config` | Model and training config | `configs/arms/dryrun2.yaml` (T2, 8 layers, width 512, context 2,048) | The main-run config: model size, context length, precision and output head, plus `approval.status: agreed`, a reference and `evaluation.approved` | **Open, TSAI.** `configs/config_v1.yaml` on main leaves `model.n_layer`, `d_model`, `n_head`, `d_ff`, `data.seq_len`, `precision` and the head empty; TSAI decides the size at Gate 4, once the corpus-v1 token count is known (`docs/model_size_working.md`). `configs/runtime.yaml`: `status: pending`, `approved: false`. **The config must also set `run.head_chunk`** (a number of positions, or `auto`, #2077) once the vocabulary is the dictionary's: dry run 2's arm leaves it out, and the head then needs about 84 GB for one 2,048-position microbatch at 1,287,967 ids. `validate()` on main does not yet catch this (#2118) |
-| `--runtime` | Harness runtime contract | `configs/runtime.yaml` | Same file, once approved | Open (follows `--config`) |
-| `--resolution` | Baseline overrides | `./inputs/resolution.yaml` (staged by TSAI) | A reviewed resolution file | Open: no main-run resolution file on main; follows the config |
-| `--tokenizer-release` | Pinned tokenizer hash and byte policy | `frozen-p1536` | The final dictionary (1,287,967 ids, #1510) | **Gap 1 below:** no release on main names the dictionary's tokenizer |
-| `--tokenizer` | Tokenizer file | `tokenizer_p1536.json` (sha256 `e6b93a93…`) | The dictionary's `tokenizer.json` (#1510 export) | Open: needs the file #1510 (Team 4, open) exports, and its hash |
-| `--byte-table` | Byte table | `teams/04-ke2/results/tables/p1536-s0/raw_table_P32.npz` | The dictionary's plain byte table folder (#1510), which also needs `--duplicate-rows` (#1867, merged) | Open: needs the folder #1510 exports; `--duplicate-rows` is Gap 2 |
-| `--train-data` | Training JSONL | `./inputs/train.jsonl` (sample-v0 text) | Team 6's mixture loader (`--mixture-config`) instead | Gap 2 |
-| `--heldout-data` | Held-out text scored at each evaluation | `./inputs/heldout_v1.jsonl` (1,059 documents, 15 slices, sha256 `21c6e4b2…`) | heldout_v1, unless Data A names a newer set | Open, Data A |
-| `--heldout-sources` | Per-document source and slice sidecar | `./inputs/heldout_v1_sources.jsonl` | Same set's sidecar | Open, Data A |
-| `--heldout-sha256` | Official held-out hash file | `./inputs/heldout_v1.sha256` | Same set's hash file | Open, Data A |
-| `--heldout-report` | Data-owner provenance JSON | `./inputs/heldout_report.json` | Same set's report | Open, Data A |
-| `--eval-batch-tokens` | Tokens per held-out scoring batch | Not in that command (no default since #1535) | A measured value for the main-run config and GPU | Open, Team 5 |
-| `--seed` | Reproducibility seed | `1234` | `1234`: `run.seed` in `configs/config_v1.yaml` (G5 week-1 gate, 24 Oct) | Recorded; confirm it stays |
+## What changed since 15 Dec
 
-Optional on main: `--lr`, `--logger-factory`, `--expert-load-every` (dry run 2: `50`), `--consolidate-step-checks` /
-`--no-consolidate-step-checks`.
+| Change | Effect on D1 |
+|---|---|
+| #1866 merged | The launcher accepts `--mixture-config`, `--leak-check` and `--duplicate-rows`. `--train-data` is no longer required: the file sets exactly one of `--train-data` and `--mixture-config` |
+| #2086 and #2093 merged (#2047) | Above 131,072 ids the trainer refuses held-out text it would encode with `--tokenizer`. A dictionary run passes `--heldout-shards`, which needs `--mixture-config` |
+| #2276 (open) | Adds `--heldout-shards` to the launcher's allowlist. Without it, a dictionary run's `mainrun.args` holds at launch |
+| #2133 merged (#2118) | `validate()` requires `run.head_chunk` above 131,072 ids |
+| Issue 1877 closed | `mainrun.sbatch:82` starts only `week2` (`train_week2.py`), so this page assumes that trainer |
+| #2285 (open, issue 2055) | TSAI ruled that each of the dictionary's 85,488 repeated ids counts as its first id. #2285 builds this in the head, the trainer's rows, the held-out scores and the unigram counts |
 
-## Gaps between the trainer and the launcher's allowlist
+## Required by the launcher (12 options)
 
-These trainer options exist on main or in open PRs, but `mainrun.sbatch` on main refuses them:
+`mainrun.sbatch` on main requires each once, with a value.
 
-| Option | Where | Why the main run may need it |
+| Option | What it sets | Main-run value | Waits on |
+|---|---|---|---|
+| `--config` | Model and training config | The main-run config. `configs/config_v1.yaml` still leaves `model.n_layer`, `d_model`, `n_head`, `d_ff`, `data.seq_len` and `precision` empty, and its `tokenizer.vocab_size` is 131,072 | **TSAI:** model size, context length and precision (Gate 4). #2040 (open) sets `vocab_size` to the dictionary's 1,287,967. See "Config values" below |
+| `--runtime` | Harness runtime contract | `configs/runtime.yaml` | **TSAI:** it says `status: pending` and `approved: false`. The checklist asks for `approval.status: agreed`, a reference and `evaluation.approved` |
+| `--resolution` | Baseline overrides | A reviewed resolution file | Follows `--config`. No main-run resolution file is on main |
+| `--tokenizer-release` | The pinned tokenizer hash | A release for the final dictionary | **Gap.** `TOKENIZER_RELEASES` on main has only `v0`, `frozen-c3` and `frozen-p1536`. Team 5 adds the entry once the dictionary's `tokenizer.json` hash is pinned (TSAI, #1510) |
+| `--tokenizer` | Tokenizer file | The dictionary's `tokenizer.json` | #1510 (Team 4, open) and its pinned hash |
+| `--byte-table` | Byte table | The dictionary's plain byte-table folder | #1510. Goes with `--duplicate-rows` below |
+| `--heldout-data` | Held-out text | heldout_v1 (1,059 documents, 15 slices), unless Data A names a newer set | Data A |
+| `--heldout-sources` | Per-document source and slice sidecar | heldout_v1's sidecar | Data A |
+| `--heldout-sha256` | Official held-out hash file | heldout_v1's hash file | Data A |
+| `--heldout-report` | Data-owner provenance JSON | heldout_v1's report | Data A |
+| `--eval-batch-tokens` | Tokens per held-out scoring batch | A value measured on the main-run config and GPU. The trainer has no default | **Team 5**, once the config and GPU are known |
+| `--seed` | Reproducibility seed | `1234` (`run.seed` in `config_v1.yaml`, G5 week-1 gate, 24 Oct) | Recorded. Team 5 lead to confirm it stays |
+
+## The data source and its partners
+
+A dictionary-size main run uses Team 6's mixture loader. These options go with it.
+
+| Option | On the allowlist? | Main-run value | Waits on |
+|---|---|---|---|
+| `--mixture-config` | Yes (#1866) | Team 6's `MixtureLoader` stage config for the final corpus | Data A, Data B and Team 6. TSAI: no data runs yet |
+| `--leak-check` | Yes (#1866) | Data A's `leak_summary.json` covering the loader's shards. The trainer refuses `--mixture-config` without it | #2260 (Team 1, open) builds it for a frozen view |
+| `--duplicate-rows` | Yes (#1866) | The dictionary's `duplicate_rows.tsv`, needed when `--byte-table` is the plain folder | #1510 |
+| `--heldout-shards` | **No:** #2276 (open) adds it | The held-out set written as validation shards by the training shards' encoder and dictionary | #2107 (Team 1, approved) writes them; the real run waits for the data go-ahead. #2276 needs Team 7's review |
+| `--train-data` | Yes | Not used: the file sets exactly one of `--train-data` and `--mixture-config` | n/a |
+
+#2262 (Team 1, open) makes the launcher hold when `TOKENIZER_SHA` or `DICTIONARY_SHA` differs from the stage config's shard
+pins, so those two environment values must match the files above.
+
+## Other trainer options
+
+| Option | On the allowlist? | Main run | Waits on |
+|---|---|---|---|
+| `--exposure-budget`, `--paid-launch` | **No** | V5-PK-004: a paid run refuses to start without an exposure budget | **Open question for Team 7 and TSAI:** is the main run a paid launch? If yes, the allowlist needs both |
+| `--expert-load-every` | Yes | Dry run 2 used `50` | Team 5 |
+| `--lr` | Yes | Unset: the config's learning rate | Team 5, with the config |
+| `--logger-factory` | Yes | The main run's logger | D6 (TSAI) |
+| `--consolidate-step-checks` / `--no-consolidate-step-checks` | Yes | One of the two | Team 5 |
+
+## Config values (not options, but part of D1)
+
+These go in the file `--config` names. The checklist asks Team 5 to confirm them, and after the first checkpoint each is part
+of the run's identity.
+
+| Value | Main run | Waits on |
 |---|---|---|
-| *(Gap 1)* a tokenizer release for the final dictionary | `week2/artifacts.py` `TOKENIZER_RELEASES` (v0, frozen-c3, frozen-p1536) | The trainer refuses any tokenizer whose sha256 is not the selected release's ("Tokenizer identity mismatch"). #1867's end-to-end test patches this pin for its stand-in file, so no real dictionary run has passed the check. Team 5 adds the entry once Team 4 publishes the hash of the `tokenizer.json` that #1510 exports, and says whether it normalizes text (`NORMALIZING_TOKENIZER_SHAS`) |
-| *(Gap 2)* `--mixture-config`, `--leak-check`, `--duplicate-rows` | trainer on main | Team 6's mixture loader instead of one JSONL; #1866 (open) allows them and makes `--train-data` optional |
-| `--exposure-budget`, `--paid-launch` | trainer on main (V5-PK-004) | A paid run refuses to start without an exposure budget |
-| `--heldout-shards` | #2093 (open) | Scores the held-out set as the dictionary encoder's shards when the vocabulary is above 131,072 (#2047) |
-| `model.moe.dispatch: per_expert` | config value, #2105 (open) | Not an option: it would sit in the config the run uses |
-| `run.head_chunk` | config value; check in #2118 (open) | Not an option, but required above 131,072 ids: unset, the KAS head scores a whole microbatch at once (about 84 GB at 2,048 positions). It cannot be combined with MTP or TST (#1919), so MTP at the dictionary size is TSAI's call |
+| `n_layer`, `d_model`, `n_head`, `d_ff`, `seq_len`, `precision` | Not chosen | TSAI, Gate 4 |
+| `tokenizer.vocab_size` | 1,287,967 (the final dictionary) | #2040 (open) |
+| `run.head_chunk` | Required above 131,072 ids (#2133): a number of positions, or `auto` with `run.head_chunk_budget_mb` (#2077). Unset, the head scores a whole microbatch at once, about 84 GB at 2,048 positions | Team 5, with the size and GPU. It cannot be combined with MTP or TST (#1919), so MTP at this size is TSAI's call |
+| `model.moe.dispatch` | `loop` today; `per_expert` once #2105 merges, if chosen | TSAI. Shivanshu suggests `per_expert` after one run on the training GPU (#2105). Needed before the first checkpoint |
+| Router arm | A4b+A7 is Team 5's recommendation (#1093) | TSAI (issue 1902) |
+| Repeated ids | Each counts as its first id | #2285 (open) |
+| Unigram prior counts at the dictionary size | Not on main | Issue 1989: TSAI to name the shards for the counts file |
+
+## What blocks D1
+
+| Decision or input | Owner |
+|---|---|
+| Model size, context length, precision; config and runtime approval | TSAI |
+| The dictionary's `tokenizer.json` pin, and its release entry | TSAI, Team 4 (#1510), then Team 5 |
+| The final corpus's stage config and leak summary | Data A, Data B, Team 6 (#2260) |
+| The held-out shards' real run | Data A (#2107), after TSAI's data go-ahead |
+| `loop` or `per_expert`; router arm | TSAI |
+| Whether the main run is a paid launch (`--exposure-budget`) | Team 7, TSAI |
+| Node paths and logger (D6) | TSAI |
+
+Values Team 5 can give now: `--seed 1234` (to confirm) and `--expert-load-every`. `--eval-batch-tokens` and
+`run.head_chunk` need the model size and the GPU.
 
 ## Next steps
 
-1. Collect each open value from its owner (above) and record it here, linked to the decision. Ask Team 4 for the dictionary `tokenizer.json` hash (Gap 1, #1510).
-2. List which gap options the main run needs, and ask Team 7 to add them to the allowlist (with #1866).
-3. Check every value against the trainer on main (each path exists, its hash matches, the config passes `validate`).
+1. Ask Team 7 and TSAI whether the main run is a paid launch. If it is, ask Team 7 to add `--exposure-budget` and
+   `--paid-launch` to the allowlist.
+2. Fill in each value as its decision lands, linked to it, and recheck this page against main.
+3. Check every value against the trainer on main: each path exists, its hash matches, and the config passes `validate`.
 4. Commit the reviewed `mainrun.args` for the Team 5 lead's review, and record the D1 answer on Team 7's checklist.
-
-Open decisions that block final values: model size, context length and precision (TSAI, Gate 4), which trainer the main run uses (week2 or the production trainer),
-and the node paths (D6, TSAI).
