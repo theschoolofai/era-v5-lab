@@ -5,8 +5,10 @@
 
 The same decision as filter.py (keep a task when 0 < pass rate < 1, see DAPO's dynamic sampling), but with vLLM's
 offline batching instead of one HTTP request per sample, so thousands of tasks fit in one GPU run. Task kinds:
-    math    {"problem", "answer"}            scored by math_check.py (math-verify)
-    stdio   {"statement", "tests"}            scored by stdio_check.py (runs the program on each test)
+    math            {"problem", "answer"}                       scored by math_check.py (math-verify)
+    stdio           {"statement", "tests"}                      scored by stdio_check.py (runs the program on each test)
+    pyfunc_asserts  {"statement", "tests"}                      scored by pyfunc_check.py (AceCode assert lines)
+    pyfunc_check    {"statement", "starter_code", "test", ...}  scored by pyfunc_check.py (LeetCode check(candidate))
 
 Instruction files: one per kind, written by a team member (TSAI 3 Nov data rule: no AI-written prompt text in RL
 prompts). The file holds the whole user message with {problem} where the task text goes. Without a file for a
@@ -26,10 +28,17 @@ from pathlib import Path
 from typing import Callable
 
 import math_check
+import pyfunc_check
 import stdio_check
 from filter import decide
 
-KINDS = ("math", "stdio")
+KINDS = ("math", "stdio", "pyfunc_asserts", "pyfunc_check")
+SCORERS = {
+    "math": math_check.score,
+    "stdio": stdio_check.score,
+    "pyfunc_asserts": pyfunc_check.score,
+    "pyfunc_check": pyfunc_check.score,
+}
 
 
 def task_kind(task: dict) -> str:
@@ -44,15 +53,20 @@ def render(task: dict, instructions: dict[str, str | None]) -> str:
         return body
     if "{problem}" not in tmpl:
         raise ValueError(f"the {kind} instruction file has no {{problem}} placeholder")
-    return tmpl.replace("{problem}", body)
+    rendered = tmpl.replace("{problem}", body)
+    if "{starter_code}" in rendered:
+        rendered = rendered.replace("{starter_code}", str(task.get("starter_code") or ""))
+    return rendered
 
 
 def score_one(job: tuple[str, dict, str]) -> tuple[int, str, bool]:
     """(reward, the checker's reason, whether the completion contains a \\boxed answer)."""
     kind, task, completion = job
+    fn = SCORERS.get(kind)
+    if fn is None:
+        raise ValueError(f"unknown task kind {kind!r}")
     boxed = "\\boxed" in completion
     try:
-        fn = math_check.score if kind == "math" else stdio_check.score
         r = fn(task, completion)
         return int(r["reward"]), str(r.get("reason", "")), boxed
     except Exception:  # noqa: BLE001  (a checker crash counts as unsolved; rare)
@@ -145,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--gpu-memory-utilization", type=float, default=0.9)
     ap.add_argument("--instruction-math", type=Path)
     ap.add_argument("--instruction-stdio", type=Path)
+    ap.add_argument("--instruction-pyfunc-asserts", type=Path)
+    ap.add_argument("--instruction-pyfunc-check", type=Path)
     ap.add_argument("--no-instruction", action="store_true", help="use the raw task text when a file is missing")
     ap.add_argument("--workers", type=int, default=8)
     ap.add_argument("--limit", type=int, default=0)
@@ -156,9 +172,16 @@ def main(argv: list[str] | None = None) -> int:
         keep = {line.strip() for line in args.ids.read_text(encoding="utf-8").splitlines() if line.strip()}
         tasks = [t for t in tasks if t["id"] in keep]
     tasks = tasks[: args.limit or None]
-    files = {"math": args.instruction_math, "stdio": args.instruction_stdio}
+    files = {
+        "math": args.instruction_math,
+        "stdio": args.instruction_stdio,
+        "pyfunc_asserts": args.instruction_pyfunc_asserts,
+        "pyfunc_check": args.instruction_pyfunc_check,
+    }
     instructions, shas = {}, {}
     for kind in {task_kind(t) for t in tasks}:
+        if kind not in SCORERS:
+            ap.error(f"unknown task kind {kind!r} (expected one of {', '.join(KINDS)})")
         f = files.get(kind)
         if f is None and not args.no_instruction:
             ap.error(f"no instruction file for {kind} tasks (write one, or pass --no-instruction)")
