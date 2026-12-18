@@ -200,7 +200,8 @@ def test_the_processing_record_names_clean_f2_and_the_dedup_run(run):
         "remove_list_sha256": sha(root / "dedup" / "remove_list.csv"), "remove_list_rows": 2,
         "overlap": {"matches_sha256": sha(root / "overlap" / "overlap_matches.csv"), "docs_sha256": sha(root / "overlap" / "overlap_docs.parquet"),
                     "k": 5, "floor": 0.5, "code_sha256": None},
-        "settings": {"cross_pack": True, "pack_order": ["code-go", "en-dclm"], "licence_usable": {}, "default_licence_usable": True},
+        "settings": {"cross_pack": True, "pack_order": ["code-go", "en-dclm"], "default_licence_usable": True,
+                     "licence_usable": json.loads((root / "dedup" / "dedup_summary.json").read_text())["config"]["licence_usable"]},
         "code_sha256": None}}
     assert "gold_dirs" not in json.dumps(record) and "made up" not in json.dumps(record)  # no paths
     assert load(run, "train", "code-go/part-00001.parquet")["record"] == record
