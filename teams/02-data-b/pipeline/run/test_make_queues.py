@@ -65,3 +65,12 @@ def test_an_old_queue_is_not_kept_without_the_request_check(tmp_path):
     (d / "verify_sample.json").write_text("{}\n")
     r = run(tmp_path, env)
     assert r.returncode == 1 and "kept" not in r.stdout and "REFUSED pack-a" in r.stdout
+
+
+def test_the_queue_is_the_materialized_selection_not_cut_by_a_disk_guess(tmp_path):
+    """A default FREE_KB of about 10 TB silently cut four packs (code-stack-v3 queued 2626 of the 8192 files its cap allowed). The builder must not pass a free-disk figure unless asked."""
+    body = 'echo "free=[${FREE_KB-unset}] materialize=[${MATERIALIZE-unset}]" > "$(dirname $QUEUE)/seen.txt"; ' + GOOD
+    env = setup(tmp_path, ["pack-a"], body)
+    r = run(tmp_path, env)
+    assert r.returncode == 0
+    assert (tmp_path / "out/control/pack-a/seen.txt").read_text().strip() == "free=[] materialize=[1]"
