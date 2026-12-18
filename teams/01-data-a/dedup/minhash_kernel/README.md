@@ -46,8 +46,11 @@ pin the one that is used. A run that needs the same library everywhere builds it
 - a library whose answers differ from the NumPy code's on the known-answer test run at load time (no shingles, one
   shingle, the extreme values, a document past NumPy's 20,000-shingle block, hash counts that are not a multiple of 4).
 
-What does fall back, call by call, is an input the kernel does not take (not uint64, not contiguous, not one-dimensional,
-mismatched parameter arrays, no hash functions): the NumPy code answers, with the same result or the same error as before.
+What does fall back, call by call, is an input the kernel does not take (not uint64, not contiguous, not aligned to 8 bytes,
+not one-dimensional, mismatched parameter arrays, no hash functions): the NumPy code answers, with the same result or the same error as before. An array can be contiguous and still
+not start on an 8-byte boundary (a `uint64` view into a byte buffer at an odd offset): Rust makes a `u64` slice from
+the pointer, which is undefined behaviour when it is misaligned, so the wrapper checks it and the C function itself
+returns status 3 for a misaligned pointer, before it reads or writes anything.
 
 A pinned library is code that runs in the process; the sha256 and the known-answer test guard against the wrong file, not
 against a malicious one that was pinned on purpose.

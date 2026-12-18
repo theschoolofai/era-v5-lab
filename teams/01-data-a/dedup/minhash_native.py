@@ -1,7 +1,8 @@
 r"""Optional native MinHash signature kernel for dedup/minhash_overlap.py (so also for part_signature.py, the clean job's
 signature files): the same arithmetic as `signature()` there, in Rust (dedup/minhash_kernel/minhash_kernel.rs), called
-through ctypes. About 6 to 7 times faster than the NumPy code on the kernel itself (see minhash_kernel/README.md), and
-bit for bit the same result: every signature file, record field and sha256 is unchanged.
+through ctypes. Measured (minhash_kernel/README.md, bench.py): 4.2x the NumPy code on the signature alone, and 1.24x on a document's
+whole per-document path (PartSigner.add), because shingling and hashing the text stay in Python. Bit for bit the same
+result: every signature file, record field and sha256 is unchanged. The ratio depends on the machine; quote those two.
 
 OFF unless asked for. Nothing changes for a run that does not set the two variables below.
 
