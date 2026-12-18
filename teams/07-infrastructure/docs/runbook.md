@@ -730,17 +730,25 @@ Both are best effort, ignore the save-and-stop signal, end with the job and neve
 
 Where the alarms run, and what is open:
 
-- **They run on the trainer's node.** If the node dies, `r1_rules.py` dies with it, so a hang that takes the whole node down is not paged
-  by it (Slurm requeues the job and the next attempt starts a new one; its `--state` memory is on that node's disk). A page for that
-  case needs the files on shared storage and a controller-side unit like `v5-watch.service`; not built. Whether `/var/log/v5/out` is
-  shared on the cloud main run is Team 07's to say and is not settled.
-- **`alarms/eval_lag.py` runs on the controller:** `slurm/v5-eval-lag.service` (enabled by `launch.sh`, skipped quietly until
-  `/etc/v5/node.env` on that host sets `V5_TEAM08_DIR` and `V5_CLICKHOUSE_URL`; then `systemctl restart v5-eval-lag`). It shows in
-  Grafana through `eval_lag_checks`, not as a message. It is only as good as the data: Team 09's eval watcher must write `eval_mini`.
+- **A node that dies takes its alarm with it (known limit, accepted by the Team 07 lead on #2132).** `r1_rules.py` and the loader run on
+  the trainer's node, next to the trainer, because `/var/log/v5/out` is node-local and the Spot main run is one node with no controller.
+  So a hang or crash that takes the whole node down is **not paged by `r1_rules.py`**: it dies with the node. What still happens: when the
+  instance ends (terminated or stopped), `spot_launch.py supervise` notices (event `spot.node_ended`) and starts the next node, and on Slurm
+  the job is requeued. A node that hangs but stays up is not seen by `supervise` either; only the trainer's own watchdog covers it. The next
+  node starts its own `r1_rules.py` with fresh alarm memory (Slurm on the same node: the `--state` file keeps it). A page that survives the
+  node needs the metrics file off the node and a watcher on another machine; not built.
+- **`alarms/eval_lag.py` runs on a Slurm controller, not on the node:** `slurm/v5-eval-lag.service` (enabled by `launch.sh`, skipped quietly until
+  `/etc/v5/node.env` on that host sets `V5_TEAM08_DIR` and `V5_CLICKHOUSE_URL`; then `systemctl restart v5-eval-lag`). On the Spot main run
+  there is no controller, so nothing starts it there; it only needs to reach ClickHouse, so where it runs is Team 08's call (open). It is not
+  started on the trainer's node on purpose: it pages when the loader stops, and on the same node it would die with it. It shows in Grafana
+  through `eval_lag_checks`, not as a message. It is only as good as the data: Team 09's eval watcher must write `eval_mini`.
 - **Not restarted:** like 13A, `watch_jsonl.py` stops on a ClickHouse error and nothing restarts it. A segment that was not fully loaded
   when its job ended is not caught up by the next attempt's loader (it loads the new file; steps already stored are skipped).
 - Team 08's folder is not in `/opt/v5`. Who puts it on the node (the image, #1377, or the boot step) is still open.
-- Spot path (`spot/node_boot.sh`): not done. See Deepjyoti's start lines on #2061; they need `V5_TRAIN_CMD`'s metrics path.
+- **Spot path (`spot/node_boot.sh`): not done yet.** The Spot node is the main run's path, and it will get the same start (Team 08's folder
+  is in the code tree at `$V5_CODE_DIR/teams/08-monitoring`). It waits for #2106, which changes the same step of `node_boot.sh`, and for the
+  host path of the trainer's `metrics.jsonl` (it depends on `V5_TRAIN_CMD` and on Team 08's `docker/launch_spot.sh`). Until then a Spot main
+  run has **no** loss-spike, NaN, throughput or stall page from this repo.
 
 ---
 
@@ -775,4 +783,4 @@ Where the alarms run, and what is open:
 | v8 | 2026-12-05 | week-3 hosted-notebook runs #380 and #416 added (8.1, 8.4, 13); 8.4 no longer says restore time is linear in size in general: linear on the laptop, faster than linear on 2 CPUs, CPU-bound, not disk-bound |
 | v9 | 2026-12-12 | the system sampler (`metrics/sysmon.py`) starts with the main run; what to do when it is missing or has to be switched off (13A) |
 | v10 | 2026-12-15 | Team 08's `watch_jsonl.py` starts next to the sampler (`V5_CLICKHOUSE_URL`, `V5_TEAM08_DIR`, no defaults); the node needs network access to ClickHouse; the watcher is not restarted (13A) |
-| v11 | 2026-12-16 | Team 08's `r1_rules.py` alarms and a `watch_jsonl.py` on the trainer's `metrics.jsonl` start with the main run (`V5_RUN_MONITORS`); `v5-eval-lag.service` on the controller (13B) |
+| v11 | 2026-12-16 | Team 08's `r1_rules.py` alarms and a `watch_jsonl.py` on the trainer's `metrics.jsonl` start with the main run on Slurm (`V5_RUN_MONITORS`); `v5-eval-lag.service` on a Slurm controller; a dead node takes its alarm with it, accepted (13B); Spot path still open |
