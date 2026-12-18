@@ -6,6 +6,7 @@
 # env (optional):  ALLOW_UNADMITTED (a boolean: 1/true/yes pass --allow-unadmitted, 0/false/no/unset do not; anything else is refused; TEST AND SAMPLE ONLY, refused when RELEASE_PROFILE=1)  RELEASE_PROFILE (1: the production profile, passes --release-profile)  PILOT_LEDGER (the shared pilot ledger; a queue with a PILOT pack needs it, and the worker checks it is the ledger the queue was made with)  STOP_GRACE (seconds `stop` waits for a worker, default 30)  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
 # The encoder threads per worker are VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
 # env (worker events): V5_EVENTS_DIR (worker.alive events for Team 8's alarm, default /var/log/v5/events; must be writable for a real start)
+# env (disk check, optional):  DISK_CHECK (a boolean, default 0: print a warning when the N biggest queue parts at 10x their bytes do not fit the free disk of WORK_ROOT less HEADROOM_GB, and start anyway; 1: refuse such a start)  HEADROOM_GB (GiB kept free for that check, default 10)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/worker_launch.sh"
 cmd=${1:?usage: start_workers.sh start N | stop | status}
@@ -45,6 +46,13 @@ case $cmd in
     STAGES=$WORK_ROOT/stages_$PREFIX.json
     [ -f "$VERIFY_SAMPLE" ] || { echo "VERIFY_SAMPLE $VERIFY_SAMPLE is not a file (make it with teams/01-data-a/pipeline/verify_sample.py plan --queue \$QUEUE --out FILE)" >&2; exit 2; }
     python3 -I teams/01-data-a/pipeline/verify_sample.py check --sample "$VERIFY_SAMPLE" --queue "$QUEUE" || { echo "VERIFY_SAMPLE is not this queue's sample: make it again with verify_sample.py plan --queue \$QUEUE" >&2; exit 2; }
+    # disk: N workers on one disk each keep the part they process (about 9x its bytes) and the next part's raw download; nothing else checks N. DISK_CHECK=0 (the default) prints a short disk and starts, also when the check itself cannot run; 1 refuses the start.
+    mkdir -p "$WORK_ROOT"   # the check measures this folder's disk; it may not exist yet when LOG_DIR is elsewhere
+    case "$(printf %s "${DISK_CHECK:-0}" | tr 'A-Z' 'a-z')" in
+      1|true|yes) python3 -I teams/02-data-b/pipeline/stream_v1.py worker-disk --queue "$QUEUE" --workers "$N" --dir "$WORK_ROOT" --headroom-gb "${HEADROOM_GB:-10}" || exit 2 ;;
+      0|false|no) python3 -I teams/02-data-b/pipeline/stream_v1.py worker-disk --queue "$QUEUE" --workers "$N" --dir "$WORK_ROOT" --headroom-gb "${HEADROOM_GB:-10}" --warn || echo "warning: the disk check could not run (above); the workers start anyway (DISK_CHECK=0)" >&2 ;;
+      *) echo "DISK_CHECK=${DISK_CHECK} is not a boolean (1/true/yes or 0/false/no)" >&2; exit 2 ;;
+    esac
     # the <...> values are filled in Python, inside the parsed JSON (str.replace), so a value holding #, &, \ or " cannot break the file
     python3 -I -c 'import json, sys
 pairs = list(zip(sys.argv[3::2], sys.argv[4::2]))
