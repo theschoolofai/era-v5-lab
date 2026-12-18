@@ -1,0 +1,21 @@
+# Eval-lag alarm on the controller (Team 08, alarms/eval_lag.py; #2061): pages when Team 09's Tier A scores fall more than
+# 2 checkpoint intervals behind training. It reads ClickHouse (`ingest_batches`, written by watch_jsonl.py on the nodes, and
+# `eval_mini`) and writes `eval_lag_checks` for Grafana. Started by launch.sh (step services). Copy to /etc/systemd/system/.
+# It does nothing until /etc/v5/node.env sets V5_TEAM08_DIR (Team 08's folder on this host) and V5_CLICKHOUSE_URL: ExecCondition
+# skips the unit quietly (it is not a failure) and `systemctl restart v5-eval-lag` starts it once they are set.
+# --interval-s 600 is mainrun.sbatch's --checkpoint-interval-s, as in v5-watch.service. Change all of them together.
+# --run must be the run id the trainer-metrics watcher loads under: mainrun.sbatch gives it --run-id "$RUN_ID" (v5main).
+[Unit]
+Description=V5 eval-lag alarm (Team 08)
+After=slurmctld.service
+
+[Service]
+User=slurm
+WorkingDirectory=/opt/v5
+ExecCondition=/bin/bash -c 'source /etc/v5/node.env 2>/dev/null; [[ -n "${V5_TEAM08_DIR:-}" && -n "${V5_CLICKHOUSE_URL:-}" ]]'
+ExecStart=/bin/bash -c 'source /etc/v5/node.env 2>/dev/null; exec /opt/venv/bin/python -I "$V5_TEAM08_DIR/alarms/eval_lag.py" --url "$V5_CLICKHOUSE_URL" --interval-s 600 --run v5main --poll 60'
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target
