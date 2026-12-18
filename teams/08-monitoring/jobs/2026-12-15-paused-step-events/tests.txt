@@ -1,0 +1,29 @@
+Tests for this change, one laptop, CPU, Python 3.12.10, pytest 9.1.1, ClickHouse 26.12.1 on 127.0.0.1:8123, node v22.22.1. Main is 33f1b039.
+Run in copies of the repository: main's files, and main's files with this branch's.
+
+== 1. The new tests on main's query (this branch's test file, main's other files), with ClickHouse
+$ CLICKHOUSE_URL=http://127.0.0.1:8123 python3 -m pytest -q -p no:cacheprovider teams/08-monitoring/public-page/test_paused_and_spikes.py
+E       assert ('run_events' in "SELECT if(count() > 0, toUnixTimestamp64Milli(max(time)), NULL) AS last_step_ms FROM metrics_raw WHERE run_id = {run:String} AND name = 'loss_ntp' AND step > 0 AND value IS NOT NULL")
+E           AssertionError: assert 1793145620000 == 1797350460000
+FAILED teams/08-monitoring/public-page/test_paused_and_spikes.py::test_last_step_time_also_reads_the_trainers_step_events
+FAILED teams/08-monitoring/public-page/test_paused_and_spikes.py::test_live_a_run_without_row_times_is_timed_by_its_step_events
+2 failed, 12 passed in 3.19s
+(1793145620000 is 2026-10-28 00:00:20 UTC, the loader's stamp for line 20; 1797350460000 is 2026-12-15 16:01:00 UTC, the newest train.step event.)
+this branch:
+14 passed in 1.70s
+
+== 2. Team 8's suite with ClickHouse (as in #2016). Four public-page tests read dry run 2, so it is loaded first:
+$ python3 -I teams/08-monitoring/clickhouse/load_jsonl.py teams/05-architecture/results/dryrun2-1234/metrics.jsonl --run-id dryrun2-1234
+$ cd teams/08-monitoring && CLICKHOUSE_URL=http://127.0.0.1:8123 /usr/bin/time -p python3 -m pytest -q -p no:cacheprovider -rsfE alarms cost data_run grafana metrics metrics_logger public-page clickhouse/tests
+main:
+958 passed in 64.50s (0:01:04)
+real 65.91
+this branch:
+960 passed in 58.77s
+real 59.75
+(Without dry run 2 loaded, the same four tests fail on main and on this branch: test_dryrun_queries_and_thinning and three others in test_public_page.py.)
+
+== 3. The public page's tests with no ClickHouse server (the live tests skip)
+$ python3 -m pytest -q -p no:cacheprovider teams/08-monitoring/public-page/test_paused_and_spikes.py teams/08-monitoring/public-page/test_public_page.py
+main: 40 passed, 10 skipped in 0.80s
+this branch: 41 passed, 11 skipped in 1.05s

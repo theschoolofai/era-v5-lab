@@ -305,8 +305,8 @@ Evidence on `main`:
 The checks in this section have limits. Data B records each one below, with the file that shows it.
 
 **Readers for the new languages.** No Data B member reads Punjabi, Assamese, Nepali, Maithili, Konkani, Dogri, Bodo
-or Manipuri. Data B's plan asks the class for one native reader per new language, who reads a random sample of each
-pack (`supply/new_langs_v1.md`, section 4). TSAI's go for the Punjabi and Assamese packs keeps this check open
+or Manipuri. Data B's plan asks the class for one native reader per new language, who reads 50 random documents of
+each pack (`supply/new_langs_v1.md`, section 4). TSAI's go for the Punjabi and Assamese packs keeps this check open
 ([#1223](https://github.com/theschoolofai/era-v5-lab/pull/1223#issuecomment-7454073523)). Until it is done, a pack is
 marked "not reader-checked". Data B's language-ID check does not map Maithili, Dogri, Bodo or Manipuri. For these
 languages, a reader is the only language check.
@@ -321,7 +321,7 @@ The stop-word lists that the no-shard check uses for these languages still wait 
 Readers have since reviewed the Tamil and Malayalam marker words for the language-label check
 (`audit/lang_label_check.md`). Odia has no marker words.
 
-**Rules that wait for readers.** Data B wrote rules for invisible spaces in Indian-language text (#1529). The first
+**Rules that wait for readers.** Data B wrote two rules for invisible spaces in Indian-language text (#1529). The first
 removes stray zero width spaces. The second removes the narrow no-break space before the Nepali danda, the full stop
 of Devanagari. TSAI decided that the first rule goes into the cleaner only for packs whose second-reader check has
 passed. The Nepali rule waits for a Nepali reader. Both rules move in together, in one later pin move. As of
@@ -349,7 +349,8 @@ Evidence on `main`:
 - `teams/02-data-b/quality/indic_quality_v1.md`: a proposed quality score, not a pipeline stage.
 - `teams/02-data-b/pipeline/stream_v1.md`: the stages that Data B's stream runs per part, and the cross-part stages it
   leaves to Data A and TSAI.
-- #1529: TSAI's decision on the rules for invisible spaces.
+- #1529: the cleaner issue with Data B's two rules for invisible spaces, which wait for readers. TSAI's decision of
+  10 Dec 2026 is in its comments.
 
 ---
 

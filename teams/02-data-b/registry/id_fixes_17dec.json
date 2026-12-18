@@ -1,0 +1,5 @@
+{
+ "data.commoncrawl.org/contrib/nemotron/nemotron-cc": "id fix 17 Dec 2026: a web source, not a Hub repo. The real path is data.commoncrawl.org/contrib/Nemotron/Nemotron-CC/ (capital N, 200; the lower-case path returns 404). The Hub repos nvidia/Nemotron-CC-v2 and -v2.1 were rejected by NVIDIA and stay out",
+ "nvidia/nemotron-sft-instruction-following-chat-v2": "id fix 17 Dec 2026: NO_SUCH_REPO now. nvidia/Nemotron-SFT-Instruction-Following-Chat-v2 answers 404 on the Hub API and page (was readable at the pin in sft_v1_hf_pins.json); the v3 and v4 cards still link it. Successors, both public: nvidia/Nemotron-SFT-Instruction-Following-Chat-v3 (instruction_following.jsonl, set sft-chat-nemotron-if-v3) and -v4",
+ "ai4bharat/nvidia indic-llm-eval-suite": "id fix 17 Dec 2026: NO_SUCH_REPO. A display name: no repo of this name under ai4bharat or nvidia (404), and Hub search finds none. Nearest real repos: ai4bharat/IndicIFEval, ai4bharat/MILU (auto gate), ai4bharat/indic-alpaca-eval. Eval only, never trained on"
+}

@@ -21,6 +21,12 @@ Active parameters per token count the same terms with only (top_k + S) experts p
 projection, the head and the router are dense, so they are active. The KAS head computes every logit,
 so all of it is active.
 
+The training-FLOP count ("compute", the N of 6*N*D) counts the experts the layer runs, not only the chosen ones.
+Since #521, MoE.forward in week2/model.py runs every routed expert on every token in one batched product and
+then keeps each token's top_k results, so it does the work of E + S experts per token, not top_k + S
+(tests/test_moe_compute_matches_sizing.py). count(..., experts_run="chosen") gives the count for a layer that
+runs only the chosen experts, for comparison and for the day MoE.forward does that.
+
     python3 teams/05-architecture/harness/sizing.py --check          # formula vs the real model at T1/T2/T3/dry run 2
     python3 teams/05-architecture/harness/sizing.py --corpus-tokens 6e11 --md out.md
 """
@@ -61,8 +67,16 @@ def spec(d_model, n_layer, n_head, n_kv_head, ffn_hidden, num_experts=16, num_sh
                 embedding=embedding, mtp=mtp, mtp_mode=mtp_mode, ngram=ngram, cross_layer=cross_layer)
 
 
-def count(s):
-    """Total and active parameters, with the groups used by the check against the real model."""
+EXPERTS_RUN = "all"     # what week2/model.py's MoE.forward runs per token: "all" routed experts (since #521)
+
+
+def count(s, experts_run=EXPERTS_RUN):
+    """Total and active parameters, with the groups used by the check against the real model.
+
+    compute is the training-FLOP parameter count: experts_run "all" counts every routed expert, as MoE.forward runs
+    them; "chosen" counts only the top_k a token keeps."""
+    if experts_run not in ("all", "chosen"):
+        raise ValueError("experts_run is 'all' or 'chosen'")
     w, L, h, Vv = s["d_model"], s["n_layer"], s["ffn_hidden"], s["vocab"]
     E, S, k = s["num_experts"], s["num_shared"], s["top_k"]
     hd = w // s["n_head"]
@@ -91,7 +105,8 @@ def count(s):
     total = sum(g.values())
     active = total - g["experts_routed"] + L * k * expert
     # A table lookup does no matrix work, so leave it out of the training-FLOP count.
-    compute = active - (g["input"] if s["embedding"] == "table" else 0)
+    computed = total if experts_run == "all" else active
+    compute = computed - (g["input"] if s["embedding"] == "table" else 0)
     return {"total": total, "active": active, "compute": compute, "groups": g}
 
 
@@ -148,12 +163,13 @@ def check():
 
 def tokens_table(points, corpus_tokens, epochs=(1, 2, 4)):
     L = ["| Shape | Total | Active | " + " | ".join(f"tokens/active, {e} ep" for e in epochs)
-         + " | tokens/total, 1 ep | 6·N·D, 1 ep |",
-         "|---|---:|---:|" + "---:|" * len(epochs) + "---:|---:|"]
-    for name, c in points:
+         + " | tokens/total, 1 ep | 6·N·D, 1 ep | 6·N·D, 1 ep, chosen experts only |",
+         "|---|---:|---:|" + "---:|" * len(epochs) + "---:|---:|---:|"]
+    for name, c, chosen in points:
         L.append(f"| {name} | {fmt(c['total'])} | {fmt(c['active'])} | "
                  + " | ".join(f"{e * corpus_tokens / c['active']:.1f}" for e in epochs)
-                 + f" | {corpus_tokens / c['total']:.1f} | {6 * c['compute'] * corpus_tokens:.2e} |")
+                 + f" | {corpus_tokens / c['total']:.1f} | {6 * c['compute'] * corpus_tokens:.2e} "
+                 + f"| {6 * chosen['compute'] * corpus_tokens:.2e} |")
     return L
 
 
@@ -176,18 +192,19 @@ def main():
     L = [f"Total and active parameters, Gate 2 MoE (16 routed + 1 shared, top-2), KAS head, head dim 128, "
          f"8 KV heads, expert FFN {a.ffn_ratio} x d_model. Only shapes with 30B to 120B total are listed.", "",
          "Tokens at 20 per active parameter is the dense compute-optimal rule of thumb, shown as a reference only. "
-         "Weights are bf16, 2 bytes per total parameter.", "",
+         "Weights are bf16, 2 bytes per total parameter. 6·N·D counts every routed expert, as MoE.forward runs "
+         "them (#521); the next column counts only the chosen ones.", "",
          "| d_model | Layers | d_model / layers | Heads | Expert FFN | Total | Active | Active / total "
-         "| Tokens at 20 / active | 6·N·D at those tokens | bf16 weights |",
-         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+         "| Tokens at 20 / active | 6·N·D at those tokens | 6·N·D, chosen experts only | bf16 weights |",
+         "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
     for w, Lr, c in grid(ffn_ratio=a.ffn_ratio):
         s = big(w, Lr, a.ffn_ratio)
         d20 = 20 * c["active"]
         L.append(f"| {w} | {Lr} | {w / Lr:.0f} | {s['n_head']} | {s['ffn_hidden']} | {fmt(c['total'])} | "
                  f"{fmt(c['active'])} | {c['active'] / c['total']:.3f} | {fmt(d20)} | {6 * c['compute'] * d20:.2e} "
-                 f"| {2 * c['total'] / 2**30:.0f} GiB |")
+                 f"| {6 * count(s, 'chosen')['compute'] * d20:.2e} | {2 * c['total'] / 2**30:.0f} GiB |")
     if a.corpus_tokens:
-        pts = [(f"d{w} L{Lr}", c) for w, Lr, c in grid(ffn_ratio=a.ffn_ratio)]
+        pts = [(f"d{w} L{Lr}", c, count(big(w, Lr, a.ffn_ratio), "chosen")) for w, Lr, c in grid(ffn_ratio=a.ffn_ratio)]
         L += ["", f"Corpus: {a.corpus_tokens:.3g} tokens.", ""] + tokens_table(pts, a.corpus_tokens)
     text = "\n".join(L) + "\n"
     if a.md:

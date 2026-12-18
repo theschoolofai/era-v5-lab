@@ -20,8 +20,11 @@ import torch
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(REPO / "teams" / "05-architecture" / "harness"))
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+_H5 = str(REPO / "teams" / "05-architecture" / "harness")
+if _H5 not in sys.path:
+    sys.path.append(_H5)  # after rl-loop: Team 5's harness has its own train.py
 
 import g5_decode  # noqa: E402
 from week2.model import LanguageModel  # noqa: E402

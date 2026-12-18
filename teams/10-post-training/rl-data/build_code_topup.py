@@ -606,22 +606,35 @@ def cmd_dedup(a) -> int:
 
 
 def cmd_verify(a) -> int:
-    record = json.loads(a.record.read_text(encoding="utf-8"))
-    if (record.get("set") != SET_ID or record.get("ok") is not True or record.get("scope") != "full set"
-            or record.get("set_sha256") != deepcoder.FINGERPRINT_SHA256 or record.get("rows_canary") != 0
-            or record.get("checks", {}).get("clean_file_flags_0") is not True or len(record.get("clean", [])) != 1):
-        raise ValueError("expected a successful full Team 9 v2 decontamination record")
     screen = json.loads(a.screen_report.read_text(encoding="utf-8"))
     dedup = json.loads(a.dedup_report.read_text(encoding="utf-8"))
     if dedup["candidates_sha256"] != screen["candidates_sha256"]:
         raise ValueError("the deduplication report is not for the screened file")
-    if record["inputs"][0]["sha256"] != dedup["deduped_sha256"]:
-        raise ValueError("the decontamination record is not for the deduplicated file")
     if not set(dedup["compared_without_judges"]) <= {"codeforces"}:
         raise ValueError("the deduplication left out judges the v1 pool is built from")
-    clean = a.record.parent / record["clean"][0]["name"]
-    if deepcoder.sha256_file(clean) != record["clean"][0]["sha256"]:
-        raise ValueError("the clean file does not match the decontamination record")
+    if bool(a.record) == bool(a.deduped):
+        raise ValueError("give exactly one of --record (Team 9 decontamination record) or --deduped (no decontamination, TSAI decision of 16 Dec 2026)")
+    if a.record:
+        record = json.loads(a.record.read_text(encoding="utf-8"))
+        if (record.get("set") != SET_ID or record.get("ok") is not True or record.get("scope") != "full set"
+                or record.get("set_sha256") != deepcoder.FINGERPRINT_SHA256 or record.get("rows_canary") != 0
+                or record.get("checks", {}).get("clean_file_flags_0") is not True or len(record.get("clean", [])) != 1):
+            raise ValueError("expected a successful full Team 9 v2 decontamination record")
+        if record["inputs"][0]["sha256"] != dedup["deduped_sha256"]:
+            raise ValueError("the decontamination record is not for the deduplicated file")
+        clean = a.record.parent / record["clean"][0]["name"]
+        if deepcoder.sha256_file(clean) != record["clean"][0]["sha256"]:
+            raise ValueError("the clean file does not match the decontamination record")
+        decontam = {"fingerprints": record.get("fingerprints"), "set_sha256": record["set_sha256"],
+                    "scope": record["scope"], "benchmarks": record.get("benchmarks"), "tools": record.get("tools"),
+                    "rows_in": record["rows_in"], "flagged": record["rows_flagged"],
+                    "flagged_by_benchmark": record.get("by_benchmark"), "canary": record["rows_canary"],
+                    "kept": record["rows_kept"], "clean_sha256": record["clean"][0]["sha256"]}
+    else:
+        clean = a.deduped
+        if deepcoder.sha256_file(clean) != dedup["deduped_sha256"]:
+            raise ValueError("the deduplicated file does not match the deduplication report")
+        decontam = {"skipped": "TSAI decision: no decontamination filter (15 and 16 Dec 2026)", "clean_sha256": dedup["deduped_sha256"]}
     if stdio_check.RUNNER_KIND != "docker" or "@sha256:" not in stdio_check.IMAGE:
         raise ValueError("score with the Docker runner and G10_RL_IMAGE pinned by digest")
     t0 = time.time()
@@ -636,11 +649,7 @@ def cmd_verify(a) -> int:
     manifest = {
         "name": NAME, "status": STATUS, "dataset": build.SOURCES["code_contests"]["dataset"], "revision": REVISION,
         "split": "train", "licence_table_set": SET_ID, "screen": screen, "dedup": dedup,
-        "decontam": {"fingerprints": record.get("fingerprints"), "set_sha256": record["set_sha256"],
-                     "scope": record["scope"], "benchmarks": record.get("benchmarks"), "tools": record.get("tools"),
-                     "rows_in": record["rows_in"], "flagged": record["rows_flagged"],
-                     "flagged_by_benchmark": record.get("by_benchmark"), "canary": record["rows_canary"],
-                     "kept": record["rows_kept"], "clean_sha256": record["clean"][0]["sha256"]},
+        "decontam": decontam,
         "verify": {**counts, "target": a.target, "workers": a.workers, "image": stdio_check.IMAGE,
                    "max_tests": stdio_check.MAX_TESTS, "reference_time_margin": TIME_MARGIN,
                    "seconds": round(time.time() - t0, 1)},
@@ -674,7 +683,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="command", required=True)
     for name, fn, paths in (("screen", cmd_screen, ("code-contests", "out", "report")),
                             ("dedup", cmd_dedup, ("candidates", "code-contests", "out", "report")),
-                            ("verify", cmd_verify, ("record", "screen-report", "dedup-report", "out-dir", "manifest")),
+                            ("verify", cmd_verify, ("screen-report", "dedup-report", "out-dir", "manifest")),
                             ("build", cmd_build, ("code-contests", "ids", "manifest", "out-dir"))):
         p = sub.add_parser(name)
         p.set_defaults(fn=fn)
@@ -686,6 +695,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "dedup":
             p.add_argument("--skip-judge", default="", help="judges whose rows are not compared (comma list)")
         if name == "verify":
+            p.add_argument("--record", type=Path, help="Team 9 decontamination record of the deduplicated file")
+            p.add_argument("--deduped", type=Path, help="the deduplicated file itself; verifies without decontamination (TSAI decision)")
             p.add_argument("--target", type=int, default=1000)
             p.add_argument("--workers", type=int, default=8)
     a = ap.parse_args(argv)
