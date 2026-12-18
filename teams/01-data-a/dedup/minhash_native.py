@@ -13,8 +13,8 @@ OFF unless asked for. Nothing changes for a run that does not set the two variab
 Both variables are needed (TSAI's rule: pins are values the run gives, no defaults in code). A library that does not have
 the pinned sha256, is not a MinHash kernel of this interface version, or does not give the NumPy code's answers on the
 known-answer test is REFUSED with an error: a bad request for the native kernel never falls back to NumPy quietly. What
-does fall back, call by call, is an input the kernel does not take (not uint64, not contiguous): the NumPy code answers
-and the result is the same.
+does fall back, call by call, is an input the kernel does not take (not uint64, not contiguous, not aligned to 8 bytes):
+the NumPy code answers and the result is the same.
 
 The library that runs is a private copy of the bytes that were hashed, so the file cannot change between the check and
 the load.
@@ -84,12 +84,14 @@ class NativeKernel:
         np = self._np
         if (s.dtype != np.uint64 or a.dtype != np.uint64 or b.dtype != np.uint64 or s.ndim != 1 or a.ndim != 1
                 or a.shape != b.shape or a.shape[0] == 0
-                or not (s.flags.c_contiguous and a.flags.c_contiguous and b.flags.c_contiguous)):
+                or not (s.flags.c_contiguous and a.flags.c_contiguous and b.flags.c_contiguous)
+                or not (s.flags.aligned and a.flags.aligned and b.flags.aligned)
+                or s.ctypes.data % 8 or a.ctypes.data % 8 or b.ctypes.data % 8):
             return None
         out = np.empty(a.shape[0], dtype=np.uint64)
         status = self._fn(s.ctypes.data, s.shape[0], a.ctypes.data, b.ctypes.data, a.shape[0], out.ctypes.data)
         if status:
-            raise NativeKernelError(f"minhash_signature returned {status} (1: a null pointer, 2: no hash functions)")
+            raise NativeKernelError(f"minhash_signature returned {status} (1: a null pointer, 2: no hash functions, 3: a pointer not aligned to 8 bytes)")
         return out
 
 

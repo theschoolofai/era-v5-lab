@@ -80,7 +80,8 @@ pub extern "C" fn minhash_abi_version() -> u32 {
 }
 
 /// Writes the signature of `n` shingles into `out[0..hashes]`, with the hash parameters `a[0..hashes]`, `b[0..hashes]`.
-/// Returns 0 on success, 1 when a pointer is null (`shingles` may be null only when `n` is 0), 2 when `hashes` is 0.
+/// Returns 0 on success, 1 when a pointer is null (`shingles` may be null only when `n` is 0), 2 when `hashes` is 0,
+/// 3 when a pointer is not aligned to 8 bytes (a `u64` slice built from such a pointer is undefined behaviour in Rust).
 ///
 /// # Safety
 /// `shingles` must point to `n` readable u64, `a` and `b` to `hashes` readable u64 and `out` to `hashes` writable u64.
@@ -99,6 +100,10 @@ pub unsafe extern "C" fn minhash_signature(
     }
     if a.is_null() || b.is_null() || out.is_null() || (n > 0 && shingles.is_null()) {
         return 1;
+    }
+    let unaligned = |p: usize| p % std::mem::align_of::<u64>() != 0;
+    if unaligned(a as usize) || unaligned(b as usize) || unaligned(out as usize) || (n > 0 && unaligned(shingles as usize)) {
+        return 3;
     }
     let shingles: &[u64] = if n == 0 {
         &[]
