@@ -5,6 +5,9 @@ Each validator takes the plan's set entry and the artifact's path and returns (s
   rl tasks    a task file: every row has a unique id, and the row count is the plan's `expected`;
   rl graded   the filter manifest: published, zero unresolved, the plan's immutable model id and k, row ids unique, rows == `expected` (a failed run's diagnostic manifest says published=false);
   swe         the environment journal: every expected id's LAST record is approved, none failed or refused;
+  shard       the cutter's release.manifest (post_shard_cut.py): the plan's dictionary (and encoder) pins, every listed shard present with its manifest sha256 and opening
+              under post_shard.open_shard with the release's tokenizer and vocabulary (so every file hash, header, mask binding and id range is checked), the shard-v1 base
+              fields present, the counts reconciling (documents + left out = records in; the shards' documents and tokens add up to the release's), and at least `expected` documents;
 and, for all of them, the file is newer than the plan's `frozen_at` (a file from an earlier run is never this run's) and its path is used by no other set.
 `evidence` is the sha256 of the artifact (and of what it lists), so the post receipt binds the release to bytes, not to a word.
 """
@@ -117,7 +120,62 @@ def swe(s, path, plan):
     return "COMPLETE", f"{len(last)} approved environments", {"sha256": sha256_file(path), "environments": len(last)}
 
 
-VALIDATORS = {"preference": preference, "rl": None, "swe": swe}
+def shard_release(s, path, plan):
+    """The `shard` stage: a cut of trainer shards is COMPLETE only when the release and every shard it lists verify (see the module docstring)."""
+    try:
+        rel = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "INVALID", "not a readable release manifest", None
+    if not isinstance(rel, dict) or rel.get("release_version") != 1:
+        return "INVALID", f"release_version is {rel.get('release_version') if isinstance(rel, dict) else None!r}, not 1", None
+    pins = rel.get("pins") or {}
+    if pins.get("dictionary_sha256") != s.get("dictionary_sha256"):
+        return "INVALID", "the release's dictionary_sha256 is not the plan's", None
+    if s.get("encoder_sha256") is not None and pins.get("encoder_sha256") != s["encoder_sha256"]:
+        return "INVALID", "the release's encoder_sha256 is not the plan's", None
+    shards = rel.get("shards")
+    if not isinstance(shards, list) or not shards:
+        return "INVALID", "the release lists no shard", None
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import post_shard as ps                         # numpy and pyarrow are needed only by this stage
+    folder, docs, tokens, seen, digests = Path(path).parent, 0, 0, set(), []
+    for entry in shards:
+        sid = entry.get("shard_id") if isinstance(entry, dict) else None
+        if not isinstance(sid, str) or sid in seen:
+            return "INVALID", f"a shard entry without a unique shard_id ({sid!r})", None
+        seen.add(sid)
+        mpath = folder / f"{sid}.json"
+        if not mpath.is_file() or sha256_file(mpath) != entry.get("manifest_sha256"):
+            return "CORRUPT", f"{sid}: the manifest is missing or does not match the release's manifest_sha256", None
+        try:
+            shard = ps.open_shard(folder, sid, expect_tokenizer_sha256=pins.get("tokenizer_sha256"), expect_dictionary_sha256=pins["dictionary_sha256"],
+                                  expect_vocab_size=rel.get("vocab_size"))
+        except (ps.ShardError, OSError, ValueError, KeyError) as e:
+            return "CORRUPT", f"{sid}: {e}", None
+        m = shard.manifest
+        if m.get("schema_version") != ps.BASE_SCHEMA:
+            return "INVALID", f"{sid}: the manifest has no shard-v1 base fields (schema_version {m.get('schema_version')!r})", None
+        if m.get("role") != rel.get("role"):
+            return "INVALID", f"{sid}: role {m.get('role')!r} is not the release's {rel.get('role')!r}", None
+        if s.get("encoder_sha256") is not None and m.get("encoder_sha256") != s["encoder_sha256"]:
+            return "INVALID", f"{sid}: the shard's encoder_sha256 is not the plan's", None
+        if (m["documents"], m["token_count"]) != (entry.get("documents"), entry.get("token_count")):
+            return "INVALID", f"{sid}: the release says {entry.get('documents')} documents and {entry.get('token_count')} tokens, the shard has {m['documents']} and {m['token_count']}", None
+        docs, tokens = docs + m["documents"], tokens + m["token_count"]
+        digests.append(entry["manifest_sha256"])
+    if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
+        return "INVALID", f"the shards hold {docs} documents and {tokens} tokens, the release says {rel.get('documents')} and {rel.get('tokens')}", None
+    if docs + len(rel.get("left_out") or []) != rel.get("records_in"):
+        return "INVALID", f"{docs} documents and {len(rel.get('left_out') or [])} left out do not make the {rel.get('records_in')} records in", None
+    if docs < s["expected"]:
+        return "INCOMPLETE", f"{docs} documents, the plan expects at least {s['expected']}", None
+    return "COMPLETE", f"{docs} documents, {tokens} tokens in {len(shards)} shards", {
+        "release_sha256": sha256_file(path), "documents": docs, "tokens": tokens, "shards": len(shards),
+        "shard_manifests_sha256": hashlib.sha256("\n".join(digests).encode()).hexdigest()}
+
+
+VALIDATORS = {"preference": preference, "rl": None, "swe": swe, "shard": shard_release}
 
 
 def validate(s, path, plan):
