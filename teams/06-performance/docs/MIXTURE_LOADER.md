@@ -20,7 +20,8 @@ python -m dataio.mixture --data <shard dir> --weights equal --allow-missing  # b
 python -m dataio.mixture --data <shard dir> --weights equal --allow-missing summary   # shares, caps, sources
 ```
 
-- `--weights`: `equal`, `skewed` (both in `configs/mixture/`) or a weights file.
+- `--weights`: `equal`, `skewed`, `stage1` (all in `configs/mixture/`) or a weights file. Left out: the config's
+  own weights file.
 - `--allow-missing`: drop packs or lanes the shards lack, and packs an always-on split CSV does not list (listed in
   the notes); without it both are an error. Synthetic shards follow Team 1's approved inputs, which have 7 Indic
   packs missing from the synthetic shard set, so synthetic runs may still need it.
@@ -45,7 +46,7 @@ python ../05-architecture/lab5/packed_rows/piece_check.py --shard <shards>/en-fi
 | `same` | two processes (other hash seeds) give the same batches; random access = reading in order; 2 and 4 ranks rebuild the same global batch; resume at batch N/2 continues the same | one PASS / FAIL line each |
 | `proofs` | Team 7's `loader_contract.py` (its CLI and world 1, 2, 4); resume in new processes at the same world and 4 -> 2, 2 -> 4; every always-on entry within 0.25 points of its share in every batch | `<work>/proofs/proofs.json`, `composition.jsonl` |
 | `pieces` + `piece_check.py` | every piece of a shard's docs matches the #890 rule built from the shard alone | `document N: matches` per doc |
-| `caps --total-batches N` | exact: every batch up to N can be laid out within the caps (replays the plan, no token reads; seconds per 1,000 batches). Run it once before a long run; without `--total-batches` it uses the config's `total_batches` (neither: exit 2) | PASS, or FAIL with the batch and cap that stop the run; exit 1 |
+| `caps --total-batches N` | exact: every batch up to N can be laid out within the caps (replays the plan, no token reads; seconds per 1,000 batches). Run it once before a long run; without `--total-batches` it uses the config's `total_batches` (neither: exit 2; no cap set: exit 2) | the values used (stages, total_batches, caps with prior_epochs, weights, config and manifest sha256), then PASS, or FAIL with the batch and cap that stop the run; exit 1 |
 
 Team 7's contract on its own: `G6_MIXTURE_CONFIG=<config.yaml> python ../07-infrastructure/ckpt/loader_contract.py
 --factory dataio.mixture:make_loader`.
@@ -149,7 +150,15 @@ Before a main run (part of the job request's preflight):
 1. Set `total_batches` in the mixture config to the trainer's planned steps. Start-up then warns early if a cap
    may stop the run sooner (an estimate, no replay). With `total_batches: null` there is no check at start.
 2. Run the exact check and go only on PASS (exit 0); attach its output to the job request:
-   `python -m dataio.mixture --data <shards> --weights <weights> --config <mixture config> caps --total-batches N`.
+   `python -m dataio.mixture --data <shards> --weights <weights> --config <mixture config> caps --total-batches N`
+   (without `--weights`, the config's own weights file).
+   Every plan value can come from the command line instead of the file, so nothing waits on a value fixed in code:
+   `--set KEY=VALUE` (repeatable; dotted key, YAML value), for example
+   `--set 'stages=[{from_batch: 0, seq_len: 4096, rows: 32}, {from_batch: 20000, seq_len: 8192, rows: 16}]'
+   --set total_batches=40000 --set caps.max_source_passes=3 --set caps.max_dataset_epochs=4
+   --set 'caps.prior_epochs={<source>: 1.0}'`. For a later phase, `prior_epochs` is each source's `source_epochs`
+   from the last line of the earlier phase's composition log. Changed stages drop `bounds` (set for the config's
+   shape) unless `--set bounds=...` gives new ones. `--weights` and `--data` set the weights file and the roots.
    FAIL (exit 1) names the batch and the cap that stop the run. Without it, a run that reaches a cap stops there:
    `next()` raises `CapReached` at that batch, and a restart stops at the same batch again.
 
@@ -195,6 +204,12 @@ always_on:                                   # held at this share of EVERY batch
     share: 0.08
     split_csv: ../../../02-data-b/mix/indic_share_v2.csv    # optional: split by language inside the entry
 ```
+
+`weights_stage1.yaml` is the stage 1 mix (Admin, G6 thread, 4 Dec), in percent of the batch: code 42,
+code-adjacent 8, english 27, math 10, science 5, Indic 8 (each lane weight is its percent: the lanes share the 92%
+left after Indic). Synthetic code (7 of the 42) and synthetic text (5 of the 27) are inside code and english: the
+manifests have no synthetic lane and no synthetic pack is staged yet; when one is, it gets its own always-on entry
+and its share comes out of code or english. `weights_equal.yaml` and `weights_skewed.yaml` are test sets.
 
 Per-batch bounds. The always-on share is set per batch (worst 0.07 points on sample-v0 at 32 x 4096). The other
 lanes are held over the run, not per batch: a batch is whole windows, so on sample-v0 at 32 x 4096 a lane's batch

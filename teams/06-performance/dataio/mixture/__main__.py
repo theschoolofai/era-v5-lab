@@ -2,6 +2,10 @@
 
   python -m dataio.mixture --data synthetic --weights skewed --allow-missing   (show is the default)
   python -m dataio.mixture --data <shard dir> --weights equal same
+  python -m dataio.mixture --data <shard dir> --weights stage1 caps --total-batches N   (the stage 1 mix)
+  python -m dataio.mixture --data <shard dir> caps --set 'stages=[...]' --set total_batches=N \
+      --set caps.max_source_passes=3 --set caps.max_dataset_epochs=4 --set 'caps.prior_epochs={<source>: 1.0}'
+      (a stage plan from the command line: every value set at run time, the report lists the values used)
   python -m dataio.mixture --data <shard dir> --weights equal --fix-lanes general_language --allow-missing proofs
 
 Actions: summary (log header), show (batch 0), same (determinism checks), proofs (jobs/mixture_proofs.py),
@@ -60,10 +64,52 @@ def fix_lanes(src: Path, dst: Path, value: str) -> int:
     return changed
 
 
+SET_REFUSED = ("weights", "shards.roots")           # set by --weights and --data, which resolve their paths
+
+
+def apply_sets(cfg: dict, sets) -> list:
+    """Apply --set KEY=VALUE pairs to cfg in order: KEY is a dotted path (caps.prior_epochs, stages, total_batches),
+    VALUE is YAML (3, null, [{from_batch: 0, seq_len: 4096, rows: 32}], {src: 1.0}). Every stage value can come from
+    the command line, so nothing needs a default in code. Returns [(key, value)] as applied."""
+    from dataio.mixture.config import CONFIG_KEYS
+    done = []
+    for item in sets or ():
+        key, eq, raw = item.partition("=")
+        key = key.strip()
+        if not eq or not key or any(not p for p in key.split(".")):
+            raise SystemExit(f"--set {item!r}: use KEY=VALUE, KEY a dotted path such as caps.max_source_passes")
+        if any(key == r or key.startswith(r + ".") for r in SET_REFUSED):
+            raise SystemExit(f"--set {key}: use --weights / --data for it")
+        path = key.split(".")
+        if path[0] not in CONFIG_KEYS:
+            raise SystemExit(f"--set {key}: {path[0]!r} is not a config key ({sorted(CONFIG_KEYS)})")
+        try:
+            value = yaml.safe_load(raw)
+        except yaml.YAMLError as e:
+            raise SystemExit(f"--set {key}: value {raw!r} is not YAML ({e})") from None
+        node = cfg
+        for p in path[:-1]:
+            if node.get(p) is None:
+                node[p] = {}
+            if not isinstance(node[p], dict):
+                raise SystemExit(f"--set {key}: {p!r} is not a mapping in the config")
+            node = node[p]
+        node[path[-1]] = value
+        done.append((key, value))
+    return done
+
+
 def build_config(a, work: Path) -> Path:
-    """Resolve --config, --data and --weights into one config file with absolute paths; returns its path."""
+    """Resolve --config, --data, --weights and --set into one config file with absolute paths; returns its path."""
     base = Path(a.config).resolve().parent
     cfg = yaml.safe_load(Path(a.config).read_text())
+    stages_before = json.dumps(cfg.get("stages"), sort_keys=True)
+    for key, value in apply_sets(cfg, getattr(a, "set", None)):
+        print(f"set {key} = {json.dumps(value, sort_keys=True)}")
+    if json.dumps(cfg.get("stages"), sort_keys=True) != stages_before and cfg.get("bounds") is not None \
+            and not any(s.partition("=")[0].strip().startswith("bounds") for s in getattr(a, "set", None) or ()):
+        cfg.pop("bounds")                                      # measured at the config's shape, not this one
+        print("note: bounds dropped: they are set for the config's stages, not the --set stages (--set bounds=...)")
     if a.data == "synthetic":
         spec = importlib.util.spec_from_file_location("mixture_proofs", PROOFS)
         proofs = importlib.util.module_from_spec(spec)
@@ -85,7 +131,14 @@ def build_config(a, work: Path) -> Path:
         n = fix_lanes(data, work / "fixed_lanes", a.fix_lanes)
         print(f"fix-lanes: {n} manifests took their lane from domain")
         data = work / "fixed_lanes"
-    weights = CONFIGS / f"weights_{a.weights}.yaml" if a.weights in ("equal", "skewed") else Path(a.weights).resolve()
+    if a.weights is None:                                     # the config's own weights file
+        if not isinstance(cfg.get("weights"), dict) or "file" not in cfg["weights"]:
+            raise SystemExit("--weights: the config names no weights file (none, or inline weights); pass --weights")
+        weights = resolve_path(cfg["weights"]["file"], base, "weights.file").resolve()
+    elif (CONFIGS / f"weights_{a.weights}.yaml").is_file():   # a name: equal, skewed, stage1
+        weights = CONFIGS / f"weights_{a.weights}.yaml"
+    else:
+        weights = Path(a.weights).resolve()
     cfg["shards"] = dict(cfg["shards"], roots=[str(data)])
     if a.allow_missing:
         cfg["shards"]["missing"] = "renormalise"              # packs or lanes not in the data are dropped (noted)
@@ -209,7 +262,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="python -m dataio.mixture", description=__doc__.split("\n")[0])
     ap.add_argument("action", nargs="?", default="show", choices=ACTIONS, help="default: show")
     ap.add_argument("--data", required=True, help="'synthetic' or a folder of shard-v1 shards")
-    ap.add_argument("--weights", default="equal", help="equal, skewed, or a weights file")
+    ap.add_argument("--weights", help="equal, skewed, stage1, or a weights file (default: the config's weights file)")
     ap.add_argument("--config", default=str(CONFIGS / "stage1_placeholder.yaml"), help="base config (stages, caps)")
     ap.add_argument("--fix-lanes", metavar="LANE", help="manifests with this capability_lane take their domain instead")
     ap.add_argument("--allow-missing", action="store_true",
@@ -218,6 +271,10 @@ def main(argv=None) -> int:
     ap.add_argument("--seq-len", type=int, help="override the first stage's seq_len (one stage)")
     ap.add_argument("--rows", type=int, help="override the first stage's rows (one stage)")
     ap.add_argument("--total-batches", type=int, help="caps: batches to check (default: the config's total_batches)")
+    ap.add_argument("--set", action="append", metavar="KEY=VALUE",
+                    help="set a config value, YAML value, dotted key; repeatable. E.g. --set 'stages=[{from_batch: 0, "
+                         "seq_len: 4096, rows: 32}, {from_batch: 1000, seq_len: 8192, rows: 16}]' --set "
+                         "caps.max_source_passes=3 --set 'caps.prior_epochs={src: 1.0}' --set total_batches=20000")
     ap.add_argument("--shard", help="pieces: the shard_id whose docs to dump")
     ap.add_argument("--work", help="folder for the resolved config, cache, synthetic shards and proofs (default: one "
                                    "folder per set of arguments under the temp dir, reused)")
@@ -235,10 +292,20 @@ def main(argv=None) -> int:
         print(json.dumps(ml.MixtureLoader(str(cfg)).header(), indent=1, sort_keys=True))
         return 0
     if a.action == "caps":
-        if a.total_batches is None and yaml.safe_load(cfg.read_text()).get("total_batches") is None:
+        resolved = yaml.safe_load(cfg.read_text())
+        if a.total_batches is None and resolved.get("total_batches") is None:
             print("caps needs a batch count: --total-batches N, or total_batches in the config", file=sys.stderr)
             return 2
-        r = ml.MixtureLoader(str(cfg)).cap_check(a.total_batches)
+        caps = resolved.get("caps") or {}
+        if caps.get("max_source_passes") is None and caps.get("max_dataset_epochs") is None:
+            print("caps: the config sets no cap (caps.max_source_passes, caps.max_dataset_epochs): nothing to check; "
+                  "set them in the config or with --set", file=sys.stderr)
+            return 2
+        loader = ml.MixtureLoader(str(cfg))
+        r = loader.cap_check(a.total_batches)
+        r["values"] = {"stages": resolved["stages"], "total_batches": r["total_batches"], "caps": loader.cap_config,
+                       "weights": resolved["weights"]["file"], "config_sha256": loader.config_sha256,
+                       "manifest": loader.manifest}           # the values this check used, for the report
         print(json.dumps(r, indent=1, sort_keys=True))
         print("PASS" if r["ok"] else "FAIL", f"{r['total_batches']} batches"
               + ("" if r["ok"] else f": a cap stops the run at batch {r['stop']} ({r['cap']})"))
