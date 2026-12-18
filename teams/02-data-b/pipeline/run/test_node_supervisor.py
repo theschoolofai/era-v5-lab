@@ -39,7 +39,8 @@ def make(tmp_path, names=("one.parquet", "two.parquet"), commit=COMMIT):
 
 
 def done(store, pid, commit=COMMIT):
-    store.put_json(f"done/{pid}.json", {"part": pid, "script_commit": commit})
+    store.put_json(f"done/{pid}.json", {"part": pid, "script_commit": commit, "attempt": "w-1", "fingerprint": "f" * 64,
+                                        "outputs": [{"key": f"out/{pid}/w-1/s.bin", "bytes": 4, "sha256": "a" * 64}]})
 
 
 def sup(tmp_path, qp, store, clock, worker, **kw):
@@ -199,3 +200,59 @@ def test_a_status_for_another_part_count_is_a_mismatch_not_a_completion(tmp_path
     out = tmp_path / "n.json"
     ns.main(["summary", "--manifest", str(f), "--region", "east", "--status-dir", str(d), "--out", str(out)])
     assert json.loads(out.read_text())["packs"]["pack-a"] == "MISMATCH"
+
+
+# ---- review a91c74fc FL-007/008 ----
+def test_a_marker_with_only_a_matching_commit_and_an_unrelated_part_is_not_done():
+    assert ns.marker_ok({"part": "x", "pins": {"script_commit": COMMIT}}, "unrelated", COMMIT) is False      # the reviewer's probe: a bare commit, another part id
+    assert ns.marker_ok({"pins": {"script_commit": COMMIT}}, "x", COMMIT) is False
+    good = {"part": "x", "script_commit": COMMIT, "attempt": "w-1", "fingerprint": "f" * 64, "outputs": [{"key": "out/x/w-1/s.bin", "bytes": 4, "sha256": "a" * 64}]}
+    assert ns.marker_ok(good, "x", COMMIT) is True
+    assert ns.marker_ok(dict(good, outputs=[]), "x", COMMIT) is False
+    assert ns.marker_ok(dict(good, outputs=[{"key": "out/x/w-2/s.bin", "bytes": 4, "sha256": "a" * 64}]), "x", COMMIT) is False   # an output of another attempt
+    assert ns.marker_ok(dict(good, fingerprint=""), "x", COMMIT) is False
+
+
+def test_a_cold_queue_costs_three_listings_and_no_per_part_probes(tmp_path):
+    qp, store, clock, ids = make(tmp_path, names=tuple(f"f{i:03d}.parquet" for i in range(50)))
+
+    class Counting:
+        def __init__(self, s):
+            self.s, self.calls = s, {"names": 0, "exists": 0, "get": 0}
+
+        def names(self, p):
+            self.calls["names"] += 1
+            return self.s.names(p)
+
+        def exists(self, k):
+            self.calls["exists"] += 1
+            return self.s.exists(k)
+
+        def get_json(self, k):
+            self.calls["get"] += 1
+            return self.s.get_json(k)
+    c = Counting(store)
+    snap = ns.snapshot(c, stream_v1.read_queue(qp), COMMIT)
+    assert len(snap["pending"]) == 50 and c.calls == {"names": 3, "exists": 0, "get": 0}
+
+
+def test_a_validated_marker_is_read_once_per_supervisor_not_once_per_snapshot(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+    for p in ids:
+        done(store, p)
+    gets = []
+    real = store.get_json
+    store.get_json = lambda k: (gets.append(k), real(k))[1]
+    cache = {}
+    for _ in range(3):
+        assert ns.snapshot(store, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == len(ids)
+    assert len(gets) == len(ids)
+
+
+def test_attempt_counts_survive_a_supervisor_restart(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+    s1 = sup(tmp_path, qp, store, clock, lambda n: 0)[0]
+    s1.attempts = {ids[0]: 2}
+    ns.atomic_write(s1.attempts_file, s1.attempts)
+    s2 = sup(tmp_path, qp, store, clock, lambda n: 0)[0]
+    assert s2.attempts == {ids[0]: 2}

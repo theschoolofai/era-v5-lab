@@ -4,13 +4,16 @@ The plan names every selected set with its stage (sft, preference, rl, swe), the
 in the plan is not part of the run; a set in the plan that is unknown, unpinned, refused by the licence gate, repeated or unsupported stops the run BEFORE any conversion.
 
   post_plan.py check     --plan P --revisions R              exit 0 only when every selected set is runnable; prints the sets, one per line, newline-terminated (the last line too)
-  post_plan.py reconcile --plan P --out-dir D [--rl-dir X]   exit 0 only when every required set has a COMPLETE, published, hash-verified result (SFT) or its declared output file
+  post_plan.py reconcile --plan P --out-dir D [--rl-dir X] [--receipt POST_RECEIPT.json]   exit 0 only when every required set has a COMPLETE result that its stage's validator
+                         (post_validate.py) accepts from the CONTENT of the artifact; --receipt writes era-post-receipt/1 (digest over the plan and every artifact's evidence)
   post_plan.py limits    --plan P --key budget_gb            print one limit (so the launcher reads the plan, never its own defaults)
 
 Plan file (JSON):
   {"schema": "era-post-plan/1", "run_id": "...", "limits": {"budget_gb": 30, "global_budget_gb": 800, "max_hub_gb": 60, "threads": 4, "roll_mb": 400},
    "sets": [{"id": "sft-code-commitpackft", "stage": "sft"}, {"id": "pref-ultrafeedback", "stage": "preference", "output": "pref/ultrafeedback.manifest.json"},
-            {"id": "rl-math-big-math-verified", "stage": "rl", "output": "rl/rl-math-big-math-verified.tasks.jsonl"}],
+            {"id": "rl-math-big-math-verified", "stage": "rl", "artifact": "tasks", "expected": 1234, "output": "rl/rl-math-big-math-verified.tasks.jsonl"}],
+   "frozen_at": 1766000000}
+Every non-SFT set needs `output` (used by no other set) and `expected`; a preference set also `revision` (40 hex) and `dictionary_sha256`; a graded rl set (`"artifact": "graded"`) also `model_id` and `k`.
    "excluded": {"sft-x": "licence row refused"}}
 A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
 """
@@ -83,6 +86,27 @@ def check(plan, revisions_path, convert=None):
             problems.append(f"{sid}: a d3 set must name its selection folder (output) and the fetched shard_root")
         elif not s.get("output"):
             problems.append(f"{sid}: a {stage} set must name its final output file")
+        elif stage != "d3":
+            if not isinstance(s.get("expected"), int) or s["expected"] <= 0:
+                problems.append(f"{sid}: a {stage} set must say how many items it expects (`expected`)")
+            if stage == "preference":
+                try:
+                    import convert_pref
+                    if sid not in convert_pref.SET_ADAPTERS:
+                        problems.append(f"{sid}: no preference converter is registered for this id")
+                except ImportError:
+                    pass
+                if not HEX40.fullmatch(s.get("revision") or "") or not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
+                    problems.append(f"{sid}: a preference set needs a 40-hex revision and the 64-hex dictionary_sha256")
+            if stage == "rl" and s.get("artifact") == "graded" and (not s.get("model_id") or s["model_id"] == "unknown" or not isinstance(s.get("k"), int)):
+                problems.append(f"{sid}: a graded rl set needs an immutable model_id (not 'unknown') and k")
+            if stage == "rl" and s.get("artifact") not in ("tasks", "graded"):
+                problems.append(f"{sid}: an rl set says artifact tasks or graded")
+    outs = [s.get("output") for s in plan["sets"] if s.get("output") and s.get("stage") != "sft"]
+    for o in sorted({o for o in outs if outs.count(o) > 1}):
+        problems.append(f"output {o} is named by more than one set (aliased outputs)")
+    if not isinstance(plan.get("frozen_at"), (int, float)):
+        problems.append("the plan has no frozen_at (an artifact must be newer than the plan that selected it)")
     if problems:
         raise PlanRefused("; ".join(problems))
     return ids
@@ -98,7 +122,9 @@ def sft_result(out_dir, sid):
         status = json.loads((folder / "RUN_STATUS.json").read_text())
     except (OSError, ValueError, KeyError):
         return "MISSING", "no published result (CURRENT, PARTS.json or RUN_STATUS.json is absent)"
-    if not status.get("complete") or man.get("fingerprint") != c.get("fingerprint"):
+    if not man.get("fingerprint") or man.get("fingerprint") != c.get("fingerprint"):
+        return "INCOMPLETE", "CURRENT and PARTS.json do not carry the same non-empty fingerprint"
+    if not status.get("complete"):
         return "INCOMPLETE", f"run status {status.get('status')}"
     for p in man["parts"]:
         f = folder / p["name"]
@@ -128,7 +154,7 @@ def d3_result(folder, shard_root):
     return "COMPLETE", f"{m['selection']['rows']} documents, {len(m['shards'])} shards"
 
 
-def reconcile(plan, out_dir, other_dir=None):
+def reconcile(plan, out_dir, other_dir=None, evidence=None):
     res = {}
     for s in plan["sets"]:
         if s["stage"] == "sft":
@@ -136,8 +162,11 @@ def reconcile(plan, out_dir, other_dir=None):
         elif s["stage"] == "d3":   # D3 selection: complete only when its published manifest verifies against the fetched shards (d3_select.py verify)
             res[s["id"]] = d3_result(Path(other_dir or out_dir) / s["output"], s.get("shard_root"))
         else:
-            f = Path(other_dir or out_dir) / s["output"]
-            res[s["id"]] = ("COMPLETE", f.name) if f.is_file() and f.stat().st_size > 0 else ("MISSING", f"{s['output']} is not there")
+            import post_validate
+            status, why, ev = post_validate.validate(s, Path(other_dir or out_dir) / s["output"], plan)
+            res[s["id"]] = (status, why)
+            if evidence is not None and ev:
+                evidence[s["id"]] = ev
     return res
 
 
@@ -152,6 +181,7 @@ def main(argv=None):
     r.add_argument("--out-dir", required=True)
     r.add_argument("--rl-dir")
     r.add_argument("--out")
+    r.add_argument("--receipt")
     lm = sub.add_parser("limits")
     lm.add_argument("--plan", required=True)
     lm.add_argument("--key", required=True, choices=LIMITS)
@@ -165,11 +195,17 @@ def main(argv=None):
             for i in check(plan, a.revisions):
                 print(i)
             return 0
-        res = reconcile(plan, a.out_dir, a.rl_dir)
+        ev = {}
+        res = reconcile(plan, a.out_dir, a.rl_dir, ev)
         bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}
         out = {"run_id": plan.get("run_id"), "sets": {k: {"status": v[0], "why": v[1]} for k, v in res.items()}, "excluded": plan.get("excluded", {}), "complete": not bad}
         if a.out:
             Path(a.out).write_text(json.dumps(out, indent=1, sort_keys=True) + "\n")
+        if a.receipt:
+            body = {"schema": "era-post-receipt/1", "run_id": plan.get("run_id"), "plan_sha256": hashlib.sha256(Path(a.plan).read_bytes()).hexdigest(),
+                    "sets": {k: {"status": v[0], "evidence": ev.get(k)} for k, v in sorted(res.items())}, "complete": not bad}
+            body["digest"] = hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+            Path(a.receipt).write_text(json.dumps(body, indent=1, sort_keys=True) + "\n")
         for k, v in bad.items():
             print(f"NOT_COMPLETE {k}: {v[0]} ({v[1]})")
         print("POST_RECONCILE", "COMPLETE" if not bad else "INCOMPLETE", f"{len(res) - len(bad)} of {len(res)}")

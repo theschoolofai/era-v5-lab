@@ -1,6 +1,7 @@
 """PT-P01: a text piece body is one resumable Range transfer, the line-alignment probes stay small, and pieces still tile the file exactly."""
 import http.server
 import json
+import pytest
 import re
 import sys
 import threading
@@ -99,3 +100,23 @@ def test_a_connection_lost_mid_body_resumes_at_the_right_offset_without_loss_or_
         assert resumed and resumed[0][0] >= meta["start"] + 250_000          # the retry asked for the rest, not the whole piece again
     finally:
         srv.close()
+
+
+def test_a_row_group_is_never_decoded_whole(tmp_path, monkeypatch):
+    """Review a91c74fc FL-003: read_row_group(i) decoded the upstream's whole row group. The piece is now cut from record batches."""
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    src = tmp_path / "s.parquet"
+    pq.write_table(pa.table({"text": [f"row {i} " * 20 for i in range(50_000)]}), src, row_group_size=50_000)      # ONE big row group
+    calls = {"whole": 0, "batches": 0}
+    real_read, real_iter = pq.ParquetFile.read_row_group, pq.ParquetFile.iter_batches
+    monkeypatch.setattr(pq.ParquetFile, "read_row_group", lambda self, *a, **k: (calls.__setitem__("whole", calls["whole"] + 1), real_read(self, *a, **k))[1])
+    def counting(self, *a, **k):
+        for b in real_iter(self, *a, **k):
+            calls["batches"] += 1
+            assert b.num_rows <= sv.PIECE_BATCH_ROWS
+            yield b
+    monkeypatch.setattr(pq.ParquetFile, "iter_batches", counting)
+    dest = tmp_path / "out.parquet"
+    sv.extract_subpart({"url": str(src), "bytes": src.stat().st_size, "row_groups": [0, 0], "rows": 50_000}, dest)
+    assert calls["whole"] == 0 and calls["batches"] >= 12 and pq.read_table(dest).num_rows == 50_000

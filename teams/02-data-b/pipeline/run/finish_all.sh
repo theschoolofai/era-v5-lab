@@ -25,15 +25,18 @@ for pack in $PACKS; do
   [ -s "$q" ] || { fail "no queue in the control bundle"; continue; }
   $PY -I "$HERE/run_manifest.py" queue-ok --manifest "$MANIFEST" --pack "$pack" --queue "$q" || { fail "the queue is not the manifest's queue"; continue; }
   L=$WORK/$pack; mkdir -p "$L"
-  $PY -I "$HERE/finish_fetch.py" plan --store "$S3_STORE" --queue "$q" --local "$L" > "$RECEIPTS/$pack.plan.json" 2> "$RECEIPTS/$pack.log" || { fail "plan refused: $(tail -1 "$RECEIPTS/$pack.log")"; continue; }
+  $PY -I "$HERE/finish_fetch.py" plan --store "$S3_STORE" --queue "$q" --local "$L" --region "$REGION" --class "$CLASS" > "$RECEIPTS/$pack.plan.json" 2> "$RECEIPTS/$pack.log" || { fail "plan refused: $(tail -1 "$RECEIPTS/$pack.log")"; continue; }
   $PY -I "$HERE/finish_fetch.py" fetch --store "$S3_STORE" --local "$L" >> "$RECEIPTS/$pack.log" 2>&1 || { fail "fetch failed (the verified objects are kept for the retry)"; continue; }
   if PACK=$pack STORE=$L QUEUE=$q SAMPLE=$CONTROL/$pack/verify_sample.json OUTDIR=$RECEIPTS/$pack FINISH_PROFILE=$PROFILE S3_PREFIX=$([ "$READBACK" = 1 ] && echo "$S3_STORE" || echo "") bash "$FINISH_PACK" >> "$RECEIPTS/$pack.log" 2>&1 \
      && $PY -I "$HERE/finish_fetch.py" receipt --file "$RECEIPTS/$pack/finish/finish_receipt.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) >> "$RECEIPTS/$pack.log" 2>&1; then
-    rsha=$(shasum -a 256 "$RECEIPTS/$pack/finish/finish_receipt.json" | cut -d' ' -f1)
-    comp=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1])).get('completion'))" "$RECEIPTS/$pack/finish/finish_receipt.json")
-    printf '%s\tOK\t%s\t%s\n' "$pack" "$comp" "$rsha" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack ($comp)"; rm -rf "$L"
+    # the acceptance record binds the pack to THIS manifest, queue, store and finish receipt, and keeps the committed catalog for D3: written BEFORE the scratch is deleted
+    if $PY -I "$HERE/finish_fetch.py" accept --manifest "$MANIFEST" --pack "$pack" --queue "$q" --receipts "$RECEIPTS/$pack" --local "$L" --store "$S3_STORE" --region "$REGION" --class "$CLASS" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) >> "$RECEIPTS/$pack.log" 2>&1; then
+      rsha=$(shasum -a 256 "$RECEIPTS/$pack/ACCEPTED.json" | cut -d' ' -f1)
+      comp=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1])).get('completion'))" "$RECEIPTS/$pack/ACCEPTED.json")
+      printf '%s\tOK\t%s\t%s\n' "$pack" "$comp" "$rsha" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack ($comp)"; rm -rf "$L"
+    else fail "the acceptance record was refused (see $RECEIPTS/$pack.log); the local copy is kept"; fi
   else fail "finish refused or failed (see $RECEIPTS/$pack.log); the local copy is kept"; fi
 done
-$PY -I "$HERE/finish_fetch.py" summary --manifest "$MANIFEST" --region "$REGION" --class "$CLASS" --results "$RESULTS" --out "$RECEIPTS/FINISH_RESULT_${REGION}_${CLASS}.json"
+$PY -I "$HERE/finish_fetch.py" summary --manifest "$MANIFEST" --region "$REGION" --class "$CLASS" --results "$RESULTS" --receipts "$RECEIPTS" --out "$RECEIPTS/FINISH_RESULT_${REGION}_${CLASS}.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal)
 src=$?
 echo "FINISH_SUMMARY ok=$ok failed=$bad profile=$PROFILE"; [ $bad = 0 ] && [ $src = 0 ]

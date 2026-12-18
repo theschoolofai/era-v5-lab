@@ -37,7 +37,12 @@ cfg = {"store": str(Path(store).resolve()), "queue": str(Path(queue).resolve()),
 (out/"finish.json").write_text(json.dumps(cfg, indent=2)); print(out/"finish.json")
 PYEOF
 )
+# a receipt from an earlier invocation never counts: it is removed first, and the finisher's own exit code is checked (it used to be masked with `|| true` and a stale receipt then passed)
+rm -f "$OUTDIR/finish/finish_receipt.json"
 $PY -I teams/01-data-a/pipeline/finish_data_a.py --config "$CFG" --plan > "$OUTDIR/plan.txt"
-$PY -I teams/01-data-a/pipeline/finish_data_a.py --config "$CFG" | tee "$OUTDIR/finish.txt" || true
+set +e; $PY -I teams/01-data-a/pipeline/finish_data_a.py --config "$CFG" > "$OUTDIR/finish.txt" 2>&1; frc=$?; set -e
+tail -n 20 "$OUTDIR/finish.txt"
+[ "$frc" -eq 0 ] || { echo "the finisher failed (exit $frc): no receipt is accepted for this invocation" >&2; exit "$frc"; }
+[ -f "$OUTDIR/finish/finish_receipt.json" ] || { echo "the finisher wrote no finish_receipt.json" >&2; exit 1; }
 # the receipt decides, not a word in the log (a "complete" in any line of the output used to pass)
 $PY -I teams/02-data-b/pipeline/run/finish_fetch.py receipt --file "$OUTDIR/finish/finish_receipt.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal)

@@ -31,8 +31,11 @@ st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.jso
 Path(os.environ["OUT"], "limits_seen.txt").write_text(" ".join(a))
 '''
 AWS = '''#!/bin/bash
+# a fake bucket in a folder: cp stores the object, ls prints its size
 echo "$@" >> "$AWS_LOG"
 [ -n "${AWS_FAIL:-}" ] && [[ "$*" == *"$AWS_FAIL"* ]] && exit 1
+if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; exit 0; fi
+if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
 '''
 
@@ -48,11 +51,13 @@ def run(tmp_path, sets, extra_env=None, plan_extra=None, s3=False):
     rev.write_text(json.dumps({"datasets": pins}))
     plan = tmp_path / "plan.json"
     plan.write_text(json.dumps({"schema": "era-post-plan/1", "run_id": "r", "limits": {"budget_gb": 7, "global_budget_gb": 70, "max_hub_gb": 5, "threads": 3, "roll_mb": 111},
-                                "sets": [{"id": s, "stage": "sft"} for s in sets], **(plan_extra or {})}))
+                                "sets": [{"id": s, "stage": "sft"} for s in sets], "frozen_at": 1.0, **(plan_extra or {})}))
     exe(tmp_path / "fake_sft.py", FAKE_SFT)
     exe(tmp_path / "aws", AWS)
     env = dict(os.environ, PY=sys.executable, PLAN=str(plan), REVISIONS=str(rev), OUT=str(tmp_path / "out"), RECORDS=str(tmp_path / "rec"), DICT_DIR="d", ENCODER="e", EXPECT_DICT_SHA="1" * 64,
-               EXPECT_ENC_SHA="2" * 64, TEAM=str(SFT), SFT_CMD=f"{sys.executable} {tmp_path / 'fake_sft.py'}", SFT_DIR=str(SFT), AWS_BIN=str(tmp_path / "aws"), AWS_LOG=str(tmp_path / "aws.log"))
+               EXPECT_ENC_SHA="2" * 64, TEAM=str(SFT), SFT_CMD=f"{sys.executable} {tmp_path / 'fake_sft.py'}", SFT_DIR=str(SFT), AWS_BIN=str(tmp_path / "aws"), AWS_LOG=str(tmp_path / "aws.log"), AWS_ROOT=str(tmp_path / "bucket"))
+    if not s3:
+        env["POST_LOCAL_ONLY"] = "1"
     if s3:
         env["S3_OUT"] = "s3://bkt/posttrain-v1"
     env.update(extra_env or {})
@@ -78,11 +83,14 @@ def test_an_upload_failure_never_ends_in_done_and_the_manifest_is_uploaded_last(
     r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_FAIL": "PARTS.json"})
     assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and f"publish 1" in r.stdout
     log = (tmp_path / "aws.log").read_text().splitlines()
-    assert log[0].startswith("s3 cp") and "part0000.jsonl.gz" in log[0] and "PARTS.json" in log[1]
+    cp = [l for l in log if l.startswith("s3 cp")]
+    assert "part0000.jsonl.gz" in cp[0] and "RUN_STATUS.json" in cp[1] and "PARTS.json" in cp[2]
     ok = run(tmp_path / "x", [SET_A], s3=True) if (tmp_path / "x").mkdir() is None else None
     assert ok.returncode == 0
     lines = (tmp_path / "x/aws.log").read_text().splitlines()
-    assert "part0000.jsonl.gz" in lines[0] and "PARTS.json" in lines[1] and lines[2].endswith("CURRENT --only-show-errors")   # parts, manifest, then the pointer
+    cps = [l for l in lines if l.startswith("s3 cp")]
+    assert "part0000.jsonl.gz" in cps[0] and "RUN_STATUS.json" in cps[1] and "PARTS.json" in cps[2] and cps[3].endswith("CURRENT --only-show-errors")   # parts, status, manifest, then the pointer
+    assert (tmp_path / "x/bucket/bkt/posttrain-v1/sft" / SET_A).is_dir() and (tmp_path / "x/out/POST_RECEIPT.json").is_file()
 
 
 def test_empty_unknown_and_repeated_selections_fail_before_conversion(tmp_path):
@@ -98,3 +106,23 @@ def test_a_selection_whose_last_line_has_no_newline_is_still_converted(tmp_path)
     # post_plan prints a trailing newline; the loop also reads an unterminated last line. Simulate the old failure: a plan printer without it.
     r = run(tmp_path, [SET_A, SET_B])
     assert json.loads((tmp_path / "out/POST_RESULT.json").read_text())["sets"][SET_B]["status"] == "COMPLETE"
+
+
+def test_s3_is_required_unless_the_run_says_it_is_a_rehearsal(tmp_path):
+    r = run(tmp_path, [SET_A], extra_env={"POST_LOCAL_ONLY": ""})
+    assert r.returncode == 2 and "S3_OUT is required" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+
+
+def test_the_reviewers_false_success_three_unknown_sets_and_one_stale_failed_file_exit_nonzero(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "old.json").write_text(json.dumps({"published": False, "unresolved": 1}))
+    sets = [{"id": "unknown-" + k, "stage": k, "output": "old.json", "expected": 1, "revision": "a" * 40, "dictionary_sha256": "b" * 64, "artifact": "graded", "model_id": "m", "k": 8} for k in ("preference", "rl", "swe")]
+    r = run(tmp_path, [], plan_extra={"sets": sets})
+    assert r.returncode != 0 and "POST_TRAINING_DONE" not in r.stdout
+
+
+def test_a_run_with_a_selected_non_sft_stage_whose_artifact_is_absent_is_not_done(tmp_path):
+    sets = [{"id": SET_A, "stage": "sft"}, {"id": "rl-t", "stage": "rl", "artifact": "tasks", "expected": 3, "output": "rl/t.jsonl"}]
+    r = run(tmp_path, [], plan_extra={"sets": sets})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and "NOT_COMPLETE rl-t: MISSING" in r.stdout

@@ -39,46 +39,65 @@ def atomic_write(path, obj):
     os.replace(tmp, path)
 
 
+HEX64 = __import__("re").compile(r"[0-9a-f]{64}")
+
+
 def marker_ok(marker, pid, commit):
-    """A done marker counts when it is this part's and, if a commit is required, was written by that code."""
-    if not isinstance(marker, dict):
+    """A done marker counts only when it is THIS part's, names a winning attempt, a fingerprint and a complete inventory of output objects under that attempt (key, size, sha256), and, if a
+    commit is required, was written by that code. A marker with only a matching commit (the earlier test) is not a done part."""
+    if not isinstance(marker, dict) or marker.get("part") != pid:
         return False
-    if marker.get("part") not in (None, pid):
+    attempt, outs = marker.get("attempt"), marker.get("outputs")
+    if not attempt or not marker.get("fingerprint") or not isinstance(outs, list) or not outs:
         return False
+    for o in outs:
+        if not (isinstance(o, dict) and str(o.get("key", "")).startswith(f"out/{pid}/{attempt}/") and isinstance(o.get("bytes"), int) and HEX64.fullmatch(str(o.get("sha256", "")))):
+            return False
     if commit:
         got = marker.get("script_commit") or (marker.get("pins") or {}).get("script_commit")
         return got == commit
     return True
 
 
-def snapshot(store, queue, commit=None, wall=time.time):
-    """The state of the queue's parts in the store, from one listing of done/ and, for the rest, their claim and state records."""
+def snapshot(store, queue, commit=None, wall=time.time, cache=None):
+    """The state of the queue's parts in the store. Cost: ONE listing each of done/, claims/ and state/, one read per NEW done marker (a validated marker is immutable and kept in `cache`),
+    and one read of a claim or state record only for a part that is pending AND listed: a cold 32,606-part queue costs three listings, not 65,212 existence probes."""
+    cache = cache if cache is not None else {}
     expected = [p["part"] for p in queue]
     done, failed, held, other = [], {}, {}, []
     listed = {n[:-5] for n in store.names("done/") if n.endswith(".json")}
+    claimed = {n[:-5] for n in store.names("claims/") if n.endswith(".json")}
+    stated = {n[:-5] for n in store.names("state/") if n.endswith(".json")}
     for pid in expected:
         if pid in listed:
+            if cache.get(pid):
+                done.append(pid)
+                continue
             try:
                 if marker_ok(store.get_json(f"done/{pid}.json"), pid, commit):
+                    cache[pid] = True
                     done.append(pid)
                     continue
             except (OSError, ValueError, KeyError):
                 pass
-            other.append(pid)   # a marker that cannot be read or is another code's: the part is not done
+            other.append(pid)   # a marker that cannot be read, is incomplete or is another code's: the part is not done
             continue
-        try:
-            claim = store.get_json(f"claims/{pid}.json") if store.exists(f"claims/{pid}.json") else None
-        except (OSError, ValueError):
-            claim = None
-        if claim and claim.get("status") == "claimed" and float(claim.get("expires", 0)) > wall():
-            held[pid] = {"worker": claim.get("worker"), "expires": float(claim["expires"])}
-        try:
-            st = store.get_json(f"state/{pid}.json") if store.exists(f"state/{pid}.json") else None
-        except (OSError, ValueError):
-            st = None
-        if st and st.get("status") == "failed":
-            failed[pid] = str(st.get("error", ""))[:300]
-    pending = [p for p in expected if p not in set(done)]
+        if pid in claimed:
+            try:
+                claim = store.get_json(f"claims/{pid}.json")
+            except (OSError, ValueError):
+                claim = None
+            if claim and claim.get("status") == "claimed" and float(claim.get("expires", 0)) > wall():
+                held[pid] = {"worker": claim.get("worker"), "expires": float(claim["expires"])}
+        if pid in stated:
+            try:
+                st = store.get_json(f"state/{pid}.json")
+            except (OSError, ValueError):
+                st = None
+            if st and st.get("status") == "failed":
+                failed[pid] = str(st.get("error", ""))[:300]
+    done_set = set(done)
+    pending = [p for p in expected if p not in done_set]
     return {"expected": len(expected), "done": len(done), "pending": pending, "held": {p: held[p] for p in pending if p in held},
             "failed": {p: failed[p] for p in pending if p in failed}, "unusable_markers": other}
 
@@ -117,6 +136,12 @@ class Supervisor:
         self.wall, self.sleep, self.pids, self.is_alive = wall, sleep, pids, is_alive
         self.run_cmd = run_cmd or self._run
         self.attempts, self.events, self.round = {}, [], 0
+        self.cache = {}
+        self.attempts_file = self.status_file.with_name(self.status_file.stem + ".attempts.json")    # attempts survive a supervisor restart (they were process-local)
+        try:
+            self.attempts = {k: int(v) for k, v in json.loads(self.attempts_file.read_text()).items()}
+        except (OSError, ValueError):
+            pass
 
     @staticmethod
     def _run(cmd):
@@ -155,7 +180,7 @@ class Supervisor:
         return status
 
     def run(self):
-        snap = snapshot(self.store, self.queue, self.commit, self.wall)
+        snap = snapshot(self.store, self.queue, self.commit, self.wall, self.cache)
         waits = 0
         while True:
             if not snap["pending"]:
@@ -181,7 +206,7 @@ class Supervisor:
                     return self.finish(BUDGET_STOP, snap, "the claims would outlast the time budget")
                 waits += 1
                 self.sleep(wait)
-                snap = snapshot(self.store, self.queue, self.commit, self.wall)
+                snap = snapshot(self.store, self.queue, self.commit, self.wall, self.cache)
                 continue
             self.round += 1
             self.log(f"starting workers for {len(snap['pending'])} pending part(s)")
@@ -190,15 +215,16 @@ class Supervisor:
                 self.log(f"the start command failed with exit {rc}")
                 self.run_cmd(self.stop_cmd)
                 self.archive_logs()
-                return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall), f"workers could not start (exit {rc})")
+                return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall, self.cache), f"workers could not start (exit {rc})")
             self.wait_for_owned_workers()
             self.run_cmd(self.stop_cmd)
             self.archive_logs()
             before = set(snap["pending"])
-            snap = snapshot(self.store, self.queue, self.commit, self.wall)
+            snap = snapshot(self.store, self.queue, self.commit, self.wall, self.cache)
             for p in snap["pending"]:
                 if p in before and p in snap["failed"]:   # tried in this round and failed: one attempt used
                     self.attempts[p] = self.attempts.get(p, 0) + 1
+            atomic_write(self.attempts_file, self.attempts)
             self.write(INCOMPLETE, snap, "round ended")
 
     def archive_logs(self):

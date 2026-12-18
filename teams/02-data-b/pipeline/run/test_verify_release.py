@@ -77,3 +77,41 @@ def test_a_changed_requirements_file_is_refused(tmp_path):
     req.write_text("numpy==9.9\n")
     rc, out = run("runtime", "--file", str(f), "--requirements", str(req))
     assert rc != 0 and "runtime requirements" in out
+
+
+def test_env_exports_the_run_label_and_the_run_of_record_as_two_different_variables(tmp_path):
+    """FL-001: RUN was exported as the run label and start_workers.sh read it as the config folder; 86 of 86 stage files then named a clean.json that does not exist."""
+    f, *_ = release(tmp_path)
+    rc, out = run("env", "--file", str(f), "--region", "east")
+    names = {l.split("=", 1)[0].replace("export ", "") for l in out.splitlines()}
+    assert rc == 0 and "RUN" not in names and {"RUN_ID", "RUN_OF_RECORD", "CLEAN_CONFIG_SHA256"} <= names
+    assert "export RUN_ID=run-1" in out and "run_of_record" in out
+
+
+def test_the_stages_check_renders_every_stage_of_the_real_release_tree(tmp_path):
+    """The real tree: every selected stage file renders with <RUN> as the run-of-record, and every cleaner config named exists and is the manifest's."""
+    import hashlib
+    repo = HERE.parents[3]
+    f, *_ = release(tmp_path)
+    m = json.loads(f.read_text())
+    m["identities"]["clean_config_sha256"] = hashlib.sha256((repo / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json").read_bytes()).hexdigest()
+    m["packs"] = {"cadj-commits": m["packs"]["pack-a"] | {"region": "east"}}
+    m["digest"] = rm.digest_of(m)
+    f.write_text(json.dumps(m))
+    rc, out = run("stages", "--file", str(f), "--root", str(repo), "--region", "east")
+    assert rc == 0, out
+    m["identities"]["clean_config_sha256"] = "0" * 64
+    m["digest"] = rm.digest_of(m)
+    f.write_text(json.dumps(m))
+    rc, out = run("stages", "--file", str(f), "--root", str(repo), "--region", "east")
+    assert rc != 0 and "manifest" in out
+
+
+def test_the_imports_check_finds_the_native_shard_reader_in_the_real_tree_and_refuses_a_tree_without_it(tmp_path):
+    repo = HERE.parents[3]
+    f, *_ = release(tmp_path)
+    ok = run("imports", "--file", str(f), "--root", str(repo), "--python", sys.executable)
+    assert ok[0] == 0 or "cannot import the native shard reader or its libraries" in ok[1]      # numpy/pyarrow/tokenizers may be absent from a bare test python; the loader itself must be found
+    (tmp_path / "empty").mkdir()
+    rc, out = run("imports", "--file", str(f), "--root", str(tmp_path / "empty"))
+    assert rc != 0 and "not in the release archive" in out

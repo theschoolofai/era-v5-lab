@@ -34,7 +34,7 @@ HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
 RUN_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,63}")
 REGIONS = ("east", "west")
-IDENTITIES = ("code_sha256", "dictionary_sha256", "dictionary_archive_sha256", "encoder_sha256", "byte_table_sha256", "cleaner_sha256", "requirements_sha256", "caps_sha256")
+IDENTITIES = ("code_sha256", "dictionary_sha256", "dictionary_archive_sha256", "encoder_sha256", "byte_table_sha256", "cleaner_sha256", "clean_config_sha256", "requirements_sha256", "caps_sha256")
 
 
 class ManifestRefused(ValueError):
@@ -127,12 +127,25 @@ def materialization_problems(pack, mat, parts):
     return out
 
 
-def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None, sources_csv=None, require_materialization=True):
+def supply_fields(mat):
+    """ROOT-001 (review a91c74fc): the target, the independent supply estimate, the measured native supply and the selection are DIFFERENT fields. A fraction of 1 is recorded as an intentional
+    full read only when the estimate says the pack cannot meet its target; a target stood in for a supply is not an estimate."""
+    if not mat:
+        return {}
+    return {"target_p1536_tokens_b": mat.get("cap_tokens_b"), "estimated_supply_p1536_tokens_b": mat.get("supply_tokens_b"), "measured_native_supply_tokens": None,
+            "source_bytes_selected": mat.get("selected_bytes"), "selection_policy": mat.get("selection"),
+            "full_read_intentional": bool(mat.get("fraction", 0) >= 1), "shortfall_p1536_tokens_b": max(0.0, round(float(mat.get("cap_tokens_b") or 0) - float(mat.get("supply_tokens_b") or 0), 6))
+            if mat.get("fraction", 0) >= 1 else 0.0}
+
+
+def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude=None, control_sha256=None, extra=None, sources_csv=None, require_materialization=True, fixed_slot_caps=None, require_recorded_caps=False):
     """bundles: {"east": path, "west": path}. identities: the six *_sha256 values (code_sha256 is the sha256 of the code archive). exclude: {pack: reason}."""
     if not RUN_ID.fullmatch(run_id or ""):
         raise ManifestRefused(f"run id {run_id!r} is not 3-64 characters of letters, digits, '.', '_' or '-'")
     if not HEX40.fullmatch(code_commit or ""):
         raise ManifestRefused("code commit is not 40 lowercase hex characters")
+    identities = dict(identities)
+    identities.setdefault("clean_config_sha256", sha256_file(RUN_OF_RECORD_CLEAN))   # the pinned cleaner configuration of the tree being compiled
     bad = [k for k in IDENTITIES if k != "caps_sha256" and not HEX64.fullmatch(str(identities.get(k) or ""))]
     if bad:
         raise ManifestRefused(f"identities missing or not sha256: {bad}")
@@ -169,7 +182,22 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
                     raise ManifestRefused("; ".join(bad))
             if mat is not None:
                 entry["materialization"] = mat
+                entry.update(supply_fields(mat))
+            entry["caps_sha256"] = (adm.get("inputs") or {}).get("caps_sha256")
             packs[p] = entry
+    base_caps, fixed_caps = sha256_file(caps_csv), (sha256_file(fixed_slot_caps) if fixed_slot_caps else None)
+    for p, v in packs.items():
+        if v["caps_sha256"] is None and not require_recorded_caps:
+            continue                      # fixtures only: the production compile (CLI) requires every sealed admission to record the caps file it was built from
+        if v["caps_sha256"] == base_caps:
+            continue
+        if fixed_caps is not None and v["caps_sha256"] == fixed_caps:
+            with open(fixed_slot_caps, encoding="utf-8", newline="") as f:
+                row = next((r for r in csv.DictReader(f) if r["pack_id"] == p), {})
+            if not str(row.get("supply_basis", "")).startswith("estimated"):
+                raise ManifestRefused(f"{p}: built from the fixed-slot caps file but its supply is not an independent estimate there")
+            continue
+        raise ManifestRefused(f"{p}: its sealed queue was built from a caps file ({str(v['caps_sha256'])[:12]}) that is neither the run's caps file nor its fixed-slot estimate file")
     missing = [p for p in expected if p not in packs and p not in exclude]
     unexpected = [p for p in packs if p not in expected]
     if missing or unexpected:
@@ -179,7 +207,7 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
         raise ManifestRefused(f"exclusions that are not queued packs: {unknown_excl}")
     manifest = {
         "schema": SCHEMA, "run_id": run_id, "code_commit": code_commit,
-        "identities": dict(identities, caps_sha256=sha256_file(caps_csv)),
+        "identities": dict(identities, caps_sha256=sha256_file(caps_csv), **({"fixed_slot_caps_sha256": fixed_caps} if fixed_caps else {})),
         "control_sha256": control_sha256 or {r: sha256_file(bundles[r]) for r in REGIONS},
         "packs": dict(sorted(packs.items())), "excluded": dict(sorted(exclude.items())),
         "totals": {"packs": len(packs), "parts": sum(v["parts"] for v in packs.values()),
@@ -195,6 +223,7 @@ def compile_manifest(run_id, caps_csv, bundles, identities, code_commit, exclude
     return manifest
 
 
+RUN_OF_RECORD_CLEAN = PIPELINE.parent.parent / "01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json"
 ALLOCATION_FILE = PIPELINE.parent / "registry" / "stage_allocation_10t.json"
 
 
@@ -228,6 +257,19 @@ def worker_plan(envelope, vcpus, mem_gb, disk_gb):
         raise ManifestRefused(f"the node cannot run one worker of the envelope ({limits}): vcpus {vcpus}, memory {mem_gb} GB, disk {disk_gb} GB")
     return {"workers": workers, "threads_per_worker": int(envelope["threads_per_worker"]), "limited_by": limited_by, "limits": limits,
             "node": {"vcpus": vcpus, "mem_gb": mem_gb, "disk_gb": disk_gb}, "envelope": {k: envelope.get(k) for k in ENVELOPE_KEYS}}
+
+
+def node_disk_gb(envelope, vcpus, mem_gb=None, base_gb=100, usable=0.95):
+    """The volume a node needs so that DISK is not what limits its workers (review FL-008): the cpu (and memory) worker count of the envelope times the per-worker scratch, plus a base for the
+    system, code, assets and logs, over the usable share of a formatted volume. Disk is cheap next to compute: the envelope's scratch is kept and the volume follows it, workers are not cut."""
+    w = int(vcpus // envelope["threads_per_worker"])
+    if mem_gb is not None:
+        w = min(w, int(mem_gb // envelope["mem_gb_per_worker"]))
+    if envelope.get("max_workers"):
+        w = min(w, int(envelope["max_workers"]))
+    if w < 1:
+        raise ManifestRefused(f"a node of {vcpus} vCPUs cannot run one worker of the envelope")
+    return w, int(-(-(w * envelope["disk_gb_per_worker"] + base_gb) // usable))
 
 
 def validate(m):
@@ -384,8 +426,9 @@ def main(argv=None):
     c.add_argument("--west", required=True)
     c.add_argument("--code-commit", required=True)
     for k in IDENTITIES:
-        if k != "caps_sha256":
+        if k not in ("caps_sha256", "clean_config_sha256"):
             c.add_argument("--" + k.replace("_", "-"), required=True)
+    c.add_argument("--fixed-slot-caps", help="the caps file whose fixed slots hold an independent supply estimate (source_list_v1_caps_10t_fixed_slots_estimated.csv)")
     c.add_argument("--exclude", action="append", default=[], metavar="PACK=REASON")
     c.add_argument("--envelope-json", help='{"threads_per_worker": 8, "mem_gb_per_worker": 12, "disk_gb_per_worker": 80, "max_workers": null}: the worker envelope the run is planned with (FL-008)')
     c.add_argument("--out", required=True)
@@ -408,6 +451,11 @@ def main(argv=None):
     en.add_argument("--mem-gb", type=float, required=True)
     en.add_argument("--disk-gb", type=float, required=True)
     en.add_argument("--receipt")
+    ns_ = sub.add_parser("node-size", help="print WORKERS and VOLUME_GB for a node of --vcpus (and --mem-gb): the volume that does not limit its workers")
+    ns_.add_argument("--manifest", required=True)
+    ns_.add_argument("--trusted-sha256")
+    ns_.add_argument("--vcpus", type=int, required=True)
+    ns_.add_argument("--mem-gb", type=float)
     qo = sub.add_parser("queue-ok", help="exit 0 when a queue file is the manifest's queue of the pack")
     qo.add_argument("--manifest", required=True)
     qo.add_argument("--pack", required=True)
@@ -416,13 +464,13 @@ def main(argv=None):
     try:
         if a.cmd == "compile":
             excl = dict(x.split("=", 1) for x in a.exclude)
-            ids = {k: getattr(a, k) for k in IDENTITIES if k != "caps_sha256"}
+            ids = {k: getattr(a, k) for k in IDENTITIES if k not in ("caps_sha256", "clean_config_sha256")}
             extra = None
             if a.envelope_json:
                 env = json.loads(a.envelope_json)
                 worker_plan(env, 10 ** 9, 10 ** 9, 10 ** 9)          # shape check
                 extra = {"envelope": {k: env.get(k) for k in ENVELOPE_KEYS}}
-            m = compile_manifest(a.run_id, a.caps, {"east": a.east, "west": a.west}, ids, a.code_commit, excl, extra=extra)
+            m = compile_manifest(a.run_id, a.caps, {"east": a.east, "west": a.west}, ids, a.code_commit, excl, extra=extra, fixed_slot_caps=a.fixed_slot_caps, require_recorded_caps=True)
             Path(a.out).write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
             print(f"{a.out}: {m['totals']['packs']} packs, {m['totals']['parts']} parts, digest {m['digest'][:12]}, file sha256 {sha256_file(a.out)}")
             return 0
@@ -445,6 +493,11 @@ def main(argv=None):
             if a.receipt:
                 Path(a.receipt).write_text(json.dumps(dict(plan, run_id=m["run_id"], manifest_digest=m["digest"]), indent=1, sort_keys=True) + "\n", encoding="utf-8")
             print(f"WORKERS={plan['workers']} THREADS={plan['threads_per_worker']} LIMITED_BY={plan['limited_by']}")
+            return 0
+        if a.cmd == "node-size":
+            m = load(a.manifest, a.trusted_sha256)
+            w, vol = node_disk_gb(m["envelope"], a.vcpus, a.mem_gb)
+            print(f"WORKERS={w} VOLUME_GB={vol}")
             return 0
         if a.cmd == "queue-ok":
             m = load(a.manifest)

@@ -9,8 +9,15 @@ reads only the winning objects of the release catalog (the winning_plan.json tha
 Selection is deterministic: shards by key, documents in order; documents shorter than --min-tokens are left out; a document id seen before is skipped and counted; budgets (overall and
 per source family, in tokens) stop the selection and the shortfall is recorded. The output is published atomically: selection.jsonl first, selection.manifest.json last. No manifest, no selection.
 
-  d3_select.py select --plan winning_plan.json --root LOCAL --min-tokens N --out DIR [--budget-tokens N] [--family-budget fam=N ...] [--token-bytes 2]
-  d3_select.py verify --out DIR --root LOCAL
+The shard is the NATIVE one (shard_writer.py, format brahmic_u32_v2+doc_index): a 1024-byte header (256 little-endian int32: magic 20261025, version 2, token count, the dictionary
+sha256 in slots 3-10), then uint32 ids. file size = 1024 + 4 * count; idx[0] = 0, idx[-1] = count, every document has at least one token and ends with the EOS id; the shard's own
+<stem>.json says split, dictionary, counts and digests and must agree with the catalog and the files. Only split train is eligible. Rows hold TOKEN offsets: a raw reader seeks to
+1024 + 4 * start, a reader on the native memmap (which skips the header) indexes tokens[start:end] and must not add the header again.
+
+  d3_select.py select --plan winning_plan.json [--plan more.json ...] --root LOCAL --dictionary-sha256 D --min-tokens N --out DIR [--budget-tokens N] [--family-budget fam=N ...]
+                      [--fetch] [--shortfall-disposition TEXT]
+  d3_select.py verify --out DIR --root LOCAL [--fetch]
+--fetch: an object that is not under --root is fetched from the plan's own `store` (verified by size and sha256 as finish_fetch does), so the selection can be made, and re-opened, after the finish scratch is gone.
 """
 import argparse
 import hashlib
@@ -20,8 +27,14 @@ import re
 import sys
 from pathlib import Path
 
-SCHEMA = "era-d3-selection/1"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+SCHEMA = "era-d3-selection/2"
+HEADER_BYTES, TOKEN_BYTES, MAGIC, VERSION = 1024, 4, 20261025, 2        # the native shard format (dataio.loader and shard_writer.py hold the same numbers; a test pins them)
+SHARD_FORMAT, SHARD_DTYPE, ELIGIBLE_SPLIT = "brahmic_u32_v2+doc_index", "uint32", "train"
 STEM = re.compile(r"^(?P<stem>.+)\.(?P<kind>docs\.parquet|idx\.npy|bin)$")
+KINDS = ("docs.parquet", "idx.npy", "bin", "json")
 
 
 class SelectionRefused(SystemExit):
@@ -36,27 +49,28 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def _receipt_ok(root, o):
-    r = Path(root) / ".fetched" / (hashlib.sha256(o["key"].encode()).hexdigest() + ".json")
-    try:
-        return json.loads(r.read_text()) == {"key": o["key"], "bytes": o["bytes"], "sha256": o["sha256"]}
-    except (OSError, ValueError):
-        return False
-
-
-def verified_path(root, o):
+def verified_path(root, o, store=None):
+    """The local file of a catalog object, checked by size AND sha256 EVERY time (a receipt or a size match is not evidence that the bytes are unchanged). A bad cached copy is removed so
+    that it is fetched again, not kept as a permanent failure. With `store`, a missing or bad object is fetched from it (finish_fetch.fetch_one verifies the fetch)."""
     f = Path(root) / o["key"]
+    if store is not None and not (f.is_file() and f.stat().st_size == o["bytes"] and sha256_file(f) == o["sha256"]):
+        f.unlink(missing_ok=True)
+        import finish_fetch
+        _, how = finish_fetch.fetch_one(store, root, o)
+        if how.split(":")[0] in ("error", "mismatch"):
+            raise SelectionRefused(f"{o['key']}: cannot fetch the winning object: {how}")
     if not f.is_file():
         raise SelectionRefused(f"{o['key']}: in the release catalog but not in {root}")
     if f.stat().st_size != o["bytes"]:
         raise SelectionRefused(f"{o['key']}: {f.stat().st_size} bytes on disk, {o['bytes']} in the catalog")
-    if not _receipt_ok(root, o) and sha256_file(f) != o["sha256"]:
-        raise SelectionRefused(f"{o['key']}: sha256 differs from the catalog (the file was changed)")
+    if sha256_file(f) != o["sha256"]:
+        f.unlink(missing_ok=True)
+        raise SelectionRefused(f"{o['key']}: sha256 differs from the catalog (the file was changed; the bad copy was removed)")
     return f
 
 
 def shards_of(plan):
-    """{(part, attempt, stem): {kind: object}} for every shard of the catalog; refuses a shard that lacks a member and a stem used twice in one attempt."""
+    """{(part, attempt, stem): {kind: object}} for every shard of the catalog; refuses a shard that lacks a member (docs table, idx, payload, shard manifest) and a stem used twice in one attempt."""
     groups = {}
     for o in plan["objects"]:
         parts = o["key"].split("/")
@@ -69,37 +83,81 @@ def shards_of(plan):
         if m["kind"] in groups.setdefault(gid, {}):
             raise SelectionRefused(f"{o['key']}: two catalog objects for the same shard member")
         groups[gid][m["kind"]] = o
+    for o in plan["objects"]:   # the shard's own manifest <stem>.json (quality reports and the cleaning record have other names and are not shard members)
+        parts = o["key"].split("/")
+        if len(parts) >= 4 and parts[0] == "out" and parts[-1].endswith(".json"):
+            gid = (o["part"], parts[2], "/".join(parts[3:-1] + [parts[-1][:-5]]))
+            if gid in groups:
+                groups[gid]["json"] = o
     for gid, g in groups.items():
-        miss = {"docs.parquet", "idx.npy", "bin"} - set(g)
+        miss = set(KINDS) - set(g)
         if miss:
             raise SelectionRefused(f"shard {'/'.join(gid)}: the catalog lacks {sorted(miss)}")
     return dict(sorted(groups.items()))
 
 
-def read_shard(root, g, token_bytes):
-    """(docs dict of columns, idx array) of one verified shard; raises SelectionRefused when offsets and payload disagree."""
+def read_shard(root, g, dictionary_sha256, store=None):
+    """(docs dict of columns, idx array, shard manifest dict) of one verified NATIVE shard. Refuses anything that is not a train shard of this dictionary whose header, size, offsets,
+    docs table, shard manifest and EOS positions agree."""
     import numpy as np
     import pyarrow.parquet as pq
-    docs_f, idx_f, bin_f = (verified_path(root, g[k]) for k in ("docs.parquet", "idx.npy", "bin"))
+    docs_f, idx_f, bin_f, js_f = (verified_path(root, g[k], store) for k in KINDS)
+    name = g["bin"]["key"]
+    sm = json.loads(js_f.read_text(encoding="utf-8"))
+    if sm.get("format") != SHARD_FORMAT or sm.get("token_dtype") != SHARD_DTYPE:
+        raise SelectionRefused(f"{name}: format {sm.get('format')!r} / dtype {sm.get('token_dtype')!r} is not {SHARD_FORMAT} / {SHARD_DTYPE}")
+    if sm.get("split") != ELIGIBLE_SPLIT:
+        raise SelectionRefused(f"{name}: split {sm.get('split')!r}: only {ELIGIBLE_SPLIT} shards may enter D3")
+    if sm.get("dictionary_sha256") != dictionary_sha256:
+        raise SelectionRefused(f"{name}: the shard manifest names dictionary {str(sm.get('dictionary_sha256'))[:12]}, not the pinned {dictionary_sha256[:12]}")
+    for k, obj, field in (("bin", g["bin"], "payload_sha256"), ("idx", g["idx.npy"], "index_sha256")):
+        if sm.get(field) != obj["sha256"]:
+            raise SelectionRefused(f"{name}: the shard manifest's {field} is not the catalog's {k} object")
+    if sm.get("payload_bytes") != g["bin"]["bytes"]:
+        raise SelectionRefused(f"{name}: payload_bytes in the shard manifest is not the catalog's size")
+    header = np.fromfile(bin_f, dtype="<i4", count=HEADER_BYTES // 4)
+    if len(header) != HEADER_BYTES // 4 or int(header[0]) != MAGIC or int(header[1]) != VERSION or int(header[2]) <= 0:
+        raise SelectionRefused(f"{name}: not a native shard (magic {int(header[0]) if len(header) else None}, version {int(header[1]) if len(header) > 1 else None})")
+    count = int(header[2])
+    if g["bin"]["bytes"] != HEADER_BYTES + TOKEN_BYTES * count:
+        raise SelectionRefused(f"{name}: {g['bin']['bytes']} bytes, but the header's {count} tokens need {HEADER_BYTES + TOKEN_BYTES * count}")
+    slots = header[3:11]
+    if not slots.any() or slots.tobytes().hex() != dictionary_sha256:
+        raise SelectionRefused(f"{name}: the header does not name the pinned dictionary")
+    if sm.get("token_count") != count:
+        raise SelectionRefused(f"{name}: the shard manifest says {sm.get('token_count')} tokens, the header {count}")
     idx = np.load(idx_f, allow_pickle=False)
     t = pq.read_table(docs_f, columns=["doc_id", "n_tokens", "source_family"]).to_pydict()
     n = len(t["doc_id"])
-    name = g["docs.parquet"]["key"]
-    if idx.ndim != 1 or len(idx) != n + 1:
-        raise SelectionRefused(f"{name}: idx has {len(idx)} entries for {n} documents")
-    if int(idx[0]) != 0 or bool((np.diff(idx) < 0).any()):
-        raise SelectionRefused(f"{name}: idx does not start at 0 or decreases")
+    if idx.ndim != 1 or len(idx) != n + 1 or sm.get("doc_count") != n:
+        raise SelectionRefused(f"{name}: idx has {len(idx)} entries for {n} documents (shard manifest: {sm.get('doc_count')})")
+    if int(idx[0]) != 0 or int(idx[-1]) != count:
+        raise SelectionRefused(f"{name}: idx runs from {int(idx[0])} to {int(idx[-1])}, the header has {count} tokens")
     lens = np.diff(idx)
+    if bool((lens < 1).any()):
+        raise SelectionRefused(f"{name}: a document with no tokens, or idx decreases")
     if [int(x) for x in lens] != [int(x) for x in t["n_tokens"]]:
         raise SelectionRefused(f"{name}: n_tokens of the docs table differs from the idx offsets")
-    if int(idx[-1]) * token_bytes != g["bin"]["bytes"]:
-        raise SelectionRefused(f"{name}: idx ends at token {int(idx[-1])} but the payload holds {g['bin']['bytes'] // token_bytes} tokens")
-    return t, idx
+    if len(set(t["doc_id"])) != n:
+        raise SelectionRefused(f"{name}: a document id repeats inside the shard")
+    tokens = np.memmap(bin_f, dtype="<u4", mode="r", offset=HEADER_BYTES, shape=(count,))   # the memmap skips the header: indexes are TOKEN offsets
+    if not bool((tokens[idx[1:] - 1] == sm.get("eos_token_id")).all()):
+        raise SelectionRefused(f"{name}: a document does not end with the EOS id {sm.get('eos_token_id')}")
+    del tokens
+    return t, idx, sm
 
 
-def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budget=None, token_bytes=2):
-    plan_bytes = Path(plan_path).read_bytes()
-    plan = json.loads(plan_bytes)
+def _open_store(plan):
+    import stream_v1
+    return stream_v1.open_store(plan["store"])
+
+
+def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budget=None, dictionary_sha256=None, fetch=False, shortfall_disposition=None):
+    paths = [plan_path] if isinstance(plan_path, (str, Path)) else list(plan_path)
+    if not (dictionary_sha256 and re.fullmatch(r"[0-9a-f]{64}", dictionary_sha256)):
+        raise SelectionRefused("a selection needs the pinned dictionary sha256 (64 hex)")
+    plan_bytes = b"".join(Path(p).read_bytes() for p in paths)
+    plans = [json.loads(Path(p).read_bytes()) for p in paths]
     out = Path(out_dir)
     if (out / "selection.manifest.json").exists():
         raise SelectionRefused(f"{out}/selection.manifest.json exists: a published selection is not overwritten")
@@ -110,10 +168,19 @@ def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budg
     kept_docs = kept_tokens = dups = short = scanned = 0
     fam_tokens, fam_docs = {}, {}
     with open(tmp, "w", encoding="utf-8") as f:
-        for gid, g in shards_of(plan).items():
-            t, idx = read_shard(root, g, token_bytes)
+        all_shards = []
+        for pl in plans:
+            st = _open_store(pl) if fetch else None
+            all_shards += [(gid, g, st, pl.get("store")) for gid, g in shards_of(pl).items()]
+        keys = [gid for gid, _, _, _ in all_shards]
+        if len(set(keys)) != len(keys):
+            raise SelectionRefused("two plans list the same shard")
+        for gid, g, st, store_uri in sorted(all_shards, key=lambda x: x[0]):
+            t, idx, sm = read_shard(root, g, dictionary_sha256, st)
             meta = {"part": gid[0], "attempt": gid[1], "stem": gid[2], "docs": {k: g["docs.parquet"][k] for k in ("key", "bytes", "sha256")},
-                    "idx": {k: g["idx.npy"][k] for k in ("key", "bytes", "sha256")}, "bin": {k: g["bin"][k] for k in ("key", "bytes", "sha256")}, "documents": len(t["doc_id"])}
+                    "idx": {k: g["idx.npy"][k] for k in ("key", "bytes", "sha256")}, "bin": {k: g["bin"][k] for k in ("key", "bytes", "sha256")},
+                    "json": {k: g["json"][k] for k in ("key", "bytes", "sha256")}, "documents": len(t["doc_id"]), "tokens": int(idx[-1]), "eos_token_id": sm["eos_token_id"],
+                    "store": store_uri}
             sid = len(shards_meta)
             shards_meta.append(meta)
             for i, doc_id in enumerate(t["doc_id"]):
@@ -138,11 +205,14 @@ def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budg
     sel = out / "selection.jsonl"
     os.replace(tmp, sel)
     manifest = {"schema": SCHEMA, "plan_sha256": hashlib.sha256(plan_bytes).hexdigest(), "params": {"min_tokens": min_tokens, "budget_tokens": budget_tokens,
-                "family_budget": family_budget, "token_bytes": token_bytes}, "shards": shards_meta, "selection": {"file": sel.name, "rows": kept_docs, "tokens": kept_tokens,
+                "family_budget": family_budget, "dictionary_sha256": dictionary_sha256, "header_bytes": HEADER_BYTES, "token_bytes": TOKEN_BYTES, "offsets": "tokens", "split": ELIGIBLE_SPLIT}, "shards": shards_meta, "selection": {"file": sel.name, "rows": kept_docs, "tokens": kept_tokens,
                 "sha256": sha256_file(sel)}, "documents_scanned": scanned, "duplicate_doc_ids_skipped": dups,
                 "per_family": {k: {"documents": fam_docs[k], "tokens": fam_tokens[k]} for k in sorted(fam_tokens)},
                 "shortfall": {"overall_tokens": (budget_tokens - kept_tokens) if budget_tokens is not None else None,
                               "family_tokens": {k: v - fam_tokens.get(k, 0) for k, v in sorted(family_budget.items())}}}
+    short = (manifest["shortfall"]["overall_tokens"] or 0) > 0 or any(v > 0 for v in manifest["shortfall"]["family_tokens"].values())
+    manifest["complete"] = (not short) or bool(shortfall_disposition)      # a declared shortfall is not complete until somebody has said what happens to it
+    manifest["shortfall"]["disposition"] = shortfall_disposition
     manifest["digest"] = hashlib.sha256(json.dumps({k: v for k, v in manifest.items() if k != "digest"}, sort_keys=True).encode()).hexdigest()
     mtmp = out / "selection.manifest.json.tmp"
     mtmp.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
@@ -150,7 +220,7 @@ def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budg
     return manifest
 
 
-def verify(out_dir, root):
+def verify(out_dir, root, fetch=False):
     """Re-check a published selection: manifest digest, the selection file, every shard's three files, and that every row lies inside its shard."""
     out = Path(out_dir)
     try:
@@ -162,15 +232,24 @@ def verify(out_dir, root):
     sel = out / m["selection"]["file"]
     if not sel.is_file() or sha256_file(sel) != m["selection"]["sha256"]:
         raise SelectionRefused("selection.jsonl does not match the manifest")
+    if not m.get("complete"):
+        raise SelectionRefused("the selection has an undisposed shortfall: it is not complete")
+    dsha = m["params"]["dictionary_sha256"]
     for s in m["shards"]:
-        for k in ("docs", "idx", "bin"):
-            verified_path(root, s[k])
+        g = {"docs.parquet": s["docs"], "idx.npy": s["idx"], "bin": s["bin"], "json": s["json"]}
+        st = None
+        if fetch:
+            import stream_v1
+            st = stream_v1.open_store(s["store"])
+        _, idx, _ = read_shard(root, g, dsha, st)       # the whole native check again, on the permanent references
+        if int(idx[-1]) != s["tokens"]:
+            raise SelectionRefused(f"{s['bin']['key']}: token count differs from the manifest")
     rows = 0
     with open(sel, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             s = m["shards"][r["shard"]]
-            if not (0 <= r["start"] < r["end"] <= s["bin"]["bytes"] // m["params"]["token_bytes"]) or r["end"] - r["start"] != r["n_tokens"]:
+            if not (0 <= r["start"] < r["end"] <= s["tokens"]) or r["end"] - r["start"] != r["n_tokens"]:
                 raise SelectionRefused(f"row {rows}: outside its shard's payload")
             rows += 1
     if rows != m["selection"]["rows"]:
@@ -182,20 +261,23 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("select")
-    s.add_argument("--plan", required=True)
+    s.add_argument("--plan", required=True, action="append")
+    s.add_argument("--dictionary-sha256", required=True)
+    s.add_argument("--fetch", action="store_true")
+    s.add_argument("--shortfall-disposition")
     s.add_argument("--root", required=True)
     s.add_argument("--out", required=True)
     s.add_argument("--min-tokens", type=int, required=True)
     s.add_argument("--budget-tokens", type=int)
     s.add_argument("--family-budget", action="append", default=[], metavar="FAMILY=TOKENS")
-    s.add_argument("--token-bytes", type=int, default=2)
     v = sub.add_parser("verify")
     v.add_argument("--out", required=True)
     v.add_argument("--root", required=True)
+    v.add_argument("--fetch", action="store_true")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "verify":
-            m = verify(a.out, a.root)
+            m = verify(a.out, a.root, a.fetch)
             print(f"ok: {m['selection']['rows']} documents, {m['selection']['tokens']} tokens, {len(m['shards'])} shards")
             return 0
         if a.min_tokens < 1:
@@ -204,7 +286,7 @@ def main(argv=None):
         for x in a.family_budget:
             k, _, n = x.partition("=")
             fb[k] = int(n)
-        m = select(a.plan, a.root, a.out, a.min_tokens, a.budget_tokens, fb, a.token_bytes)
+        m = select(a.plan, a.root, a.out, a.min_tokens, a.budget_tokens, fb, a.dictionary_sha256, a.fetch, a.shortfall_disposition)
         print(json.dumps({k: m[k] for k in ("selection", "per_family", "shortfall", "duplicate_doc_ids_skipped", "documents_scanned")}))
         return 0
     except SelectionRefused as e:

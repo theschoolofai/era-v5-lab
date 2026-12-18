@@ -105,3 +105,16 @@ def test_two_source_files_with_identical_content_count_as_two(tmp_path):
     parts[1]["files"][0]["sha256"] = parts[0]["files"][0]["sha256"]          # same bytes, other name and url
     mat = fx.materialization("pk", parts)
     assert mat["selected_files"] == 2 and rm.materialization_problems("pk", mat, parts) == []
+
+
+def test_the_node_volume_follows_the_envelope_so_disk_does_not_cut_the_workers():
+    """FL-008: 80 GB per worker on a 600 GB node gave 7 workers (42 over six nodes against 100 by cpu). The volume is sized for the cpu worker count instead."""
+    import run_manifest as rm
+    env = {"threads_per_worker": 8, "mem_gb_per_worker": 12, "disk_gb_per_worker": 80, "max_workers": None}
+    assert [rm.worker_plan(env, v, 2 * v, 600)["workers"] for v in (192, 96, 192, 64, 192, 64)] == [7] * 6        # the reviewer's arithmetic with a 600 GB volume
+    plans = []
+    for v in (192, 96, 192, 64, 192, 64):
+        w, vol = rm.node_disk_gb(env, v, 2 * v)
+        plans.append(rm.worker_plan(env, v, 2 * v, vol * 0.95)["workers"])       # df shows about 95% of the volume
+        assert w == plans[-1]
+    assert sum(plans) == 100 and plans[:2] == [24, 12]

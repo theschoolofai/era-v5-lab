@@ -193,3 +193,13 @@ def test_the_check_of_a_committed_part_is_not_repeated_on_resume(env, monkeypatc
     (folder / "set.PARTS.json").unlink()
     assert rec.cmd_full(args(env)) == 0
     assert first == 5 and len(calls) == 5            # the second run read every stored check result: nothing was re-checked (re-encoded)
+
+
+def test_a_finished_run_whose_last_chunk_passed_the_budget_is_a_cap_stop_not_a_complete_set(env, monkeypatch):
+    """Review a91c74fc POST-004: the cap was skipped when the converter had already finished, so the last chunk could pass the reservation."""
+    monkeypatch.setattr(st.Quota, "headroom", lambda self, owner: -1)
+    with pytest.raises(SystemExit, match="CAP_STOP"):
+        rec.cmd_full(args(env))
+    [folder] = ns(env)
+    s = json.loads((folder / "RUN_STATUS.json").read_text())
+    assert s["status"] == "CAP_STOP" and s["complete"] is False and not (folder.parent / "CURRENT").exists()

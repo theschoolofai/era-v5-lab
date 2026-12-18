@@ -680,6 +680,7 @@ def extract_subpart(f, dest, **dl):
     backoff, sleep, opener, log) into <dest>.span, and the row groups are read from there. A footer larger than one block is fetched the same way first
     (<dest>.footer). Both files are deleted at the end. Reading every 1 MiB block with its own request cost about 0.75 s of waiting per block on the Hub,
     about 1 MB/s (rehearsal finding 8, #1979)."""
+    import pyarrow as pa
     import pyarrow.parquet as pq
     first, last = f["row_groups"]
     dest = Path(dest)
@@ -701,11 +702,20 @@ def extract_subpart(f, dest, **dl):
                 src.attach_span(span[0], span_path)
             writer = pq.ParquetWriter(tmp, pf.schema_arrow, compression="zstd")
             try:
+                # review a91c74fc FL-003: a row group is never decoded whole. It is read in record batches and written out in tables of at most PIECE_WRITE_BYTES, so the peak decoded
+                # size is the batch and the pending table, not the upstream's largest row group (which the writer of the source chose).
                 for i in range(first, last + 1):
-                    group = pf.read_row_group(i)
-                    rows += group.num_rows
-                    writer.write_table(group)
-                    del group
+                    pending, pending_bytes = [], 0
+                    for batch in pf.iter_batches(batch_size=PIECE_BATCH_ROWS, row_groups=[i]):
+                        rows += batch.num_rows
+                        pending.append(batch)
+                        pending_bytes += batch.nbytes
+                        if pending_bytes >= PIECE_WRITE_BYTES:
+                            writer.write_table(pa.Table.from_batches(pending))
+                            pending, pending_bytes = [], 0
+                    if pending:
+                        writer.write_table(pa.Table.from_batches(pending))
+                    del pending
             finally:
                 writer.close()
     finally:
@@ -717,6 +727,8 @@ def extract_subpart(f, dest, **dl):
     os.replace(tmp, dest)
 
 
+PIECE_BATCH_ROWS = 4096            # rows decoded at a time while a piece is cut from its row groups
+PIECE_WRITE_BYTES = 128 << 20      # decoded bytes written at once
 PIECE_EXTS = (".txt", ".jsonl")   # plain text files that are cut at line ends; .zst and .gz are not range-splittable (stream pieces, a later step)
 PIECE_RULE = "byte pieces of one text file: piece i owns the lines whose first byte lies in [i*max_bytes, (i+1)*max_bytes); it starts at the first line start at or after i*max_bytes"
 

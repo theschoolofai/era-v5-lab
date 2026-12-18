@@ -25,7 +25,7 @@ def setup(tmp_path, packs=("pack-a",), finish_body='echo ok'):
     mf = tmp_path / "m.json"
     mf.write_text(json.dumps(m))
     control = tmp_path / "control"
-    store = tmp_path / "bucket/corpus/shared"
+    store = tmp_path / "bucket/corpus-v1/run-1/corpus/shared"
     for p in packs:
         (control / p).mkdir(parents=True)
         q, a, s = fx.sealed_pack(p)

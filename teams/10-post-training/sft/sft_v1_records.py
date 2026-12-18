@@ -783,6 +783,9 @@ def cmd_full(a) -> int:
                     aborted = f"CAP_STOP: output reached the budget of {a.budget_gb} GiB for this set or {a.global_budget_gb} GiB for all sets under {a.out_dir}"
                     break
                 if finished:
+                    if quota.headroom(owner) < 0:     # the LAST chunk (or a temporary file of it) may pass the reservation: a finished run is not exempt from the cap (review a91c74fc POST-004)
+                        aborted = (f"CAP_STOP: the final output passed the budget of {a.budget_gb} GiB for this set or {a.global_budget_gb} GiB for all sets under {a.out_dir} "
+                                   f"(over by {-quota.headroom(owner)} bytes)")
                     break
                 time.sleep(3)
             proc.wait()
