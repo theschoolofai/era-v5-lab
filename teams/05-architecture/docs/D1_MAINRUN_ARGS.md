@@ -1,8 +1,9 @@
-# D1: the main run's reviewed trainer arguments (`mainrun.args`)
+# D1 status: the main run's trainer arguments (`mainrun.args`)
 
-**Status: draft, in progress (owner @deepjyotisaha). No values are proposed for approval yet. Team 5 lead review needed.**
+**This is a status page, not the D1 answer. D1 stays open.** It lists what each argument waits on. It approves no values. The
+reviewed `mainrun.args` follows in its own PR. Owner: @deepjyotisaha.
 
-Checked against main `b725816f` (17 Dec 2026). The first version was checked against `e4eb028a` (15 Dec).
+Checked against main `962d5bbc`, PR states as of 18 Dec 2026. The first version was checked against `e4eb028a` (15 Dec).
 
 ## What D1 is
 
@@ -12,7 +13,7 @@ is missing, repeated, abbreviated or not on its allowlist. Team 7's main-run che
 (`teams/07-infrastructure/docs/mainrun_command_checklist.md`, row D1) asks Team 5 for this file, reviewed. Team 7 checks the
 form. Team 5 chooses the values, many of which come from other teams or TSAI.
 
-The checklist keeps the main run no-go until Team 5 answers D1, D2, D5 and D6. This page is the D1 answer in progress: every
+The checklist keeps the main run no-go until Team 5 answers D1, D2, D5 and D6. This page tracks D1: every
 argument the main run needs, with its value where one is known, and otherwise what it waits on.
 
 ## What changed since 15 Dec
@@ -21,7 +22,7 @@ argument the main run needs, with its value where one is known, and otherwise wh
 |---|---|
 | #1866 merged | The launcher accepts `--mixture-config`, `--leak-check` and `--duplicate-rows`. `--train-data` is no longer required: the file sets exactly one of `--train-data` and `--mixture-config` |
 | #2086 and #2093 merged (#2047) | Above 131,072 ids the trainer refuses held-out text it would encode with `--tokenizer`. A dictionary run passes `--heldout-shards`, which needs `--mixture-config` |
-| #2276 (open) | Adds `--heldout-shards` to the launcher's allowlist. Without it, a dictionary run's `mainrun.args` holds at launch |
+| #2276 (approved, not merged) | Adds `--heldout-shards` to the launcher's allowlist. Without it, a dictionary run's `mainrun.args` holds at launch |
 | #2133 merged (#2118) | `validate()` requires `run.head_chunk` above 131,072 ids |
 | Issue 1877 closed | `mainrun.sbatch:82` starts only `week2` (`train_week2.py`), so this page assumes that trainer |
 | #2285 (open, issue 2055) | TSAI ruled that each of the dictionary's 85,488 repeated ids counts as its first id. #2285 builds this in the head, the trainer's rows, the held-out scores and the unigram counts |
@@ -54,17 +55,17 @@ A dictionary-size main run uses Team 6's mixture loader. These options go with i
 | `--mixture-config` | Yes (#1866) | Team 6's `MixtureLoader` stage config for the final corpus | Data A, Data B and Team 6. TSAI: no data runs yet |
 | `--leak-check` | Yes (#1866) | Data A's `leak_summary.json` covering the loader's shards. The trainer refuses `--mixture-config` without it | #2260 (Team 1, open) builds it for a frozen view |
 | `--duplicate-rows` | Yes (#1866) | The dictionary's `duplicate_rows.tsv`, needed when `--byte-table` is the plain folder | #1510 |
-| `--heldout-shards` | **No:** #2276 (open) adds it | The held-out set written as validation shards by the training shards' encoder and dictionary | #2107 (Team 1, approved) writes them; the real run waits for the data go-ahead. #2276 needs Team 7's review |
+| `--heldout-shards` | **No:** #2276 (approved, not merged) adds it | The held-out set written as validation shards by the training shards' encoder and dictionary | #2107 (Team 1, approved) writes them; the real run waits for the data go-ahead. #2276 waits for TSAI's merge |
 | `--train-data` | Yes | Not used: the file sets exactly one of `--train-data` and `--mixture-config` | n/a |
 
-#2262 (Team 1, open) makes the launcher hold when `TOKENIZER_SHA` or `DICTIONARY_SHA` differs from the stage config's shard
+#2262 (Team 1, approved, not merged) makes the launcher hold when `TOKENIZER_SHA` or `DICTIONARY_SHA` differs from the stage config's shard
 pins, so those two environment values must match the files above.
 
 ## Other trainer options
 
 | Option | On the allowlist? | Main run | Waits on |
 |---|---|---|---|
-| `--exposure-budget`, `--paid-launch` | **No** | V5-PK-004: a paid run refuses to start without an exposure budget | **Open question for Team 7 and TSAI:** is the main run a paid launch? If yes, the allowlist needs both |
+| `--exposure-budget`, `--paid-launch` | **No** | V5-PK-004: a paid run refuses to start without an exposure budget. It can be declared with `--paid-launch` or `AXIOM_PAID_LAUNCH=1` | **Open question for Team 7 and TSAI:** is the main run a paid launch? If yes, the allowlist needs at least `--exposure-budget` |
 | `--expert-load-every` | Yes | Dry run 2 used `50` | Team 5 |
 | `--lr` | Yes | Unset: the config's learning rate | Team 5, with the config |
 | `--logger-factory` | Yes | The main run's logger | D6 (TSAI) |
@@ -80,7 +81,7 @@ of the run's identity.
 | `n_layer`, `d_model`, `n_head`, `d_ff`, `seq_len`, `precision` | Not chosen | TSAI, Gate 4 |
 | `tokenizer.vocab_size` | 1,287,967 (the final dictionary) | #2040 (open) |
 | `run.head_chunk` | Required above 131,072 ids (#2133): a number of positions, or `auto` with `run.head_chunk_budget_mb` (#2077). Unset, the head scores a whole microbatch at once, about 84 GB at 2,048 positions | Team 5, with the size and GPU. It cannot be combined with MTP or TST (#1919), so MTP at this size is TSAI's call |
-| `model.moe.dispatch` | `loop` today; `per_expert` once #2105 merges, if chosen | TSAI. Shivanshu suggests `per_expert` after one run on the training GPU (#2105). Needed before the first checkpoint |
+| `model.moe.dispatch` | `loop` today; `per_expert` once #2105 merges, if chosen | TSAI. @shivman suggests `per_expert` after one run on the training GPU (#2105). Needed before the first checkpoint |
 | Router arm | A4b+A7 is Team 5's recommendation (#1093) | TSAI (issue 1902) |
 | Repeated ids | Each counts as its first id | #2285 (open) |
 | Unigram prior counts at the dictionary size | Not on main | Issue 1989: TSAI to name the shards for the counts file |
@@ -102,8 +103,8 @@ Values Team 5 can give now: `--seed 1234` (to confirm) and `--expert-load-every`
 
 ## Next steps
 
-1. Ask Team 7 and TSAI whether the main run is a paid launch. If it is, ask Team 7 to add `--exposure-budget` and
-   `--paid-launch` to the allowlist.
+1. Ask Team 7 and TSAI whether the main run is a paid launch. If it is, ask Team 7 to add `--exposure-budget` to the
+   allowlist, and choose `--paid-launch` or `AXIOM_PAID_LAUNCH=1`.
 2. Fill in each value as its decision lands, linked to it, and recheck this page against main.
 3. Check every value against the trainer on main: each path exists, its hash matches, and the config passes `validate`.
 4. Commit the reviewed `mainrun.args` for the Team 5 lead's review, and record the D1 answer on Team 7's checklist.
