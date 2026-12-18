@@ -233,7 +233,8 @@ def test_a_changed_token_is_refused_even_when_the_manifest_file_hash_agrees(tmp_
     write(tmp_path, [doc(0), doc(1)], name="a-000000")
     work = _clone(tmp_path, "edit", "a-000000")
     _flip(work / "a-000000.bin", ps.HEADER_BYTES + 3)
-    _remanifest(work, "a-000000", bin_sha256=ps.sha256_file(work / "a-000000.bin"))
+    digest = ps.sha256_file(work / "a-000000.bin")
+    _remanifest(work, "a-000000", bin_sha256=digest, payload_sha256=digest)       # every hash field of the manifest agrees with the changed file
     with pytest.raises(ps.ShardError, match="payload does not match"):
         ps.open_shard(work, "a-000000")
 
