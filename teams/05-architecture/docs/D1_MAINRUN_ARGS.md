@@ -24,6 +24,7 @@ argument the main run needs, with its value where one is known, and otherwise wh
 | #2086 and #2093 merged (#2047) | Above 131,072 ids the trainer refuses held-out text it would encode with `--tokenizer`. A dictionary run passes `--heldout-shards`, which needs `--mixture-config` |
 | #2276 (approved, not merged) | Adds `--heldout-shards` to the launcher's allowlist. Without it, a dictionary run's `mainrun.args` holds at launch |
 | #2133 merged (#2118) | `validate()` requires `run.head_chunk` above 131,072 ids |
+| #2303 (approved by Team 7, not merged) | The launcher passes `--checkpoint-cache-dir /nvme/ckpt` on every attempt and owns the option (D5, #2017). Once it merges, `mainrun.args` must not set it: the launcher holds the job if it does |
 | Issue 1877 closed | `mainrun.sbatch:82` starts only `week2` (`train_week2.py`), so this page assumes that trainer |
 | #2285 (open, issue 2055) | TSAI ruled that each of the dictionary's 85,488 repeated ids counts as its first id. #2285 builds this in the head, the trainer's rows, the held-out scores and the unigram counts |
 
@@ -44,7 +45,7 @@ argument the main run needs, with its value where one is known, and otherwise wh
 | `--heldout-sha256` | Official held-out hash file | heldout_v1's hash file | Data A |
 | `--heldout-report` | Data-owner provenance JSON | heldout_v1's report | Data A |
 | `--eval-batch-tokens` | Tokens per held-out scoring batch | A value measured on the main-run config and GPU. The trainer has no default | **Team 5**, once the config and GPU are known |
-| `--seed` | Reproducibility seed | `1234` (`run.seed` in `config_v1.yaml`, G5 week-1 gate, 24 Oct) | Recorded. Team 5 lead to confirm it stays |
+| `--seed` | Reproducibility seed | `1234` (`run.seed` in `config_v1.yaml`, G5 week-1 gate, 24 Oct) | Confirmed by the Team 5 lead (18 Dec); dry runs 1 and 2 used it |
 
 ## The data source and its partners
 
@@ -70,6 +71,12 @@ pins, so those two environment values must match the files above.
 | `--lr` | Yes | Unset: the config's learning rate | Team 5, with the config |
 | `--logger-factory` | Yes | The main run's logger | D6 (TSAI) |
 | `--consolidate-step-checks` / `--no-consolidate-step-checks` | Yes | One of the two | Team 5 |
+
+**Options that keep their defaults.** The allowlist leaves out these trainer options, so the main run takes the trainer's
+defaults: Team 7's loss-spike guard (`--spike-ratio` 1.5, `--spike-steps` 3, `--spike-window` 100),
+`--final-checkpoint-timeout-s` (600), `--router-drift-every` (off), `--route-window` (off), `--weight-snapshots` (off),
+`--local-retain` (0) and `--reserve-gib` (3). If Team 5 wants another value for one of them, the allowlist has to accept it
+first, as with `--exposure-budget`.
 
 ## Config values (not options, but part of D1)
 
@@ -98,7 +105,7 @@ of the run's identity.
 | Whether the main run is a paid launch (`--exposure-budget`) | Team 7, TSAI |
 | Node paths and logger (D6) | TSAI |
 
-Values Team 5 can give now: `--seed 1234` (to confirm) and `--expert-load-every`. `--eval-batch-tokens` and
+Values Team 5 can give now: `--seed 1234` (confirmed) and `--expert-load-every`. `--eval-batch-tokens` and
 `run.head_chunk` need the model size and the GPU.
 
 ## Next steps
