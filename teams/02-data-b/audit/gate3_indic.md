@@ -3,8 +3,8 @@
 Week 3, task 6 of the Data B work order, finished as week 4, task 4. Updated Tue 24 Nov 2026 with Bengali (#766).
 Updated Sat 28 Nov 2026 with the Tamil second reader (#788), Telugu D5 and D6 (#806, #824), the Telugu rotation file
 (#672), Marathi `fw2` (#818), the `te-fw2` rotation (#846) and the Sanskrit marker words (#842, section 4).
-Updated Sun 29 Nov 2026 with Marathi `sangraha-v` (#868). `ind-te-sangraha-s` (#809) has no reader file: its reader
-has not reported since 25 Nov, so it is not covered (section 3).
+Updated Sun 29 Nov 2026 with Marathi `sangraha-v` (#868).
+Updated Thu 17 Dec 2026 with the Telugu `sangraha-s` reader audit (D4, 25 documents; #809, #2177).
 
 Gate 3 asks: "Indic shards keep ZWJ and ZWNJ, pass the reader audit and stay inside approved drop rates."
 
@@ -89,7 +89,7 @@ shard each for script damage and lost joiners (`audit/rotation_<handle>.md`).
 
 | Language | Reader files | Documents read | With a finding | Second reader | Rotation check (R1, R2) |
 |---|---|---:|---:|---|---|
-| te | D4 to D6 (#527, #806, #824) | 150: 75 `fw2`, 75 `sangraha-v` | 76 | none | `ind-te-sangraha-v` (#533, final in #672): 50 documents, G1 3 rows in 1, A6 1, D3 12 in 2, 0 ZWJ/ZWNJ damage. `ind-te-fw2` (#846): 50 documents, A6 1 and a doubled vowel sign 1, both in the raw text, 0 ZWJ/ZWNJ |
+| te | D4 to D6 (#527, #806, #824), `sangraha-s` (#2177) | 175: 75 `fw2`, 75 `sangraha-v`, 25 `sangraha-s` | 90 | none | `ind-te-sangraha-v` (#533, final in #672): 50 documents, G1 3 rows in 1, A6 1, D3 12 in 2, 0 ZWJ/ZWNJ damage. `ind-te-fw2` (#846): 50 documents, A6 1 and a doubled vowel sign 1, both in the raw text, 0 ZWJ/ZWNJ |
 | kn | D4 to D6 (#528) | 150: 75 `fw2`, 75 `sangraha-v` | 38 | #569, same 150: 34 with a finding. Same verdict on 130 of 150 (86.7%), κ 0.63 | `ind-kn-sangraha-v` (#550): 100 documents, G1 4 in 3, A6 5 in 4, 0 ZWJ/ZWNJ |
 | ta | D4 to D6 (#529) | 150 `sangraha-v` | 84 | D4 (#788), same 50: 31 with a finding. Same verdict on 45 of 50 (90%), κ 0.79 | `ind-ta-sangraha-v` (#619): 50 documents, A6 5, 0 ZWJ/ZWNJ in the sample or the shard |
 | sa | D4 (#711) | 25 `fw2` | 11 | Same 25: 8 with a finding. Same verdict on 22 of 25, κ 0.75 (21 of 24, κ 0.73, without `4f7a6a85a601d7bf`, see below) | |
@@ -168,11 +168,15 @@ main `4464cddb`, all 22 raw parts matching `audit/raw_parts_SHA256SUMS`; the com
 All 4 were read by hand: the Tamil row is `source` (above), and the other 3 are the two findings above.
 `rotation_ANkumar-ai.md` is from #846; its two findings are not G rows, and its own check found both in the raw text.
 
-Languages with no reader are reported as not read, not as passed. 12 of the 18 shards have a reader or rotation
+Languages with no reader are reported as not read, not as passed. 13 of the 18 shards have a reader or rotation
 file (`te-fw2`, `te-sangraha-v`, `kn-fw2`, `kn-sangraha-v`, `ta-sangraha-v`, `sa-fw2`, `bn-fw2`, `bn-sangraha-v`,
-`hi-fw2`, `gu-fw2`, `mr-fw2`, `mr-sangraha-v`). Not read: `hi-hplt`, `hi-indiccorp`, `hi-sangraha-v`, and the three
-`sangraha-s` (machine-translated) shards. `te-sangraha-s` was assigned in #809; no reader file has come since 25 Nov,
-so it is not covered.
+`hi-fw2`, `gu-fw2`, `mr-fw2`, `mr-sangraha-v`, `te-sangraha-s`). Not read: `hi-hplt`, `hi-indiccorp`, `hi-sangraha-v`, and the two
+`sangraha-s` (machine-translated) shards: `hi-sangraha-s` and `kn-sangraha-s`.
+
+The Telugu `sangraha-s` reader audit (#809, #2177, `audit/day_D4_te_sangraha_s.md`) covers 25 documents: 11 OK
+and 14 with a finding (D4: 7, D5: 3, C3: 3, A6: 1). All 14 findings are already in the raw text. Of the 25
+documents, 24 are unchanged by cleaning; the remaining document differs only by the removal of a
+machine-translated HTML line-break tag. No damage from cleaning was found.
 
 ## 4. Language labels of script-sharing pairs
 
@@ -215,9 +219,7 @@ hi, mr, sa and bn shards (the same files, by sha256).
 |---|---|
 | Indic shards keep ZWJ and ZWNJ | **Yes** for the 18 shards: 0 documents with a joiner changed in kept text (section 1) |
 | (and the visarga, #566) | **Yes** for the 18 shards: 0 words with a visarga turned into `:` or deleted in kept text (section 1) |
-| Pass the reader audit | **Yes, with one fix**, for the 12 shards read: of 161 damage rows, 158 are in the raw text, and no joiner was lost in cleaning. The other 3 are two findings from cleaning (section 3): `DB-B4-004` (#734), fixed on main by #767, and `DB-C5-007`, 12 English list items removed from one Bengali document, not fixed |
+| Pass the reader audit | **Yes, with one fix**, for the 12 shards read: of 161 damage rows, 158 are in the raw text, and no joiner was lost in cleaning. The other 3 are two findings from cleaning (section 3): `DB-B4-004` (#734), fixed on main by #767, and `DB-C5-007`, 12 English list items removed from one Bengali document, not fixed. The Telugu `te-sangraha-s` reader audit (#809, #2177) adds a 13th shard; aggregate damage counts are pending source verification.|
 | Inside approved drop rates | No pack drops over 20%; highest 9.82% (`ind-hi-sangraha-s`); all packs 2.03% (section 2) |
 
-Not covered: Malayalam, Odia and two Tamil packs have no shard. 6 of the 18 shards have no reader file (section 3),
-among them `te-sangraha-s` (#809), whose reader has not reported since 25 Nov. Gujarati was checked by code point
-only.
+Not covered: Malayalam, Odia and two Tamil packs have no shard. 5 of the 18 shards have no reader file (section 3): : `hi-hplt`, `hi-indiccorp`, `hi-sangraha-v`, `hi-sangraha-s` and `kn-sangraha-s`. Gujarati was checked by code point only.
