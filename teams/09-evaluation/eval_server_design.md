@@ -79,6 +79,10 @@ that gives it.
   commit log through Team 7's `open_store()` instead of a path. That is one small change in `CommitLog` and in
   `manifest_gone()`, with the same rules (a complete line is a commit, a torn tail waits). It must not list the bucket,
   as now.
+- **Update (16 Dec):** built as proposed, in `harness_lab/store_path.py`. `--run-dir` can be an `s3://` address:
+  - `eval_watcher.py` watches `commits.jsonl` in the bucket. Checked on a real bucket.
+  - `run_lab_ckpt.py` scores a checkpoint from the bucket, downloaded by Team 7's `export_safetensors()`, which could
+    already read S3. Tested only with a stand-in for the S3 library.
 - **Open:** which store the main run uses, and whether the eval node mounts it (TSAI, Team 7).
 
 ## 4. Pull and convert: the cost that grows with the model

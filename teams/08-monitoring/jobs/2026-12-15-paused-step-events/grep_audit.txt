@@ -1,0 +1,17 @@
+Static audit (the speed rule's grep) on the lines this change adds to code files, main 33f1b039 to this branch.
+
+== teams/08-monitoring/public-page/queries.py, added lines
+> # M5: the time of the newest training step, so the page can tell a paused run from a live one (Unix ms, UTC): the
+> # later of the newest training row's time and the newest train.step event's. Team 05's own metrics.jsonl has no time,
+> # so the loader stamps its rows 28 Oct 2026 plus the line number (clickhouse/README.md). The trainer writes a train.step
+> # event (a Team 07 v5-event line) at the first step 60 s or more after the last one; each carries the real time once
+> # load_run_events.py has loaded it.
+> LAST_STEP_TIME = ("SELECT if(count() > 0, toUnixTimestamp64Milli(max(t)), NULL) AS last_step_ms FROM (SELECT time AS t "
+>                   "FROM metrics_raw WHERE run_id = {run:String} AND name = 'loss_ntp' AND step > 0 AND value IS NOT "
+>                   "NULL UNION ALL SELECT assumeNotNull(event_time) AS t FROM run_events WHERE run_id = {run:String} "
+>                   "AND source = 'v5-event' AND event = 'train.step' AND step > 0 AND event_time IS NOT NULL)")
+
+== the grep on those added lines
+No hits.
+
+The change is one SQL string: ClickHouse reads both tables in one query, with no Python loop. The job scripts make their test runs in the server (INSERT ... SELECT FROM numbers) and loop only over query repeats and the run's files.

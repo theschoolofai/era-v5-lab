@@ -49,6 +49,13 @@ ADAPTERS = {
     "personalailab/afm-codeagent-sft-dataset": "convert.ADAPTERS sft-code-afm-codeagent",
     "swe-bench/swe-smith-trajectories": "convert.ADAPTERS sft-agentic-swe-smith-trajectories",
     "swe-gym/openhands-sft-trajectories": "convert.ADAPTERS sft-code-swe-gym-trajectories",
+    "teknium/openhermes-2.5": "convert.ADAPTERS sft-chat-openhermes-2-5",
+    "open-r1/mixture-of-thoughts": "convert.ADAPTERS sft-reasoning-mixture-of-thoughts-all",
+    "primeintellect/synthetic-1": "convert.ADAPTERS sft-reasoning-synthetic-1",
+    "open-thoughts/openthoughts2-1m": "convert.ADAPTERS sft-reasoning-openthoughts2-1m-all",
+    "glaiveai/glaive-function-calling-v2": "convert.ADAPTERS sft-agentic-glaive-function-calling-v2",
+    "nousresearch/hermes-function-calling-v1": "convert.ADAPTERS sft-agentic-hermes-function-calling-v1",
+    "team-ace/toolace": "convert.ADAPTERS sft-agentic-toolace",
     # Only a REGISTERED converter counts (sft/convert.py ADAPTERS). Helper functions in post_adapters.py (when2call_config, helpsteer3_pair,
     # rstar_seed_sft_positive, problem_family) are not adapters: a source that has only a helper stays HELD_NO_ROUTE (audit PT-009).
 }
@@ -121,13 +128,16 @@ def pack_admission(packs):
         if cap is None or cap <= 0:
             why.append("no positive cap")
         rows = files.get(p, [])
-        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not H40.fullmatch((x.get("revision") or "").strip()))
+        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not admission.revision_ok((x.get("revision") or "").strip(), x.get("url")))
         if not rows:
             why.append("no file rows")
         elif bad:
             why.append(f"{bad} of {len(rows)} files lack a 64-hex sha256 or 40-hex revision")
         out[p] = why
     return out
+
+
+ID_FIXES = json.loads((HERE / "id_fixes_17dec.json").read_text(encoding="utf-8"))   # dataset ids that are not real Hub repos, with the evidence and the real id
 
 
 def build():
@@ -167,7 +177,7 @@ def build():
             adm_block = " | ".join(f"{p}: {'; '.join(w)}" for p, w in adm.items() if w)
             rows.append({
                 "dataset_id": ds, "decision": dec, "active": "yes" if status == "READY" and (admitted or not packs) else "no", "recommended_stage": r.get("recommended_stage", ""),
-                "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join(problems) if active else "",
+                "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join((problems if active else []) + ([ID_FIXES[key]] if key in ID_FIXES else [])) if (active or key in ID_FIXES) else "",
                 "pilot_ceiling_bytes": PILOT_CEILING["bytes"] if dec == "PILOT" else "", "pilot_ceiling_tokens": PILOT_CEILING["tokens"] if dec == "PILOT" else "",
                 "revision_pin": r.get("revision_pin", ""), "licence_note": r.get("reviewed_license_note", ""),
                 "admitted_packs": ";".join(admitted), "admission_blockers": adm_block,

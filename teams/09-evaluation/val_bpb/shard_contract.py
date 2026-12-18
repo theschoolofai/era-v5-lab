@@ -264,6 +264,44 @@ def load_eval_profile(path, checkpoint) -> dict:
     return ep
 
 
+EVAL_RUN_PROFILE_SCHEMA = "eval-run-profile/1"   # #2057, option 2: one profile for every commit of one training run
+
+
+def make_run_profile(run_id, tokenizer_sha, valid_vocab, eos_id, dictionary_sha=None, encoder_sha=None, shard_tokenizer_sha=None) -> dict:
+    """The profile a training run pins ONCE for all its store commits (the eval watcher scores each one): bound to the run's run_id, not to a file. Same fields
+    and rules as make_eval_profile, without checkpoint_sha256. A commit is accepted only if its MANIFEST.json names this run_id (load_run_profile)."""
+    if not isinstance(run_id, str) or not run_id:
+        raise ShardContractError("a run profile needs the run_id the store commits record (MANIFEST.json run_id)")
+    if (dictionary_sha is None) != (encoder_sha is None):
+        raise ShardContractError("a native profile needs the dictionary sha256 and the encoder sha256 together")
+    if not _shard_tok_ok(shard_tokenizer_sha):
+        raise ShardContractError("the shards' own tokenizer sha256 must be a 64-character hex sha256")
+    if shard_tokenizer_sha is not None and dictionary_sha is None:
+        raise ShardContractError("the shards' own tokenizer sha256 is for native dictionary shards: give it with the dictionary and encoder sha256")
+    return {"schema": EVAL_RUN_PROFILE_SCHEMA, "run_id": run_id, "tokenizer_sha256": tokenizer_sha, "valid_vocab": int(valid_vocab), "eos_id": int(eos_id),
+            "native": dictionary_sha is not None, "dictionary_sha256": dictionary_sha, "encoder_sha256": encoder_sha, "shard_tokenizer_sha256": shard_tokenizer_sha}
+
+
+def load_run_profile(path, manifest: dict) -> dict:
+    """A pinned run profile, accepted only for a store commit of its run: the commit's MANIFEST.json run_id must equal the profile's. Field checks as
+    load_eval_profile. The weights are not named by the profile; the scorer names them by the commit (model_revision, the sha256 of MANIFEST.json)."""
+    try:
+        ep = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise ShardContractError(f"the run profile {path} cannot be read: {e}") from e
+    need = ("schema", "run_id", "tokenizer_sha256", "valid_vocab", "eos_id", "native", "dictionary_sha256", "encoder_sha256")
+    if not isinstance(ep, dict) or ep.get("schema") != EVAL_RUN_PROFILE_SCHEMA or any(k not in ep for k in need):
+        raise ShardContractError(f"{path} is not an {EVAL_RUN_PROFILE_SCHEMA} profile (it needs {', '.join(need)})")
+    if manifest.get("run_id") != ep["run_id"]:
+        raise ShardContractError(f"the run profile is for run {str(ep['run_id'])[:40]}, but the commit is of run {str(manifest.get('run_id'))[:40]}: "
+                                 "a profile from another run")
+    if bool(ep["native"]) != (ep["dictionary_sha256"] is not None) or (ep["dictionary_sha256"] is None) != (ep["encoder_sha256"] is None):
+        raise ShardContractError(f"{path}: the native flag, the dictionary pin and the encoder pin disagree")
+    if not _shard_tok_ok(ep.get("shard_tokenizer_sha256")):
+        raise ShardContractError(f"{path}: shard_tokenizer_sha256 must be empty or a 64-character hex sha256")
+    return ep
+
+
 def profile_from_eval(ep, artifacts, dictionary_sha=None, encoder_sha=None) -> "Profile":
     """The scoring Profile for a loaded eval profile: the loaded artifacts (tokenizer sha, valid vocabulary, EOS) must equal the profile's, and the caller's native
     pins must equal it too. A native profile whose caller omits a pin, or gives a pin to a base profile, is refused before any scoring. Native or base mode comes from
@@ -316,8 +354,8 @@ def resolve_profile(artifacts, dictionary_sha, encoder_sha, *, eval_profile=None
 if __name__ == "__main__":   # python3 shard_contract.py make-profile --checkpoint F --run-id ID --tokenizer-sha H --valid-vocab N --eos-id N [--dictionary-sha H --encoder-sha H [--shard-tokenizer-sha H]] --out FILE
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["make-profile"])
-    ap.add_argument("--checkpoint", required=True)
+    ap.add_argument("cmd", choices=["make-profile", "make-run-profile"])
+    ap.add_argument("--checkpoint", help="make-profile: the checkpoint file the profile is bound to (a store commit: its MANIFEST.json)")
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--tokenizer-sha", required=True)
     ap.add_argument("--valid-vocab", type=int, required=True)
@@ -327,9 +365,15 @@ if __name__ == "__main__":   # python3 shard_contract.py make-profile --checkpoi
     ap.add_argument("--shard-tokenizer-sha", help="native only: the tokenizer_sha256 the run's dictionary shards record (the dictionary's tokenizer_p1536.json)")
     ap.add_argument("--out", required=True)
     x = ap.parse_args()
+    if (x.cmd == "make-profile") != (x.checkpoint is not None):
+        ap.error("--checkpoint is required by make-profile and refused by make-run-profile (a run profile names no file)")
     try:
-        prof = make_eval_profile(x.checkpoint, x.run_id, x.tokenizer_sha, x.valid_vocab, x.eos_id, x.dictionary_sha, x.encoder_sha, x.shard_tokenizer_sha)
+        if x.cmd == "make-profile":
+            prof = make_eval_profile(x.checkpoint, x.run_id, x.tokenizer_sha, x.valid_vocab, x.eos_id, x.dictionary_sha, x.encoder_sha, x.shard_tokenizer_sha)
+        else:
+            prof = make_run_profile(x.run_id, x.tokenizer_sha, x.valid_vocab, x.eos_id, x.dictionary_sha, x.encoder_sha, x.shard_tokenizer_sha)
     except ShardContractError as e:
         sys.exit(f"refused: {e}")
+    Path(x.out).parent.mkdir(parents=True, exist_ok=True)
     Path(x.out).write_text(json.dumps(prof, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"eval profile for run {x.run_id}: checkpoint {prof['checkpoint_sha256'][:12]}")
+    print(f"eval profile for run {x.run_id}: " + (f"checkpoint {prof['checkpoint_sha256'][:12]}" if x.cmd == "make-profile" else "every commit of the run"))

@@ -76,8 +76,10 @@ def test_pa001_admission_refuses_a_pack_with_family_but_no_shared_rule(clean, mo
 
 
 def test_pa001_the_held_tracks_stay_inactive():
+    # nvidia/nemotron-pretraining-specialized-v1 was held here until 16 Dec 2026; the D2/D3 pack batch registers its pack (stem-nemotron-spec-v1) with its
+    # route, as the TSAI lead asked, so only the multilingual SFT track is still held.
     reg = (TEAM.parent / "02-data-b" / "registry" / "source_registry_v1.csv").read_text(encoding="utf-8").splitlines()
-    assert not [l for l in reg if l.split(",")[0] in ("nvidia/nemotron-pretraining-specialized-v1", "nvidia/nemotron-sft-multilingual-v2") and ",yes," in l]
+    assert not [l for l in reg if l.split(",")[0] in ("nvidia/nemotron-sft-multilingual-v2",) and ",yes," in l]
 
 
 # ---- PA-002 -------------------------------------------------------------------------------------------------------------------------

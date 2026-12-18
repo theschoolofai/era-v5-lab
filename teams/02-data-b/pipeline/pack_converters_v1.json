@@ -1440,6 +1440,153 @@
     ],
     "note": "columns read from the parquet footer of this file by HTTP range, 15 Dec 2026 (TSAI)"
    }
+  },
+  "code-ifm-code-reasoning": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "IFM/Code-Reasoning",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "-",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "code-no-thinking-hard/code_solutions_no_reasoning_8k-hard_clean_oss_removal.chunk0-aa9ce462ac-00000.parquet",
+    "bytes": 2011177522,
+    "files_in_pack": 1635,
+    "columns": [
+     "text:string",
+     "token_count:int64"
+    ],
+    "rows": 338787,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
+  },
+  "en-dolma3-longmino-mix": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "allenai/dolma3_longmino_mix-100B-1125",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "meta_drop": [
+     "metadata"
+    ]
+   },
+   "evidence": {
+    "file": "data/olmocr_science_pdfs-high_quality-science_tech-length_2e15/science_tech_p020_shard_00002809.jsonl.zst",
+    "bytes": 4672704,
+    "files_in_pack": 59126,
+    "columns": [
+     "id:str",
+     "metadata:dict",
+     "text:str"
+    ],
+    "note": "columns read from the first science_tech PDF file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI); sub-sources differ in their other columns (the first file of the pack, a code-meta-reasoning part, has only id and text), every one has text and id"
+   }
+  },
+  "en-dolma3-longmino-pool": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "allenai/dolma3_longmino_pool",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "id",
+    "lang_label": "en",
+    "meta_drop": [
+     "metadata"
+    ]
+   },
+   "evidence": {
+    "file": "data/olmocr_science_pdfs-adult_content-2e13/p020_shard_00006069.jsonl.zst",
+    "bytes": 1552507,
+    "files_in_pack": 36775,
+    "columns": [
+     "added:str",
+     "created:str",
+     "id:str",
+     "metadata:dict",
+     "source:str",
+     "text:str"
+    ],
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI); sub-sources differ in their other columns, every one has text and id"
+   }
+  },
+  "stem-nemotron-spec-v1": {
+   "lane": "math",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Specialized-v1",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "en"
+   },
+   "evidence": {
+    "file": "Nemotron-Pretraining-InfiniByte-Reasoning/part_000000.parquet",
+    "bytes": 1412348603,
+    "files_in_pack": 330,
+    "columns": [
+     "text:large_string",
+     "license:large_string",
+     "metadata:struct",
+     "uuid:large_string"
+    ],
+    "rows": 50000,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
+  },
+  "code-nemotron-spec-v1-1": {
+   "lane": "code",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "code"
+   },
+   "evidence": {
+    "file": "Nemotron-Pretraining-Code-Concepts/part_000000.parquet",
+    "bytes": 526444255,
+    "files_in_pack": 68,
+    "columns": [
+     "text:large_string",
+     "license:large_string",
+     "metadata:struct",
+     "uuid:large_string"
+    ],
+    "rows": 250000,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
+  },
+  "en-nemotron-spec-v1-2": {
+   "lane": "english",
+   "converter": "general_to_part_v1",
+   "args": {
+    "hub_id": "nvidia/Nemotron-Pretraining-Specialized-v1.2",
+    "split": "train",
+    "text_column": "text",
+    "id_column": "uuid",
+    "lang_label": "en"
+   },
+   "evidence": {
+    "file": "Nemotron-Pretraining-Fact-Seeking/part_000000.parquet",
+    "bytes": 738021706,
+    "files_in_pack": 90,
+    "columns": [
+     "text:large_string",
+     "license:large_string",
+     "metadata:struct",
+     "uuid:large_string"
+    ],
+    "rows": 8000000,
+    "note": "columns read from the first file of the pack by HTTP range at the pinned revision, 16 Dec 2026 (TSAI)"
+   }
   }
  }
 }
