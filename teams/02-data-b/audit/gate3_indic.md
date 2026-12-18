@@ -175,7 +175,7 @@ file (`te-fw2`, `te-sangraha-v`, `kn-fw2`, `kn-sangraha-v`, `ta-sangraha-v`, `sa
 
 The Telugu `sangraha-s` reader audit (#809, #2177, `audit/day_D4_te_sangraha_s.md`) covers 25 documents: 11 OK
 and 14 with a finding (D4: 7, D5: 3, C3: 3, A6: 1). All 14 findings are already in the raw text. Of the 25
-documents, 24 are unchanged by cleaning; the remaining document differs only by the removal of a
+documents, 24 are unchanged by cleaning; the remaining document (ID `5276e84c3e032a51`) differs only by the removal of a
 machine-translated HTML line-break tag. No damage from cleaning was found.
 
 ## 4. Language labels of script-sharing pairs
@@ -219,7 +219,7 @@ hi, mr, sa and bn shards (the same files, by sha256).
 |---|---|
 | Indic shards keep ZWJ and ZWNJ | **Yes** for the 18 shards: 0 documents with a joiner changed in kept text (section 1) |
 | (and the visarga, #566) | **Yes** for the 18 shards: 0 words with a visarga turned into `:` or deleted in kept text (section 1) |
-| Pass the reader audit | **Yes, with one fix**, for the 12 shards read: of 161 damage rows, 158 are in the raw text, and no joiner was lost in cleaning. The other 3 are two findings from cleaning (section 3): `DB-B4-004` (#734), fixed on main by #767, and `DB-C5-007`, 12 English list items removed from one Bengali document, not fixed. The Telugu `te-sangraha-s` reader audit (#809, #2177) adds a 13th shard; aggregate damage counts are pending source verification.|
+| Pass the reader audit | **Yes, with one fix**, for the 13 shards read: of 161 damage rows, 158 are in the raw text, and no joiner was lost in cleaning. The other 3 are two findings from cleaning (section 3): `DB-B4-004` (#734), fixed on main by #767, and `DB-C5-007`, 12 English list items removed from one Bengali document, not fixed. The Telugu te-sangraha-s reader audit (#809, #2177) is the 13th shard: its 14 findings are all in the raw text, and none is a damage row.|
 | Inside approved drop rates | No pack drops over 20%; highest 9.82% (`ind-hi-sangraha-s`); all packs 2.03% (section 2) |
 
-Not covered: Malayalam, Odia and two Tamil packs have no shard. 5 of the 18 shards have no reader file (section 3): : `hi-hplt`, `hi-indiccorp`, `hi-sangraha-v`, `hi-sangraha-s` and `kn-sangraha-s`. Gujarati was checked by code point only.
+Not covered: Malayalam, Odia and two Tamil packs have no shard. 5 of the 18 shards have no reader file (section 3): `hi-hplt`, `hi-indiccorp`, `hi-sangraha-v`, `hi-sangraha-s` and `kn-sangraha-s`. Gujarati was checked by code point only.
