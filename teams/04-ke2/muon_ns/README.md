@@ -58,20 +58,33 @@ not hash every later optimizer state.
 This is a two-layer synthetic training proxy with the stock TST loss, width
 4096, FFN width 192, batch four, 511 or 512 positions, bag size 16, seed 1234
 and the 1,287,967 real indic3 byte rows. Inputs and weights are synthetic.
-Native BF16 speed, production throughput and convergence remain unmeasured.
-A separate local CPU BF16 trial at width 128 differed from stock despite
-successful replay. The CPU run in the attached report passed. Keep CPU and
-native BF16 on stock. Recheck parity on each target backend.
+Native-BF16 full-step speed, production throughput and convergence remain
+unmeasured. A separate local CPU BF16 trial at width 128 differed from stock
+despite successful replay. The CPU run in the attached report passed. The
+normal callback keeps CPU and native BF16 on stock.
 
-### Native BF16 probe
+### Native-BF16 shape-level probe
 
-`native_bf16_probe.py` is a shape-level CUDA check for a GPU that reports native
-BF16 support. It calls the experimental block implementation directly while
-leaving `make_zeropower()`'s stock fallback unchanged. It compares the output
-and a first Muon parameter update against stock BF16, and records warmed median
-times plus raw samples for the three selected shapes. It needs no indic3 table,
-checkpoint, trainer, or Triton installation. It does not establish full-step
-training quality or justify changing the production dispatch.
+The standalone probe directly calls the symmetric-block implementation for
+three shapes on one CUDA GPU with native BF16 (compute capability 8.9), using
+PyTorch 2.14.1 and CUDA 13.0. It does not change the callback or trainer
+dispatch. Directions and first Muon parameter updates were bit-equal to stock
+BF16 for all three shapes, and the candidate repeated bit-equal. The 15 paired
+timing samples were faster for the block path on every shape, with non-
+overlapping sample ranges.
+
+| Batch × rows × columns | Stock median | Block median | Speedup | Direction/update |
+|---|---:|---:|---:|---|
+| 4 × 4096 × 4096 | 151.344 ms | 128.845 ms | 1.17× | bit-equal |
+| 4 × 2048 × 4096 | 33.259 ms | 29.792 ms | 1.12× | bit-equal |
+| 2 × 4096 × 2048 | 17.695 ms | 15.955 ms | 1.11× | bit-equal |
+
+These are isolated Newton-Schulz timings and a first-update parity check on one
+GPU, not a full Muon step or a main-run GPU result. The normal native-BF16
+callback still returns stock, so this probe does not demonstrate training-step
+speed or quality. The JSON with raw samples and the standalone runner are
+`native-bf16-muon-ns.json` and `native_bf16_probe.py`. The probe needs no
+indic3 table, checkpoint, trainer, or Triton installation.
 
 ```sh
 python teams/04-ke2/muon_ns/native_bf16_probe.py \
