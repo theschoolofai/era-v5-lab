@@ -240,7 +240,11 @@ def fold_kas_input(state: dict, width: int, chunk: int = 8192, dtype=None):
     inp = KASInput(rows, lengths, width, codec).double()
     inp.projection.weight.data.copy_(state['embedding.projection.weight'].double())
     with torch.no_grad():
-        return fill_rows(len(rows), width, dtype or torch.float32, lambda i, j: inp(torch.arange(i, j)), chunk)
+        lookup = inp.lookup()
+        return fill_rows(
+            len(rows), width, dtype or torch.float32,
+            lambda i, j: inp.forward_from_lookup(torch.arange(i, j), lookup), chunk,
+        )
 
 
 def fold_kas_head(state: dict, chunk: int = 8192, dtype=None):
