@@ -63,6 +63,22 @@ A separate local CPU BF16 trial at width 128 differed from stock despite
 successful replay. The CPU run in the attached report passed. Keep CPU and
 native BF16 on stock. Recheck parity on each target backend.
 
+### Native BF16 probe
+
+`native_bf16_probe.py` is a shape-level CUDA check for a GPU that reports native
+BF16 support. It calls the experimental block implementation directly while
+leaving `make_zeropower()`'s stock fallback unchanged. It compares the output
+and a first Muon parameter update against stock BF16, and records warmed median
+times plus raw samples for the three selected shapes. It needs no indic3 table,
+checkpoint, trainer, or Triton installation. It does not establish full-step
+training quality or justify changing the production dispatch.
+
+```sh
+python teams/04-ke2/muon_ns/native_bf16_probe.py \
+  --seed 1234 --warmup 15 --repeats 15 --muon-lr 0.006 \
+  --output native-bf16-muon-ns.json
+```
+
 ## Reproduction
 
 From the repository root with PyTorch 2.15.0, NumPy and pytest installed:
