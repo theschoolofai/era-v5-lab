@@ -1018,14 +1018,26 @@ def _prefetch_plans(lists, packs, split_bytes, footers, plans):
     lock = threading.Lock()
 
     def one(r):
-        _split_plan(r, split_bytes, footers, plans)
+        try:
+            _split_plan(r, split_bytes, footers, plans)
+        except (RuntimeError, OSError, urllib.error.URLError, http.client.HTTPException):
+            return r                      # a refused or rate-limited read: tried again below with fewer readers, never fatal here
         with lock:
             done[0] += 1
             if done[0] % 500 == 0:
                 _flush_disk_plans()
-    if len(todo) > 1:
-        with ThreadPoolExecutor(FOOTER_WORKERS) as ex:
-            list(ex.map(one, todo))
+        return None
+    workers = FOOTER_WORKERS
+    for round_ in range(5):
+        if len(todo) < 1:
+            break
+        with ThreadPoolExecutor(max(1, min(workers, len(todo)))) as ex:
+            todo = [r for r in ex.map(one, todo) if r is not None]
+        _flush_disk_plans()
+        if todo:                          # the Hub limits request rates: wait, then use a quarter of the readers
+            print(f"footer prefetch: {len(todo)} files not read yet, retrying with {max(1, workers // 4)} readers", file=sys.stderr)
+            time.sleep(min(60, 15 * (round_ + 1)))
+            workers = max(1, workers // 4)
 
 
 def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0, lists=None):
