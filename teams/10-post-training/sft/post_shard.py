@@ -37,6 +37,15 @@ IGNORE = -100
 ROLES = ("sft", "rl_prompt", "dpo_chosen", "dpo_rejected")
 MANIFEST_VERSION = 1
 
+# Team 1's manifest (`shards/shard_format_v1.md`), which TSAI's `adapters/run_checks.py` (SHARD-01, SHARD-03, DATA-06) and the shard readers look for.
+# The manifest carries it next to the fields of this module, so a reader of either layout finds what it needs.
+BASE_SCHEMA = "shard-v1"
+BASE_FORMAT, BASE_TOKEN_DTYPE = "brahmic_u32_v2+doc_index", "uint32"      # the `.bin` of Team 1's check_shard.py: the same header and uint32 payload
+SPLITS = ("train", "validation")                                           # test and benchmark data are never sharded (Team 1's eval firewall)
+PROVENANCE = ("native", "translated")                                      # `translation_provenance`
+DESCRIPTION_KEYS = ("pack_id", "dataset_version", "language", "script", "domain", "capability_lane", "split", "programming_language",
+                    "translation_provenance")
+
 
 class ShardError(ValueError):
     pass
@@ -126,16 +135,71 @@ def check_document(doc: dict, role: str, vocab_size: int, allowed_special: set[i
     return None
 
 
+def _base_fields(out_dir: Path, shard_id: str, m: dict) -> dict:
+    """The fields of Team 1's manifest that follow from the files themselves: the `.bin` is the payload (its hash is the whole file's, header
+    included, as `check_shard.py` and run_checks SHARD-01 read it), the `.idx.npy` is the index, and the counts and the EOS are this shard's own."""
+    return {"schema_version": BASE_SCHEMA, "format": BASE_FORMAT, "token_dtype": BASE_TOKEN_DTYPE,
+            "payload_uri": f"{shard_id}.bin", "payload_sha256": m["bin_sha256"], "payload_bytes": (out_dir / f"{shard_id}.bin").stat().st_size,
+            "index_uri": f"{shard_id}.idx.npy", "index_sha256": m["idx_sha256"],
+            "doc_count": m["documents"], "eos_token_id": m["eos_id"]}
+
+
+def _check_base_fields(shard_id: str, m: dict, out_dir: Path) -> None:
+    """A manifest that carries Team 1's fields (`schema_version`) must agree with its own fields and with the files: the same hashes, the byte
+    size of the `.bin` (1,024 + 4 per token), the document and token counts and the EOS. One that does not carry them (a shard written before
+    this check) is read as before."""
+    if "schema_version" not in m:
+        return
+    if m["schema_version"] != BASE_SCHEMA:
+        raise ShardError(f"{shard_id}: schema_version is {m['schema_version']!r}, not {BASE_SCHEMA!r}")
+    want = {"format": BASE_FORMAT, "token_dtype": BASE_TOKEN_DTYPE, "payload_uri": f"{shard_id}.bin", "index_uri": f"{shard_id}.idx.npy",
+            "payload_sha256": m.get("bin_sha256"), "index_sha256": m.get("idx_sha256"), "doc_count": m.get("documents"),
+            "eos_token_id": m.get("eos_id"), "payload_bytes": HEADER_BYTES + 4 * m.get("token_count", -1)}
+    for key, value in want.items():
+        if m.get(key) != value:
+            raise ShardError(f"{shard_id}: manifest {key} is {m.get(key)!r}, the shard's own fields say {value!r}")
+    size = (out_dir / f"{shard_id}.bin").stat().st_size
+    if size != m["payload_bytes"]:
+        raise ShardError(f"{shard_id}.bin is {size} bytes, the manifest says payload_bytes {m['payload_bytes']}")
+    missing = [k for k in DESCRIPTION_KEYS if k not in m]
+    if missing:
+        raise ShardError(f"{shard_id}: manifest lacks the descriptive fields {missing} (a field that is not known is None, not absent)")
+
+
+def shard_description(description: dict | None) -> dict:
+    """The nine descriptive fields of Team 1's manifest, from what the caller states: every key of `DESCRIPTION_KEYS` is present, `None` when the
+    caller gave nothing (a value this module cannot know is never invented). A key that is not one of the nine, a value that is not a non-empty
+    string, a `split` outside `train` and `validation`, or a `translation_provenance` outside `native` and `translated` raises ShardError."""
+    description = {} if description is None else dict(description)
+    unknown = sorted(set(description) - set(DESCRIPTION_KEYS))
+    if unknown:
+        raise ShardError(f"unknown description keys {unknown}; the keys are {list(DESCRIPTION_KEYS)}")
+    out = {}
+    for key in DESCRIPTION_KEYS:
+        value = description.get(key)
+        if value is not None and (not isinstance(value, str) or not value.strip()):
+            raise ShardError(f"description {key} must be a non-empty string or None, not {value!r}")
+        out[key] = value
+    if out["split"] is not None and out["split"] not in SPLITS:
+        raise ShardError(f"description split {out['split']!r} is not one of {SPLITS}")
+    if out["translation_provenance"] is not None and out["translation_provenance"] not in PROVENANCE:
+        raise ShardError(f"description translation_provenance {out['translation_provenance']!r} is not one of {PROVENANCE}")
+    return out
+
+
 def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, tokenizer_sha256: str, vocab_size: int, eos_id: int,
                 allowed_special_ids: Sequence[int], special_ids: Sequence[int], dictionary_sha256: str | None = None,
-                encoder_sha256: str | None = None, record_schema: str = "sft-record-v1", max_tokens: int = 1 << 26) -> dict:
+                encoder_sha256: str | None = None, record_schema: str = "sft-record-v1", max_tokens: int = 1 << 26,
+                description: dict | None = None) -> dict:
     """Write one shard. Returns the manifest. Documents that cannot be written are listed with a reason (`left_out`), never dropped silently:
     `records_in == documents + len(left_out)` is checked before anything is renamed into place, and the finished shard is re-read and compared with the source rows (`check_shard`) before this returns; a shard that fails is removed. Each `left_out` entry carries the source row's `index`. `special_ids` is every special id of the dictionary; the ones not in `allowed_special_ids` may not occur in a document. A document gets one terminal EOS (the
-    record's own when its last id is the EOS, else appended with mask 0); the first token of every document has mask bit 0."""
+    record's own when its last id is the EOS, else appended with mask 0); the first token of every document has mask bit 0.
+    `description` states the descriptive fields of Team 1's manifest (`shard_description`); a field it does not state is `None`."""
     import pyarrow as pa
     import pyarrow.parquet as pq
     if role not in ROLES:
         raise ShardError(f"role {role!r} is not one of {ROLES}")
+    described = shard_description(description)             # refused before any file is written
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     allowed, specials = set(allowed_special_ids), set(special_ids) | set(allowed_special_ids) | {eos_id}
@@ -213,6 +277,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
         "idx_sha256": sha256_file(out_dir / f"{shard_id}.idx.npy"),
         "docs_sha256": sha256_file(out_dir / f"{shard_id}.docs.parquet"),
     }
+    manifest.update(_base_fields(out_dir, shard_id, manifest), **described)
     _write_atomic(out_dir / f"{shard_id}.json", (json.dumps(manifest, indent=1, sort_keys=True) + "\n").encode("utf-8"))
     try:                                            # spec section 6.5: the parity re-read is always on; a shard that fails it is not left behind
         check_shard(out_dir, shard_id, docs, expect_tokenizer_sha256=tokenizer_sha256, expect_dictionary_sha256=dictionary_sha256,
@@ -263,6 +328,7 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
         path = out_dir / f"{shard_id}.{name}"
         if not path.is_file() or sha256_file(path) != manifest[key]:
             raise ShardError(f"{shard_id}.{name} is missing or does not match the manifest")
+    _check_base_fields(shard_id, manifest, out_dir)
     bin_head = np.fromfile(out_dir / f"{shard_id}.bin", dtype="<i4", count=256)
     mask_raw = (out_dir / f"{shard_id}.mask").read_bytes()
     mask_head = np.frombuffer(mask_raw[:HEADER_BYTES], dtype="<i4")
