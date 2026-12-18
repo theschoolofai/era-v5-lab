@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+from itertools import chain
 from pathlib import Path
 from typing import Iterator, Sequence
 
@@ -106,14 +107,18 @@ def check_document(doc: dict, role: str, vocab_size: int, allowed_special: set[i
     ids, mask = doc.get("input_ids"), doc.get("loss_mask")
     if not isinstance(ids, (list, tuple)) or not isinstance(mask, (list, tuple)) or len(ids) != len(mask) or len(ids) == 0:
         return "bad_record"
-    if any(not isinstance(x, int) or isinstance(x, bool) or not 0 <= x < vocab_size for x in ids):
-        return "id_out_of_range"
-    if any(m not in (0, 1) or isinstance(m, bool) for m in mask):
-        return "bad_record"
+    # The first check of the ids and of the mask runs at C speed (`map`, `set`, `min`, `max`) and can only say "fine": every element exactly an
+    # `int` (so no bool, no subclass) in range. Anything else goes to the element-by-element test below, which decides.
+    if not (set(map(type, ids)) == {int} and min(ids) >= 0 and max(ids) < vocab_size):
+        if any(not isinstance(x, int) or isinstance(x, bool) or not 0 <= x < vocab_size for x in ids):
+            return "id_out_of_range"
+    if not (set(map(type, mask)) == {int} and min(mask) >= 0 and max(mask) <= 1):
+        if any(m not in (0, 1) or isinstance(m, bool) for m in mask):
+            return "bad_record"
     body = ids[:-1] if ids[-1] == eos_id else ids
-    if any(x in special_ids and x not in allowed_special for x in body):
+    if not special_ids.isdisjoint(body) and special_ids.intersection(body) - allowed_special:     # the ids of the body that are special and not allowed
         return "disallowed_special_id"
-    if any(x == eos_id for x in body):
+    if eos_id in body:
         return "eos_inside"
     targets = sum(mask[1:])                         # the writer clears bit 0 (nothing precedes the first token), so a target at token 0 is not one
     if role == "sft" and targets == 0:
@@ -228,8 +233,8 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
         raise ShardError("records in do not equal documents written plus left out")
     if not kept:
         raise ShardError("no document to write")
-    tokens = np.fromiter((x for k in kept for x in k["ids"]), dtype="<u4", count=total)
-    mask_all = np.fromiter((m for k in kept for m in k["mask"]), dtype=np.uint8, count=total)
+    tokens = np.fromiter(chain.from_iterable(k["ids"] for k in kept), dtype="<u4", count=total)
+    mask_all = np.fromiter(chain.from_iterable(k["mask"] for k in kept), dtype=np.uint8, count=total)
     starts = np.zeros(len(kept) + 1, dtype=np.int64)
     np.cumsum([len(k["ids"]) for k in kept], out=starts[1:])
     payload = tokens.tobytes()
