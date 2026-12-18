@@ -99,6 +99,45 @@ def completion_length_stats(rollouts: list[Rollout], max_new: int, eos_id=None) 
     return {"n": int(lens.numel()), "mean_tokens": mean, "median_tokens": med, "p95_tokens": p95, "at_cap_share": cap}
 
 
+def completion_end_counts(rollouts: list[Rollout], max_new: int, eos_id=None) -> dict:
+    """How the completions of these rollouts ended (#2295: serving stops on either of Team 5's two stop ids, RL keeps both, and Team 10 reports how
+    often each one ends a rollout). Over every row of every rollout: `n` rows; `stop:<id>` for each declared stop id, the rows whose last real token is
+    that id (every declared id is a key, 0 when none ended on it); `length`, the rows that used all `max_new` tokens without a stop id; `other`, any
+    row that ended some other way (a context-limit cut, a backend that stopped it, an empty completion). n is the sum of all the others. A stop id on the
+    last slot is a stop, not length: the same rule as `completion_length_stats`. One host transfer."""
+    stops = stop_set(eos_id)
+    keys = {f"stop:{s}": 0 for s in stops}
+    if not rollouts:
+        return {"n": 0, **keys, "length": 0, "other": 0}
+    cm = torch.cat([r.cmask for r in rollouts]).bool()
+    comp = torch.cat([r.seq[:, r.seq.shape[1] - r.cmask.shape[1]:] for r in rollouts])
+    lens = cm.sum(1)
+    real = lens > 0
+    last = comp.gather(1, (lens.clamp_min(1) - 1)[:, None]).squeeze(1)
+    ended = torch.zeros_like(real)
+    per_stop = []
+    for s in dict.fromkeys(stops):
+        hit = real & (last == s)
+        per_stop.append(hit)
+        ended = ended | hit
+    length = real & ~ended & (lens == max_new)
+    got = torch.stack([*per_stop, ended, length]).sum(1).tolist()
+    counts = dict(zip(keys, got[:len(per_stop)]))
+    n_ended, n_length = got[len(per_stop)], got[len(per_stop) + 1]
+    n = int(lens.numel())
+    return {"n": n, **counts, "length": n_length, "other": n - n_ended - n_length}
+
+
+def total_completion_ends(per_step: list[dict]) -> dict:
+    """The per-step counts of `completion_end_counts` added up over a run, and each ending's share of the rows (`share`, 6 decimals)."""
+    total: dict = {}
+    for counts in per_step:
+        for key, value in counts.items():
+            total[key] = total.get(key, 0) + int(value)
+    n = total.get("n", 0)
+    return {**total, "share": {k: round(v / n, 6) for k, v in total.items() if k != "n"} if n else {}}
+
+
 class PolicySampler:
     """One generate call per prompt (works for every model kind)."""
 
