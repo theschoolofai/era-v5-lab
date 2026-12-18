@@ -23,11 +23,11 @@ Tools: `teams/09-evaluation/decontam/canary_scan.py` and `decontam_check.py` at 
 
 ```bash
 cd teams/09-evaluation/decontam
-python canary_scan.py <tok-sample>/v0-clean > canary_v0-clean.jsonl    # whole folder; exit 0
-python canary_scan.py <tok-sample>/v0       > canary_v0.jsonl
+python canary_scan.py <tok-sample>/v0-clean --fingerprints teams/09-evaluation/fingerprints/v2 > canary_v0-clean.jsonl    # whole folder; exit 0
+python canary_scan.py <tok-sample>/v0 --fingerprints teams/09-evaluation/fingerprints/v2 > canary_v0.jsonl
 # full set: no --benchmarks, no --tags, no --exclude; one call per parquet file (86 per sample)
 for f in $(find <tok-sample>/v0-clean/{train,heldout} -name '*.parquet'); do
-  python decontam_check.py "$f" > "<out>/$(echo $f | tr / _).jsonl" 2> "<out>/$(echo $f | tr / _).log"
+  python decontam_check.py "$f" --fingerprints ../fingerprints/v2 > "<out>/$(echo $f | tr / _).jsonl" 2> "<out>/$(echo $f | tr / _).log"
 done
 ```
 
