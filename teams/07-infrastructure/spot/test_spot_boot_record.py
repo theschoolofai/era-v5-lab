@@ -48,9 +48,14 @@ def boot(tmp_path, trainer_exit: int, fail_uploads: int):
     subprocess.run(git + ["commit", "-q", "-m", "code"], check=True)
     sha = subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
 
-    cfg = {"V5_RUN_ID": "run", "V5_REMOTE_ROOT": "s3://bucket/ckpt", "V5_CODE_URL": f"file://{repo}",
-           "V5_CODE_SHA": sha, "V5_CODE_DIR": str(tmp_path / "node" / "code"), "V5_IMAGE": "",
-           "V5_STOP_DEADLINE_S": "5"}
+    # Start from the launcher's own defaults, so a setting added to DEFAULTS later (#2178's
+    # V5_FINAL_CHECKPOINT_TIMEOUT_S) reaches render_user_data here too; then set what this test needs.
+    # The pins have no default (#1824 requires them), so the test gives stand-ins with the release prefixes.
+    cfg = dict(sl.DEFAULTS)
+    cfg.update({"V5_RUN_ID": "run", "V5_REMOTE_ROOT": "s3://bucket/ckpt", "V5_CODE_URL": f"file://{repo}",
+                "V5_CODE_SHA": sha, "V5_CODE_DIR": str(tmp_path / "node" / "code"), "V5_IMAGE": "",
+                "V5_STOP_DEADLINE_S": "5", "V5_PRODUCTION": "1",
+                "TOKENIZER_SHA": "e6b93a93" + "0" * 56, "DICTIONARY_SHA": "12940dda" + "0" * 56})
     plan = {"train_cmd": f"exit {trainer_exit}", "mode": "resume", "start_args": "--resume-committed"}
     text = sl.render_user_data(cfg, plan)
     text = text.replace("sleep $((try * 10))", ":").replace("sleep $((up * 5))", ":")   # no waiting in tests
