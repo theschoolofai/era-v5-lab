@@ -1136,6 +1136,41 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.sleeps, [])
 
 
+class HashInPath(unittest.TestCase):
+    """#2306: CommitPackFT has the folders data/c# and data/f#. A '#' in a source-list url is part of the path, but urllib cut the url there
+    and asked for data/c, a 404. The test server keys its files by the raw request path, so the file stored at /data/c%23/data.jsonl is
+    found only when the request sends the '#' as %23."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hub = Hub()
+        self.data = blob(50_000)
+        self.hub.add("/data/c%23/data.jsonl", self.data)
+        self.url = self.hub.base + "/data/c#/data.jsonl"
+
+    def tearDown(self):
+        self.hub.close()
+        shutil.rmtree(self.tmp)
+
+    def test_request_url_sends_a_hash_as_pct23_and_leaves_other_urls_alone(self):
+        self.assertEqual(sv.request_url("https://h/d/resolve/r/data/f#/data.jsonl"), "https://h/d/resolve/r/data/f%23/data.jsonl")
+        for u in ("https://h/d/resolve/r/data/go/data.jsonl", "https://h/d/resolve/r/data/c%23/data.jsonl"):
+            self.assertEqual(sv.request_url(u), u)
+
+    def test_a_file_whose_path_holds_a_hash_downloads(self):
+        dest = self.tmp / "raw" / "data.jsonl"
+        sv.fetch_resumable(self.url, dest, len(self.data), sleep=lambda s: None)
+        self.assertEqual(dest.read_bytes(), self.data)
+        plain = self.tmp / "plain.jsonl"
+        sv.fetch(self.url, plain)
+        self.assertEqual(plain.read_bytes(), self.data)
+
+    def test_a_byte_range_of_a_file_whose_path_holds_a_hash_reads(self):
+        with sv.RangeFile(self.url, len(self.data)) as f:
+            f.seek(1000)
+            self.assertEqual(f.read(500), self.data[1000:1500])
+
+
 class SubPartDownload(unittest.TestCase):
     """Rehearsal finding 8 (#1979): a sub-part read every 1 MiB block with its own Range request, about 1 MB/s on the Hub. Its row groups are now
     one span of the file, fetched with one resumable Range request; only the footer is read in small requests."""
