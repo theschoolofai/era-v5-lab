@@ -177,7 +177,6 @@ def forward_cached(lm, ids: torch.Tensor, caches: list[dict], start: int) -> tor
     return lm.norm(x)
 
 
-@no_grad()
 def max_gap(a: torch.Tensor, b: torch.Tensor) -> float:
     """Max |a - b| of two logit tensors. Two equal infinite logits are no gap: Team 5's KAS head gives a repeated id the logit -inf (#2055), and
     -inf - -inf is nan, which would fail a correct reload or decode. A nan that is not two equal infinities stays a nan, and so does an
@@ -185,6 +184,7 @@ def max_gap(a: torch.Tensor, b: torch.Tensor) -> float:
     return float(torch.where(a == b, torch.zeros_like(a), (a - b).abs()).max())
 
 
+@no_grad()
 def parity(lm, ids: torch.Tensor, split: int) -> float:
     """Max |logit difference| between Team 5's full forward and prefill(ids[:, :split]) + one-token steps."""
     check_supported(lm)

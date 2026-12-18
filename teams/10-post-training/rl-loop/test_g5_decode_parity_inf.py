@@ -96,3 +96,22 @@ def test_without_repeated_ids_the_gap_is_the_old_max_abs_difference():
     for t in range(9, 24):
         outs.append(lm.head(g5_decode.forward_cached(lm, ids[:, t:t + 1], caches, t)).float())
     assert g5_decode.parity(lm, ids, split=9) == float((torch.cat(outs, 1) - full).abs().max())
+
+
+def test_both_parity_checks_run_with_autograd_off_and_keep_no_graph():
+    """`parity` and `parity_many` are decorated with no_grad: every forward of a check must run with autograd off, so a full-size model does not keep
+    the activations of a whole sequence. (`max_gap` was once inserted between the decorator and `def parity`, which left `parity` with autograd on.)"""
+    lm = _with_repeated_ids(809)
+    for p in lm.parameters():
+        p.requires_grad_(True)                      # a model being trained: the checks must still not build a graph
+    seen = []
+    lm.head.register_forward_hook(lambda module, args, out: seen.append((torch.is_grad_enabled(), out.requires_grad)))
+    ids = torch.randint(0, V, (2, 24))
+    seen.clear()
+    g5_decode.parity(lm, ids, split=9)
+    assert seen and all(state == (False, False) for state in seen), seen
+    seen.clear()
+    g5_decode.parity_many(lm, [ids[0, :18].tolist(), ids[1, :11].tolist()], steps=6)
+    assert seen and all(state == (False, False) for state in seen), seen
+    assert hasattr(g5_decode.parity, "__wrapped__") and hasattr(g5_decode.parity_many, "__wrapped__")
+    assert torch.is_grad_enabled(), "a check must give autograd back to its caller"
