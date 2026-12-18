@@ -98,3 +98,39 @@ def test_an_error_in_the_deepspeed_route_leaves_nothing_in_the_temp_dir(saved, t
         export_safetensors(run_url(saved.remote, "x"), lambda: TinyLM(SEED), make_probe_fn(SEED), str(tmp_path / "z.safetensors"))
     assert seen["copied"], "the commit was not copied before export_ds ran"
     assert left_in(temp_dir) == []
+
+
+# ---- a real DeepSpeed checkpoint (2 ranks, ZeRO stage 1). DeepSpeed builds a C++ op on first use, which needs ninja on PATH.
+
+def _deepspeed_runs():
+    from test_ckpt import HAVE_DS, MAX_WORLD
+    if not HAVE_DS or MAX_WORLD < 2:
+        return False
+    from torch.utils.cpp_extension import is_ninja_available
+    return is_ninja_available()
+
+
+needs_real_ds = pytest.mark.skipif(not _deepspeed_runs(), reason="needs deepspeed, 2 ranks and ninja on PATH")
+
+
+@pytest.fixture(scope="module")
+def saved_ds(tmp_path_factory):
+    from test_ckpt import DS_ENV
+    env = Env(tmp_path_factory.mktemp("ds_store"))
+    env.run("--run-id", "dx", "--steps", 6, world=2, check=0, env_extra=dict(DS_ENV, V5_ZERO_STAGE="1"))
+    return env
+
+
+@needs_real_ds
+def test_a_real_deepspeed_export_leaves_nothing_in_the_temp_dir(saved_ds, temp_dir, tmp_path):
+    r = export_safetensors(run_url(saved_ds.remote, "dx"), lambda: TinyLM(SEED), make_probe_fn(SEED), str(tmp_path / "dx.safetensors"))
+    assert r["backend"] == "deepspeed" and r["step"] == 6
+    assert left_in(temp_dir) == []
+
+
+@needs_real_ds
+def test_a_real_deepspeed_export_that_fails_leaves_nothing_in_the_temp_dir(saved_ds, temp_dir, tmp_path):
+    """The weights are rebuilt by zero_to_fp32, then loaded into a model that does not match: export_ds itself fails."""
+    with pytest.raises(Exception):
+        export_safetensors(run_url(saved_ds.remote, "dx"), lambda: torch.nn.Linear(2, 2), make_probe_fn(SEED), str(tmp_path / "dy.safetensors"))
+    assert left_in(temp_dir) == []
