@@ -196,7 +196,7 @@ def test_v2_ld006_the_final_dictionary_byte_table_mapping_is_resolved_not_string
     assert got == str(tmp_path / "c" / "bytes.npz")
 
 
-def test_weights_default_to_the_configs_file_and_take_a_name(tmp_path, capsys):
+def test_weights_default_to_the_configs_file_and_take_a_name(tmp_path, capsys, monkeypatch):
     """--weights left out: the config's own weights file, made absolute. A name (equal, skewed, stage1) is that file
     in configs/mixture. A config with no weights file and no --weights is refused."""
     import types
@@ -218,6 +218,8 @@ def test_weights_default_to_the_configs_file_and_take_a_name(tmp_path, capsys):
         return yaml.safe_load(cli.build_config(a, work).read_text())["weights"]["file"]
 
     stage1 = cli.CONFIGS / "stage1_placeholder.yaml"
+    for var in ("G6_BYTE_TABLE_DIR", "G6_DICTIONARY_DIR", "G6_INDEX_CACHE_DIR"):   # the config's archive paths: only
+        monkeypatch.setenv(var, str(tmp_path / var))                               # resolved here, never read
     named = yaml.safe_load(stage1.read_text())["weights"]["file"]
     assert resolved(stage1, None) == str((cli.CONFIGS / named).resolve())
     for name in ("equal", "skewed", "stage1"):
