@@ -33,8 +33,9 @@ python teams/01-data-a/dedup/minhash_native.py check                     # loads
 ```
 
 Every process of the run (clean-job workers, `minhash_overlap.py` workers) reads the two variables and loads the kernel
-once, which takes about 200 ms (mostly the NumPy side of the known-answer test) and writes a private 313 KiB copy of the
-library to a temporary folder that is removed at exit; each process prints one line to stderr when it has loaded it. The sha256 belongs to the build (another `rustc` gives other bytes):
+once: 130 to 200 ms in a fresh process, most of it NumPy's first import of its random module for the known-answer test.
+The library is copied to a private temporary folder (306 KiB) and the copy is deleted as soon as it is loaded (on Windows,
+where a loaded file cannot be deleted, at exit). Each process prints one line to stderr when it has loaded it. The sha256 belongs to the build (another `rustc` gives other bytes):
 pin the one that is used. A run that needs the same library everywhere builds it once and copies it.
 
 ## What it refuses (an error, never a quiet fallback to NumPy)
