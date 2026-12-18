@@ -3,6 +3,8 @@
 
     python post_shard_cut.py --records set_a.jsonl --records set_b.jsonl.gz --out shards/ \\
         --dictionary-sha256 HEX --encoder-sha256 HEX (--tokenizer-sha256 HEX | --dictionary DIR) [--max-tokens N] [--name post]
+        [--pack-id T --dataset-version T --language T --script T --domain T --capability-lane T --split train|validation
+         --programming-language T --translation-provenance native|translated]   (Team 1's manifest fields; none given means null)
 
 The records are what `sft/convert.py` writes on the native route. Every record is checked with `native_codec.validate_record` against the two
 pins you give (the dictionary and the encoder digests); the records' own provenance is never trusted for them. A record from another
@@ -120,9 +122,15 @@ def _staging_folder(out_dir: Path, name: str) -> Path:
 
 
 def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: str, encoder_sha256: str, name: str = "post",
-                max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft", dictionary_dir=None) -> dict:
+                max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft", dictionary_dir=None, description: dict | None = None) -> dict:
     """Write the shards and `release.manifest`; returns the release dict. `records` are paths (.jsonl or .jsonl.gz).
-    The cut is staged in `<out_dir>.tmp` and renamed to `out_dir` at the end. `dictionary_dir`, when given, is where the marker ids are checked."""
+    The cut is staged in `<out_dir>.tmp` and renamed to `out_dir` at the end. `dictionary_dir`, when given, is where the marker ids are checked.
+    `description` states the descriptive fields of Team 1's manifest (`post_shard.shard_description`) for every shard of the cut and for the release;
+    a field not stated is `None`, and a malformed one stops the run before any file is made."""
+    try:
+        described = ps.shard_description(description)
+    except ps.ShardError as exc:
+        raise CutError(str(exc)) from None
     if role != "sft":
         raise CutError(f"role {role!r}: only the `sft` role is cut from sft-record-v1 records")
     if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens <= 0:
@@ -162,7 +170,7 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
                 manifest = ps.write_shard(stage, f"{name}-{n:06d}", buffer, role=role, tokenizer_sha256=tokenizer_sha256, vocab_size=info["vocab_size"],
                                           eos_id=info["markers"][EOS_NAME], allowed_special_ids=[info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)],
                                           special_ids=sorted(set(info["markers"].values())), dictionary_sha256=dictionary_sha256, encoder_sha256=encoder_sha256,
-                                          max_tokens=max_tokens)
+                                          max_tokens=max_tokens, description=described)
             except ps.ShardError as exc:
                 if str(exc) != NO_DOCUMENT:
                     raise CutError(f"{name}-{n:06d}: {exc}") from None
@@ -234,7 +242,7 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
             raise CutError(f"counts do not reconcile: {records_in} records in, {documents} written, {len(left_out)} left out")
         release = {"release_version": 1, "role": role, "record_schema": "sft-record-v1",
                    "pins": {**pins, "tokenizer_sha256": tokenizer_sha256}, "vocab_size": info["vocab_size"], "eos_id": info["markers"][EOS_NAME],
-                   "allowed_special_ids": sorted(info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)), "max_tokens": max_tokens,
+                   "allowed_special_ids": sorted(info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)), "max_tokens": max_tokens, "description": described,
                    "inputs": inputs, "records_in": records_in, "documents": documents, "tokens": sum(s["token_count"] for s in shards),
                    "trained_tokens": sum(s["trained_tokens"] for s in shards), "left_out_by_reason": dict(sorted(reasons.items())),
                    "left_out": left_out, "shards": shards}
@@ -261,14 +269,19 @@ def main(argv=None) -> int:
     group.add_argument("--dictionary", help="the dictionary folder: the sha256 of its tokenizer_p1536.json is used")
     ap.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS, help="tokens per shard (default %(default)s)")
     ap.add_argument("--name", default="post", help="shard name prefix (default %(default)s)")
+    for key in ps.DESCRIPTION_KEYS:        # Team 1's descriptive manifest fields; none given means null, never a guess (see sft/README.md)
+        ap.add_argument("--" + key.replace("_", "-"), dest="desc_" + key, default=None, metavar="TEXT",
+                        help=f"manifest field {key} for every shard of the cut (default: null)")
     args = ap.parse_args(argv)
+    description = {key: getattr(args, "desc_" + key) for key in ps.DESCRIPTION_KEYS if getattr(args, "desc_" + key) is not None}
     if args.dictionary:
         tok = Path(args.dictionary) / "tokenizer_p1536.json"
         if not tok.is_file():
             raise CutError(f"{tok}: no such file")
         args.tokenizer_sha256 = ps.sha256_file(tok)
     release = cut_records(args.records, args.out, tokenizer_sha256=args.tokenizer_sha256, dictionary_sha256=args.dictionary_sha256,
-                          encoder_sha256=args.encoder_sha256, name=args.name, max_tokens=args.max_tokens, dictionary_dir=args.dictionary)
+                          encoder_sha256=args.encoder_sha256, name=args.name, max_tokens=args.max_tokens, dictionary_dir=args.dictionary,
+                          description=description)
     print(json.dumps({k: release[k] for k in ("records_in", "documents", "tokens", "trained_tokens", "left_out_by_reason")} | {"shards": len(release["shards"])}))
     return 0
 
