@@ -6,6 +6,8 @@ same job outputs). The tests build the kernel with rustc and skip when it is not
   python3 -B -m pytest teams/01-data-a/dedup/tests/test_minhash_native.py -q
 """
 import hashlib
+import json
+import re
 import shutil
 import sys
 import tempfile
@@ -484,6 +486,40 @@ def test_the_benchmark_runs_both_modes_and_leaves_no_kernel_behind(built, capsys
     bench.main(args + ["--part-signer"])
     assert "PartSigner.add" in capsys.readouterr().out
     assert "kernel" not in mh._NATIVE
+
+
+@needs_rustc
+@pytest.mark.parametrize("extra", [[], ["--part-signer"]], ids=["signature", "part-signer"])
+def test_the_benchmark_reports_the_peak_rss_of_each_mode_run_alone(built, capsys, extra):
+    """--rss runs numpy and the kernel each in a fresh process and prints the RSS when the work starts and its peak."""
+    sys.path.insert(0, str(DEDUP / "minhash_kernel"))
+    import bench
+    bench.main(["--lib", str(built[0]), "--sha256", built[1], "--docs", "3", "--words", "300", "--repeat", "1", "--rss"] + extra)
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith(("  numpy ", "  kernel "))]
+    assert len(lines) == 2 and lines[0].startswith("  numpy") and lines[1].startswith("  kernel")
+    for line in lines:
+        before, peak = (float(x) for x in re.search(r"before the work ([\d.]+) MB\s+peak ([\d.]+) MB", line).groups())
+        assert 0 < before <= peak
+
+
+@needs_rustc
+def test_one_benchmark_mode_prints_one_json_line_and_the_peak_never_falls_below_the_start(built, capsys):
+    sys.path.insert(0, str(DEDUP / "minhash_kernel"))
+    import bench
+    for mode in ("numpy", "kernel"):
+        bench.main(["--lib", str(built[0]), "--sha256", built[1], "--docs", "2", "--words", "200", "--repeat", "1", "--mode", mode])
+        row = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+        assert row["mode"] == mode and row["seconds"] > 0 and 0 < row["rss_before_mb"] <= row["rss_peak_mb"]
+
+
+def test_the_peak_can_be_restarted_where_the_system_allows_it_and_reads_a_positive_number_everywhere():
+    sys.path.insert(0, str(DEDUP / "minhash_kernel"))
+    import bench
+    assert bench.peak_rss_mb() > 0
+    if bench.reset_peak():
+        block = np.ones(32 * 1024 * 1024 // 8, dtype=np.uint64)   # 32 MB touched
+        assert bench.peak_rss_mb() >= 30
+        del block
 
 
 @needs_rustc
