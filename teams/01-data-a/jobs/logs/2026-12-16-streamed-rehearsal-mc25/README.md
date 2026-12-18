@@ -60,6 +60,16 @@ P4 (one `code-*` part) was not run: `bigcode/starcoderdata` is gated.
    check these shards with Team 9's shard contract and Team 6's `read_shards` instead. Agreed in review: the auditor will recognise
    held-out shards by `heldout_input_sha256` in their manifest, in a PR of its own.
 
+   **Update, 18 Dec 2026** (the record above is the 16 Dec run, unchanged). That PR is #2227. On 17 Dec, a follow-up audit
+   ran on `rh-mc25` at `80de1a15`, which includes #2227, and passed. `check_dictionary_shard.py` exits 0 on all three
+   held-out sets, each with 42 PASS, 0 FAIL, 0 NOT CHECKED:
+   - the real `heldout_v1` shards from the 16 Dec run, unchanged;
+   - the 10-line test set from the same run, which gave the `KeyError` above;
+   - `heldout_v1` written again on `80de1a15`: 1,059 documents, 373,938 tokens, as on 16 Dec.
+
+   Evidence: `evidence/2026-12-17/`; results also in
+   [this PR's comment of 17 Dec](https://github.com/theschoolofai/era-v5-lab/pull/2216#issuecomment-7800749097).
+
 ## Limits
 
 - Small scale: 15 parts on one machine with a local store. No S3 upload or read-back, and MinHash off.
@@ -79,3 +89,4 @@ Ids, counts, hashes and logs only; no document text. The machine's home folder i
 | `same_as_13dec.csv` | 5: sha256 of P1's and P2's token and index files, this run and 13 Dec |
 | `p1/`, `p3/` | `run.txt` (`run_second_pack.sh`), `ke2-w1.log` (the worker), `finish.txt` (12) |
 | `p2/` | the two workers' logs, worker 2's log from before the stop (worker 1 had written nothing yet), `part_invariants.csv`, `finish.txt` (12) |
+| `2026-12-17/` | the follow-up held-out audit (finding 1, update of 18 Dec): `00-head.txt` (the commit), `14-old-shards.txt` (the 16 Dec real and test shards), `14-heldout-v1.txt` (`heldout_v1` written again and audited) |
