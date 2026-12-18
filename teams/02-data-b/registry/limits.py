@@ -85,3 +85,49 @@ def cut_rows(rows, registry_csv, pilot_ledger=None):
         report[r["pack_id"]]["files"] += 1
         report[r["pack_id"]]["bytes"] += int(r["bytes"])
     return kept, report
+
+
+def materialize_rows(rows, caps_csv, max_overshoot_fraction=0.25):
+    """ROOT-001: a finite, deterministic file selection per pack, from the caps file. The caps file states, per pack, its supply and its cap in the same planning unit
+    (billions of p1536 tokens). The fraction of the pack that may be materialized is min(1, cap_tokens_b / supply_tokens_b). Files are taken in list order until their
+    stored bytes reach that fraction of the pack's stored bytes; the file that crosses the limit is kept whole (the unit of selection is a file; overshoot is at most
+    its size, and it is recorded). A pack whose cap is positive but whose supply is missing or zero cannot be bounded and is refused. The sum of overshoots over all
+    packs may not pass `max_overshoot_fraction` of the sum of limits (an impossible minimum unit is refused, not admitted).
+    Returns (kept rows, report {pack: {...}}). The report goes into the sealed admission manifest."""
+    lanes = {r["pack_id"]: r for r in csv.DictReader(open(caps_csv, encoding="utf-8", newline=""))}
+    packs = list(dict.fromkeys(r["pack_id"] for r in rows))
+    kept, report = [], {}
+    tot_limit = tot_over = 0
+    for p in packs:
+        mine = [r for r in rows if r["pack_id"] == p]
+        lane = lanes.get(p)
+        if lane is None:
+            raise PackRefused(f"pack {p}: no row in the caps file {caps_csv}: its materialization cannot be bounded")
+        try:
+            cap, supply = float(lane["cap_tokens_b"]), float(lane.get("supply_tokens_b") or 0)
+        except (KeyError, ValueError):
+            raise PackRefused(f"pack {p}: cap_tokens_b or supply_tokens_b is not a number in the caps file") from None
+        if cap <= 0:
+            raise PackRefused(f"pack {p}: cap_tokens_b is {cap}: nothing may be materialized")
+        if supply <= 0:
+            raise PackRefused(f"pack {p}: cap_tokens_b {cap} but supply_tokens_b is missing or zero: the cap cannot be turned into a selection")
+        fraction = min(1.0, cap / supply)
+        total = sum(int(r["bytes"]) for r in mine)
+        limit = int(-(-total * fraction // 1)) if fraction < 1 else total
+        take, got = [], 0
+        for r in mine:
+            if fraction < 1 and got >= limit:
+                break
+            take.append(r)
+            got += int(r["bytes"])
+        over = max(0, got - limit)
+        kept.extend(take)
+        report[p] = {"unit": "stored source bytes; the cap and supply are billions of p1536 tokens", "cap_tokens_b": cap, "supply_tokens_b": supply, "fraction": round(fraction, 9),
+                     "supply_files": len(mine), "supply_bytes": total, "limit_bytes": limit, "selected_files": len(take), "selected_bytes": got, "overshoot_bytes": over,
+                     "selection": "list order until the limit; the crossing file is kept whole"}
+        tot_limit += limit if fraction < 1 else 0
+        tot_over += over
+    if tot_limit and tot_over > max_overshoot_fraction * tot_limit:
+        raise PackRefused(f"materialization overshoot {tot_over:,} bytes is over {max_overshoot_fraction:.0%} of the {tot_limit:,} bytes of limits: the files are too large for the caps (split them into pieces first)")
+    rows_kept = set(map(id, kept))
+    return [r for r in rows if id(r) in rows_kept], report

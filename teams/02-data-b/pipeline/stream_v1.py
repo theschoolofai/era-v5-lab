@@ -680,6 +680,7 @@ def extract_subpart(f, dest, **dl):
     backoff, sleep, opener, log) into <dest>.span, and the row groups are read from there. A footer larger than one block is fetched the same way first
     (<dest>.footer). Both files are deleted at the end. Reading every 1 MiB block with its own request cost about 0.75 s of waiting per block on the Hub,
     about 1 MB/s (rehearsal finding 8, #1979)."""
+    import pyarrow as pa
     import pyarrow.parquet as pq
     first, last = f["row_groups"]
     dest = Path(dest)
@@ -701,11 +702,20 @@ def extract_subpart(f, dest, **dl):
                 src.attach_span(span[0], span_path)
             writer = pq.ParquetWriter(tmp, pf.schema_arrow, compression="zstd")
             try:
+                # review a91c74fc FL-003: a row group is never decoded whole. It is read in record batches and written out in tables of at most PIECE_WRITE_BYTES, so the peak decoded
+                # size is the batch and the pending table, not the upstream's largest row group (which the writer of the source chose).
                 for i in range(first, last + 1):
-                    group = pf.read_row_group(i)
-                    rows += group.num_rows
-                    writer.write_table(group)
-                    del group
+                    pending, pending_bytes = [], 0
+                    for batch in pf.iter_batches(batch_size=PIECE_BATCH_ROWS, row_groups=[i]):
+                        rows += batch.num_rows
+                        pending.append(batch)
+                        pending_bytes += batch.nbytes
+                        if pending_bytes >= PIECE_WRITE_BYTES:
+                            writer.write_table(pa.Table.from_batches(pending))
+                            pending, pending_bytes = [], 0
+                    if pending:
+                        writer.write_table(pa.Table.from_batches(pending))
+                    del pending
             finally:
                 writer.close()
     finally:
@@ -717,6 +727,8 @@ def extract_subpart(f, dest, **dl):
     os.replace(tmp, dest)
 
 
+PIECE_BATCH_ROWS = 4096            # rows decoded at a time while a piece is cut from its row groups
+PIECE_WRITE_BYTES = 128 << 20      # decoded bytes written at once
 PIECE_EXTS = (".txt", ".jsonl")   # plain text files that are cut at line ends; .zst and .gz are not range-splittable (stream pieces, a later step)
 PIECE_RULE = "byte pieces of one text file: piece i owns the lines whose first byte lies in [i*max_bytes, (i+1)*max_bytes); it starts at the first line start at or after i*max_bytes"
 
@@ -758,24 +770,31 @@ def piece_bounds(f, size, index, max_bytes):
     return a, max(a, b)
 
 
-def extract_piece(f, dest):
+def extract_piece(f, dest, **dl):
     """Write the byte piece f['byte_range'] = [lo, hi) nominal of the source file f['url'] as a standalone file at dest (a temp file, then a rename), and piece.json next to it
-    (source path, piece index, the real byte range, source sha256). Only that range is read from the source (HTTP Range for an http(s) url)."""
+    (source path, piece index, the real byte range, source sha256). Only that range is read from the source. PT-P01: the two line-alignment probes use the block reader; the
+    piece BODY of an http(s) source is one resumable Range transfer (fetch_resumable with an offset, like a sub-part's row-group span), not one request per 1 MiB block.
+    A retry continues <dest>.tmp from the bytes it already holds, at the right source offset, so no byte is lost or read twice. `dl` are fetch_resumable's options."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     size, mx, idx = int(f["bytes"]), int(f["piece_max_bytes"]), int(f["piece_index"])
     tmp = dest.with_name(dest.name + ".tmp")
     with open_source(f["url"], size) as src:
         a, b = piece_bounds(src, size, idx, mx)
-        src.seek(a)
-        left = b - a
-        with open(tmp, "wb") as out:
-            while left > 0:
-                data = src.read(min(left, 8 << 20))
-                if not data:
-                    raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
-                out.write(data)
-                left -= len(data)
+        if isinstance(src, RangeFile):
+            fetch_resumable(src.url, tmp, b - a, offset=a, **dl)
+            if tmp.stat().st_size != b - a:
+                raise ValueError(f"{f['url']}: the piece holds {tmp.stat().st_size} bytes, bytes {a}-{b} are {b - a}")
+        else:
+            src.seek(a)
+            left = b - a
+            with open(tmp, "wb") as out:
+                while left > 0:
+                    data = src.read(min(left, 8 << 20))
+                    if not data:
+                        raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
+                    out.write(data)
+                    left -= len(data)
     os.replace(tmp, dest)
     (dest.parent / "piece.json").write_text(json.dumps({"source_path": f.get("source_path", ""), "piece_index": idx, "piece_max_bytes": mx, "source_bytes": size,
                                                          "source_sha256": f.get("sha256", ""), "start": a, "end": b}, sort_keys=True) + "\n", encoding="utf-8")
@@ -994,6 +1013,45 @@ def canonical_lists(catalog):
     return sorted(catalog.glob("source_list_v1_files*.csv")) if catalog.is_dir() else [catalog]
 
 
+FOOTER_WORKERS = int(os.environ.get("FOOTER_WORKERS", "16"))
+
+
+def _prefetch_plans(lists, packs, split_bytes, footers, plans):
+    """Read the footers of every file that will need a sub-part plan, FOOTER_WORKERS at a time, and save the disk cache every 500 files, so a long listing is neither serial
+    (one network round trip after another: hours for a pack of thousands of files) nor lost when the process stops. The plan of a file is the same however it is read; the
+    sequential pass below then finds every plan in `plans`."""
+    if not split_bytes or FOOTER_WORKERS < 2:
+        return
+    todo = []
+    for f in lists:
+        with open(f, encoding="utf-8") as fh:
+            todo += [r for r in csv.DictReader(fh) if (not packs or r["pack_id"] in packs) and r["path"].endswith(".parquet") and int(r["bytes"]) > split_bytes]
+    done = [0]
+    lock = threading.Lock()
+
+    def one(r):
+        try:
+            _split_plan(r, split_bytes, footers, plans)
+        except (RuntimeError, OSError, urllib.error.URLError, http.client.HTTPException):
+            return r                      # a refused or rate-limited read: tried again below with fewer readers, never fatal here
+        with lock:
+            done[0] += 1
+            if done[0] % 500 == 0:
+                _flush_disk_plans()
+        return None
+    workers = FOOTER_WORKERS
+    for round_ in range(5):
+        if len(todo) < 1:
+            break
+        with ThreadPoolExecutor(max(1, min(workers, len(todo)))) as ex:
+            todo = [r for r in ex.map(one, todo) if r is not None]
+        _flush_disk_plans()
+        if todo:                          # the Hub limits request rates: wait, then use a quarter of the readers
+            print(f"footer prefetch: {len(todo)} files not read yet, retrying with {max(1, workers // 4)} readers", file=sys.stderr)
+            time.sleep(min(60, 15 * (round_ + 1)))
+            workers = max(1, workers // 4)
+
+
 def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0, lists=None):
     """(position in the pack, parts in the pack) of every part of every sibling source_list_v1_files*.csv, in file-name order
     and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list. With
@@ -1002,7 +1060,9 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     footers = footers or parquet_row_groups
     plans = _plan_cache(footers) if plans is None else plans
     order, sizes = {}, {}
-    for f in (sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})):
+    all_lists = sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})
+    _prefetch_plans(all_lists, packs, split_bytes, footers, plans)
+    for f in all_lists:
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
@@ -1155,7 +1215,7 @@ def bind_allocation_namespace(store, manifest, adopt=False):
                                          "a changed splitter policy or catalog needs a NEW store (corpus generation), or the original policy")
 
 
-def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
+def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None, materialize=False):
     """PK-009/V2-PK-005/V2-PK-006: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv),
     print one line per pack and return (the cut list, the sources list, the UNSEALED admission manifest, registry/admission.py); make-queue seals it
     over the compiled queue and writes <out>.admission.json (V3-PK-002). A pack that is not admitted (registry, caps file, file pins) is refused;
@@ -1171,9 +1231,17 @@ def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None
     try:
         admission.build(registry_csv, caps_csv, rows, pilot_ledger_id="precheck")  # refuse before anything is reserved in the pilot ledger
         kept, report = limits.cut_rows(rows, registry_csv, pilot_ledger)
+        mat = None
+        if materialize:   # ROOT-001: a finite selection from the caps file; every pack in scope needs a bound
+            kept, mat = limits.materialize_rows(kept, caps_csv)
+            for p, v in report.items():
+                v["files"] = mat[p]["selected_files"]
+                v["bytes"] = mat[p]["selected_bytes"]
         import pilot_ledger as pl
         manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()},
                                    pilot_ledger_id=pl.ledger_id(pilot_ledger) if pilot_ledger else None)
+        if mat is not None:
+            manifest["inputs"] = dict(manifest.get("inputs") or {}, materialization=mat)
     except (limits.PackRefused, admission.AdmissionRefused) as e:
         raise QueueRefused(str(e))
     for p, v in report.items():
@@ -1568,7 +1636,7 @@ def download(part, folder, fetcher=fetch, **dl):
         dest = folder / f["name"]
         if f.get("piece_index") is not None:   # a byte piece of a text file: only its range is read; the file is complete or absent (extract_piece renames)
             if not dest.exists():
-                extract_piece(f, dest)
+                extract_piece(f, dest, **dl)
             continue
         if f.get("row_groups"):   # a sub-part: only its row groups are read from the source, and the file is complete or absent (extract_subpart renames)
             if not dest.exists():
@@ -3345,6 +3413,8 @@ def main(argv=None):
                    "so a second queue build cannot take the same ceiling again (V2-PK-006)")
     q.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: build a queue with no registry and no caps file, so with no admission "
                    "digest. A worker refuses such a queue unless it is also given --allow-unadmitted")
+    q.add_argument("--materialize", action="store_true", help="ROOT-001: select a finite, deterministic part of each pack from the caps file (fraction = min(1, cap_tokens_b / supply_tokens_b), files in list "
+                   "order, the crossing file kept whole) and record it in the sealed admission manifest. Production always uses it; without it every file of the pack is queued")
     q.add_argument("--allocation-catalog", help="the canonical catalog the shard ranges are numbered from (a folder of source_list_v1_files*.csv, or one file; default "
                    "teams/02-data-b/supply): a part keeps its range whatever the queue's folder, name or selection (V3-PK-003)")
     q.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
@@ -3402,6 +3472,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd in ("make-queue", "run") and a.allow_unadmitted and a.release_profile:
         print("refused: --allow-unadmitted is refused under --release-profile (tests and samples only)", file=sys.stderr)
+        return 2
+    if a.cmd == "make-queue" and a.release_profile and a.source_list and not a.materialize:
+        print("refused: --release-profile needs --materialize (a queue of whole packs is not bounded by the caps)", file=sys.stderr)
         return 2
     if a.cmd == "check-queue":
         try:
@@ -3461,7 +3534,7 @@ def main(argv=None):
                     raise QueueRefused("make-queue --source-list needs --registry and --lanes (the caps file): no admission, no queue "
                                        "(V2-PK-005; --allow-unadmitted is for tests and samples only)")
             if a.registry:
-                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger)
+                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger, a.materialize)
             elif a.sha256sums and not a.allow_unadmitted:
                 raise QueueRefused("make-queue --sha256sums has no registry to admit its shards: it needs --allow-unadmitted (samples only)")
             places = None

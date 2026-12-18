@@ -3428,3 +3428,57 @@ class PartTimes(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_footers_are_read_in_parallel_and_the_queue_is_the_same_as_a_serial_read(tmp_path, monkeypatch):
+    import csv as _csv
+    import threading
+    import time as _t
+    monkeypatch.delenv("FOOTER_PLAN_CACHE", raising=False)
+    rows = [{"pack_id": "pk", "path": f"d/f{i:03d}.parquet", "bytes": "300000000", "sha256": "", "url": f"https://huggingface.co/datasets/o/d/resolve/{'a' * 40}/d/f{i:03d}.parquet", "revision": "a" * 40, "hub_id": "o/d"} for i in range(40)]
+    lst = tmp_path / "source_list_v1_files.csv"
+    with open(lst, "w", newline="") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    live, peak, calls = [0], [0], []
+    lock = threading.Lock()
+
+    def footers(url, size):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+            calls.append(url)
+        _t.sleep(0.02)
+        with lock:
+            live[0] -= 1
+        return [(100_000_000, 10)] * 3
+
+    monkeypatch.setattr(sv, "FOOTER_WORKERS", 8)
+    par = sv._pack_places(lst, ["pk"], 128 * 2**20, footers)
+    assert peak[0] > 1 and len(calls) == 40                          # parallel, and each footer read once
+    monkeypatch.setattr(sv, "FOOTER_WORKERS", 1)
+    ser = sv._pack_places(lst, ["pk"], 128 * 2**20, footers)
+    assert par == ser and len(par) == 120
+
+
+def test_a_rate_limited_footer_read_is_retried_with_fewer_readers_and_does_not_abort(tmp_path, monkeypatch):
+    import csv as _csv
+    monkeypatch.delenv("FOOTER_PLAN_CACHE", raising=False)
+    monkeypatch.setattr(sv.time, "sleep", lambda s: None)
+    rows = [{"pack_id": "pk", "path": f"d/f{i:03d}.parquet", "bytes": "300000000", "sha256": "", "url": f"https://huggingface.co/datasets/o/d/resolve/{'a' * 40}/d/f{i:03d}.parquet", "revision": "a" * 40, "hub_id": "o/d"} for i in range(30)]
+    lst = tmp_path / "source_list_v1_files.csv"
+    with open(lst, "w", newline="") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    failed_once = set()
+
+    def footers(url, size):
+        if url.endswith(("f003.parquet", "f017.parquet")) and url not in failed_once:
+            failed_once.add(url)
+            raise RuntimeError(f"{url}: could not read bytes 0-1 (429)")
+        return [(100_000_000, 10)] * 3
+    monkeypatch.setattr(sv, "FOOTER_WORKERS", 16)
+    got = sv._pack_places(lst, ["pk"], 128 * 2**20, footers)
+    assert len(got) == 90 and len(failed_once) == 2
