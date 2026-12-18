@@ -810,7 +810,8 @@ def main(argv=None):
     ap.add_argument("--rota", help="markdown file with the rota table (default: EVIDENCE_W5.md)")
     ap.add_argument("--no-notify", action="store_true", help="print alarms only; do not route them")
     ap.add_argument("--moe-gap", type=int, default=None, metavar="STEPS",
-                    help="steps between expert_load rows (the trainer's --expert-load-every); default: the gap between "
+                    help="steps between expert_load rows; must equal the trainer's --expert-load-every (a larger value "
+                         "makes moe_routing fire after fewer steps than --moe-patience-steps); default: the gap between "
                          "the first two rows that carry it")
     ap.add_argument("--moe-patience-steps", type=int, default=MOE_PATIENCE_STEPS, metavar="STEPS",
                     help="moe_routing fires after this many steps of bad expert_load snapshots (default 1,000)")
