@@ -1,0 +1,18 @@
+pins ok: cleaner 3ca19182 p1536 e6b93a93 dictionary 12940dda encoder f88045b1
+registry: pack ind-sa-fw2: kept 1 file(s), 88,005,869 bytes, ceiling none (CORE)
+wrote out/second_pack/mc25-sa/queue.jsonl.build.2800/queue.jsonl.all: 1 parts, 1 files; worker class: shared 1; lanes: indic-sa
+disk: free 61.4 GB, headroom 10.0 GB, parts in queue 1, parts that fit 1, estimated need 0.8 GB
+wrote out/second_pack/mc25-sa/queue.jsonl.build.2800/queue.jsonl: 1 of 1 parts, admission 66af8108a488 (parent 050f9d54a597)
+verify_sample: 1 packs, one part each -> out/second_pack/mc25-sa/queue.jsonl.build.2800/verify_sample.json
+verify_sample: out/second_pack/mc25-sa/queue.jsonl.build.2800/verify_sample.json is this queue's sample (1 packs)
+QUEUE_ADMISSION=66af8108a488aa1126fb65736f7468ba44af8dcbce5c04ec684573f3c1fae04c QUEUE=out/second_pack/mc25-sa/queue.jsonl VERIFY_SAMPLE=out/second_pack/mc25-sa/verify_sample.json
+[16 Dec 18:37:37 IST] queue: 1 part(s) of ind-sa-fw2, run id mc25-sa, free before: 57 GB
+[16 Dec 18:37:37 IST] stages file: teams/02-data-b/pipeline/stages_top1m_v14.json
+verify_sample: out/second_pack/mc25-sa/verify_sample.json is this queue's sample (1 packs)
+disk ok: 1 worker(s), the 1 biggest part(s) at once (9x each + 1x the next raw): about 0.9 GB; free 61.4 GB, headroom 10 GB; largest part ind-sa-fw2--data__san_Deva__train__000_00000.parquet (0.09 GB)
+started ke2-w1 pid 2852 (encoder threads 8)
+[16 Dec 18:40:37 IST] all 1 part(s) have a done marker
+verify: 1 shard(s), 10 file(s), problems: none
+[16 Dec 18:40:44 IST] free after: 57 GB; store 219M; exit code 0
+ROW|ind-sa-fw2|parts 1|docs_in 21453|kept 20808|docs 20808|tokens 35254762|shards 1|wall_s 187|tok_per_s 188528|problems 0|rc 0
+RUN_ID=mc25-sa

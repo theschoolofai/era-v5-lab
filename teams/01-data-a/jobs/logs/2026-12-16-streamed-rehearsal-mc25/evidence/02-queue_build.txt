@@ -1,0 +1,8 @@
+queue report: pack math-finemath parquet: 64 file(s), largest 290,228,916 bytes (finemath-4plus/train-00032-of-00064.parquet), 64 above --split-bytes
+registry: pack math-finemath: kept 64 file(s), 18,365,184,633 bytes, ceiling none (CORE)
+wrote out/ec2/mc25-math/queue.jsonl.build.4584/queue.jsonl.all: 192 parts, 192 files; worker class: shared 192; lanes: math
+disk: free 61.2 GB, headroom 10.0 GB, parts in queue 192, parts that fit 4, estimated need 3.8 GB
+wrote out/ec2/mc25-math/queue.jsonl.build.4584/queue.jsonl: 4 of 192 parts, admission aa12c19d732c (parent 89345734fffa)
+verify_sample: 1 packs, one part each -> out/ec2/mc25-math/queue.jsonl.build.4584/verify_sample.json
+verify_sample: out/ec2/mc25-math/queue.jsonl.build.4584/verify_sample.json is this queue's sample (1 packs)
+QUEUE_ADMISSION=aa12c19d732c13e4c565f1291ab36a886321d0caca5c5504d83c0efd405eb1dd QUEUE=out/ec2/mc25-math/queue.jsonl VERIFY_SAMPLE=out/ec2/mc25-math/verify_sample.json

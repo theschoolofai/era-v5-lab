@@ -1,0 +1,4 @@
+stages: read 0.23 s | dictionary 0.69 s | pre-checks 0.25 s | encode 0.44 s | normalize 0.15 s | checks 0.04 s | write 0.02 s | total 1.83 s
+{"shard_id": "heldout_v1-validation-000000", "docs": 1059, "tokens": 373938}
+{"set": "heldout_v1", "input_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb", "shards": 1, "docs": 1059, "tokens": 373938, "dictionary_sha256": "12940ddad79d", "encoder_sha256": "f88045b11fb7"}
+check: 1 shard(s) pass Team 9's shard contract (pinned list, dictionary and encoder binding, structure) and load through Team 6's read_shards (verify full; capability_lane heldout, language mixed); 1,059 docs = every line of heldout_v1.jsonl, once, in file order; n_bytes = the ids' bytes in the byte table for every doc; 373,938 tokens; heldout_input_sha256 21c6e4b2df8d

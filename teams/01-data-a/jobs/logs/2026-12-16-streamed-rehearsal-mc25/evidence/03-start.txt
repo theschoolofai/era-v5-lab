@@ -1,0 +1,4 @@
+verify_sample: out/ec2/mc25-math/verify_sample.json is this queue's sample (1 packs)
+disk ok: 2 worker(s), the 2 biggest part(s) at once (9x each + 1x the next raw): about 2.6 GB; free 61.2 GB, headroom 10 GB; largest part math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096 (0.13 GB)
+started m-w1 pid 4654 (encoder threads 4)
+started m-w2 pid 4663 (encoder threads 4)

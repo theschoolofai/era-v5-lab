@@ -1,0 +1,4 @@
+11 documents; fields: {'commit': 11, 'lang': 11, 'license': 11, 'new_file': 11, 'old_file': 11, 'repos': 11, 'source_parent': 7}
+one repository: 7 of them with source_parent repo_name: 7
+verify_shards: 0 problem(s) in out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__arc__data.jsonl/37b748db28fb-001
+exit 0

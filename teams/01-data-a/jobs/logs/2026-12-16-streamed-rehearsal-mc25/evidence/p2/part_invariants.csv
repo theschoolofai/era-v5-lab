@@ -1,0 +1,5 @@
+part,status,rows_in,written_docs,written_tokens,dropped_total,excluded_total,clean:DA-C3-004,clean:DA-C7-001,clean:DA-C8-001,clean:DA-C8-002,clean:DA-C9-001,clean:DA-C9-003,shard:empty
+train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0000-0047.parquet,PASS,48000,43885,30663252,4115,0,1009,1273,97,731,17,988,0
+train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0048-0096.parquet,PASS,49000,44910,31280868,4090,0,937,1231,119,758,18,1026,1
+train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0097-0104.parquet,PASS,7680,7029,4776259,651,0,160,198,14,110,4,165,0
+train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0000-0047.parquet,PASS,48000,43893,30676629,4107,0,947,1266,101,750,15,1028,0

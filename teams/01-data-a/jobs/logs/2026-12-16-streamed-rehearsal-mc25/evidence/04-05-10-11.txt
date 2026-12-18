@@ -1,0 +1,8 @@
+p2-logs m-w1.log {'part': 'math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047', 'status': 'done', 'try': 1, 'download_s': 0.016, 'wait_s': 0.016, 'upload_s': 0.451}
+p2-logs m-w1.log {'part': 'math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047', 'status': 'done', 'try': 1, 'download_s': 7.311, 'wait_s': 7.311, 'upload_s': 0.261}
+p2-logs m-w2.log {'part': 'math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096', 'status': 'done', 'try': 1, 'download_s': 0.015, 'wait_s': 0.015, 'upload_s': 0.265}
+p2-logs m-w2.log {'part': 'math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104', 'status': 'done', 'try': 1, 'download_s': 0.006, 'wait_s': 0.0, 'upload_s': 0.043}
+P1: 1 parts done, 0 failed; rows in, rows kept, tokens [21453, 20808, 35254762]; cleaner ['3ca19182']; parts with more than one attempt folder []
+P3: 10 parts done, 0 failed; rows in, rows kept, tokens [11, 11, 1769]; cleaner ['3ca19182']; parts with more than one attempt folder []
+P2: 4 parts done, 0 failed; rows in, rows kept, tokens [152680, 139718, 97397008]; cleaner ['3ca19182']; parts with more than one attempt folder []
+P1 on 13 Dec: [21453, 20808, 35254762], cleaner caabce25
