@@ -36,9 +36,9 @@ The table that builds the training files records both for each set ([#966](https
 | Commit messages | [CommitPackFT](https://huggingface.co/datasets/bigcode/commitpackft) | MIT, with the licence of each repository. Attribution is required |
 | Notebooks | [issues-kaggle-notebooks](https://huggingface.co/datasets/HuggingFaceTB/issues-kaggle-notebooks) | Apache-2.0 |
 | Question-and-answer posts | [StarCoder2 extra data](https://huggingface.co/datasets/bigcode/starcoder2data-extras) | CC-BY-SA-4.0 |
-| Indian languages | [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) | ODC-By v1.0 |
+| Indian languages, French, German and Spanish | [FineWeb-2](https://huggingface.co/datasets/HuggingFaceFW/fineweb-2) | ODC-By v1.0 |
 | Indian languages | [Sangraha](https://huggingface.co/datasets/ai4bharat/sangraha) | CC-BY-4.0 |
-| Hindi | [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) | CC-BY-4.0 |
+| Indian languages | [IndicCorp v2](https://huggingface.co/datasets/ai4bharat/IndicCorpV2) | CC-BY-4.0 |
 | Educational text from PDF files | [FinePDFs-Edu](https://huggingface.co/datasets/HuggingFaceFW/finepdfs-edu) | ODC-By v1.0 |
 | Text rewritten by a model | [FinePhrase](https://huggingface.co/datasets/HuggingFaceFW/finephrase) | ODC-By v1.0 |
 | Text written by a model | [Cosmopedia v2, from the SmolLM corpus](https://huggingface.co/datasets/HuggingFaceTB/smollm-corpus) | ODC-By v1.0 |
@@ -73,9 +73,10 @@ specialized v1 under CC-BY-SA-4.0 or GFDL. A release that includes them keeps th
 
 ## Languages
 
-- English.
+- English, French, German and Spanish.
 - Code in C++, Go, Java, JavaScript and TypeScript, Python and Rust, and the other programming languages of The Stack v3.
 - Bengali, Gujarati, Hindi, Kannada, Malayalam, Marathi, Odia, Sanskrit, Tamil and Telugu.
+- Assamese, Bodo, Dogri, Konkani, Maithili, Manipuri, Nepali and Punjabi.
 
 ## How the data was made
 
@@ -105,6 +106,8 @@ Data A and Data B gave their OK on that section ([#922](https://github.com/thesc
   Swallow-Math v2, Ling-Coder SyntheticQA, the Nemotron pre-training specialized sets and the synthetic subsets of
   the OpenCoder annealing corpus.
 - The Malayalam and Odia text and part of the Tamil text have no gold set, so no Data B cleaning rule was tested on them.
+- No Data B member reads Assamese, Bodo, Dogri, Konkani, Maithili, Manipuri, Nepali or Punjabi. Until a native reader
+  checks a pack in these languages, Data B marks it "not reader-checked".
 - The personal-data rule does not run on the Malayalam and Odia text and on part of the Tamil text.
 - Romanised Indian-language text, written in Latin letters, is capped at 1% of the tokens of each language.
 - The language check cannot find a language that its model has no class for.
@@ -126,7 +129,7 @@ different licences.
 ```
 ---
 license: other
-language: [en, bn, gu, hi, kn, ml, mr, or, sa, ta, te]
+language: [en, as, bn, brx, de, doi, es, fr, gom, gu, hi, kn, mai, ml, mni, mr, ne, or, pa, sa, ta, te]
 task_categories: [text-generation]
 pretty_name: "[waiting for TSAI, the name]"
 ---
@@ -143,10 +146,10 @@ gives an OK on its section in a pull request comment (`lead OK`).
 |---|---|---|---|
 | What the data is | Data A, Data B | Data A's data card ([#975](https://github.com/theschoolofai/era-v5-lab/pull/975)); the main-run sentence: [#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392), [#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582) | Data A: yes; production counts are pending ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). The main-run sentence of 9 Dec 2026: yes, from the Data A lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7557772794)) and the Data B lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7627033728)) |
 | Sources and licences | Data A, Data B, Post-training | `source_list_v1.csv`; the Stage 0 table of `licence_table.md`; [#966](https://github.com/theschoolofai/era-v5-lab/pull/966); HPLT: [comment on #866](https://github.com/theschoolofai/era-v5-lab/pull/866#issuecomment-7241405764) | Data A: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Its note on the five sources not staged left the card on 17 Dec 2026, with the paragraph on the November batch job. Data B: yes for the Indian-language rows ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Post-training: no. The lines of 9 Dec 2026 on the November batch job and the main run's sources: Data A pending. The sources of 17 Dec 2026, after [#2124](https://github.com/theschoolofai/era-v5-lab/pull/2124) (16 rows, the gated pack codes and the share-alike line): Data A pending; Data B pending. The Nemotron-CC, HPLT and chandassu rows taken out on 17 Dec 2026: Data B pending |
-| Languages | Data A, Data B, Tokenizer | The sources above | The Stack v3 line of 17 Dec 2026: Data A pending. Data A: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Tokenizer: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260645641)) |
+| Languages | Data A, Data B, Tokenizer | The sources above; `source_list_v1_caps_10t.csv` | The 11 languages of 18 Dec 2026 (the list, the header and two source rows): Data A pending; Data B pending; Tokenizer pending. The Stack v3 line of 17 Dec 2026: Data A pending. Data A: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Tokenizer: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260645641)) |
 | How the data was made | Data A, Data B, Evaluation | The model card ([#922](https://github.com/theschoolofai/era-v5-lab/pull/922)); `updates/gate3.md`; [#641](https://github.com/theschoolofai/era-v5-lab/pull/641); the main-run lines: `teams/01-data-a/data_card_v1.md`, [#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392), [#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582) | Data A: yes; the final checks wait for production evidence ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259084106)). Its line on the 8%: yes, with the two TSAI sources and one style edit, a full stop for the semicolon ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260013365)). #1038 merged on 30 Nov 2026. Evaluation: yes, with two edits to the Benchmark check line. TSAI then fixed the count to "19 benchmarks and Team 5's held-out set" ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104375986)). The edits ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7260653367)). The main-run lines of 9 Dec 2026: yes, from the Data A lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7557772794)) and the Data B lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7627033728)). Evaluation pending. The tokenizer line of 9 Dec 2026: TSAI decides |
 | Personal data | Data A, Data B | The model card, section Personal data ([#922](https://github.com/theschoolofai/era-v5-lab/pull/922)) | Data A: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7247129176)). Data B: yes ([comment on #922](https://github.com/theschoolofai/era-v5-lab/pull/922#issuecomment-7259075850)) |
-| Known limits | Data A, Data B | The sources above; the main-run item: [#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392), [#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582); the item of 17 Dec 2026 on text written by a model: the source cards | The item of 17 Dec 2026: Data A pending; Data B pending. Data A: yes, its three items, and yes to the two wording edits ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7261275657)) that TSAI asked for ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104169130)). The Data A text: ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes, its items as corrected ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259299744)). The main-run item of 9 Dec 2026: yes, from the Data A lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7557772794)) and the Data B lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7627033728)) |
+| Known limits | Data A, Data B | The sources above; the main-run item: [#1392](https://github.com/theschoolofai/era-v5-lab/pull/1392), [#1582](https://github.com/theschoolofai/era-v5-lab/pull/1582); the item of 17 Dec 2026 on text written by a model: the source cards. The item of 18 Dec 2026 on readers: `training_data_indian_language_and_code_adjacent_text.md`, Limitations | The item of 18 Dec 2026: Data B pending. The item of 17 Dec 2026: Data A pending; Data B pending. Data A: yes, its three items, and yes to the two wording edits ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7261275657)) that TSAI asked for ([TSAI review on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#pullrequestreview-6104169130)). The Data A text: ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259321292)). Data B: yes, its items as corrected ([comment on #1024](https://github.com/theschoolofai/era-v5-lab/pull/1024#issuecomment-7259299744)). The main-run item of 9 Dec 2026: yes, from the Data A lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7557772794)) and the Data B lead ([comment on #1721](https://github.com/theschoolofai/era-v5-lab/pull/1721#issuecomment-7627033728)) |
 | Credit and citation | TSAI | The model card, section Licence and attribution | TSAI: no |
 | The header for Hugging Face | Release, TSAI | The languages above | Release: yes. TSAI names the dataset |
 
