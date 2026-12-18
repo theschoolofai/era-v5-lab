@@ -221,9 +221,9 @@ def test_decision_rule_needs_all_three_clauses():
 
 # ---------------------------------------------------------------- config for train.py, detector hook
 
-def _full_args(tmp_path, **kw):
+def _full_args(tmp_path, extra=(), **kw):
     argv = ["--g5-root", "g", "--run-folder", "r", "--tokenizer", "t", "--byte-table", "b", "--rl-tasks", "cc.jsonl",
-            "--train-pool", "tp", "--heldout-pool", "hp", "--device", "cpu", "--out", str(tmp_path)]
+            "--train-pool", "tp", "--heldout-pool", "hp", "--device", "cpu", "--out", str(tmp_path), *extra]
     for k, v in kw.items():
         argv += [f"--{k.replace('_', '-')}", str(v)]
     return job.parse_args(argv)
@@ -789,3 +789,77 @@ def test_report_of_a_summary_without_counts_has_none_and_does_not_fail(tmp_path,
     monkeypatch.setattr(train, "train", lambda cfg: summary)
     result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)
     assert result["completion_ends"] is None and result.get("ok", True)
+
+
+# --- opt-in report options (rl-loop/test_report_options.py tests the trainer side) ------------------------------------------
+_OPTIONS = ("heldout_pass_at_k", "search_report", "active_params")
+
+
+def _train_block(a, tmp_path):
+    return yaml.safe_load(job.write_train_config(a, tmp_path, None, None, 1234.0, 64).read_text())["train"]
+
+
+def test_report_options_are_off_by_default_and_reach_the_trainer_config_only_when_asked(tmp_path):
+    a = _full_args(tmp_path)
+    assert (a.heldout_pass_at_k, a.search_report, a.active_params) == (None, False, None)
+    assert not set(_OPTIONS) & set(_train_block(a, tmp_path))                          # a default run's config is what it was
+    a = _full_args(tmp_path, extra=["--search-report", "--active-params", "1000"], eval_k=8, heldout_pass_at_k="8,1,4,4")
+    t = _train_block(a, tmp_path)
+    assert t["heldout_pass_at_k"] == [1, 4, 8] and t["search_report"] is True and t["active_params"] == 1000 and t["eval_k"] == 8
+    only = _train_block(_full_args(tmp_path, extra=["--search-report"]), tmp_path)
+    assert only["search_report"] is True and "active_params" not in only and "heldout_pass_at_k" not in only
+
+
+def test_a_caller_that_builds_its_own_arguments_without_the_options_still_gets_a_config(tmp_path):
+    a = _full_args(tmp_path)
+    for name in _OPTIONS:
+        delattr(a, name)
+    assert not set(_OPTIONS) & set(_train_block(a, tmp_path))
+
+
+@pytest.mark.parametrize("extra, kw", [
+    ([], {"heldout_pass_at_k": "1,4,32"}),                                             # eval_k stays 4: refused before anything runs
+    ([], {"heldout_pass_at_k": "0"}),
+    ([], {"heldout_pass_at_k": "1,x"}),
+    ([], {"heldout_pass_at_k": ""}),
+    (["--active-params", "5"], {}),                                                    # N without --search-report
+    (["--search-report", "--active-params", "0"], {}),
+])
+def test_a_bad_report_option_is_refused_by_the_argument_parser(tmp_path, extra, kw):
+    with pytest.raises(SystemExit):
+        _full_args(tmp_path, extra=extra, **kw)
+
+
+def test_pass_at_k_is_accepted_when_eval_k_covers_the_largest_k(tmp_path):
+    assert _full_args(tmp_path, eval_k=32, heldout_pass_at_k="1,4,32").heldout_pass_at_k == [1, 4, 32]
+    assert _full_args(tmp_path, heldout_pass_at_k="4").heldout_pass_at_k == [4]
+
+
+def test_report_carries_the_coverage_and_the_search_split_of_the_trainer_summary(tmp_path, monkeypatch):
+    import train
+
+    a = _report_inputs(tmp_path)
+    cov = {"ks": [1, 4], "start": {"n": 4, "problems": 2, "binary": True, "pass_at_k": {"1": {"mean": 0.0}, "4": {"mean": 0.0}}},
+           "end": {"n": 4, "problems": 2, "binary": True, "pass_at_k": {"1": {"mean": 0.5}, "4": {"mean": 0.75}}}}
+    sl = {"groups": 40, "kept_groups": 10, "dropped_groups": 30, "rollout_tokens": 9000, "kept_tokens": 2500, "dropped_tokens": 6500,
+          "kept_token_share": 0.277778}
+    summary = {"heldout_change": {"diff": 0.5, "ci_low": 0.1}, "heldout_curve": [[0, 0.0], [10, 0.5]],
+               "objective": {"steps_with_optimizer_update": 10}, "heldout_coverage": cov, "search_learning": sl}
+    monkeypatch.setattr(job, "install_detector", lambda *args: None)
+    monkeypatch.setattr(train, "train", lambda cfg: summary)
+    result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)
+    assert result["heldout_coverage"] == cov and result["search_learning"] == sl
+    saved = json.loads((tmp_path / "report.json").read_text())
+    assert saved["heldout_coverage"] == cov and saved["search_learning"] == sl
+
+
+def test_report_without_the_options_has_none_for_them(tmp_path, monkeypatch):
+    import train
+
+    a = _report_inputs(tmp_path)
+    summary = {"heldout_change": {"diff": 0.5, "ci_low": 0.1}, "heldout_curve": [[0, 0.0], [10, 0.5]],
+               "objective": {"steps_with_optimizer_update": 10}}
+    monkeypatch.setattr(job, "install_detector", lambda *args: None)
+    monkeypatch.setattr(train, "train", lambda cfg: summary)
+    result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)
+    assert result["heldout_coverage"] is None and result["search_learning"] is None

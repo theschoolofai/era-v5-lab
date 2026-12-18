@@ -138,6 +138,44 @@ def total_completion_ends(per_step: list[dict]) -> dict:
     return {**total, "share": {k: round(v / n, 6) for k, v in total.items() if k != "n"} if n else {}}
 
 
+def search_learning_counts(group_tokens: list[int], kept: list[bool]) -> dict:
+    """One step's split of RL work into search and learning, in completion tokens (the post "How to Fit End-to-End Scaling Laws", Cai, Roberts and
+    Malladi, 16 Dec 2026, https://sadhikamalladi.github.io/blog/2026/12/16/end-to-end-scaling/, splits RL compute the same way, section 4). Search is every rollout token the step generated; learning is the tokens of the groups
+    that gave a gradient. A group is dropped when all its rewards tie (DAPO dynamic sampling), so its tokens were generated and never trained on.
+    group_tokens[i]: completion tokens of group i; kept[i]: whether group i gave a gradient."""
+    if len(group_tokens) != len(kept):
+        raise ValueError("group_tokens and kept must have one entry per group")
+    rollout_tokens = sum(group_tokens)
+    kept_tokens = sum(t for t, k in zip(group_tokens, kept) if k)
+    kept_groups = sum(1 for k in kept if k)
+    return {"groups": len(kept), "kept_groups": kept_groups, "dropped_groups": len(kept) - kept_groups,
+            "rollout_tokens": int(rollout_tokens), "kept_tokens": int(kept_tokens), "dropped_tokens": int(rollout_tokens - kept_tokens)}
+
+
+def total_search_learning(per_step: list[dict], active_params: int | None = None, ppo_epochs: int = 1) -> dict:
+    """The per-step counts of `search_learning_counts` added up over a run, with `steps_counted` and `kept_token_share` (learning tokens over rollout
+    tokens, 6 decimals; the share of generated work that trained the model) and, when active_params is given, the analytic FLOPs of the usual convention C = 2 N per
+    generated token for search and 6 N per trained token per optimiser epoch for learning. Prompt tokens, the old log-probability forward, attention
+    and reward execution are not counted, so these are lower bounds of the compute and are only meant for comparing steps and runs."""
+    total: dict = {}
+    for counts in per_step:
+        for key, value in counts.items():
+            total[key] = total.get(key, 0) + int(value)
+    if not total:
+        return {}
+    total["steps_counted"] = len(per_step)  # fewer than the run's steps when the option was switched on after a resume: the totals cover these only
+    rt = total.get("rollout_tokens", 0)
+    total["kept_token_share"] = round(total.get("kept_tokens", 0) / rt, 6) if rt else None
+    if active_params is not None:
+        if active_params < 1 or ppo_epochs < 1:
+            raise ValueError("active_params and ppo_epochs must be >= 1")
+        total["flops"] = {"active_params": int(active_params), "ppo_epochs": int(ppo_epochs),
+                          "search": 2 * int(active_params) * rt,
+                          "learning": 6 * int(active_params) * int(ppo_epochs) * total.get("kept_tokens", 0),
+                          "convention": "2N per generated token, 6N per trained token per epoch; excludes prompts, old log-prob forward, attention"}
+    return total
+
+
 class PolicySampler:
     """One generate call per prompt (works for every model kind)."""
 
