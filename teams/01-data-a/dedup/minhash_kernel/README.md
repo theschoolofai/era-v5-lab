@@ -1,0 +1,59 @@
+# Optional native MinHash signature kernel
+
+`minhash_kernel.rs` is `signature()` of `dedup/minhash_overlap.py` in Rust (standard library only, no crates), called
+through ctypes by `dedup/minhash_native.py`. It gives **bit for bit the same signatures** as the NumPy code, so every
+signature file, every record field and every sha256 of a run is unchanged. It is **off** unless two variables are set.
+
+## What it does and does not do
+
+Measured on this repository's code with made-up text (random words), one core, a quiet machine:
+
+| What | NumPy | Kernel | Speed-up |
+|---|---|---|---|
+| the signature alone (`bench.py`, 100 docs × 1,500 words, 149,600 shingles) | 2.4M shingles/s | 10.2M shingles/s | **4.2×** (six runs, 4.2–4.3×) |
+| the whole per-document path, `PartSigner.add` (`bench.py --part-signer`) | 6.2–6.6 MB/s | 7.7–8.1 MB/s | **1.24×** (three runs) |
+
+- The signature is about 30% of the per-document path (profiled on English-like and Devanagari text). The rest is Python:
+  the H1 key (regex and Unicode normalisation), the shingles, the digests and the spool writes. So the whole path gains
+  about 1.24×, not 4×. Moving more of it to Rust is a separate, larger change (byte-identical Unicode and regex behaviour).
+- NumPy's speed varied by about 2× between runs on a busy machine; the kernel's did not (it is compute-bound). On a busy
+  machine the ratio was up to 7.7×. Quote 4.2× and 1.24×.
+- **The run of record has MinHash off** (#1582: the clean stage took about 2.9× as long and a part peaked at 10 GB). This
+  changes nothing for that run. It lowers the time cost of turning near-duplicate dedup back on. The memory is not
+  touched: the kernel changes how a signature is computed, not what is held. I did not investigate where the 10 GB of
+  #1582 goes (`PartSigner` now writes signatures and hashes to disk as it goes, so that figure may predate it).
+
+## Use
+
+```bash
+python teams/01-data-a/dedup/minhash_native.py build --out <folder>      # needs rustc; prints the two variables
+export MINHASH_NATIVE_LIB=<folder>/libminhash_kernel.so
+export MINHASH_NATIVE_SHA256=<the sha256 build printed>
+python teams/01-data-a/dedup/minhash_native.py check                     # loads it and runs the known-answer test
+```
+
+Every process of the run (clean-job workers, `minhash_overlap.py` workers) reads the two variables and loads the kernel
+once, which takes about 200 ms (mostly the NumPy side of the known-answer test) and writes a private 313 KiB copy of the
+library to a temporary folder that is removed at exit; each process prints one line to stderr when it has loaded it. The sha256 belongs to the build (another `rustc` gives other bytes):
+pin the one that is used. A run that needs the same library everywhere builds it once and copies it.
+
+## What it refuses (an error, never a quiet fallback to NumPy)
+
+- only one of the two variables, or a pin that is not 64 lowercase hex characters;
+- a library whose sha256 is not the pin (the library that runs is a private copy of the bytes that were hashed);
+- a file that is not a library, or a library of another interface version (`minhash_abi_version`);
+- a library whose answers differ from the NumPy code's on the known-answer test run at load time (no shingles, one
+  shingle, the extreme values, a document past NumPy's 20,000-shingle block, hash counts that are not a multiple of 4).
+
+What does fall back, call by call, is an input the kernel does not take (not uint64, not contiguous, not one-dimensional,
+mismatched parameter arrays, no hash functions): the NumPy code answers, with the same result or the same error as before.
+
+A pinned library is code that runs in the process; the sha256 and the known-answer test guard against the wrong file, not
+against a malicious one that was pinned on purpose.
+
+## Checks
+
+`dedup/tests/test_minhash_native.py` (needs `rustc`, skips without it): the kernel equals NumPy for 90 document and
+hash-count shapes plus the block boundaries and extreme values; the refusals above, with deliberately wrong kernels built
+from changed sources; signing cleaned parts and a whole `minhash_overlap.py` job with worker processes give the same files
+and outputs with and without the kernel. Not run: a real corpus, macOS or Windows (only Linux x86-64), an ARM machine.
