@@ -114,6 +114,15 @@ def _self_test(kernel, reference):
                                         f"({len(s)} shingles, {hashes} hashes)")
 
 
+def _remove_private_copy(folder):
+    """Delete the private copy as soon as the library is mapped (Linux and macOS keep the mapping), so that a worker that is
+    killed instead of exiting leaves nothing behind. Where the file cannot be deleted while loaded (Windows), at exit."""
+    try:
+        shutil.rmtree(folder)
+    except OSError:
+        atexit.register(shutil.rmtree, folder, True)
+
+
 def load(path, sha256, reference):
     """The kernel in `path`, which must have the sha256 `sha256`; `reference` is the NumPy signature(s, a, b) it must agree with."""
     if not isinstance(sha256, str) or not SHA256.fullmatch(sha256):
@@ -127,16 +136,18 @@ def load(path, sha256, reference):
     if actual != sha256:
         raise NativeKernelError(f"{path}: its sha256 {actual[:12]}… is not the pin {sha256[:12]}…")
     folder = Path(tempfile.mkdtemp(prefix="minhash-kernel-"))   # private (mode 0700): the copy that is loaded is the file that was hashed
-    atexit.register(shutil.rmtree, folder, True)
-    copy = folder / library_name()
-    copy.write_bytes(data)
     try:
-        lib = ctypes.CDLL(str(copy))
-        version = lib.minhash_abi_version
-        version.restype, version.argtypes = ctypes.c_uint32, []
-        fn = lib.minhash_signature
-    except (OSError, AttributeError) as e:
-        raise NativeKernelError(f"{path}: not a MinHash kernel ({e})") from None
+        copy = folder / library_name()
+        copy.write_bytes(data)
+        try:
+            lib = ctypes.CDLL(str(copy))
+            version = lib.minhash_abi_version
+            version.restype, version.argtypes = ctypes.c_uint32, []
+            fn = lib.minhash_signature
+        except (OSError, AttributeError) as e:
+            raise NativeKernelError(f"{path}: not a MinHash kernel ({e})") from None
+    finally:
+        _remove_private_copy(folder)
     if version() != ABI_VERSION:
         raise NativeKernelError(f"{path}: interface version {version()}, this code needs {ABI_VERSION}")
     fn.restype = ctypes.c_int32

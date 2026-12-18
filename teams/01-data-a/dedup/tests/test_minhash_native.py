@@ -5,8 +5,10 @@ same job outputs). The tests build the kernel with rustc and skip when it is not
 
   python3 -B -m pytest teams/01-data-a/dedup/tests/test_minhash_native.py -q
 """
+import hashlib
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -262,6 +264,31 @@ def test_the_library_that_runs_is_a_private_copy_of_the_bytes_that_were_hashed(t
     rng = np.random.default_rng(9)
     s, (a, b) = shingles(rng, 200), parameters(128)
     assert np.array_equal(kernel(s, a, b), mh._signature_numpy(s, a, b))
+
+
+@needs_rustc
+def test_the_private_copy_is_deleted_as_soon_as_the_library_is_loaded(tmp_path, built, monkeypatch):
+    spare = tmp_path / "tmp"
+    spare.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(spare))
+    kernel = mn.load(built[0], built[1], mh._signature_numpy)
+    assert list(spare.iterdir()) == []
+    rng = np.random.default_rng(12)
+    s, (a, b) = shingles(rng, 300), parameters(128)
+    assert np.array_equal(kernel(s, a, b), mh._signature_numpy(s, a, b))
+
+
+def test_a_refused_library_leaves_no_private_copy_behind(tmp_path, built, monkeypatch):
+    spare = tmp_path / "tmp"
+    spare.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(spare))
+    junk = tmp_path / "junk.so"
+    junk.write_bytes(b"not a library")
+    with pytest.raises(mn.NativeKernelError, match="not a MinHash kernel"):
+        mn.load(junk, hashlib.sha256(junk.read_bytes()).hexdigest(), mh._signature_numpy)
+    with pytest.raises(mn.NativeKernelError, match="is not the pin"):
+        mn.load(built[0], "0" * 64, mh._signature_numpy)
+    assert list(spare.iterdir()) == []
 
 
 # ------------------------------------------------------------------------------------- the hook in signature()
