@@ -156,6 +156,64 @@ def test_an_input_the_kernel_does_not_take_gives_none_and_the_numpy_code_answers
         assert np.array_equal(mh.signature(s, a, b), want)
 
 
+def unaligned(x):
+    """A contiguous uint64 copy of x that does not start on an 8-byte boundary (a view into a byte buffer, one byte in)."""
+    buf = np.zeros(x.nbytes + 8, dtype=np.uint8)
+    y = buf[1:1 + x.nbytes].view(np.uint64)
+    y[:] = x
+    assert y.flags.c_contiguous and not y.flags.aligned and y.ctypes.data % 8
+    return y
+
+
+@needs_rustc
+@pytest.mark.parametrize("which", ["shingles", "a", "b", "all"])
+def test_a_contiguous_but_unaligned_array_gives_none_and_the_numpy_code_answers(kernel, monkeypatch, built, which):
+    """Rust makes a u64 slice from the pointer, and that is undefined behaviour when the pointer is not 8-byte aligned;
+    NumPy reads such an array correctly, so the wrapper hands it to NumPy and the result is the same."""
+    rng = np.random.default_rng(11)
+    s, (a, b) = shingles(rng, 600), parameters(128)
+    want = mh._signature_numpy(s, a, b)
+    args = {"shingles": s, "a": a, "b": b}
+    for name in (("shingles", "a", "b") if which == "all" else (which,)):
+        args[name] = unaligned(args[name])
+    assert kernel(args["shingles"], args["a"], args["b"]) is None
+    monkeypatch.setenv(mn.ENV_LIB, str(built[0]))
+    monkeypatch.setenv(mn.ENV_SHA256, built[1])
+    assert np.array_equal(mh.signature(args["shingles"], args["a"], args["b"]), want)
+
+
+@needs_rustc
+def test_an_array_that_starts_eight_bytes_in_is_aligned_and_the_kernel_takes_it(kernel):
+    rng = np.random.default_rng(12)
+    s, (a, b) = shingles(rng, 600), parameters(128)
+    buf = np.zeros(s.nbytes + 16, dtype=np.uint8)
+    inside = buf[8:8 + s.nbytes].view(np.uint64)
+    inside[:] = s
+    assert inside.flags.aligned and inside.ctypes.data % 8 == 0
+    got = kernel(inside, a, b)
+    assert got is not None and np.array_equal(got, mh._signature_numpy(s, a, b))
+
+
+@needs_rustc
+@pytest.mark.parametrize("which", ["shingles", "a", "b", "out"])
+def test_the_c_interface_refuses_an_unaligned_pointer_and_writes_nothing(kernel, which):
+    """Status 3, checked before any slice is made; the output is left as it was."""
+    s, (a, b) = np.arange(5, dtype=np.uint64), parameters(8)
+    out = np.full(8, 123, dtype=np.uint64)
+    args = {"shingles": s, "a": a, "b": b, "out": out}
+    args[which] = unaligned(args[which])
+    before = args["out"].copy()
+    status = kernel._fn(args["shingles"].ctypes.data, 5, args["a"].ctypes.data, args["b"].ctypes.data, 8, args["out"].ctypes.data)
+    assert status == 3 and np.array_equal(args["out"], before)
+
+
+@needs_rustc
+def test_an_unaligned_shingle_pointer_does_not_matter_when_there_are_no_shingles(kernel):
+    a, b = parameters(8)
+    out = np.empty(8, dtype=np.uint64)
+    assert kernel._fn(3, 0, a.ctypes.data, b.ctypes.data, 8, out.ctypes.data) == 0 and (out == mh.MAXU).all()
+
+
 @needs_rustc
 def test_mismatched_parameter_arrays_fail_the_same_way_with_and_without_the_kernel(monkeypatch, built):
     rng = np.random.default_rng(8)
