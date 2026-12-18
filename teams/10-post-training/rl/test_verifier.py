@@ -467,6 +467,7 @@ def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monke
     """A completion is untrusted, so the CLI's --reward must not fall back to the process sandbox, which can read the
     task folder. --check-task runs only the task's own reference and a stub, so it keeps the process sandbox."""
     seen = []
+    monkeypatch.setattr(v, "docker_missing", lambda sandbox: False)   # which sandbox the CLI picks, not whether docker is installed (#2174)
     monkeypatch.setattr(v, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 0})
     monkeypatch.setattr(v, "check_task", lambda task_dir, sandbox="process": seen.append(("check_task", sandbox)) or [])
     f = tmp_path / "c.txt"
@@ -477,6 +478,18 @@ def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monke
     v.main(["--check-task", str(TASK), "--sandbox", "docker"])
     capsys.readouterr()
     assert seen == [("reward", "docker"), ("check_task", "process"), ("reward", "process"), ("check_task", "docker")]
+
+
+def test_cli_without_docker_scores_nothing_and_says_so(tmp_path, monkeypatch, capsys):
+    """With no docker on PATH the CLI's default --reward fails closed: nothing is scored and the message names the fix."""
+    seen = []
+    monkeypatch.setattr(v.shutil, "which", lambda name: None)
+    monkeypatch.setattr(v, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 1})
+    f = tmp_path / "c.txt"
+    f.write_text(fence(CORRECT))
+    rc = v.main(["--reward", str(TASK), str(f)])
+    assert rc != 0 and seen == []
+    assert "docker not found on PATH" in capsys.readouterr().err
 
 
 # --- docker sandbox (skipped when docker or the image is missing) --------------------------------
