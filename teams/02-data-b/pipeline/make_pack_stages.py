@@ -35,12 +35,15 @@ TABLE = HERE / "pack_converters_v1.json"
 TEMPLATE = HERE / "stages_top1m_v14.json"
 OUT = HERE / "stages_packs"
 PY = "{python}"
-CONVERTERS = ("hub_to_part_v1", "text_to_part_v1", "general_to_part_v1")
+CONVERTERS = ("hub_to_part_v1", "text_to_part_v1", "general_to_part_v1", "txt_to_part")
+STREAM_CONVERTER = "teams/04-ke2/txt_pieces/txt_to_part.py"   # the join-aware byte-piece converter of the IndicCorpV2 .txt packs (PT-001, PT-002)
 
 
 def part_command(pack, row):
     """The command of the part stage for one pack row."""
     kind, a = row["converter"], row["args"]
+    if kind == "txt_to_part":   # one logical text stream per pack; the converter reads its own file list and its own byte range
+        return [PY, "-I", STREAM_CONVERTER, "--part", "{part}", "--in", "{in}", "--out", "{out}"]
     base = [PY, "-I", f"teams/02-data-b/pipeline/{kind}.py", "--part", "{part}", "--hub-id", a["hub_id"]]
     if kind == "hub_to_part_v1":
         extra = []

@@ -32,6 +32,8 @@ def repo(tmp_path):
     v = tmp_path / "teams/01-data-a/pipeline"
     v.mkdir(parents=True)
     (v / "verify_sample.py").write_text("import sys\nsys.exit(0)\n")
+    (tmp_path / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg").mkdir(parents=True)
+    (tmp_path / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json").write_text("{}")
     (tmp_path / "out").mkdir()
     (tmp_path / "out/sample.json").write_text("{}")
     (tmp_path / "out/stages.json").write_text(json.dumps({"stages": [{"cmd": ["echo", "<THREADS>"]}]}))

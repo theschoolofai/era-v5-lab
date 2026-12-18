@@ -1,10 +1,10 @@
 #!/bin/bash
 # Start N stream_v1 workers on one node, each with its own --work folder and a distinct --worker-id (part claims keep them off each other's parts). KE2, 4 Dec 2026.
 # usage:  start_workers.sh start N | stop | status       (run from the repository root)
-# env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  VERIFY_SAMPLE (the file teams/01-data-a/pipeline/verify_sample.py plan wrote from QUEUE before the stream: the parts whose cleaned output keep_sample keeps, TSAI on #1546)  DICT_DIR  ENCODER  DATASET_VERSION  BYTE_TABLE_DIR  BYTE_TABLE_SHA256 (the plain byte table folder of the dictionary and the sha256 of its byte_table.sha256, the pair in teams/06-performance/configs/mixture/byte_table_pins.json: no defaults)   (RUN and DICTIONARY_SHA256 default to the run of record and the final indic3 dictionary sha (12940dda); an env value overrides)  RUN_ID (the data run id: worker.alive events carry it; give r1_rules.py --run-id the same string)
+# env (required for start): QUEUE STORE WORK_ROOT STAGES_TEMPLATE  VERIFY_SAMPLE (the file teams/01-data-a/pipeline/verify_sample.py plan wrote from QUEUE before the stream: the parts whose cleaned output keep_sample keeps, TSAI on #1546)  DICT_DIR  ENCODER  DATASET_VERSION  BYTE_TABLE_DIR  BYTE_TABLE_SHA256 (the plain byte table folder of the dictionary and the sha256 of its byte_table.sha256, the pair in teams/06-performance/configs/mixture/byte_table_pins.json: no defaults)   (RUN_OF_RECORD and DICTIONARY_SHA256 default to the run-of-record folder and the final indic3 dictionary sha (12940dda); an env value overrides. RUN is retired: use RUN_ID for the run label)  RUN_ID (the data run id: worker.alive events carry it; give r1_rules.py --run-id the same string)
 # STORE must hold /corpus/shared/ (public sources, WORKER_CLASS=shared, the default) or /corpus/private/ (tsai-only, WORKER_CLASS=tsai-only) in its path: the R9 store guard refuses a queue part of the other class. make-queue --source-list takes each pack's class from source_list_v1.csv.
 # env (optional):  ALLOW_UNADMITTED (a boolean: 1/true/yes pass --allow-unadmitted, 0/false/no/unset do not; anything else is refused; TEST AND SAMPLE ONLY, refused when RELEASE_PROFILE=1)  RELEASE_PROFILE (1: the production profile, passes --release-profile)  PILOT_LEDGER (the shared pilot ledger; a queue with a PILOT pack needs it, and the worker checks it is the ledger the queue was made with)  STOP_GRACE (seconds `stop` waits for a worker, default 30)  WORKER_CLASS (shared|tsai-only, default shared)  VCPU (default: nproc)  PREFIX (worker id prefix, default the host name)  LOG_DIR (default $WORK_ROOT/logs)  CLAIM_TTL  IDLE_SHUTDOWN  DRY=1 (pass --dry-run --show-commands: nothing runs)
-# The encoder threads per worker are VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
+# The encoder threads per worker are THREADS (the worker plan), else VCPU / N (at least 1). The stages file is written once per node from STAGES_TEMPLATE with the <...> values filled.
 # env (worker events): V5_EVENTS_DIR (worker.alive events for Team 8's alarm, default /var/log/v5/events; must be writable for a real start)
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/worker_launch.sh"
@@ -23,8 +23,13 @@ case $cmd in
     # a node without the folder fails here, not 10 minutes later as a silent-worker page (Keshava, Team 2 review of #2125)
     [ "${DRY:-0}" = 1 ] || { mkdir -p "$V5_EVENTS_DIR" 2>/dev/null && [ -w "$V5_EVENTS_DIR" ]; } || {
       echo "V5_EVENTS_DIR=$V5_EVENTS_DIR cannot be written: workers would send no worker.alive events" >&2; exit 2; }
-    : "${RUN:=teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record}" "${DICTIONARY_SHA256:=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584}"   # defaults: the v1.4 run of record (7 Dec 2026; the v1.3 one is Team 1, #1382: cfg/clean.json v1.3 with minhash, next to pipeline_manifest.json) and the final indic3 dictionary sha (12940dda)
-: "${QUEUE:?}" "${STORE:?}" "${STAGES_TEMPLATE:?}" "${VERIFY_SAMPLE:?set VERIFY_SAMPLE (verify_sample.py plan --queue \$QUEUE --out FILE, before the stream)}" "${RUN:?}" "${DICT_DIR:?}" "${ENCODER:?}" "${DICTIONARY_SHA256:?}" "${DATASET_VERSION:?}" "${BYTE_TABLE_DIR:?set BYTE_TABLE_DIR (the plain byte table folder)}" "${BYTE_TABLE_SHA256:?set BYTE_TABLE_SHA256 (the pin of its byte_table.sha256)}"
+    # FL-001: RUN_ID labels the run (events, stores). RUN_OF_RECORD is the folder of the pinned cleaner configuration. They are different things and neither stands in for the other:
+# the old variable RUN is refused, because a run label there rendered a cleaner path that does not exist in every one of the 86 stage files.
+[ -z "${RUN:-}" ] || { echo "RUN is retired: set RUN_ID (the run label) and RUN_OF_RECORD (the folder holding cfg/clean.json)" >&2; exit 2; }
+: "${RUN_OF_RECORD:=teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record}" "${DICTIONARY_SHA256:=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584}"   # defaults: the v1.4 run of record (7 Dec 2026) and the final indic3 dictionary sha (12940dda)
+[ -f "$RUN_OF_RECORD/cfg/clean.json" ] || { echo "RUN_OF_RECORD $RUN_OF_RECORD has no cfg/clean.json: the stage commands would name a cleaner configuration that does not exist" >&2; exit 2; }
+if [ -n "${CLEAN_CONFIG_SHA256:-}" ] && [ "$(sha256sum "$RUN_OF_RECORD/cfg/clean.json" | cut -d' ' -f1)" != "$CLEAN_CONFIG_SHA256" ]; then echo "$RUN_OF_RECORD/cfg/clean.json is not the pinned cleaner configuration (CLEAN_CONFIG_SHA256)" >&2; exit 2; fi
+: "${QUEUE:?}" "${STORE:?}" "${STAGES_TEMPLATE:?}" "${VERIFY_SAMPLE:?set VERIFY_SAMPLE (verify_sample.py plan --queue \$QUEUE --out FILE, before the stream)}" "${DICT_DIR:?}" "${ENCODER:?}" "${DICTIONARY_SHA256:?}" "${DATASET_VERSION:?}" "${BYTE_TABLE_DIR:?set BYTE_TABLE_DIR (the plain byte table folder)}" "${BYTE_TABLE_SHA256:?set BYTE_TABLE_SHA256 (the pin of its byte_table.sha256)}"
     WORKER_CLASS=${WORKER_CLASS:-shared}
     # V3-PK-002: the bypass is a boolean, not "set or not": ALLOW_UNADMITTED=0 must not enable it
     case "$(printf %s "${ALLOW_UNADMITTED:-0}" | tr 'A-Z' 'a-z')" in
@@ -40,7 +45,10 @@ case $cmd in
     [ -n "$UNADMITTED_FLAG" ] && [ -n "$RELEASE_FLAG" ] && { echo "ALLOW_UNADMITTED is refused under RELEASE_PROFILE=1" >&2; exit 2; }
     # the done markers pin the commit of the code that runs; a bundle has no .git, so teams/BUNDLE_COMMIT (written by the bundle build) is used, or SCRIPT_COMMIT (40 hex) from the environment
     [ -z "${SCRIPT_COMMIT:-}" ] && [ -f teams/BUNDLE_COMMIT ] && SCRIPT_COMMIT=$(cat teams/BUNDLE_COMMIT)
-    VCPU=${VCPU:-$(nproc)}; T=$(( VCPU / N )); [ "$T" -ge 1 ] || T=1
+    VCPU=${VCPU:-$(nproc)}
+    # FL-008: THREADS is the planned encoder threads per worker (run_manifest.py workers). Only without a plan is it derived from the cpu count.
+    T=${THREADS:-$(( VCPU / N ))}; [ "$T" -ge 1 ] || T=1
+    [ "${WORKER_PLAN_REQUIRED:-0}" != 1 ] || [ -n "${THREADS:-}" ] || { echo "WORKER_PLAN_REQUIRED=1 (the manifest-driven fleet) needs THREADS from the worker plan" >&2; exit 2; }
     PREFIX=${PREFIX:-$(hostname -s)}
     STAGES=$WORK_ROOT/stages_$PREFIX.json
     [ -f "$VERIFY_SAMPLE" ] || { echo "VERIFY_SAMPLE $VERIFY_SAMPLE is not a file (make it with teams/01-data-a/pipeline/verify_sample.py plan --queue \$QUEUE --out FILE)" >&2; exit 2; }
@@ -61,7 +69,7 @@ def fill(x):
 spec = json.load(open(sys.argv[1], encoding="utf-8"))
 with open(sys.argv[2], "w", encoding="utf-8") as f:
     json.dump(fill(spec), f, indent=1, ensure_ascii=False)' "$STAGES_TEMPLATE" "$STAGES" \
-      "<VERIFY_SAMPLE>" "$VERIFY_SAMPLE" "<RUN>" "$RUN" "<DICT_DIR>" "$DICT_DIR" "<ENCODER_BINARY>" "$ENCODER" "<THREADS>" "$T" \
+      "<VERIFY_SAMPLE>" "$VERIFY_SAMPLE" "<RUN>" "$RUN_OF_RECORD" "<DICT_DIR>" "$DICT_DIR" "<ENCODER_BINARY>" "$ENCODER" "<THREADS>" "$T" \
       "<BYTE_TABLE_DIR>" "$BYTE_TABLE_DIR" "<BYTE_TABLE_SHA256>" "$BYTE_TABLE_SHA256" "<DICTIONARY_SHA256>" "$DICTIONARY_SHA256" \
       "<corpus version, e.g. corpus-v1>" "$DATASET_VERSION"
     if grep -q '<[A-Za-z_]*>' <(python3 -c "import json,sys;print(' '.join(a for s in json.load(open(sys.argv[1]))['stages'] for a in s['cmd']))" "$STAGES"); then echo "unfilled <...> value left in $STAGES" >&2; exit 1; fi

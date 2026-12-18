@@ -391,7 +391,8 @@ def docker_run(env: dict, script: str, files: dict[str, bytes], timeout_s: float
             (pdir / fname).write_bytes(data)  # bytes: no CRLF change
             os.chmod(pdir / fname, 0o644)
         name = f"g10swe-{uuid.uuid4().hex[:12]}"
-        cmd = ["docker", "run", "--rm", "--name", name, *DOCKER_LIMITS,
+        batch = os.environ.get("G10_SWE_BATCH_ID")  # set by batch_make_envs.py so a killed build's containers can be found and killed
+        cmd = ["docker", "run", "--rm", "--name", name, *DOCKER_LIMITS, *(["--label", f"g10swe-batch={batch}"] if batch else []),
                *(["--platform", PLATFORM] if PLATFORM else []),
                "-i", "-v", f"{pdir}:/patches:ro", image_ref(env), "bash", "-s"]
         try:
@@ -447,6 +448,21 @@ def load_env(env_dir: Path) -> dict:
     return json.loads((env_dir / "env.json").read_text(encoding="utf-8"))
 
 
+# Three states, kept apart. built: an env.json and an image exist but no FAIL_TO_PASS test is recorded. validated: the gold check found at least
+# one FAIL_TO_PASS test. approved: validated and a reviewer set quality_verdict to keep or keep-flagged. Only approved is publishable.
+APPROVED_VERDICTS = ("keep", "keep-flagged")
+
+
+def env_state(env: dict) -> str:
+    if not env.get("FAIL_TO_PASS"):
+        return "built"
+    return "approved" if env.get("quality_verdict") in APPROVED_VERDICTS else "validated"
+
+
+def is_publishable(env: dict) -> bool:
+    return env_state(env) == "approved"
+
+
 def _docker_build(args: list[str]) -> subprocess.CompletedProcess:
     """Run `docker build` with `--progress=plain`, retrying without it on legacy builders that reject `--progress`."""
     proc = subprocess.run(["docker", "build", "--progress=plain", *args], capture_output=True, text=True)
@@ -465,7 +481,11 @@ def ensure_image(env_dir: Path, env: dict) -> str:
             raise RuntimeError(f"docker build failed for {ref}:\n{build.stderr[-2000:]}")
         have = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", ref],
                               capture_output=True, text=True, check=True)
-    return have.stdout.strip()
+    image_id = have.stdout.strip()
+    recorded = env.get("image_id")  # the tag is mutable; the recorded id is not (another platform has its own image, so no check there)
+    if recorded and not PLATFORM and image_id != recorded:
+        raise RuntimeError(f"image {ref} is {image_id}, but env.json records {recorded}; rebuild or re-validate the environment")
+    return image_id
 
 
 # --- reward and gold check ------------------------------------------------------------------

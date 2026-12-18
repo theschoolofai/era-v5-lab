@@ -13,9 +13,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sqlite3
 import tempfile
 from pathlib import Path
-from typing import Sequence
+from typing import Iterable, Iterator, Sequence
 
 SCHEMA = "preference-pair-v1"
 PROVENANCE_KEYS = ("source", "revision", "config", "split", "language", "transformation")
@@ -114,52 +115,327 @@ def validate(record: dict) -> None:
         raise PreferenceRecordError("provenance must be an object with " + ", ".join(PROVENANCE_KEYS))
 
 
-def write_records(path, records: Sequence[dict]) -> str:
-    """Atomically write one JSON line per record; returns the sha256 of the file. Zero records write an empty file, which reads back as []."""
-    path = Path(path)
-    seen = set()
-    lines = []
-    for r in records:
-        validate(r)
-        if r["pair_id"] in seen:
-            raise PreferenceRecordError(f"duplicate pair_id {r['pair_id']!r}")
-        seen.add(r["pair_id"])
-        lines.append(json.dumps(r, sort_keys=True, separators=(",", ":")))
-    data = "".join(line + "\n" for line in lines).encode("utf-8")
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".")
+def _fsync_dir(path) -> None:
+    dfd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(dfd)                              # the rename itself must survive a crash
+    finally:
+        os.close(dfd)
+
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as f:
-            os.fchmod(f.fileno(), 0o600)          # private to the owner: records hold training data
+            os.fchmod(f.fileno(), 0o600)           # private to the owner: records hold training data
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
-        dfd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(dfd)                          # the rename itself must survive a crash
-        finally:
-            os.close(dfd)
+        _fsync_dir(path.parent)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
         raise
-    return hashlib.sha256(data).hexdigest()
+
+
+def _line(record: dict) -> bytes:
+    return (json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def write_records(path, records: Iterable[dict]) -> str:
+    """Atomically write one JSON line per record, streaming (nothing is held but one line); returns the sha256 of the file. Zero records write an
+    empty file, which reads back as []. Duplicate pair ids are found through a temporary sqlite file, not a Python set. For a corpus use ShardedOutput."""
+    path = Path(path)
+    h = hashlib.sha256()
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    idx_dir = tempfile.mkdtemp(dir=path.parent, prefix=path.name + ".ids.")
+    db = sqlite3.connect(os.path.join(idx_dir, "ids.sqlite"))
+    try:
+        db.execute("CREATE TABLE ids (pair_id TEXT PRIMARY KEY)")
+        with os.fdopen(fd, "wb") as f:
+            os.fchmod(f.fileno(), 0o600)
+            for r in records:
+                validate(r)
+                try:
+                    db.execute("INSERT INTO ids VALUES (?)", (r["pair_id"],))
+                except sqlite3.IntegrityError:
+                    raise PreferenceRecordError(f"duplicate pair_id {r['pair_id']!r}") from None
+                data = _line(r)
+                h.update(data)
+                f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+        _fsync_dir(path.parent)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    finally:
+        db.close()
+        for n in os.listdir(idx_dir):
+            os.unlink(os.path.join(idx_dir, n))
+        os.rmdir(idx_dir)
+    return h.hexdigest()
+
+
+def iter_records(path, expect_sha256: str | None = None, ids: "IdIndex | None" = None) -> Iterator[dict]:
+    """Yield one validated record per line, holding one line at a time. An empty file is zero records; a blank line is refused. The file hash is
+    checked first in a streaming pass (nothing is yielded from a file whose hash differs). `ids`, if given, finds duplicate pair ids externally."""
+    if expect_sha256 is not None and file_sha256(path) != expect_sha256:
+        raise PreferenceRecordError("file sha256 differs from the pinned value")
+    with open(path, "rb") as f:
+        for n, raw in enumerate(f, 1):
+            try:
+                r = json.loads(raw.rstrip(b"\n").decode("utf-8"))
+            except ValueError as exc:
+                raise PreferenceRecordError(f"line {n} is not JSON") from exc
+            validate(r)
+            if ids is not None and not ids.add(r["pair_id"]):
+                raise PreferenceRecordError(f"duplicate pair_id {r['pair_id']!r} (line {n})")
+            yield r
 
 
 def read_records(path, expect_sha256: str | None = None) -> list[dict]:
-    """One validated record per line; an empty file is zero records. A blank line is not JSON and is refused."""
-    data = Path(path).read_bytes()
-    if expect_sha256 is not None and hashlib.sha256(data).hexdigest() != expect_sha256:
-        raise PreferenceRecordError("file sha256 differs from the pinned value")
-    out, seen = [], set()
-    for n, line in enumerate(data.decode("utf-8").splitlines(), 1):
+    """The whole file as a list: for small files and tests. Corpus readers use iter_records or iter_shard_records."""
+    with IdIndex() as ids:
+        return list(iter_records(path, expect_sha256, ids))
+
+
+def file_sha256(path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+class IdIndex:
+    """A set of strings kept in a sqlite file (a temporary one unless a path is given), so memory does not grow with the number of ids."""
+
+    def __init__(self, path=None):
+        self._tmp = None
+        if path is None:
+            self._tmp = tempfile.TemporaryDirectory(prefix="prefids-")
+            path = os.path.join(self._tmp.name, "ids.sqlite")
+        self.db = sqlite3.connect(path)
+        self.db.execute("CREATE TABLE IF NOT EXISTS ids (k TEXT PRIMARY KEY)")
+
+    def add(self, key: str) -> bool:
+        """True if the key is new."""
+        return self.db.execute("INSERT OR IGNORE INTO ids VALUES (?)", (key,)).rowcount == 1
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.db.close()
+        if self._tmp:
+            self._tmp.cleanup()
+
+
+# ---------------------------------------------------------------------------------------------------- sharded output
+SHARD_SCHEMA = "preference-pair-shards-v1"
+RECEIPT_SCHEMA = "preference-shard-receipt-v1"
+
+
+def _canon(obj) -> bytes:
+    return json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+class ShardedOutput:
+    """A folder of bounded, immutable pair shards with a commit protocol, so a run can stop at any point and restart without losing or repeating a pair.
+
+    Files in the folder:
+      run.json              the run identity (source revision, files, config, codec shas, shard limits) and its sha256, the run id. A different run id in
+                            an existing folder is refused.
+      ids.sqlite            external state: every pair_id (unique, refused twice) and every problem family (counted), each tagged with its shard.
+      shard-NNNNN.jsonl     one shard. Written as a .tmp, fsynced, renamed. Rolls on `max_pairs` pairs or `max_bytes` bytes.
+      shard-NNNNN.receipt.json   the shard's commit: sha256, bytes, pairs, next_source_row (the source cursor) and the running totals. Written after the
+                            shard is renamed and the ids are committed. A shard without a receipt is uncommitted and is deleted on restart.
+      manifest.json         written LAST, atomically: the exact shard names, hashes and counts, plus what the caller adds. Its existence is completion.
+    Restart: the committed prefix (receipts 0..n-1, each with a shard whose size and sha256 still match) is kept; everything after it, tmp files
+    included, is removed; the ids of the removed shards leave ids.sqlite; the source is read again from the last receipt's next_source_row."""
+
+    def __init__(self, out_dir, identity: dict, max_pairs: int, max_bytes: int):
+        if max_pairs < 1 or max_bytes < 1:
+            raise PreferenceRecordError("shard limits must be positive")
+        self.dir = Path(out_dir)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.max_pairs, self.max_bytes = max_pairs, max_bytes
+        self.identity = {**identity, "shard_max_pairs": max_pairs, "shard_max_bytes": max_bytes}
+        self.run_id = hashlib.sha256(_canon(self.identity)).hexdigest()
+        self.receipts: list[dict] = []
+        self.complete = False
+        self._f = None
+        self._tmp = None
+        self._h = None
+        self._bytes = self._pairs = 0
+        self._recover()
+        self.db = sqlite3.connect(self.dir / "ids.sqlite", isolation_level=None)
+        self.db.execute("CREATE TABLE IF NOT EXISTS pairs (pair_id TEXT PRIMARY KEY, shard INTEGER NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS families (family TEXT PRIMARY KEY, shard INTEGER NOT NULL)")
+        self.db.execute("DELETE FROM pairs WHERE shard >= ?", (len(self.receipts),))
+        self.db.execute("DELETE FROM families WHERE shard >= ?", (len(self.receipts),))
+        self.db.execute("BEGIN")
+
+    # -- names
+    def shard_name(self, i: int) -> str:
+        return f"shard-{i:05d}.jsonl"
+
+    def receipt_name(self, i: int) -> str:
+        return f"shard-{i:05d}.receipt.json"
+
+    # -- recovery
+    def _recover(self) -> None:
+        run = self.dir / "run.json"
+        if run.exists():
+            have = json.loads(run.read_text(encoding="utf-8"))
+            if have.get("run_id") != self.run_id:
+                raise PreferenceRecordError(f"{self.dir} holds a different run ({str(have.get('run_id'))[:12]}), not {self.run_id[:12]}; use an empty folder")
+        else:
+            _atomic_write(run, _canon({"schema": SHARD_SCHEMA, "run_id": self.run_id, "identity": self.identity}) + b"\n")
+        if (self.dir / "manifest.json").exists():
+            self.complete = True
+        i = 0
+        while True:
+            rp, sp = self.dir / self.receipt_name(i), self.dir / self.shard_name(i)
+            if not rp.exists():
+                break
+            rec = json.loads(rp.read_text(encoding="utf-8"))
+            if rec.get("run_id") != self.run_id or rec.get("shard") != i:
+                raise PreferenceRecordError(f"receipt {rp.name} belongs to another run")
+            if not sp.exists() or sp.stat().st_size != rec["bytes"] or file_sha256(sp) != rec["sha256"]:
+                raise PreferenceRecordError(f"committed shard {sp.name} does not match its receipt: refusing to continue over it")
+            self.receipts.append(rec)
+            i += 1
+        keep = {self.shard_name(j) for j in range(i)} | {self.receipt_name(j) for j in range(i)}
+        for p in self.dir.iterdir():
+            if (p.name.startswith("shard-") and p.name not in keep) or (p.name.startswith("shard-") and p.name.endswith(".tmp")):
+                if self.complete:
+                    raise PreferenceRecordError(f"{p.name} is not listed in a completed run")
+                p.unlink()
+
+    # -- state for the caller
+    @property
+    def next_source_row(self) -> int | None:
+        return self.receipts[-1]["next_source_row"] if self.receipts else None
+
+    @property
+    def totals(self) -> dict | None:
+        return self.receipts[-1]["totals"] if self.receipts else None
+
+    @property
+    def committed_pairs(self) -> int:
+        return sum(r["pairs"] for r in self.receipts)
+
+    # -- writing
+    def add(self, record: dict) -> None:
+        validate(record)
+        shard = len(self.receipts)
         try:
-            r = json.loads(line)
-        except ValueError as exc:
-            raise PreferenceRecordError(f"line {n} is not JSON") from exc
-        validate(r)
-        if r["pair_id"] in seen:
-            raise PreferenceRecordError(f"duplicate pair_id {r['pair_id']!r} (line {n})")
-        seen.add(r["pair_id"])
-        out.append(r)
-    return out
+            self.db.execute("INSERT INTO pairs VALUES (?, ?)", (record["pair_id"], shard))
+        except sqlite3.IntegrityError:
+            raise PreferenceRecordError(f"duplicate pair_id {record['pair_id']!r}") from None
+        fam = record.get("problem_family")
+        if fam:
+            self.db.execute("INSERT OR IGNORE INTO families VALUES (?, ?)", (fam, shard))
+        if self._f is None:
+            self._tmp = self.dir / (self.shard_name(shard) + ".tmp")
+            self._f = open(self._tmp, "wb")
+            os.fchmod(self._f.fileno(), 0o600)
+            self._h = hashlib.sha256()
+            self._bytes = self._pairs = 0
+        data = _line(record)
+        self._f.write(data)
+        self._h.update(data)
+        self._bytes += len(data)
+        self._pairs += 1
+
+    def should_roll(self) -> bool:
+        return self._f is not None and (self._pairs >= self.max_pairs or self._bytes >= self.max_bytes)
+
+    def close_shard(self, next_source_row: int, totals: dict) -> dict | None:
+        """Commit the open shard: fsync, rename, commit ids, then the receipt (the commit point)."""
+        if self._f is None:
+            return None
+        i = len(self.receipts)
+        self._f.flush()
+        os.fsync(self._f.fileno())
+        self._f.close()
+        self._f = None
+        final = self.dir / self.shard_name(i)
+        os.replace(self._tmp, final)
+        _fsync_dir(self.dir)
+        self.db.execute("COMMIT")
+        self.db.execute("BEGIN")
+        rec = {"schema": RECEIPT_SCHEMA, "run_id": self.run_id, "shard": i, "name": final.name, "sha256": self._h.hexdigest(), "bytes": self._bytes,
+               "pairs": self._pairs, "next_source_row": next_source_row, "totals": totals}
+        self._write_receipt(i, rec)
+        self.receipts.append(rec)
+        return rec
+
+    def _write_receipt(self, i: int, rec: dict) -> None:
+        _atomic_write(self.dir / self.receipt_name(i), _canon(rec) + b"\n")
+
+    def unique_families(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM families WHERE shard < ?", (len(self.receipts),)).fetchone()[0]
+
+    def finalize(self, extra: dict) -> dict:
+        """Write manifest.json (atomic, last). The open shard must have been closed."""
+        if self._f is not None:
+            raise PreferenceRecordError("a shard is still open")
+        self.db.execute("COMMIT")
+        manifest = {"schema": SHARD_SCHEMA, "run_id": self.run_id, "shards": [{k: r[k] for k in ("name", "sha256", "bytes", "pairs")} for r in self.receipts],
+                    "pairs": self.committed_pairs, "unique_families": self.unique_families(), "identity": self.identity, **extra}
+        self._write_manifest(manifest)
+        self.complete = True
+        self.db.close()
+        return manifest
+
+    def _write_manifest(self, manifest: dict) -> None:
+        _atomic_write(self.dir / "manifest.json", json.dumps(manifest, indent=1, ensure_ascii=False, sort_keys=True).encode("utf-8") + b"\n")
+
+    def abort(self) -> None:
+        """Release files without committing the open shard (it stays an uncommitted .tmp, removed on restart)."""
+        if self._f is not None:
+            self._f.close()
+            self._f = None
+        try:
+            self.db.execute("ROLLBACK")
+        except sqlite3.Error:
+            pass
+        self.db.close()
+
+
+def read_manifest(out_dir) -> dict:
+    p = Path(out_dir) / "manifest.json"
+    if not p.exists():
+        raise PreferenceRecordError(f"{out_dir} has no manifest.json: the run is not complete")
+    m = json.loads(p.read_text(encoding="utf-8"))
+    if m.get("schema") != SHARD_SCHEMA:
+        raise PreferenceRecordError("manifest has the wrong schema")
+    return m
+
+
+def iter_shard_records(out_dir, verify: bool = True) -> Iterator[dict]:
+    """Every record of a completed run, shard by shard, one line in memory at a time. Only shards the manifest lists are read; each is checked against
+    the manifest's size and sha256 before its first record, and its pair count after its last; pair ids are checked unique across shards externally."""
+    m = read_manifest(out_dir)
+    d = Path(out_dir)
+    with IdIndex() as ids:
+        total = 0
+        for s in m["shards"]:
+            p = d / s["name"]
+            if not p.exists() or p.stat().st_size != s["bytes"]:
+                raise PreferenceRecordError(f"shard {s['name']} is missing or has another size than the manifest")
+            n = 0
+            for r in iter_records(p, s["sha256"] if verify else None, ids):
+                n += 1
+                yield r
+            if n != s["pairs"]:
+                raise PreferenceRecordError(f"shard {s['name']} has {n} pairs, the manifest says {s['pairs']}")
+            total += n
+        if total != m["pairs"]:
+            raise PreferenceRecordError("pair count differs from the manifest")

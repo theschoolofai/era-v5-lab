@@ -13,6 +13,7 @@
 # env (optional): RESUME_FROZEN=1 (resume an existing queue although the request changed)  PY (python3)  SOURCE_LIST (teams/02-data-b/supply/source_list_v1_files.csv)  REGISTRY (teams/02-data-b/registry/source_registry_v1.csv)
 #   LANES (teams/02-data-b/supply/source_list_v1_caps_1t.csv)  SOURCES (the source list with the worker column)  ALLOCATION_CATALOG (default: the committed supply folder)
 #   PILOT_LEDGER (the shared pilot ledger; needed when the pack is PILOT)  VERIFY_SAMPLE (default <QUEUE dir>/verify_sample.json)
+#   MATERIALIZE=1 (production: bound each pack by its cap; see stream_v1.py make-queue --materialize)
 #   FREE_KB HEADROOM_GB (default 10) MAX_PARTS MIN_BYTES PICK_SMALLEST=1  PIECE_BYTES SPLIT_BYTES
 # prints on its last line:  QUEUE_ADMISSION=<digest> QUEUE=<path> VERIFY_SAMPLE=<path>      Exit 0 ok, 2 refused (nothing is left in place).
 set -euo pipefail
@@ -26,15 +27,16 @@ SV="$PY -I teams/02-data-b/pipeline/stream_v1.py"
 VS="$PY -I teams/01-data-a/pipeline/verify_sample.py"
 refuse() { echo "REFUSED: $*" >&2; exit 2; }
 request_json() {   # the canonical request of this call: what the queue is made from
-  $PY -I - "$PACK" "$SOURCE_LIST" "$REGISTRY" "$LANES" "${MAX_PARTS:-}" "${MIN_BYTES:-}" "${PICK_SMALLEST:-}" "${PIECE_BYTES:-}" "${SPLIT_BYTES:-}" "${SOURCES:-}" "${ALLOCATION_CATALOG:-}" <<'PYEOF'
+  $PY -I - "$PACK" "$SOURCE_LIST" "$REGISTRY" "$LANES" "${MAX_PARTS:-}" "${MIN_BYTES:-}" "${PICK_SMALLEST:-}" "${PIECE_BYTES:-}" "${SPLIT_BYTES:-}" "${SOURCES:-}" "${ALLOCATION_CATALOG:-}" "${MATERIALIZE:-}" <<'PYEOF'
 import hashlib, json, os, sys
-keys = ["pack", "source_list", "registry", "lanes", "max_parts", "min_bytes", "pick_smallest", "piece_bytes", "split_bytes", "sources", "allocation_catalog"]
+keys = ["pack", "source_list", "registry", "lanes", "max_parts", "min_bytes", "pick_smallest", "piece_bytes", "split_bytes", "sources", "allocation_catalog", "materialize"]
 def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest() if p and os.path.isfile(p) else None
 a = dict(zip(keys, sys.argv[1:]))
 for k in ("source_list", "registry", "lanes", "sources"):
     a[k] = sha(a[k])
 a["allocation_catalog"] = a["allocation_catalog"] or None
+a["materialize"] = "1" if a["materialize"] in ("1", "yes") else ""
 print(json.dumps(a, sort_keys=True, separators=(",", ":")))
 PYEOF
 }
@@ -68,6 +70,7 @@ else
   [ -n "${SOURCES:-}" ] && args+=(--sources "$SOURCES")
   [ -n "${ALLOCATION_CATALOG:-}" ] && args+=(--allocation-catalog "$ALLOCATION_CATALOG")
   [ -n "${PILOT_LEDGER:-}" ] && args+=(--pilot-ledger "$PILOT_LEDGER")
+  [ "${MATERIALIZE:-}" = 1 ] && args+=(--materialize)   # ROOT-001: a finite selection per pack from the caps file, recorded in the sealed admission manifest
   [ -n "${PIECE_BYTES:-}" ] && args+=(--piece-bytes "$PIECE_BYTES")
   [ -n "${SPLIT_BYTES:-}" ] && args+=(--split-bytes "$SPLIT_BYTES")
   $SV "${args[@]}" || refuse "make-queue refused (see above)"
