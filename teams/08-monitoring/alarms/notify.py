@@ -304,12 +304,12 @@ class Router:
         if names is None:
             return []
         now = self.clock()
+        key = None
         if alarm.get("rule") in REPEAT_RULES:
             key = (run_id, alarm.get("rule"), alarm.get("metric"))
             last = self._sent.get(key)
             if last is not None and now - last < self.cooldown_s:
                 return []
-            self._sent[key] = now
         handles = on_call(self.rota, now)
         text = format_text(alarm, run_id, handles if severity in ("stop", "page") else ())
         results = []
@@ -326,6 +326,9 @@ class Router:
             if res["error"]:
                 print(f"notify: {name} did not send {alarm.get('rule')}: {res['error']}", file=sys.stderr)
             results.append(res)
+        # The cooldown starts only when someone got the alarm; if every sender failed, the next hit is sent.
+        if key is not None and any(r["error"] is None for r in results):
+            self._sent[key] = now
         return results
 
 

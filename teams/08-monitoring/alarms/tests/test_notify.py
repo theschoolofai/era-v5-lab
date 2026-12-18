@@ -130,6 +130,30 @@ def test_failing_telegram_does_not_stop_email_and_channel(capsys):
     assert "telegram did not send no_new_step" in capsys.readouterr().err
 
 
+def test_failed_alarm_is_sent_again_on_the_next_hit_within_cooldown():
+    """Every sender failed, so nothing reached anyone: the next hit of the same incident must still be sent."""
+    s = senders(telegram=True, email=True, channel=True)
+    clock = Clock(WED_2330)
+    r = Router(s, parse_rota(ROTA_MD), cooldown_s=1800, clock=clock)
+    assert [x["sent"] for x in r.route(STOP, run_id="r1")] == [0, 0, 0]
+    for x in s.values():
+        x.fail = False
+    clock.t += 60
+    res = r.route({**STOP, "step": 310}, run_id="r1")
+    assert [(x["sender"], x["sent"]) for x in res] == [("telegram", 1), ("email", 1), ("channel", 1)]
+    assert len(s["channel"].calls) == 1
+
+
+def test_cooldown_holds_once_one_sender_got_the_alarm():
+    s = senders(telegram=True, email=True)
+    clock = Clock(WED_2330)
+    r = Router(s, parse_rota(ROTA_MD), cooldown_s=1800, clock=clock)
+    r.route(STOP, run_id="r1")                           # telegram and email down, the channel posted it
+    clock.t += 60
+    assert r.route({**STOP, "step": 310}, run_id="r1") == []
+    assert len(s["channel"].calls) == 1
+
+
 def test_unknown_severity_is_not_routed():
     s = senders()
     assert Router(s).route({**PAGE, "severity": "info"}) == []

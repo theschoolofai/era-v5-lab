@@ -29,6 +29,16 @@ import re
 SCHEMA = "admission-v2"
 PLACEHOLDER = "REQUIRED_BEFORE_INGESTION"
 HEX40, HEX64 = re.compile(r"[0-9a-f]{40}"), re.compile(r"[0-9a-f]{64}")
+
+
+def revision_ok(revision: str, url: str) -> bool:
+    """A Hub file is pinned by a 40-hex commit. A file of a source that is not on the Hub (HPLT) has no commit: its pin is the 64-hex sha256 of the
+    source's own listing (the .map file), and only a url whose host is not huggingface.co may use it."""
+    revision, url = revision or "", url or ""
+    if HEX40.fullmatch(revision):
+        return True
+    host = url.split("//", 1)[-1].split("/", 1)[0].lower()
+    return bool(HEX64.fullmatch(revision)) and bool(host) and host != "huggingface.co" and not host.endswith(".huggingface.co")
 HELD_PACKS = pathlib.Path(__file__).resolve().parents[2] / "01-data-a" / "harmtest" / "held_packs_v1.csv"
 
 
@@ -131,8 +141,8 @@ def build(registry_csv, caps_csv, rows, ceilings=None, pilot_ledger_id=None):
                 why.append(f"cap_tokens_b is {lane.get('cap_tokens_b')!r} (a nonzero cap is required)")
         pin = (reg or {}).get("revision_pin", "").strip()
         for f in files:
-            if not HEX40.fullmatch(f.get("revision") or ""):
-                why.append(f"file {f.get('path')}: revision is not 40 hex")
+            if not revision_ok(f.get("revision"), f.get("url")):
+                why.append(f"file {f.get('path')}: revision is not 40 hex (a 64-hex listing pin is allowed only for a url off the Hub)")
                 break
             if not HEX64.fullmatch(f.get("sha256") or ""):
                 why.append(f"file {f.get('path')}: sha256 is not 64 hex")

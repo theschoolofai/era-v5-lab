@@ -42,6 +42,8 @@ docs/checkpoint_interval.md):
 - It reads ``commits.jsonl``, never a directory listing. Team 7 appends a line there only after MANIFEST.json and
   the conditional write of latest.json, so every complete line is a committed checkpoint. A line without its
   newline is an append still in flight; it is read on the next poll. A poll is one stat call until the file grows.
+- ``--run-dir`` may be an ``s3://`` store (``store_path.py``), read through Team 7's ``open_store()``. The rules are the
+  same: a store that does not answer marks nothing, and it is never taken for a missing checkpoint.
 - It is read-only on the store. It writes only its own out folder (results, logs, state) and the slot lock.
 - One process per checkpoint: a crash, a leak or an out-of-memory error while scoring cannot stop the watcher, and
   the scorer's memory (GPU too) is freed after each checkpoint. On Linux the scorer gets its own process group, and a
@@ -102,6 +104,9 @@ RUN_LAB_CKPT = HERE / "run_lab_ckpt.py"
 LOAD_JSONL = TEAMS / "08-monitoring" / "clickhouse" / "load_jsonl.py"
 sys.path.insert(0, str(TEAMS / "07-infrastructure"))
 from common.events import emit  # noqa: E402  stdlib only; one JSON line per event when V5_EVENTS_DIR is set
+if str(HERE) not in sys.path:   # loaded by path (tests, other teams): this folder is not on sys.path
+    sys.path.append(str(HERE))
+from store_path import S3Path, run_folder  # noqa: E402  stdlib only; an s3:// store also needs boto3
 
 STATE_VERSION = 1
 MANIFEST = "MANIFEST.json"
@@ -167,26 +172,31 @@ def tail(path: Path, n_bytes: int = 4096) -> str:
 # ---- the store: commits.jsonl ---------------------------------------------------------------------------------------
 
 class CommitLog:
-    """``<run_dir>/commits.jsonl``, parsed again only when its size or mtime changes (a poll is one stat call)."""
+    """``<run_dir>/commits.jsonl``, parsed again only when its size or mtime changes (a poll is one stat call). In an
+    S3 store a poll reads the object, a few hundred bytes per commit, and parses it again only when it changed."""
 
-    def __init__(self, run_dir: Path):
+    def __init__(self, run_dir: Path | S3Path):
         self.path = run_dir / "commits.jsonl"
-        self._sig: tuple[int, int] | None = None
+        self._sig: tuple[int, int] | bytes | None = None
         self._commits: list[dict] = []
 
     def read(self) -> list[dict]:
+        raw = None
         try:
-            st = self.path.stat()
+            if isinstance(self.path, S3Path):
+                sig = raw = self.path.read_bytes()
+            else:
+                st = self.path.stat()
+                sig = (st.st_size, st.st_mtime_ns)
         except FileNotFoundError:
             if self._commits:
                 raise StoreUnavailable(f"{self.path} is gone after {len(self._commits)} line(s) were read") from None
             return []  # nothing committed yet
-        except OSError as e:
-            raise StoreUnavailable(f"{self.path}: {e}") from None
-        sig = (st.st_size, st.st_mtime_ns)
+        except OSError as e:  # an S3Path's error names its address already
+            raise StoreUnavailable(str(e) if isinstance(self.path, S3Path) else f"{self.path}: {e}") from None
         if sig != self._sig:
             try:
-                raw = self.path.read_bytes()
+                raw = self.path.read_bytes() if raw is None else raw
             except OSError as e:
                 raise StoreUnavailable(f"{self.path}: {e}") from None
             complete = raw[: raw.rfind(b"\n") + 1]  # Team 7 writes line + newline in one write; drop a torn tail
@@ -425,7 +435,7 @@ class Watcher:
     def __init__(self, a: argparse.Namespace, stop: threading.Event):
         self.a, self.stop = a, stop
         self.team5 = a.team5_run is not None
-        self.run_dir = Path(a.team5_run if self.team5 else a.run_dir).resolve()
+        self.run_dir = a.run_folder.resolve()
         self.run_name = a.run_name or self.run_dir.name
         self.log = Team5Run(self.run_dir) if self.team5 else CommitLog(self.run_dir)
         self.state = State(a.state, self.run_dir.as_posix(), a.label, a.every)
@@ -460,10 +470,13 @@ class Watcher:
     def manifest_gone(self, key: str) -> bool:
         """True only if the checkpoint (a store commit's MANIFEST.json, or a Team 5 run's checkpoint.pt) is missing
         while commits.jsonl (summary.json) is still readable (else the store is down)."""
-        if (self.run_dir / key if self.team5 else self.run_dir / key / MANIFEST).exists():
-            return False
-        if not self.log.path.exists():
-            raise StoreUnavailable(f"{self.log.path} vanished while {key} was checked")
+        try:
+            if (self.run_dir / key if self.team5 else self.run_dir / key / MANIFEST).exists():
+                return False
+            if not self.log.path.exists():
+                raise StoreUnavailable(f"{self.log.path} vanished while {key} was checked")
+        except OSError as e:  # the store did not answer: that is not "missing"
+            raise StoreUnavailable(f"{key} could not be checked: {e}") from None
         return True
 
     def recommitted(self, commit: dict) -> bool:
@@ -601,7 +614,7 @@ class Watcher:
             return False
         try:
             records, revision = check_output(out, commit)
-            if revision != sha256_file(self.run_dir / commit["path"] / MANIFEST):
+            if revision != hashlib.sha256((self.run_dir / commit["path"] / MANIFEST).read_bytes()).hexdigest():
                 return False
         except (OSError, ValueError, KeyError):
             return False
@@ -695,7 +708,8 @@ def parse_args(argv=None) -> argparse.Namespace:
                                  epilog=__doc__, allow_abbrev=False)
     source = ap.add_mutually_exclusive_group(required=True)
     source.add_argument("--run-dir",
-                        help="<remote_root>/<run_id> on a local or mounted path: the folder with commits.jsonl")
+                        help="<remote_root>/<run_id>, the folder with commits.jsonl: a local or mounted path, or "
+                             "s3://<bucket>/<prefix>/<run_id> (needs boto3; V5_S3_* settings as for the trainer)")
     source.add_argument("--team5-run",
                         help="a Team 5 train_week2.py run folder (manifest.json, checkpoint.pt, summary.json), as dry "
                              "run 1 left it: its one checkpoint is scored once summary.json says COMPLETED, then the "
@@ -704,7 +718,7 @@ def parse_args(argv=None) -> argparse.Namespace:
                     help="score commit N, 2N, ... (Tier B: 10, TSAI on #357). The count Team 7 retention's "
                          "--protect-every uses; dry run 1 protects every 15th and keeps the newest 9")
     ap.add_argument("--from-step", type=int, default=0, help="ignore commits before this step")
-    ap.add_argument("--scorer", default="smoke", help="passed to run_lab_ckpt.py --scorer (smoke, lm_eval_lab:team5)")
+    ap.add_argument("--scorer", default="smoke", help="passed to run_lab_ckpt.py --scorer (smoke, lm_eval_lab:team5, val_bpb_lab:team5)")
     ap.add_argument("--label", help="names this watcher's results, state and ClickHouse run_ids, e.g. tier-a "
                                     "(default: the scorer, plus a hash of the arguments after --)")
     ap.add_argument("--run-name", help="passed to run_lab_ckpt.py --run-name (queue jobs: <job_run_id>/<arm>)")
@@ -740,9 +754,21 @@ def parse_args(argv=None) -> argparse.Namespace:
         if a.every != 1:
             ap.error("--team5-run has one checkpoint: --every must be 1")
         a.until_final = True
-    run_dir = Path(a.team5_run if a.team5_run is not None else a.run_dir)
-    if not run_dir.is_dir():
+    try:
+        run_dir = Path(a.team5_run) if a.team5_run is not None else run_folder(a.run_dir)
+    except (ValueError, ImportError) as e:
+        raise fatal(f"--run-dir {a.run_dir}: {e}") from None
+    if isinstance(run_dir, S3Path):   # S3 has no folders: Team 7 writes latest.json when a run is claimed
+        try:
+            found = any((run_dir / name).exists() for name in ("latest.json", "commits.jsonl"))
+        except OSError as e:
+            print(f"eval_watcher: store unavailable: {e}", file=sys.stderr)
+            raise SystemExit(EXIT_RETRY) from None
+        if not found:
+            raise fatal(f"--run-dir {run_dir} has no latest.json and no commits.jsonl: not a run in the store")
+    elif not run_dir.is_dir():
         raise fatal(f"{'--team5-run' if a.team5_run is not None else '--run-dir'} {run_dir} is not a folder")
+    a.run_folder = run_dir   # for the Watcher, so an s3:// store gets one client
     if a.label is None:
         a.label = re.sub(r"[^A-Za-z0-9_.-]+", "_", a.scorer)
         if a.scorer_args:

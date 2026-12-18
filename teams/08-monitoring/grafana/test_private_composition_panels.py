@@ -1,4 +1,4 @@
-"""Private panels 35-37: native Indic share, lane shares, and data position next to the loss (Week 5)."""
+"""Private panels 35-37: Indic share, lane shares, and data position next to the loss (Week 5)."""
 from __future__ import annotations
 
 import json
