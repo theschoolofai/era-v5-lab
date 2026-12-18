@@ -13,6 +13,24 @@ Measured on this repository's code with made-up text (random words), one core, a
 | the signature alone (`bench.py`, 100 docs × 1,500 words, 149,600 shingles) | 2.4M shingles/s | 10.2M shingles/s | **4.2×** (six runs, 4.2–4.3×) |
 | the whole per-document path, `PartSigner.add` (`bench.py --part-signer`) | 6.2–6.6 MB/s | 7.7–8.1 MB/s | **1.24×** (three runs) |
 
+Memory, from `bench.py --rss` (each mode alone in a fresh process; on Linux the peak is restarted when the work starts, so
+the figure is the work's own growth of the process's resident set, not the interpreter and imports; 3 runs each):
+
+| What | NumPy | Kernel |
+|---|---|---|
+| the signature, 100 docs × 1,500 words | +2.7 to +3.1 MB (peak 114.5 to 114.8 MB) | +0.0 MB (peak 117.3 to 117.7 MB) |
+| the signature, 10 docs × 100,000 words (about 1M shingles) | +39.7 to +40.7 MB (peak 176.6 to 177.9 MB) | +0.0 MB (peak 138.7 to 138.8 MB) |
+| the whole path, `PartSigner.add`, 100 docs × 1,500 words (2 runs) | peak 120.7 and 122.0 MB | peak 128.7 and 128.8 MB |
+
+- NumPy's signature builds its hash values in blocks of 20,000 shingles × the hash count, so its extra memory grows with the
+  document until it reaches that block size (about 40 MB at 128 hashes). The kernel reads the shingles and writes the
+  signature and nothing else. On short documents the difference is a few MB, below the interpreter's own 110+ MB.
+- The whole path is not lower with the kernel: its peak is about 7 MB higher here, from the library and its known-answer
+  test, because the part's other work (normalisation, shingling, the spool) is the same Python in both. Do not quote the
+  memory as a gain for the whole path.
+- #2034 reports the Python heap of the signature call (3.53 MB to 0.08 MB, `tracemalloc`). That is a different quantity from
+  the process's RSS above, and the two are not comparable. This table is the process figure.
+
 - The signature is about 30% of the per-document path (profiled on English-like and Devanagari text). The rest is Python:
   the H1 key (regex and Unicode normalisation), the shingles, the digests and the spool writes. So the whole path gains
   about 1.24×, not 4×. Moving more of it to Rust is a separate, larger change (byte-identical Unicode and regex behaviour).
