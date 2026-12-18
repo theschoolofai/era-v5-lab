@@ -12,7 +12,7 @@ from aws_stub import STUB
 from real_records import RECORDS, make_records
 
 HERE = pathlib.Path(__file__).resolve().parents[1]
-VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":""}'   # V10-LD-002
+VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":"","materialize":""}'   # V10-LD-002
 FILES = {"RESULT.json": None, "corpus/shared/out/p0/a-000/shard a.bin": b"alpha" * 100, "corpus/shared/out/p0/a-000/b.bin": b"beta" * 50, "META/x y.json": b"{}"}
 
 

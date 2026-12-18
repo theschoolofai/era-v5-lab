@@ -12,16 +12,27 @@ The preference counterpart of convert.py. One source row gives at most one pair 
 Rules the converter enforces, each counted in the manifest, never silent:
   licence       the set must be in the Stage 2 table of licences/licence_table.md with decision "allowed" or "TSAI reserves" (an "excluded"
                 set refuses to run), as convert.py does for Stage 1.
-  pinned source a Hub dataset needs a 40-hex revision (--revisions-json), never main.
+  pinned source Hub mode (--hf-file) takes its ONLY revision from the frozen source lock (--source-lock, a 40-hex commit per dataset). Local mode (--input)
+                needs an acquisition receipt (--acquisition-receipt: exact commit, file list, per-file size and sha256) that the input file matches, and never
+                touches the network. --revision is refused. Conflicting arguments are refused before any row, file or network use.
+  pinned codec  --expect-dictionary-sha and --expect-encoder-sha are both required (the rule of native_route.py); a different dictionary or encoder is refused
+                before anything is tokenized.
   ties          a tie, or two identical answers, is not a pair (skipped, counted).
   markers       a chat marker spelling inside a payload is refused by render.py (skipped, counted).
   length        prompt + longer branch above --max-len: the pair is refused whole, never cut.
   empty         an empty answer is skipped.
 
-  python3 convert_pref.py --set rl-ultrafeedback-clean --input rows.jsonl --out out/pairs.jsonl --max-len 4096 \\
-      --dictionary-dir DICT --encoder supertok_enc [--limit N] [--revisions-json pins.json] [--effort 4k]
+Output (--out-dir): bounded immutable shards (rolling by --shard-pairs and --shard-bytes), each written to a .tmp, fsynced and renamed, then a receipt
+(sha256, bytes, pairs, the source cursor = the next source row). Pair ids and problem families are checked in ids.sqlite, not in memory. manifest.json is
+written LAST, atomically: exact shard names, hashes and counts, plus the source lock or receipt hash, the input file hashes, the config hash and the codec
+shas. Run the same command again after any stop and it resumes from the first uncommitted shard, losing and repeating no pair. A folder that holds a
+different run is refused. Read a finished run with preference_record.iter_shard_records (one record in memory at a time).
 
-Hub rows: --hf-file N [--file-spec a|b] (default: the set's own files) reads at the pinned revision: parquet and jsonl by ranged reads, jsonl.gz streamed. The datasets-server is refused, as in convert.py.
+  python3 convert_pref.py --set rl-ultrafeedback-clean --input rows.parquet --acquisition-receipt rows.receipt.json --out-dir out/uf --max-len 4096 \\
+      --dictionary-dir DICT --encoder supertok_enc --expect-dictionary-sha <64 hex> --expect-encoder-sha <64 hex> [--limit N] [--effort 4k]
+  python3 convert_pref.py --set rl-nvidia-helpsteer3 --hf-file 100000 --source-lock pref_pins_15Dec.json --out-dir out/hs3 --max-len 4096 ...
+
+Hub rows: --hf-file N [--file-spec a|b] (default: the set's own files) reads at the locked revision: parquet and jsonl by ranged reads, jsonl.gz streamed. The datasets-server is refused, as in convert.py.
 The set table SET_ADAPTERS is where a new set is added: a config row names the adapter and the columns; code is needed only for a new row shape.
 """
 from __future__ import annotations
@@ -29,7 +40,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import itertools
 import json
+import os
 import re
 import sys
 from collections import Counter
@@ -236,55 +249,126 @@ def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dic
     return {"prompt_ids": p_ids, "chosen_branch": ids["chosen"], "rejected_branch": ids["rejected"]}, {"joint_differs": differs, "n_tokens": n}
 
 
-def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
-                  limit: int | None = None, first_index: int = 0, licence: dict | None = None) -> tuple[list[dict], dict]:
+class Stats:
+    """Running counts of a conversion. They go into every shard receipt, so a restart carries on from the last committed shard."""
+
+    def __init__(self, d: dict | None = None):
+        d = d or {}
+        self.scanned, self.pairs, self.joint_differs = d.get("scanned", 0), d.get("pairs", 0), d.get("joint_differs", 0)
+        self.skipped: Counter = Counter(d.get("skipped", {}))
+        self.tokens = {"prompt": 0, "chosen": 0, "rejected": 0, **d.get("tokens", {})}
+
+    def to_dict(self) -> dict:
+        return {"scanned": self.scanned, "pairs": self.pairs, "joint_differs": self.joint_differs, "skipped": dict(sorted(self.skipped.items())),
+                "tokens": dict(self.tokens)}
+
+
+def iter_converted(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
+                   limit: int | None = None, first_index: int = 0, stats: Stats | None = None) -> Iterator[dict]:
+    """Yield one validated pair record per kept row, one at a time. `stats` is updated in step: when a record is yielded, stats already counts its row,
+    so the source cursor after it is first_index + stats.scanned. `limit` counts pairs in stats, so it holds across a restart."""
     adapter, hub, language, cols = SET_ADAPTERS[set_id]
     adapt = ADAPTER_FNS[adapter]
     stop_id = codec.markers["<|im_end|>"]
-    out: list[dict] = []
-    skipped: Counter = Counter()
-    scanned = joint_differs = 0
-    tokens = {"prompt": 0, "chosen": 0, "rejected": 0}
-    families: set[str] = set()
-    for i, row in enumerate(rows, first_index):
-        if limit is not None and len(out) >= limit:
+    st = stats if stats is not None else Stats()
+    for i, row in enumerate(rows, first_index + st.scanned):
+        if limit is not None and st.pairs >= limit:
             break
-        scanned += 1
+        st.scanned += 1
         sel = cols.get("select")
         if sel and row.get(sel["col"]) != sel["eq"]:
-            skipped[f"not {sel['col']}={sel['eq']}"] += 1
+            st.skipped[f"not {sel['col']}={sel['eq']}"] += 1
             continue
         try:
             adapted = adapt(row, cols)
-            pair, st = one_pair(adapted, codec, effort, max_len)
+            pair, one = one_pair(adapted, codec, effort, max_len)
             first_user = next((m["content"] for m in adapted["prompt"] if m["role"] == "user"), "")
             rec = pr.build_pair(f"{set_id}/{i}", pair["prompt_ids"], pair["chosen_branch"], pair["rejected_branch"], stop_id=stop_id,
                                 provenance={"source": hub, "revision": revision, "config": config, "split": split, "language": adapted.get("language") or language,
                                             "transformation": f"convert_pref:{adapter}:effort={effort}"})
-            fam = pa.problem_family(first_user if isinstance(first_user, str) else json.dumps(first_user, ensure_ascii=False, sort_keys=True))
-            rec["problem_family"] = fam
+            rec["problem_family"] = pa.problem_family(first_user if isinstance(first_user, str) else json.dumps(first_user, ensure_ascii=False, sort_keys=True))
             if adapted.get("source_id") is not None:
                 rec["source_id"] = str(adapted["source_id"])
             pr.validate(rec)
         except Skip as exc:
-            skipped[str(exc)] += 1
+            st.skipped[str(exc)] += 1
             continue
         except pr.PreferenceRecordError as exc:
-            skipped["record refused: " + str(exc)[:80]] += 1
+            st.skipped["record refused: " + str(exc)[:80]] += 1
             continue
         except (KeyError, TypeError) as exc:
-            skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
+            st.skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
             continue
-        out.append(rec)
-        families.add(fam)
-        joint_differs += st["joint_differs"]
-        tokens["prompt"] += len(rec["prompt"]); tokens["chosen"] += len(rec["chosen_actions"]); tokens["rejected"] += len(rec["rejected_actions"])
-    manifest = {"schema": pr.SCHEMA, "set": set_id, "source": hub, "revision": revision, "config": config, "split": split, "effort": effort, "max_len": max_len,
-                "rows_scanned": scanned, "pairs": len(out), "unique_families": len(families), "skipped": dict(sorted(skipped.items())),
-                "tokens": tokens, "branch_boundary_differs_from_joint_encoding": joint_differs, "route": "native", "codec": codec.provenance}
+        st.pairs += 1
+        st.joint_differs += one["joint_differs"]
+        st.tokens["prompt"] += len(rec["prompt"]); st.tokens["chosen"] += len(rec["chosen_actions"]); st.tokens["rejected"] += len(rec["rejected_actions"])
+        yield rec
+
+
+def _manifest_body(set_id: str, st: Stats, codec, *, revision: str, config: str, split: str, effort: str, max_len: int, licence: dict | None) -> dict:
+    adapter, hub, language, cols = SET_ADAPTERS[set_id]
+    m = {"schema": pr.SCHEMA, "set": set_id, "source": hub, "revision": revision, "config": config, "split": split, "effort": effort, "max_len": max_len,
+         "rows_scanned": st.scanned, "pairs": st.pairs, "skipped": dict(sorted(st.skipped.items())), "tokens": dict(st.tokens),
+         "branch_boundary_differs_from_joint_encoding": st.joint_differs, "route": "native", "codec": codec.provenance}
     if licence:
-        manifest["licence"] = {k: licence[k] for k in ("licence", "decision", "generator_model")}
+        m["licence"] = {k: licence[k] for k in ("licence", "decision", "generator_model")}
+    return m
+
+
+def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
+                  limit: int | None = None, first_index: int = 0, licence: dict | None = None) -> tuple[list[dict], dict]:
+    """The whole result as a list, for small inputs and tests. A corpus goes through convert_to_shards, which holds one shard at most."""
+    st = Stats()
+    out, families = [], set()
+    for rec in iter_converted(set_id, rows, codec, effort=effort, max_len=max_len, revision=revision, config=config, split=split, limit=limit,
+                              first_index=first_index, stats=st):
+        out.append(rec)
+        families.add(rec["problem_family"])
+    manifest = _manifest_body(set_id, st, codec, revision=revision, config=config, split=split, effort=effort, max_len=max_len, licence=licence)
+    manifest["unique_families"] = len(families)
     return out, manifest
+
+
+DEFAULT_SHARD_PAIRS = 20_000
+DEFAULT_SHARD_BYTES = 256 << 20
+
+
+def config_sha256(set_id: str, *, effort: str, max_len: int, config: str, split: str, limit: int | None) -> str:
+    adapter, hub, language, cols = SET_ADAPTERS[set_id]
+    body = {"set": set_id, "adapter": adapter, "hub": hub, "language": language, "columns": cols, "effort": effort, "max_len": max_len, "config": config,
+            "split": split, "limit": limit, "schema": pr.SCHEMA}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def convert_to_shards(set_id: str, open_rows: Callable[[], Iterable[dict]], codec, out_dir: Path, *, effort: str, max_len: int, revision: str,
+                      config: str = "default", split: str = "train", limit: int | None = None, first_index: int = 0, licence: dict | None = None,
+                      source_identity: dict | None = None, max_pairs: int = DEFAULT_SHARD_PAIRS, max_bytes: int = DEFAULT_SHARD_BYTES) -> dict:
+    """Convert into bounded immutable shards under out_dir and return the manifest (written last). Safe to run again after any stop: it carries on from
+    the first uncommitted shard. `open_rows()` returns the source rows from `first_index` on; the rows already covered by a committed shard are skipped here.
+    `source_identity` (source lock sha, input file hashes) goes into the run identity and the manifest."""
+    identity = {"set": set_id, "config_sha256": config_sha256(set_id, effort=effort, max_len=max_len, config=config, split=split, limit=limit),
+                "revision": revision, "first_index": first_index, "source": source_identity or {}, "codec": codec.provenance,
+                "licence": {k: licence[k] for k in ("licence", "decision")} if licence else None}
+    out = pr.ShardedOutput(out_dir, identity, max_pairs, max_bytes)
+    if out.complete:
+        out.abort()
+        return pr.read_manifest(out_dir)
+    try:
+        st = Stats(out.totals)
+        skip = st.scanned
+        rows = itertools.islice(iter(open_rows()), skip, None)
+        for rec in iter_converted(set_id, rows, codec, effort=effort, max_len=max_len, revision=revision, config=config, split=split, limit=limit,
+                                  first_index=first_index, stats=st):
+            out.add(rec)
+            if out.should_roll():
+                out.close_shard(first_index + st.scanned, st.to_dict())
+        out.close_shard(first_index + st.scanned, st.to_dict())
+        body = _manifest_body(set_id, st, codec, revision=revision, config=config, split=split, effort=effort, max_len=max_len, licence=licence)
+        return out.finalize({k: v for k, v in body.items() if k not in ("schema", "pairs")} | {"record_schema": pr.SCHEMA, "source_identity": source_identity or {},
+                                                                                                  "config_sha256": identity["config_sha256"], "rows_scanned": st.scanned})
+    except BaseException:
+        out.abort()
+        raise
 
 
 # ------------------------------------------------------------------------------------------- reading rows
@@ -333,56 +417,126 @@ def hub_rows(hub: str, spec: str, offset: int, n: int) -> Iterator[dict]:
 
 
 # ------------------------------------------------------------------------------------------- CLI
+class ArgumentConflict(SystemExit):
+    pass
+
+
+def load_source_lock(path: Path, hub: str) -> tuple[str, dict]:
+    """The frozen source lock: {"datasets": {hub id: {"sha": 40-hex, optional "files": [{"path", "size", "sha256"}]}}}. Returns (revision, lock entry)."""
+    entry = json.loads(path.read_text(encoding="utf-8")).get("datasets", {}).get(hub)
+    if not entry or not convert.SHA_RE.fullmatch(str(entry.get("sha", ""))):
+        raise SystemExit(f"{path} has no 40-hex pinned commit for {hub}")
+    return entry["sha"], entry
+
+
+def load_acquisition_receipt(path: Path, hub: str, input_file: Path) -> tuple[str, dict]:
+    """A local copy needs a receipt from the acquisition step: {"dataset", "revision" (40-hex), "files": [{"path", "size", "sha256"}]}. The input file must
+    be listed there and match in size and sha256. Reads the file, never the network. Returns (revision, the matching file entry)."""
+    rc = json.loads(path.read_text(encoding="utf-8"))
+    if rc.get("dataset") != hub:
+        raise SystemExit(f"acquisition receipt is for {rc.get('dataset')!r}, not {hub}")
+    if not convert.SHA_RE.fullmatch(str(rc.get("revision", ""))):
+        raise SystemExit("acquisition receipt has no exact 40-hex commit")
+    files = rc.get("files")
+    if not isinstance(files, list) or not files or any(not {"path", "size", "sha256"} <= set(f) for f in files):
+        raise SystemExit("acquisition receipt must list files with path, size and sha256")
+    match = [f for f in files if f["path"] == input_file.name or f["path"].endswith("/" + input_file.name)]
+    if len(match) != 1:
+        raise SystemExit(f"{input_file.name} is not listed exactly once in the acquisition receipt")
+    f = match[0]
+    if input_file.stat().st_size != f["size"] or pr.file_sha256(input_file) != f["sha256"]:
+        raise SystemExit(f"{input_file.name} differs from the acquisition receipt (size or sha256)")
+    return rc["revision"], f
+
+
+def check_arguments(a, cols: dict) -> None:
+    """Refuse conflicting or missing arguments BEFORE any row, file or network is touched."""
+    hub_mode = a.hf_file is not None
+    if a.revision is not None:
+        raise ArgumentConflict("--revision is not accepted: Hub mode takes its only revision from --source-lock, local mode from --acquisition-receipt")
+    if hub_mode:
+        if not a.source_lock:
+            raise ArgumentConflict("Hub mode needs --source-lock (the frozen source lock is the only source of the revision)")
+        if a.acquisition_receipt:
+            raise ArgumentConflict("--acquisition-receipt belongs to local --input mode, not to --hf-file")
+    else:
+        if not a.acquisition_receipt:
+            raise ArgumentConflict("local --input mode needs --acquisition-receipt (exact commit, file list, per-file size and sha256)")
+        if a.source_lock or a.file_spec or a.hf_offset is not None:
+            raise ArgumentConflict("--source-lock, --file-spec and --hf-offset belong to Hub mode, not to --input")
+    if not a.expect_dictionary_sha or not a.expect_encoder_sha:
+        raise ArgumentConflict("--expect-dictionary-sha and --expect-encoder-sha are both required")
+    for name in ("expect_dictionary_sha", "expect_encoder_sha"):
+        if not re.fullmatch(r"[0-9a-f]{64}", getattr(a, name)):
+            raise ArgumentConflict(f"--{name.replace('_', '-')} must be 64 lowercase hex characters")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--set", required=True, choices=sorted(SET_ADAPTERS))
     src = ap.add_mutually_exclusive_group(required=True)
-    src.add_argument("--input", type=Path, help="local .parquet or .jsonl with the set's own columns")
-    src.add_argument("--hf-file", type=int, metavar="N", help="read N rows from --file-spec in the Hub repo at the pinned revision")
+    src.add_argument("--input", type=Path, help="local .parquet or .jsonl with the set's own columns; needs --acquisition-receipt; never touches the network")
+    src.add_argument("--hf-file", type=int, metavar="N", help="read N rows from --file-spec in the Hub repo at the revision of --source-lock")
     ap.add_argument("--file-spec", help="with --hf-file: the file in the repo")
-    ap.add_argument("--hf-offset", type=int, default=0)
+    ap.add_argument("--hf-offset", type=int, default=None)
+    ap.add_argument("--source-lock", type=Path, help="Hub mode: the frozen source lock; its pinned commit is the only revision used")
+    ap.add_argument("--acquisition-receipt", type=Path, help="local mode: exact commit, file list, per-file size and sha256 of the copy")
     ap.add_argument("--dictionary-dir", type=Path, required=True)
     ap.add_argument("--encoder", type=Path, required=True)
-    ap.add_argument("--expect-dictionary-sha")
+    ap.add_argument("--expect-dictionary-sha", help="required: sha256 of the dictionary the run is pinned to")
+    ap.add_argument("--expect-encoder-sha", help="required: sha256 of the encoder binary the run is pinned to")
     ap.add_argument("--max-len", type=int, required=True, help="a pair whose prompt + longer branch has more ids is refused whole")
     ap.add_argument("--effort", default="4k", choices=sorted(render.EFFORT_BUDGETS))
     ap.add_argument("--limit", type=int)
     ap.add_argument("--config", default="default")
     ap.add_argument("--split", default="train")
-    ap.add_argument("--revision", help="40-hex commit of a local --input copy (recorded in provenance); for Hub reads use --revisions-json")
-    ap.add_argument("--revisions-json", type=Path)
+    ap.add_argument("--revision", help="refused: kept only so a conflicting use fails with a clear message")
     ap.add_argument("--licence-table", type=Path, default=LICENCE_TABLE)
-    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--shard-pairs", type=int, default=DEFAULT_SHARD_PAIRS)
+    ap.add_argument("--shard-bytes", type=int, default=DEFAULT_SHARD_BYTES)
+    ap.add_argument("--out-dir", type=Path, required=True, help="the output folder: shards, receipts, ids.sqlite, and manifest.json written last")
     a = ap.parse_args(argv)
-    if a.revisions_json:
-        convert.REVISIONS.update({repo: v["sha"] for repo, v in json.loads(a.revisions_json.read_text(encoding="utf-8"))["datasets"].items() if v.get("sha")})
     adapter, hub, language, cols = SET_ADAPTERS[a.set]
+    check_arguments(a, cols)                                 # nothing below has read a row, a data file or the network
     lic = pref_licence_row(a.set, a.licence_table)
     check_allowed(lic)
-    revision = a.revision or convert.hub_revision(hub)
-    if not convert.SHA_RE.fullmatch(revision):
-        raise SystemExit(f"revision {revision!r} is not a 40-hex commit")
+    if a.hf_file is not None:
+        revision, entry = load_source_lock(a.source_lock, hub)
+        convert.REVISIONS.clear()
+        convert.REVISIONS[hub] = revision                    # the lock is the only pin in this process
+        if not a.file_spec:
+            a.file_spec = "|".join(cols.get("files") or [])
+        if not a.file_spec:
+            raise SystemExit("--hf-file needs --file-spec (this set has no default files)")
+        locked = {f["path"] for f in entry.get("files", [])}
+        if locked and not set(a.file_spec.split("|")) <= locked:
+            raise SystemExit("--file-spec names a file that the source lock does not list")
+        source_identity = {"mode": "hub", "source_lock_sha256": pr.file_sha256(a.source_lock), "files": entry.get("files") or a.file_spec.split("|")}
+        first_index = a.hf_offset or 0
+    else:
+        os.environ["HF_HUB_OFFLINE"] = "1"                   # local mode: no network, by contract
+        revision, fentry = load_acquisition_receipt(a.acquisition_receipt, hub, a.input)
+        source_identity = {"mode": "local", "acquisition_receipt_sha256": pr.file_sha256(a.acquisition_receipt), "files": [fentry]}
+        first_index = 0
+    enc_sha = hashlib.sha256(a.encoder.read_bytes()).hexdigest() if a.encoder.is_file() else None
+    if enc_sha != a.expect_encoder_sha:
+        raise SystemExit(f"encoder sha256 is {enc_sha}, not the pinned {a.expect_encoder_sha}")
     native = convert._native()
     try:
         codec = native.NativeCodec.from_dirs(str(a.dictionary_dir), str(a.encoder), expect_sha=a.expect_dictionary_sha)
     except (FileNotFoundError, ImportError, RuntimeError, ValueError) as exc:
         raise SystemExit(f"native route refused: {type(exc).__name__}: {exc}") from None
+    if codec.provenance.get("encoder_sha256") != a.expect_encoder_sha or codec.provenance.get("dictionary_sha256") != a.expect_dictionary_sha:
+        raise SystemExit("the codec's dictionary or encoder sha256 differs from the pinned values")
     if a.input:
-        rows = read_rows_any(a.input)
+        open_rows = lambda: read_rows_any(a.input)          # noqa: E731
     else:
-        if not a.file_spec:
-            a.file_spec = "|".join(cols.get("files") or [])
-        if not a.file_spec:
-            raise SystemExit("--hf-file needs --file-spec (this set has no default files)")
-        rows = hub_rows(hub, a.file_spec, a.hf_offset, a.hf_file)
-    recs, manifest = convert_pairs(a.set, rows, codec, effort=a.effort, max_len=a.max_len, revision=revision, config=a.config, split=a.split,
-                                   limit=a.limit, first_index=a.hf_offset if a.hf_file else 0, licence=lic)
-    a.out.parent.mkdir(parents=True, exist_ok=True)
-    manifest["file_sha256"] = pr.write_records(a.out, recs)
-    manifest["file"] = a.out.name
-    Path(str(a.out) + ".manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({k: manifest[k] for k in ("set", "rows_scanned", "pairs", "skipped", "tokens", "file_sha256")}, ensure_ascii=False))
-    if not recs:
+        open_rows = lambda: hub_rows(hub, a.file_spec, first_index, a.hf_file)   # noqa: E731
+    manifest = convert_to_shards(a.set, open_rows, codec, a.out_dir, effort=a.effort, max_len=a.max_len, revision=revision, config=a.config, split=a.split,
+                                 limit=a.limit, first_index=first_index, licence=lic, source_identity=source_identity, max_pairs=a.shard_pairs,
+                                 max_bytes=a.shard_bytes)
+    print(json.dumps({k: manifest[k] for k in ("set", "rows_scanned", "pairs", "skipped", "tokens")} | {"shards": len(manifest["shards"])}, ensure_ascii=False))
+    if not manifest["pairs"]:
         raise SystemExit("no pair was written")
 
 

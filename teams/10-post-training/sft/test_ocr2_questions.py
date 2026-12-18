@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 import pyarrow as pa
@@ -58,7 +59,12 @@ def root(tmp_path, monkeypatch):
         {"description": "Statement.", "input_format": "n", "output_format": "x", "note": "Hint.", "rating": 1500,
          "examples": [{"input": "1", "output": "2"}, {"input": "3", "output": "4"}]},
         {"description": "Bare.", "input_format": None, "output_format": None, "note": None, "rating": 800, "examples": None}])
+    import acquisition
+    commits = {d: SHA for d in ("BAAI/TACO", "codeparrot/apps", "deepmind/code_contests", "open-r1/codeforces")}
+    for d, c in commits.items():
+        monkeypatch.setitem(convert.REVISIONS, d, c)
     monkeypatch.setenv("G10_LOCAL_ROOT", str(r))
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(acquisition.make_for_tree(r, commits, tmp_path / "acq.json")))
     return r
 
 
@@ -258,7 +264,7 @@ def test_build_records_the_agreement_and_an_unusable_split_is_refused(root, tmp_
         q.question_for(ocr2_row("apps", "train", 0, "codewars", "introductory"))      # the row itself would agree, the split is unused
 
 
-def test_build_measures_agreement_over_every_ocr2_shard_in_parallel(root, tmp_path):
+def test_build_measures_agreement_over_every_ocr2_shard_in_parallel(root, tmp_path, monkeypatch):
     cols = ["dataset", "split", "index", "source", "difficulty", "question"]
     def shard(path, rows):
         _parquet(root / "nvidia/OpenCodeReasoning-2" / path, [{**r, "question": "-"} for r in rows])
@@ -268,6 +274,10 @@ def test_build_measures_agreement_over_every_ocr2_shard_in_parallel(root, tmp_pa
     shard("train/python/train-00001-of-00002.parquet", [ok] * 4)
     shard("train/cpp/train-00000-of-00001.parquet", [ok, {**ok, "dataset": "apps", "source": "codewars", "difficulty": "introductory"}])
     assert all(c in cols for c in oq.OCR2_COLUMNS)
+    import acquisition                                                          # the shards were added after the fixture's receipt: receipt them too
+    monkeypatch.setitem(convert.REVISIONS, oq.OCR2_REPO, SHA)
+    receipt = acquisition.make_for_tree(root, {d: SHA for d in (*oq.SOURCES, oq.OCR2_REPO)}, tmp_path / "acq2.json")
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(receipt))
     seen = []
     info = oq.build(tmp_path / "q.gz", {**REVISIONS, oq.OCR2_REPO: SHA}, sources=SMALL, convert=convert, log=seen.append)
     assert info["agreement"]["taco|train"] == {"rows": 9, "agree": 8, "rate": 0.888889, "usable": False}

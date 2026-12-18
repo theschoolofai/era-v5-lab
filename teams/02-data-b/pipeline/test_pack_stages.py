@@ -218,7 +218,7 @@ class PackStages(unittest.TestCase):
         import shutil
         import subprocess
         script = (HERE / "start_workers.sh").read_text(encoding="utf-8")
-        run = re.search(r'"\$\{RUN:=([^}]+)\}"', script).group(1)
+        run = re.search(r'"\$\{RUN_OF_RECORD:=([^}]+)\}"', script).group(1)
         pinned = json.loads((HERE / "pins_v1.json").read_text(encoding="utf-8"))["pins"]["cleaner_sha256"]
         v14 = json.loads((HERE / "stages_top1m_v14.json").read_text(encoding="utf-8"))
         table = next(s for s in v14["stages"] if s["name"] == "shards")["cmd"]
