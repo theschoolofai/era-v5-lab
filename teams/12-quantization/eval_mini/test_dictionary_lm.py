@@ -225,6 +225,23 @@ def test_generation_decodes_with_the_dictionarys_rows(mods):
     assert out[2] == " w1 w2"                # a padding row has the highest logit after " last": never generated
 
 
+def test_generation_stops_at_a_stop_string_across_rows_and_decodes_each_row_once(mods):
+    lm = make(mods)
+    decoded, decode = [], lm.encoder.decode
+    lm.encoder.decode = lambda ids: decoded.extend(ids) or decode(ids)
+    assert lm.generate_until([Req("Q: w1", {"until": ["2 w"], "max_gen_toks": 8})]) == [" w"]   # " w2" + " w3"
+    assert decoded == [HIGH + 1, HIGH + 2]                     # stopped there (not at EOS), each row decoded once
+
+
+def test_generation_refuses_max_gen_toks_that_leaves_no_prompt(mods):
+    lm = make(mods)                                            # n_ctx 64
+    for n in (64, 65):
+        with pytest.raises(ValueError, match=f"max_gen_toks {n} .* n_ctx 64"):
+            lm.generate_until([Req("Q: w1", {"until": [], "max_gen_toks": n})])
+    assert lm.llm.evals == []
+    assert lm.generate_until([Req("Q: w1", {"until": [], "max_gen_toks": 63})]) == [" w2 w3 Paris"]
+
+
 def test_generation_refuses_sampling(mods):
     lm = make(mods)
     with pytest.raises(ValueError, match="greedy"):
@@ -296,6 +313,50 @@ def test_make_lm_without_dictionary_is_the_class_as_before(mods):
     assert type(lm) is base.LlamaCppLM and identity is None
     with pytest.raises(SystemExit, match="--dictionary-sha256"):
         dic.make_lm(base.LlamaCppLM, "indic3.gguf", ap.parse_args(["--dictionary", "pkg"]), n_ctx=64)
+
+
+def test_make_lm_refuses_logits_larger_than_the_ram_before_the_model_loads(mods, monkeypatch, capsys):
+    import argparse
+    base, dic, Llama = mods
+    ap = argparse.ArgumentParser()
+    dic.add_dictionary_args(ap)
+    args = ap.parse_args(["--dictionary", "pkg", "--dictionary-sha256", "0" * 64])
+    monkeypatch.setattr(dic, "open_dictionary", lambda *a, **k: (ToyEncoder(TOY_ROWS), {"vocab_size": ROWS, "eos_id": EOS}))
+    monkeypatch.setattr(dic, "machine_ram", lambda: 12_000_000_000)
+    with pytest.raises(SystemExit, match=r"21.1 GB .* 12.0 GB of RAM. Use --n-ctx 2329 or less"):
+        dic.make_lm(base.LlamaCppLM, "indic3.gguf", args, n_ctx=4096)
+    assert Llama.instances == []                               # refused before llama.cpp allocates anything
+    lm, identity = dic.make_lm(base.LlamaCppLM, "indic3.gguf", args, n_ctx=2048)
+    assert identity["logits_bytes"] == 2048 * ROWS * 4 and "10.6 GB of RAM" in capsys.readouterr().out
+    monkeypatch.setattr(dic, "machine_ram", lambda: None)      # the size is unknown: printed, not refused
+    dic.make_lm(base.LlamaCppLM, "indic3.gguf", args, n_ctx=4096)
+    assert "21.1 GB of RAM" in capsys.readouterr().out
+
+
+def test_machine_ram_is_the_physical_memory_or_none(mods, monkeypatch):
+    _, dic, _ = mods
+    monkeypatch.setattr(os, "sysconf", {"SC_PHYS_PAGES": 3_000_000, "SC_PAGE_SIZE": 4096}.__getitem__, raising=False)
+    assert dic.machine_ram() == 3_000_000 * 4096
+    monkeypatch.delattr(os, "sysconf")                         # as on Windows
+    assert dic.machine_ram() is None
+
+
+@pytest.mark.parametrize("folder, runners", [("eval_mini", ["run_mini_gguf.py"]),
+                                             ("eval_wide", ["run_mini_gguf.py", "run_wide_gguf.py"]),
+                                             ("eval_code_indic", ["run_mini_gguf.py"])])
+def test_runners_start_from_the_files_each_notebook_embeds(tmp_path, folder, runners):
+    """A notebook has only the files in its build_notebook.py's SOURCES: each runner must start with those alone."""
+    import importlib.util, subprocess
+    spec = importlib.util.spec_from_file_location(f"build_{folder}", HERE.parent / folder / "build_notebook.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    sources = builder.SOURCES if isinstance(builder.SOURCES, dict) else {n: builder.HERE / n for n in builder.SOURCES}
+    for name, path in sources.items():
+        (tmp_path / name).write_bytes(Path(path).read_bytes())
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    for runner in runners:
+        run = subprocess.run([sys.executable, runner, "--help"], cwd=tmp_path, env=env, capture_output=True, text=True)
+        assert run.returncode == 0, run.stderr
 
 
 @pytest.mark.parametrize("script", ["eval_mini/run_mini_gguf.py", "eval_wide/run_wide_gguf.py"])

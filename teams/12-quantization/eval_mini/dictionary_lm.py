@@ -145,19 +145,24 @@ class DictionaryIds:
             max_new = int(gen_kwargs.pop("max_gen_toks", self.max_gen_toks))
             if gen_kwargs.get("do_sample") or float(gen_kwargs.get("temperature", 0.0) or 0.0) > 0:
                 raise ValueError(f"only greedy generation is supported, got {gen_kwargs}")
+            if max_new >= self.n_ctx:
+                raise ValueError(f"max_gen_toks {max_new} leaves no room for the prompt in n_ctx {self.n_ctx}: raise --n-ctx")
             tokens = self._tok(context, bos=self.add_bos)[-(self.n_ctx - max_new):]
-            new: list[int] = []
+            stops = [s.encode("utf-8") for s in until]
+            longest = max(map(len, stops), default=0)
+            data = b""
             for _ in range(max_new):
                 self._eval_reuse_prefix(tokens)
                 row = np.asarray(self.llm.scores[len(tokens) - 1][: self.vocab_size], dtype=np.float64)
                 nxt = int(row.argmax())
                 if nxt == self.eos_id:
                     break
-                new.append(nxt)
                 tokens.append(nxt)
-                if until and any(s in self.encoder.decode(new).decode("utf-8", errors="ignore") for s in until):
+                seen = max(0, len(data) - longest + 1)   # a stop string that ends in the new row starts here or later
+                data += self.encoder.decode([nxt])   # a row's own bytes: the answer is the rows' bytes joined
+                if any(data.find(s, seen) >= 0 for s in stops):
                     break
-            text = self.encoder.decode(new).decode("utf-8", errors="replace")
+            text = data.decode("utf-8", errors="replace")
             cut = min((text.find(s) for s in until if s in text), default=-1)
             out.append(text[:cut] if cut >= 0 else text)
         self.llm.reset()
@@ -178,6 +183,26 @@ def add_dictionary_args(ap) -> None:
     g.add_argument("--encoder-threads", type=int, default=4)
 
 
+def machine_ram() -> int | None:
+    """Bytes of physical memory, or None where the system does not say (Windows)."""
+    try:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    except (AttributeError, ValueError, OSError):
+        return None
+
+
+def check_logits_memory(n_ctx: int, vocab_size: int) -> int:
+    """Print the size of llama-cpp-python's logits (one float32 row per position: LlamaCppLM sets logits_all) and refuse
+    when it is more than the machine's RAM. Returns the size in bytes."""
+    need, ram = n_ctx * vocab_size * 4, machine_ram()
+    print(f"logits at n_ctx {n_ctx:,} x {vocab_size:,} ids: {need / 1e9:.1f} GB of RAM"
+          + (f" (this machine has {ram / 1e9:.1f} GB)" if ram else ""), flush=True)
+    if ram and need > ram:
+        raise SystemExit(f"refusing: the logits need {need / 1e9:.1f} GB and this machine has {ram / 1e9:.1f} GB of RAM. "
+                         f"Use --n-ctx {ram // (vocab_size * 4)} or less; leave room for the model too")
+    return need
+
+
 def make_lm(cls, gguf, args, **kwargs):
     """(lm, identity): cls as it is when --dictionary is not given (identity None), else cls on the encoder's ids."""
     if args.dictionary is None:
@@ -186,6 +211,7 @@ def make_lm(cls, gguf, args, **kwargs):
         raise SystemExit("--dictionary needs --dictionary-sha256 (the pinned dictionary_sha256)")
     encoder, identity = open_dictionary(args.dictionary, args.dictionary_sha256, binary=args.encoder,
                                         threads=args.encoder_threads)
+    identity["logits_bytes"] = check_logits_memory(kwargs.get("n_ctx", 2048), identity["vocab_size"])   # before the model loads
     lm = with_dictionary(cls)(str(gguf), encoder=encoder, vocab_size=identity["vocab_size"], eos_id=identity["eos_id"], **kwargs)
     identity["padding_ids"] = lm.padding_ids
     return lm, identity
