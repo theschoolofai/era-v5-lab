@@ -20,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import parallel_layout_v1 as v1  # noqa: E402
 from week2.config import load_runtime  # noqa: E402  (v1 put Team 5's harness on the path)
 from week2.evaluation import token_nll  # noqa: E402
-from week2.model import LanguageModel  # noqa: E402
+from week2.model import LanguageModel, MoE  # noqa: E402
 from week2.optim import build_optimizer, uses_muon  # noqa: E402
 
 ARMS = v1.TEAM5 / "configs" / "arms"
@@ -59,7 +59,8 @@ def tiny(arm="exp2_muon", **change):
     s = v1.Shape(vocab=m["vocab_size"], seq=m["block_size"], layers=m["n_layer"], d=m["n_embd"],
                   n_head=m["n_head"], n_kv=m["n_kv_head"], ffn_hidden=m["moe"]["ffn_hidden"],
                   n_exp=m["moe"]["num_experts"], top_k=m["moe"]["top_k"], n_shared=m["moe"]["num_shared"],
-                  ke_pos=m["ke_max_pos"], mtp=bool(m["mtp"]), optimizer=cfg["optim"]["name"])
+                  ke_pos=m["ke_max_pos"], mtp=bool(m["mtp"]), optimizer=cfg["optim"]["name"],
+                  dispatch=m["moe"].get("dispatch", "loop"))
     return cfg, m, s
 
 
@@ -132,7 +133,7 @@ def saved_bytes(model, x, amp):
 
 @pytest.mark.parametrize("dtype", ["bf16", "fp32"])
 @pytest.mark.parametrize("change", [{}, {"n_embd": 256, "n_head": 8}, {"ffn_hidden": 384}, {"block_size": 128},
-                                    {"num_shared": 0}, {"top_k": 1}, {"n_layer": 3}])
+                                    {"num_shared": 0}, {"top_k": 1}, {"n_layer": 3}, {"num_experts": 8}])
 def test_activation_formula_matches_saved_tensors_on_cpu(dtype, change):
     """The fitted per-token constants and the bf16 weight copies, against Team 5's real forward pass. The
     held logits (not saved by autograd) are left out; CUDA's fp32 softmax is not on CPU, so device=cpu."""
@@ -146,6 +147,43 @@ def test_activation_formula_matches_saved_tensors_on_cpu(dtype, change):
     mem = v1.memory(s, lay, device="cpu")
     want = mem["activations"] + mem["cast_copies"] + v1.activation_terms(s, lay, "cpu")["log_softmax"]
     assert abs(want - got) / got < 0.01, (want, got)          # 0.4 % at most when written
+
+
+PER_EXPERT = hasattr(MoE, "_per_expert")
+
+
+@pytest.mark.skipif(not PER_EXPERT, reason="Team 5's MoE has no per_expert dispatch yet (#2105)")
+@pytest.mark.parametrize("dtype", ["bf16", "fp32"])
+@pytest.mark.parametrize("change", [{}, {"n_embd": 256, "n_head": 8}, {"ffn_hidden": 384}, {"top_k": 1},
+                                    {"num_experts": 6, "top_k": 3}, {"num_shared": 0}])
+def test_per_expert_activation_formula_matches_saved_tensors_on_cpu(dtype, change):
+    """The per_expert constants (#2105: each routed expert runs only on its own tokens), as the loop test above."""
+    torch.manual_seed(1)
+    _, m, s = tiny(**change)
+    m["moe"]["dispatch"] = "per_expert"
+    s = replace(s, dtype=dtype, dispatch="per_expert")
+    model = team5_model(m)
+    lay = v1.Layout(b=2)
+    x = torch.randint(0, m["vocab_size"], (lay.b, m["block_size"]))
+    got = saved_bytes(model, x, amp=dtype == "bf16")
+    mem = v1.memory(s, lay, device="cpu")
+    want = mem["activations"] + mem["cast_copies"] + v1.activation_terms(s, lay, "cpu")["log_softmax"]
+    assert abs(want - got) / got < 0.01, (want, got)
+
+
+def test_loop_activations_grow_with_experts_not_top_k():
+    """With dispatch loop (#521) every routed expert runs on every token, so the routed bytes follow the number of
+    experts and top_k adds only the per-choice scalars; with per_expert they follow top_k. T2 and T3 use loop."""
+    _, _, s = tiny()                                       # bf16 counts below; 4 experts, top_k 2, d 128, f 192
+    lay = v1.Layout(b=2)
+    T, d, f = lay.b * s.seq, s.d, s.ffn_hidden
+    per = lambda **c: v1.activation_terms(replace(s, dtype="bf16", **c), lay, "cpu")["per_layer"]
+    assert per(dispatch="loop", top_k=2) - per(dispatch="loop", top_k=1) == 12 * T
+    assert per(dispatch="loop", n_exp=8) - per(dispatch="loop", n_exp=4) == 4 * T * (8 * f + 2 * d + 6)
+    assert per(dispatch="per_expert", top_k=2) - per(dispatch="per_expert", top_k=1) == T * (12 * d + 8 * f + 32)
+    assert per(dispatch="per_expert", n_exp=8) - per(dispatch="per_expert", n_exp=4) == 4 * T * 4
+    for arm in ("t2", "t3"):
+        assert v1.shape_from_arm(ARMS / f"{arm}.yaml")[0].dispatch == "loop"
 
 
 def test_cuda_scores_cost_three_times_the_cpu_scores():
