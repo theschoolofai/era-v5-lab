@@ -113,7 +113,7 @@ def materialization_problems(pack, mat, parts):
     if parts and not parts[0].get("files"):
         selected_files, selected_bytes = len(parts), len(parts) * int(parts[0].get("stream", {}).get("piece_bytes", 0))
     else:
-        uniq = {f["sha256"]: int(f["bytes"]) for x in parts for f in x["files"]}
+        uniq = {(f.get("url"), f["sha256"]): int(f["bytes"]) for x in parts for f in x["files"]}   # identical content under two names is two source files
         selected_files, selected_bytes = len(uniq), sum(uniq.values())
     out = []
     if selected_files != mat["selected_files"]:

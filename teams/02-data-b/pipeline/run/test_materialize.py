@@ -97,3 +97,11 @@ def test_the_run_manifest_refuses_a_record_that_is_not_the_queue(tmp_path):
     b = fx.write_bundle(tmp_path / "e.tgz", {"pk": (q2, (json.dumps(adm, indent=1, sort_keys=True) + "\n").encode(), s)})
     with pytest.raises(rm.ManifestRefused, match="queue holds 2 source files"):
         rm.compile_manifest("run1", _caps_pk(tmp_path), {"east": b, "west": fx.write_bundle(tmp_path / "w.tgz", {})}, _ids(), "a" * 40)
+
+
+def test_two_source_files_with_identical_content_count_as_two(tmp_path):
+    q, a, s = fx.sealed_pack("pk", materialize=False)
+    parts = [json.loads(l) for l in q.decode().splitlines()]
+    parts[1]["files"][0]["sha256"] = parts[0]["files"][0]["sha256"]          # same bytes, other name and url
+    mat = fx.materialization("pk", parts)
+    assert mat["selected_files"] == 2 and rm.materialization_problems("pk", mat, parts) == []

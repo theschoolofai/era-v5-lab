@@ -26,7 +26,7 @@ def entry(pack, name, worker="shared", size=5, url_base="https://example.invalid
 
 def materialization(pack, parts, supply_files=None, fraction=1.0):
     """The record make-queue --materialize puts in the sealed admission for `pack` (here: the queue is the selection)."""
-    files = {f["sha256"]: int(f["bytes"]) for p in parts for f in p["files"]}
+    files = {(f.get("url"), f["sha256"]): int(f["bytes"]) for p in parts for f in p["files"]}
     sel_bytes = sum(files.values())
     n = supply_files or len(files)
     return {"unit": "stored source bytes", "cap_tokens_b": 1.0, "supply_tokens_b": 1.0 / fraction, "fraction": fraction, "supply_files": n, "supply_bytes": sel_bytes * n // max(1, len(files)),
