@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_pack_stages.py - one stages file per pack, from pack_converters_v1.json and the template stages_top1m.json.
+"""make_pack_stages.py - one stages file per pack, from pack_converters_v1.json and the template stages_top1m_v14.json.
 
 The pack table (pack_converters_v1.json) says for each pack which converter reads its raw files and with which columns, and
 where those columns were read from (a real file of the pack: its path, size and the columns found). A stages file is the
@@ -73,7 +73,7 @@ def stages_for(pack, row, template):
     if row["converter"] == "general_to_part_v1":   # this converter writes the lineage fields of the sidecar: the release profile requires them (audit V2, PA-003)
         extra += ["--require-lineage"]
     shards["cmd"][shards["cmd"].index("--pack-table"):shards["cmd"].index("--pack-table")] = extra
-    spec["_note"] = (f"{pack}: stages_top1m.json with the part stage of {row['converter']} (pack_converters_v1.json, made by "
+    spec["_note"] = (f"{pack}: stages_top1m_v14.json with the part stage of {row['converter']} (pack_converters_v1.json, made by "
                      f"make_pack_stages.py; do not edit by hand). " + template.get("_note", ""))
     return verify_sample.with_keep_sample(spec)   # the keep stage last, even if the template lost it (TSAI on #1546)
 
