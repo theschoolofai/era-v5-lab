@@ -224,7 +224,6 @@ def test_a_reply_timeout_that_is_not_seconds_above_zero_is_refused(dic, value):
 def test_a_launcher_that_does_not_exec_the_encoder_is_killed_with_it(dic, monkeypatch, tmp_path):
     """The encoder is the launcher's child and holds the pipes: killing the launcher alone would leave the read blocked."""
     import signal
-    import subprocess as sp
     launcher = tmp_path / "launch.sh"
     launcher.write_text(f"#!/bin/sh\n'{sys.executable}' '{si.FAKE_ENCODER}' \"$@\"\n", encoding="utf-8")   # no exec: a child process
     words = ["/bin/sh", str(launcher), *command(dic)[len(si.LAUNCHER) + 1:]]
@@ -237,7 +236,22 @@ def test_a_launcher_that_does_not_exec_the_encoder_is_killed_with_it(dic, monkey
             w.encode_batch([" STALL"])
     finally:
         signal.alarm(0)
-    assert sp.run(["pgrep", "-g", str(w.proc.pid)], capture_output=True).stdout == b""   # nothing of the group is left
+    assert live_in_group(w.proc.pid) == []   # nothing of the group is left
+
+
+def live_in_group(pgid, wait=5.0):
+    """The group's processes that still run, after up to `wait` s for a kill to land. A zombie is dead: the killed encoder was the launcher's
+    child, so it is reparented, and it stays a zombie where PID 1 reaps no orphans (a container started without --init). Linux pgrep lists
+    zombies (macOS pgrep does not), so the state comes from ps."""
+    import subprocess as sp
+    import time
+    end = time.monotonic() + wait
+    while True:
+        rows = (r.split() for r in sp.run(["ps", "-A", "-o", "pgid=,pid=,stat="], capture_output=True, text=True, check=True).stdout.splitlines())
+        live = [r[1] for r in rows if len(r) == 3 and r[0] == str(pgid) and not r[2].startswith("Z")]
+        if not live or time.monotonic() > end:
+            return live
+        time.sleep(0.1)
 
 
 
