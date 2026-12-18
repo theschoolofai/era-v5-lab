@@ -531,6 +531,12 @@ def hf_auth_headers(url, env=None):
     return {}
 
 
+def request_url(url):
+    """url as a request sends it. A '#' in a source-list url is part of the file's path (CommitPackFT's data/c#/data.jsonl and
+    data/f#/data.jsonl, #2306): a fragment is never sent to a server, but urllib cuts the url at '#', so it goes out as %23."""
+    return url.replace("#", "%23")
+
+
 class _DropAuthOnOtherHost(urllib.request.HTTPRedirectHandler):
     """A redirect to another host (the signed CDN url of a Hub file) must not carry the Hub token."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -582,7 +588,7 @@ class RangeFile(io.RawIOBase):
     def _range(self, a, b):
         for attempt in range(6):
             try:
-                req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
+                req = urllib.request.Request(request_url(self.url), headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
                 with self.opener(req, timeout=self.timeout) as r:
                     data = r.read()
                 if len(data) == b - a + 1:
@@ -1429,7 +1435,7 @@ USER_AGENT = "era-v5-data-b-stream"
 def fetch(url, dest):
     """Copy a local path, or download an http(s) url, to dest (one request, no resume: see fetch_resumable)."""
     if url.startswith(("http://", "https://")):
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
+        req = urllib.request.Request(request_url(url), headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
         with hf_urlopen(req, timeout=120) as r, open(dest, "wb") as f:
             shutil.copyfileobj(r, f, CHUNK)
     else:
@@ -1455,7 +1461,7 @@ def _http_attempt(url, dest, size, expected, timeout, opener, offset=0):
     elif size:
         headers["Range"] = f"bytes={size}-"
     try:
-        r = opener(urllib.request.Request(url, headers=headers), timeout=timeout)
+        r = opener(urllib.request.Request(request_url(url), headers=headers), timeout=timeout)
     except urllib.error.HTTPError as e:
         try:
             if e.code == 416 and size and not offset:
