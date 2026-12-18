@@ -90,3 +90,31 @@ def test_a_cap_stopped_or_corrupted_set_is_not_complete(tmp_path, capsys):
     assert pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out)]) == 1
     o = capsys.readouterr().out
     assert "sft-a: INCOMPLETE" in o and "sft-b: CORRUPT" in o
+
+
+def test_d3_completes_only_when_its_selection_verifies_against_the_fetched_shards(tmp_path, capsys):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "02-data-b" / "pipeline" / "run"))
+    import hashlib
+    import io
+    import d3_select as d3
+    np = pytest.importorskip("numpy")
+    pa = pytest.importorskip("pyarrow")
+    import pyarrow.parquet as pq
+
+    def put(key, data):
+        f = tmp_path / "root" / key
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+        return {"key": key, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(), "part": "p1"}
+    b, t = io.BytesIO(), io.BytesIO()
+    np.save(b, np.array([0, 500, 1100], dtype="int64"))
+    pq.write_table(pa.table({"doc_id": ["a", "b"], "n_tokens": [500, 600], "source_family": ["f", "f"]}), t)
+    objs = [put("out/p1/a1/s.docs.parquet", t.getvalue()), put("out/p1/a1/s.idx.npy", b.getvalue()), put("out/p1/a1/s.bin", b"\0" * 2200)]
+    plan_file = tmp_path / "winning_plan.json"
+    plan_file.write_text(json.dumps({"objects": objs}))
+    d3.select(plan_file, tmp_path / "root", tmp_path / "out" / "d3sel", 100)
+    plan, _ = write(tmp_path, [{"id": "d3-long", "stage": "d3", "output": "d3sel", "shard_root": str(tmp_path / "root")}])
+    assert pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(tmp_path / "out")]) == 0
+    (tmp_path / "root" / objs[2]["key"]).write_bytes(b"\1" * 2200)                    # a shard payload changed after selection
+    assert pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(tmp_path / "out")]) == 1
+    assert "d3-long: INCOMPLETE" in capsys.readouterr().out

@@ -23,7 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-STAGES = ("sft", "preference", "rl", "swe")
+STAGES = ("sft", "preference", "rl", "swe", "d3")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 LIMITS = ("budget_gb", "global_budget_gb", "max_hub_gb", "threads", "roll_mb")
 
@@ -79,6 +79,8 @@ def check(plan, revisions_path, convert=None):
             sha = (pins.get(row["source"]) or {}).get("sha", "")
             if not HEX40.fullmatch(sha or ""):
                 problems.append(f"{sid}: source {row['source']} has no 40-hex pin in {Path(revisions_path).name}")
+        elif stage == "d3" and not (s.get("output") and s.get("shard_root")):
+            problems.append(f"{sid}: a d3 set must name its selection folder (output) and the fetched shard_root")
         elif not s.get("output"):
             problems.append(f"{sid}: a {stage} set must name its final output file")
     if problems:
@@ -112,11 +114,27 @@ def sft_result(out_dir, sid):
     return "COMPLETE", f"{len(man['parts'])} parts"
 
 
+def d3_result(folder, shard_root):
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("era_d3_select", HERE.parents[1] / "02-data-b" / "pipeline" / "run" / "d3_select.py")
+    d3 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(d3)
+    if not shard_root:
+        return "MISSING", "the plan names no shard_root for this D3 selection"
+    try:
+        m = d3.verify(folder, shard_root)
+    except SystemExit as e:
+        return "INCOMPLETE", f"selection does not verify: {e}"
+    return "COMPLETE", f"{m['selection']['rows']} documents, {len(m['shards'])} shards"
+
+
 def reconcile(plan, out_dir, other_dir=None):
     res = {}
     for s in plan["sets"]:
         if s["stage"] == "sft":
             res[s["id"]] = sft_result(out_dir, s["id"])
+        elif s["stage"] == "d3":   # D3 selection: complete only when its published manifest verifies against the fetched shards (d3_select.py verify)
+            res[s["id"]] = d3_result(Path(other_dir or out_dir) / s["output"], s.get("shard_root"))
         else:
             f = Path(other_dir or out_dir) / s["output"]
             res[s["id"]] = ("COMPLETE", f.name) if f.is_file() and f.stat().st_size > 0 else ("MISSING", f"{s['output']} is not there")
