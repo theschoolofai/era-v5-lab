@@ -791,3 +791,36 @@ def test_ids_after_a_resume_continue_from_the_cursor(tmp_path, monkeypatch):
     res_sink, _ = _run(tmp_path, "res", rows[cur["next_index"]:], first=cur["next_index"], start=1, carry=cur, carry_parts=full_sink.parts[:1])
     ids = lambda parts: [json.loads(l)["id"] for p in parts for l in p.read_text().splitlines()]   # noqa: E731
     assert ids(full_sink.parts[:1]) + ids(res_sink.parts) == ids(full_sink.parts)
+
+
+def _aya_cli(tmp_path, monkeypatch, name, *resume):
+    """The converter command of sft_v1_records.cmd_full for this set, run in this process. Returns the prefix and the manifest."""
+    prefix = tmp_path / name
+    monkeypatch.setattr("sys.argv", ["convert.py", "--set", "sft-indic-aya-collection", "--hf-file", str(10**12), "--out", str(prefix),
+                                     "--roll-mb", "0.001", *resume])
+    convert.main()
+    return prefix, json.loads(Path(f"{prefix}.manifest.json").read_text(encoding="utf-8"))
+
+
+def test_a_resumed_aya_collection_run_equals_an_uninterrupted_one_at_every_part(tmp_path, monkeypatch):
+    """The cursor counts source rows over all 8 subsets; the reader's own offset counts inside each subset. A resume must not skip rows of the later subsets."""
+    sizes = dict(zip(convert.AYA_COLLECTION_SUBSETS, (9, 4, 6, 3, 8, 12, 5, 7)))
+
+    def files(dataset, path, offset, n):   # id = position + 5000, so only the position can match the drop list; one row is not in a proposal language
+        return iter([dict(AYA_COLLECTION, id=k + 5000, language="urd" if ("tamil_stories" in path and k == 1) else "tel") for k in range(sizes[path])][offset:offset + n])
+    monkeypatch.setattr(convert, "hf_file_rows", files)
+    monkeypatch.setattr(convert, "AYA_COLLECTION_DROPPED_ROWS", {"templated_telugu_news": frozenset({2, 10})})
+    monkeypatch.setattr(convert, "CHUNK_ROWS", 4)
+    prefix, full = _aya_cli(tmp_path, monkeypatch, "full")
+    assert full["rows_scanned"] == sum(sizes.values()) and full["rows_in"] == sum(sizes.values()) - 1
+    assert full["skipped"] == {convert.AYA_COLLECTION_DROPPED_REASON: 2}
+    parts = [Path(f"{prefix}.part{i:04d}.jsonl") for i in range(len(full["parts"]))]
+    assert len(parts) >= 5
+    for k in range(len(parts) - 1):        # the run dies after part k was committed
+        cursor = Path(f"{parts[k]}.cursor.json")
+        at = str(json.loads(cursor.read_text(encoding="utf-8"))["next_index"])
+        again, man = _aya_cli(tmp_path, monkeypatch, f"res{k}", "--part-start", str(k + 1), "--hf-offset", at, "--index-base", at,
+                              "--carry", str(cursor), "--carry-parts", *map(str, parts[:k + 1]))
+        for key in ("content_sha256", "rows_scanned", "rows_in", "rows", "skipped", "effort"):
+            assert man[key] == full[key], (k, key)
+        assert [(tmp_path / n).read_bytes() for n in man["parts"]] == [q.read_bytes() for q in parts[k + 1:]], k   # the later parts, byte for byte

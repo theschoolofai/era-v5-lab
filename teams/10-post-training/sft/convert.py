@@ -35,6 +35,7 @@ import hashlib
 import http.client
 import io
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -718,7 +719,8 @@ def aya_collection(row: dict) -> list[dict]:
 
 
 def aya_collection_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]:
-    """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
+    """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset; a resumed run
+    skips rows of the whole stream instead, see `main`).
 
     `path` naming ONE of the subset files (as `decontam_pipeline.py` passes it, one unit per file) reads only that file, and all `n` rows come from it.
 
@@ -2645,7 +2647,10 @@ def main() -> None:
         kind, path = ADAPTERS[a.set][2]
         path = a.file_spec or path
         reader = {"oasst2": oasst2_threads, "aya": aya_collection_rows}.get(kind, hf_file_rows)
-        rows = reader(meta["source"], path, a.hf_offset, a.hf_file)
+        if kind == "aya" and a.carry:   # a resume (POST-004): the cursor counts rows over all the subsets, but this reader's offset counts inside each one
+            rows = itertools.islice(reader(meta["source"], path, 0, a.hf_file), a.hf_offset, None)
+        else:
+            rows = reader(meta["source"], path, a.hf_offset, a.hf_file)
         where = f"hub file {meta['source']} {path} rows {a.hf_offset}..{a.hf_offset + a.hf_file - 1}"
     else:
         config, split = ADAPTERS[a.set][2]
