@@ -220,7 +220,9 @@ def main(argv=None):
         if a.cmd == "files":
             import post_validate
             plan = json.loads(Path(a.plan).read_text())
-            st = next(x for x in plan["sets"] if x["id"] == a.set)
+            st = next((x for x in plan["sets"] if x["id"] == a.set), None)
+            if st is None:
+                raise SystemExit(f"POST_TRAINING_REFUSED: {a.set!r} is not a set of the plan")
             art = Path(a.rl_dir) / st["output"]
             for name in post_validate.dependencies(st, art) + [art.name]:
                 print(name)

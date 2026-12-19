@@ -23,8 +23,8 @@ pstat=("${PIPESTATUS[@]}")   # a killed helper or a tee failure is seen here; th
 excluded=$(mktemp); [ -n "${EXCLUDE_FILE:-}" ] && cut -f1 "$EXCLUDE_FILE" > "$excluded" || : > "$excluded"
 : > out/control/PACKS.txt; missing=0
 while read -r p; do
-  if awk -v p="$p" '$1==p && $2 ~ /^[0-9]+$/ && $3=="parts"{f=1} END{exit !f}' out/control/RESULT.txt && [ -s "out/control/$p/queue.jsonl" ] && [ -s "out/control/$p/queue.jsonl.admission.json" ] && [ -s "out/control/$p/verify_sample.json" ] && ! grep -q "^REFUSED $p:" out/control/RESULT.txt; then echo "$p" >> out/control/PACKS.txt
-  elif grep -qxF "$p" "$excluded"; then echo "excluded on purpose: $p"
+  if grep -qxF "$p" "$excluded"; then echo "excluded on purpose: $p"; rm -rf "out/control/$p"   # an exclusion wins even when the pack could be built: it is neither listed nor shipped
+  elif awk -v p="$p" '$1==p && $2 ~ /^[0-9]+$/ && $3=="parts"{f=1} END{exit !f}' out/control/RESULT.txt && [ -s "out/control/$p/queue.jsonl" ] && [ -s "out/control/$p/queue.jsonl.admission.json" ] && [ -s "out/control/$p/verify_sample.json" ] && ! grep -q "^REFUSED $p:" out/control/RESULT.txt; then echo "$p" >> out/control/PACKS.txt
   else echo "MISSING $p" ; missing=$((missing + 1)); fi
 done < "$Q"
 rm -f "$excluded"

@@ -84,6 +84,9 @@ class RolloutLog:
         self.f = open(self.path, "a", encoding="utf-8")
 
     def _index(self, r):
+        old = self.events.get((r["event"], r["id"]))
+        if old is not None and old != r:
+            raise RolloutRefused(f"{self.path.name}: the {r['event']} record {r['id']!r} appears twice with different content (two writers, or an edit): the journal is refused")
         self.events[(r["event"], r["id"])] = r
         if r["event"] == "dispatch":
             k, _, o = r["id"].rpartition(":")
@@ -194,12 +197,17 @@ def summarize(path_or_log):
         events = path_or_log.events
     else:
         events = {}
-        for line in Path(path_or_log).read_text(encoding="utf-8").splitlines():
+        for n, line in enumerate(Path(path_or_log).read_text(encoding="utf-8").splitlines(), 1):
+            if not line.strip():
+                continue
             try:
                 r = json.loads(line)
-            except ValueError:
-                continue
-            events[(r["event"], r["id"])] = r
+                key = (r["event"], r["id"])
+            except (ValueError, KeyError, TypeError):
+                raise RolloutRefused(f"{Path(path_or_log).name} line {n} is not a valid journal record: a summary of a damaged journal would under-count the spend")
+            if key in events and events[key] != r:
+                raise RolloutRefused(f"{Path(path_or_log).name}: the {key[0]} record {key[1]!r} appears twice with different content")
+            events[key] = r
     disp = {i: r for (e, i), r in events.items() if e == "dispatch"}
     res = {i: r for (e, i), r in events.items() if e == "result"}
     grades = {i: r for (e, i), r in events.items() if e == "grade"}

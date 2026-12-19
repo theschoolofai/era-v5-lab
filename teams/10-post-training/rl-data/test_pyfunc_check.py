@@ -180,3 +180,12 @@ def test_docker_good_wrong_loop_and_network():
     net = "import socket\nsocket.create_connection(('1.1.1.1', 80), timeout=2)\ndef add(a, b):\n    return a + b"
     assert pc.score(ASSERT_TASK, fence(net))["reward"] == 0
     assert pc.score(ASSERT_TASK, fence("import requests\ndef add(a, b):\n    return a + b"))["reward"] == 0
+
+
+def test_data_10_review_a_missing_module_sent_as_one_string_is_a_dependency_error_not_a_wrong_answer(monkeypatch):
+    task = {"id": "t", "prelude": "import numpy", "tests": ["assert f() == 1"], "kind": "pyfunc_asserts", "entry_point": "f"}
+    for sent in ("numpy", ["numpy"]):
+        monkeypatch.setattr(pc, "run_pyfunc", lambda t, code, limit, _s=sent: {"status": "wrong", "missing": _s, "passed": 0, "total": 1})
+        monkeypatch.setattr(pc, "required_modules", lambda t: ["numpy"])
+        with pytest.raises(pc.DependencyError):
+            pc.score(task, fence(GOOD_ADD))

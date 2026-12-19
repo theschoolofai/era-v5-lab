@@ -314,7 +314,9 @@ def score(task: dict, completion: str) -> dict:
     passed, total = int(res.get("passed", 0)), int(res.get("total", 0))
     status = res.get("status")
     needed = set(required_modules(task))
-    named = [res.get("module")] if status == "missing_module" else list(res.get("missing") or []) if status in ("ok", "wrong") else []
+    miss = res.get("missing")
+    miss = [miss] if isinstance(miss, str) and miss else (list(miss) if isinstance(miss, (list, tuple)) else [])     # the worker sends one module name as a string: never split it into letters
+    named = [res.get("module")] if status == "missing_module" else miss if status in ("ok", "wrong") else []
     gone = sorted({str(m).split(".")[0] for m in named if m} & needed)
     if gone:
         raise DependencyError(gone)

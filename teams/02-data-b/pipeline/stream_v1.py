@@ -954,6 +954,7 @@ def _plan_cache(footers):
     return plans
 
 
+_DISK_LOCK = threading.RLock()   # the parallel prefetch threads read, add to and flush the one disk cache of a process
 _DISK = {}   # path -> [data, dirty]: the disk cache is read once per process and written once per planning call
 
 
@@ -963,17 +964,26 @@ def _disk_plans():
     path = os.environ.get("FOOTER_PLAN_CACHE")
     if not path:
         return None, {}
-    if path not in _DISK:
-        try:
-            data = json.loads(Path(path).read_text(encoding="utf-8"))
-            _DISK[path] = [data if isinstance(data, dict) else {}, False]
-        except (OSError, ValueError):
-            _DISK[path] = [{}, False]
-    return path, _DISK[path][0]
+    with _DISK_LOCK:                 # one load: several threads must not each read the file into their own dict and overwrite _DISK[path]
+        if path not in _DISK:
+            try:
+                data = json.loads(Path(path).read_text(encoding="utf-8"))
+                _DISK[path] = [data if isinstance(data, dict) else {}, False]
+            except (OSError, ValueError):
+                _DISK[path] = [{}, False]
+        return path, _DISK[path][0]
 
 
 def _flush_disk_plans():
     """Write the disk cache once, if a plan was added (merged with what another build wrote meanwhile, an atomic rename)."""
+    _DISK_LOCK.acquire()
+    try:
+        _flush_disk_plans_locked()
+    finally:
+        _DISK_LOCK.release()
+
+
+def _flush_disk_plans_locked():
     for path, (data, dirty) in list(_DISK.items()):
         if not dirty:
             continue
@@ -988,7 +998,9 @@ def _flush_disk_plans():
             Path(path).parent.mkdir(parents=True, exist_ok=True)
             tmp.write_text(json.dumps(current, sort_keys=True), encoding="utf-8")
             os.replace(tmp, path)
-            _DISK[path] = [current, False]
+            data.clear()                 # IN PLACE: a thread that holds this dict keeps writing into the live one, never into a dict nobody saves
+            data.update(current)
+            _DISK[path][1] = False
         except OSError:
             tmp.unlink(missing_ok=True)
 
@@ -1052,8 +1064,9 @@ def _split_plan(r, split_bytes, footers, plans):
         else:
             plans[key] = split_row_groups(footers(url, int(r["bytes"])), split_bytes)
             if path and sha:
-                disk[dkey] = _plan_envelope(plans[key])
-                _DISK[path][1] = True
+                with _DISK_LOCK:
+                    disk[dkey] = _plan_envelope(plans[key])
+                    _DISK[path][1] = True
     return plans[key] if len(plans[key]) > 1 else None
 
 

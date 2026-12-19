@@ -35,4 +35,4 @@ with tarfile.open(fileobj=buf, mode="w", format=tarfile.GNU_FORMAT) as t:
 with open(out, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=9) as g:
     g.write(buf.getvalue())
 PY
-echo "BUNDLE_COMMIT $COMMIT"; echo "CODE_SHA256 $(shasum -a 256 "$OUT" | cut -d' ' -f1)"
+echo "BUNDLE_COMMIT $COMMIT"; echo "CODE_SHA256 $(python3 -I -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT")"

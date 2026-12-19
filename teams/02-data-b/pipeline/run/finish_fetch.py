@@ -83,10 +83,12 @@ def check_fenced_winners(markers, fences, expected_slots=None, server_times=None
     fenced_at = {}
     for f in (fences or {}).values():
         for h in f.get("history") or []:
+            if not isinstance(h, dict) or not isinstance(h.get("attempt"), str) or not h["attempt"]:
+                raise FinishRefused(f"the fence history entry {h!r} names no attempt")
             t = _epoch(h.get("fenced_at"))
             if t is None:
                 raise FinishRefused(f"the fence history entry {h!r} has no readable time")
-            fenced_at[h["attempt"]] = t
+            fenced_at[h["attempt"]] = min(t, fenced_at.get(h["attempt"], t))      # an attempt fenced twice counts from the EARLIER time
     out = []
     managed = expected_slots is not None
     if managed:

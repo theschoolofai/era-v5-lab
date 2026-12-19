@@ -116,3 +116,12 @@ def test_concurrent_reservations_never_exceed_the_cap(tmp_path):
     [p.join() for p in ps]
     got = [out.get() for _ in ps]
     assert sum(got) == 3                                                         # 3 x 300 fit in 1000; the other five are refused
+
+
+def test_data_10_review_a_restart_of_a_published_namespace_keeps_the_parts_manifest(tmp_path):
+    import sft_run_state as st_
+    (tmp_path / "s.PARTS.json").write_text("{}")
+    (tmp_path / "s.part0000.jsonl.gz").write_text("x")
+    (tmp_path / "s.part0001.jsonl.gz").write_text("x")
+    gone = st_.remove_uncommitted(tmp_path, "s", keep=1)
+    assert "s.PARTS.json" not in gone and (tmp_path / "s.PARTS.json").exists() and gone == ["s.part0001.jsonl.gz"]

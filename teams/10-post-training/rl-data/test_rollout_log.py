@@ -223,3 +223,21 @@ def test_review_5987996a_a_pending_quarantine_survives_restarts_until_acknowledg
     third = rl.RolloutLog(p)                                                                                  # acknowledged: stays acknowledged across a restart
     assert third.quarantine is None
     third.dispatch("x:1", run="r", task_id="t", seed=1, model_id="a" * 64, sampling_sha256="b" * 64, retry=1)
+
+
+def test_data_10_review_a_damaged_or_doubled_journal_is_refused_by_the_open_and_by_the_summary(tmp_path):
+    rec = {"event": "dispatch", "id": "t:1", "task": "t", "seed": 1, "retry": 1}
+    p = tmp_path / "j.jsonl"
+    p.write_text(json.dumps(rec) + "\nnot json\n" + json.dumps(dict(rec, id="t:2")) + "\n")
+    with pytest.raises(rl.RolloutRefused):
+        rl.summarize(p)
+    p.write_text(json.dumps(rec) + "\n" + json.dumps({"x": 1}) + "\n")                 # valid json without event or id: a refusal, not a KeyError
+    with pytest.raises(rl.RolloutRefused):
+        rl.summarize(p)
+    p.write_text(json.dumps(rec) + "\n" + json.dumps(dict(rec, seed=2)) + "\n")         # the same id with another payload
+    with pytest.raises(rl.RolloutRefused, match="twice"):
+        rl.summarize(p)
+    with pytest.raises(rl.RolloutRefused, match="twice"):
+        rl.RolloutLog(p)
+    p.write_text(json.dumps(rec) + "\n" + json.dumps(rec) + "\n")                      # an identical repeat is harmless
+    assert rl.summarize(p)["physical_calls"] == 1

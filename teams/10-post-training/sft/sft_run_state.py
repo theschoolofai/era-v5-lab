@@ -152,7 +152,7 @@ def committed_parts(folder, set_id) -> list:
 def remove_uncommitted(folder, set_id, keep: int) -> list:
     """Delete every file of the namespace that is not one of the first `keep` committed parts' files (tmp parts, plain parts, a gz without a receipt, a later part)."""
     kept = {f"{set_id}.part{n:04d}.jsonl.gz" for n in range(keep)} | {f"{set_id}.part{n:04d}.jsonl.gz.receipt.json" for n in range(keep)}
-    kept |= {f"{set_id}.part{n:04d}.jsonl.gz.check.json" for n in range(keep)} | {f"{set_id}.manifest.json", "RUN_STATUS.json", "RUN.lock", "fingerprint.json", "ids.sqlite", "ids.sqlite-journal", "progress.json", "convert.log"}
+    kept |= {f"{set_id}.part{n:04d}.jsonl.gz.check.json" for n in range(keep)} | {f"{set_id}.manifest.json", f"{set_id}.PARTS.json", "RUN_STATUS.json", "RUN.lock", "fingerprint.json", "ids.sqlite", "ids.sqlite-journal", "progress.json", "convert.log"}
     gone = []
     for f in sorted(Path(folder).iterdir()):
         if f.is_file() and f.name not in kept and not f.name.startswith("cursor."):

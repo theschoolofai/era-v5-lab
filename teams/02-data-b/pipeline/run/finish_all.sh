@@ -38,7 +38,7 @@ for pack in $PACKS; do
      && $PY -I "$HERE/finish_fetch.py" receipt --file "$RECEIPTS/$pack/finish/finish_receipt.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) >> "$RECEIPTS/$pack.log" 2>&1; then
     # the acceptance record binds the pack to THIS manifest, queue, store and finish receipt, and keeps the committed catalog for D3: written BEFORE the scratch is deleted
     if $PY -I "$HERE/finish_fetch.py" accept --manifest "$MANIFEST" --pack "$pack" --queue "$q" --receipts "$RECEIPTS/$pack" --local "$L" --store "$S3_STORE" --region "$REGION" --class "$CLASS" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) >> "$RECEIPTS/$pack.log" 2>&1; then
-      rsha=$(shasum -a 256 "$RECEIPTS/$pack/ACCEPTED.json" | cut -d' ' -f1)
+      rsha=$($PY -I "$HERE/run_manifest.py" digest "$RECEIPTS/$pack/ACCEPTED.json")
       comp=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1])).get('completion'))" "$RECEIPTS/$pack/ACCEPTED.json")
       printf '%s\tOK\t%s\t%s\n' "$pack" "$comp" "$rsha" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack ($comp)"; rm -rf "$L"
     else fail "the acceptance record was refused (see $RECEIPTS/$pack.log); the local copy is kept"; fi

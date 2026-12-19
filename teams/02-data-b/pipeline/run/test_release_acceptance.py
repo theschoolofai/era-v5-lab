@@ -509,3 +509,11 @@ def test_data_b_review_a_requeue_over_an_unexpected_slot_record_refuses_instead_
     q.write_text(json.dumps({"part": "p1"}) + "\n")
     with pytest.raises(ff.FinishRefused, match="unexpected slot records"):
         ff.requeue_stale(st, ff.stream_v1.read_queue(q), "evidence of at least twenty chars", expected_slots=["node-0"], apply=False)
+
+
+def test_data_3_review_an_attempt_fenced_twice_counts_from_the_earlier_time_and_a_bad_history_entry_is_a_refusal():
+    marker = {"p": {"attempt_token": "A", "at": 150.0}}
+    twice = {"node-0": {"attempt": "B", "slot": "node-0", "generation": 2, "history": [{"attempt": "A", "fenced_at": 100.0}, {"attempt": "A", "fenced_at": 200.0}]}}
+    assert ff.check_fenced_winners(marker, twice, ["node-0"], {"p": 150.0})                 # refused: A was fenced at 100
+    with pytest.raises(ff.FinishRefused, match="names no attempt"):
+        ff.check_fenced_winners(marker, {"node-0": {"attempt": "B", "slot": "node-0", "history": [{"fenced_at": 1.0}]}}, ["node-0"], {"p": 150.0})

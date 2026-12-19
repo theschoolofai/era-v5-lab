@@ -422,3 +422,9 @@ def test_data_12_review_a_plan_without_the_revisions_freeze_is_refused_and_only_
         pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--only", "rl-mth-x"])
     with pytest.raises(SystemExit, match="writes no receipt"):
         pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--only", SET, "--receipt", str(tmp_path / "R.json")])
+
+
+def test_data_10_review_files_for_an_unknown_set_is_a_refusal_not_a_traceback(tmp_path):
+    plan, rev = write(tmp_path, [{"id": SET, "stage": "sft"}])
+    with pytest.raises(SystemExit, match="not a set of the plan"):
+        pp.main(["files", "--plan", str(plan), "--rl-dir", str(tmp_path), "--set", "nope"])

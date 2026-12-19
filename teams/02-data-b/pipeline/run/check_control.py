@@ -37,15 +37,19 @@ def check_standalone(path):
 
 
 def main(argv):
-    args = list(argv)
-    opt = {}
-    for flag in ("--manifest", "--trusted-sha256", "--caps"):
-        if flag in args:
-            i = args.index(flag)
-            opt[flag] = args[i + 1]
-            del args[i:i + 2]
-    paths = [a for a in args if a.endswith(".tgz")]
-    if not paths:
+    import argparse
+    ap = argparse.ArgumentParser(prog="check_control.py", add_help=True)
+    ap.add_argument("--manifest")
+    ap.add_argument("--trusted-sha256")
+    ap.add_argument("--caps")
+    ap.add_argument("bundles", nargs="*")
+    try:
+        ns = ap.parse_args(list(argv))
+    except SystemExit:
+        return 2                                # a misspelt flag is a refusal, never a silent run without the trusted pin
+    opt = {f"--{k.replace('_', '-')}": v for k, v in (("manifest", ns.manifest), ("trusted_sha256", ns.trusted_sha256), ("caps", ns.caps)) if v is not None}
+    paths = [a for a in ns.bundles if a.endswith(".tgz")]
+    if len(paths) != len(ns.bundles) or not paths:
         print("usage: check_control.py (--manifest M [--trusted-sha256 S] | --caps CAPS.csv) bundle.tgz [bundle.tgz]", file=sys.stderr)
         return 2
     bad = 0

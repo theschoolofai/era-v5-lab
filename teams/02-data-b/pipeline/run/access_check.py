@@ -43,7 +43,7 @@ def classify(url, gated=True, env=None, opener=None):
     headers = {"User-Agent": stream_v1.USER_AGENT, "Range": "bytes=0-0", **stream_v1.hf_auth_headers(url, env)}
     if gated and "Authorization" not in headers and stream_v1.hf_auth_headers(url, {"HF_TOKEN": "x"}):
         return "NO_CREDENTIAL", "HF_TOKEN is not set on this node, so the gated file cannot be read"
-    req = urllib.request.Request(url, headers=headers)
+    req = urllib.request.Request(stream_v1.request_url(url), headers=headers)
     try:
         r = (opener or urllib.request.build_opener(stream_v1._DropAuthOnOtherHost()).open)(req, timeout=60)
         code = getattr(r, "status", None) or r.getcode()
@@ -58,7 +58,7 @@ def classify(url, gated=True, env=None, opener=None):
     if code in (200, 206):
         return "OK", f"HTTP {code}"
     return ({401: ("CREDENTIAL", "401: the token is wrong, revoked or expired"), 403: ("NO_ACCESS", "403: this account has not accepted the dataset terms"),
-             404: ("NOT_FOUND", "404: the pinned file or revision is not there")}.get(code) or ("UNREACHABLE" if code >= 500 else "NOT_FOUND", f"HTTP {code}"))
+             404: ("NOT_FOUND", "404: the pinned file or revision is not there")}.get(code) or ("UNREACHABLE" if code >= 500 or code in (408, 429) else "NOT_FOUND", f"HTTP {code}"))
 
 
 def main(argv=None, opener=None, env=None):

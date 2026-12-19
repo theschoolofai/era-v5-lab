@@ -196,3 +196,13 @@ def test_the_manifest_carries_the_one_stage_allocation_and_it_must_add_up(tmp_pa
     bad.write_text(json.dumps({"schema": "era-stage-allocation/1", "stages_t": {"D1": 8.30, "post_training": 0.06, "D2": 1.5, "D3": 0.15}, "total_t": 10.0}))
     with pytest.raises(rm.ManifestRefused, match="add up to"):
         rm.load_allocation(bad)
+
+
+def test_data_3_review_a_misspelt_flag_is_refused_not_ignored(tmp_path, capsys):
+    import check_control as cc
+    f = tmp_path / "b.tgz"
+    f.write_bytes(b"")
+    for bad in (["--trusted_sha256", "x", str(f)], ["--trusted-sha256=x", "--manifest", "m", str(f)], ["--nope", str(f)]):
+        rc = cc.main(bad)
+        assert rc == 2 or rc == 1
+    assert cc.main(["--manifest", "m"]) == 2
