@@ -36,7 +36,7 @@ a = dict(zip(keys, sys.argv[1:]))
 for k in ("source_list", "registry", "lanes", "sources"):
     a[k] = sha(a[k])
 a["allocation_catalog"] = a["allocation_catalog"] or None
-a["materialize"] = "1" if a["materialize"] in ("1", "yes") else ""
+a["materialize"] = "1" if a["materialize"] in ("1", "yes", "true") else ""
 print(json.dumps(a, sort_keys=True, separators=(",", ":")))
 PYEOF
 }
@@ -70,6 +70,7 @@ else
   [ -n "${SOURCES:-}" ] && args+=(--sources "$SOURCES")
   [ -n "${ALLOCATION_CATALOG:-}" ] && args+=(--allocation-catalog "$ALLOCATION_CATALOG")
   [ -n "${PILOT_LEDGER:-}" ] && args+=(--pilot-ledger "$PILOT_LEDGER")
+  case "${MATERIALIZE:-}" in 1|yes|true) MATERIALIZE=1;; ""|0|no|false) MATERIALIZE=;; *) echo "refused: MATERIALIZE must be 1, yes, true, 0, no, false or empty (got '${MATERIALIZE}')" >&2; exit 2;; esac   # one convention in every script (Data A review)
   [ "${MATERIALIZE:-}" = 1 ] && args+=(--materialize)   # ROOT-001: a finite selection per pack from the caps file, recorded in the sealed admission manifest
   [ -n "${PIECE_BYTES:-}" ] && args+=(--piece-bytes "$PIECE_BYTES")
   [ -n "${SPLIT_BYTES:-}" ] && args+=(--split-bytes "$SPLIT_BYTES")

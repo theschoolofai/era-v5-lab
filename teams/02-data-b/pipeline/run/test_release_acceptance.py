@@ -35,6 +35,14 @@ def build(tmp_path):
     return m, mp, queues
 
 
+def write_finish_ids(rdir, m, **over):
+    """What finish_pack.sh leaves in the receipts folder: the pins and config the finish used."""
+    pins = {"script_commit": m["code_commit"], "dictionary_sha256": m["identities"]["dictionary_sha256"], "encoder_sha256": m["identities"]["encoder_sha256"]}
+    pins.update({k: v for k, v in over.items() if k in pins})
+    (rdir / "expect_pins.json").write_text(json.dumps(pins))
+    (rdir / "finish.json").write_text(json.dumps({"shards": {"byte_table_sha256": over.get("byte_table_sha256", m["identities"]["byte_table_sha256"])}}))
+
+
 def accept_all(tmp_path, m, mp, queues, skip=(), completion="s3_verified"):
     """Run the real accept for every pack, write the TSV results and the real store summaries."""
     receipts = tmp_path / "receipts"
@@ -50,6 +58,7 @@ def accept_all(tmp_path, m, mp, queues, skip=(), completion="s3_verified"):
             (rdir / "finish/finish_receipt.json").write_text(json.dumps({"status": "complete", "completion": completion, "config_sha256": "9" * 64, "code_sha256": "8" * 64}))
             objs = [{"key": f"out/{pid}/a1/s.bin", "bytes": 4, "sha256": hashlib.sha256(b"x").hexdigest(), "part": pid} for pid in m["packs"][pack]["part_ids"]]
             (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": region, "class": cls}))
+            write_finish_ids(rdir, m)
             d = ff.accept(mp, pack, queues[pack], rdir, local, store, region, cls)
             rows.append((pack, "OK", d["completion"], hashlib.sha256((rdir / "ACCEPTED.json").read_bytes()).hexdigest()))
         tsv = tmp_path / f"r_{region}_{cls}.tsv"
@@ -417,6 +426,7 @@ def test_team1_review_oversized_rows_are_added_up_across_parts_in_the_acceptance
         (local / "out" / pid / "a1" / "claim.json").write_text(json.dumps(claim))
         objs.append({"key": f"out/{pid}/a1/claim.json", "bytes": 4, "sha256": hashlib.sha256(b"x").hexdigest(), "part": pid})
     (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": "east", "class": "shared"}))
+    write_finish_ids(rdir, m)
     d = ff.accept(mp, pack, queues[pack], rdir, local, store, "east", "shared")
     n = len(m["packs"][pack]["part_ids"])
     assert d["oversized_rows"] == sum(2 + k for k in range(n)) and d["claims_read"] == n
@@ -431,4 +441,46 @@ def test_team1_review_oversized_rows_are_added_up_across_parts_in_the_acceptance
     (rdir2 / "finish/finish_receipt.json").write_text(json.dumps({"status": "complete", "completion": "s3_verified", "config_sha256": "9" * 64, "code_sha256": "8" * 64}))
     objs2 = [{"key": f"out/{pid}/a1/s.bin", "bytes": 4, "sha256": hashlib.sha256(b"x").hexdigest(), "part": pid} for pid in m["packs"][pack]["part_ids"]]
     (local2 / "winning_plan.json").write_text(json.dumps({"objects": objs2, "store": store, "region": "east", "class": "shared"}))
+    write_finish_ids(rdir2, m)
     assert ff.accept(mp, pack, queues[pack], rdir2, local2, store, "east", "shared")["oversized_rows"] is None
+
+
+def test_data_a_review_a_finish_under_changed_pins_is_refused_and_the_record_binds_the_identities(tmp_path):
+    m, mp, queues = build(tmp_path)
+    store = STORE[("east", "shared")]
+    objs = lambda pid: [{"key": f"out/{pid}/a1/s.bin", "bytes": 4, "sha256": hashlib.sha256(b"x").hexdigest(), "part": pid}]
+    for name, over in (("commit", {"script_commit": "d" * 40}), ("dictionary", {"dictionary_sha256": "9" * 64}), ("encoder", {"encoder_sha256": "9" * 64}), ("bytetable", {"byte_table_sha256": "9" * 64})):
+        rdir, local = tmp_path / name / "r", tmp_path / name / "l"
+        (rdir / "finish").mkdir(parents=True)
+        local.mkdir(parents=True)
+        (rdir / "finish/finish_receipt.json").write_text(json.dumps({"status": "complete", "completion": "s3_verified", "config_sha256": "9" * 64, "code_sha256": "8" * 64}))
+        (local / "winning_plan.json").write_text(json.dumps({"objects": [o for pid in m["packs"]["pack-a"]["part_ids"] for o in objs(pid)], "store": store, "region": "east", "class": "shared"}))
+        write_finish_ids(rdir, m, **over)
+        with pytest.raises(ff.FinishRefused, match="finish identity"):
+            ff.accept(mp, "pack-a", queues["pack-a"], rdir, local, store, "east", "shared")
+    rdir = tmp_path / "none" / "r"
+    (rdir / "finish").mkdir(parents=True)
+    (rdir / "finish/finish_receipt.json").write_text(json.dumps({"status": "complete", "completion": "s3_verified"}))
+    (tmp_path / "none" / "l").mkdir()
+    (tmp_path / "none" / "l" / "winning_plan.json").write_text(json.dumps({"objects": [o for pid in m["packs"]["pack-a"]["part_ids"] for o in objs(pid)], "store": store}))
+    with pytest.raises(ff.FinishRefused, match="missing or unreadable"):
+        ff.accept(mp, "pack-a", queues["pack-a"], rdir, tmp_path / "none" / "l", store, "east", "shared")
+    # a record made under the right pins, then edited to other identities, no longer checks
+    receipts, _ = accept_all(tmp_path / "ok", m, mp, queues)
+    ap = receipts / "pack-a" / "ACCEPTED.json"
+    doc = json.loads(ap.read_text())
+    assert ff.check_accepted(ap, m, "pack-a") == []
+    doc["finish_identities"]["dictionary_sha256"] = "9" * 64
+    ap.write_text(json.dumps(doc))
+    assert any("finish identities" in x for x in ff.check_accepted(ap, m, "pack-a"))
+
+
+def test_data_a_review_the_verify_sample_must_be_the_manifests_sample(tmp_path):
+    m, mp, queues = build(tmp_path)
+    good = tmp_path / "sample.json"
+    bad = tmp_path / "swapped.json"
+    fx_sample = fx.sealed_pack("pack-a")[2]
+    good.write_bytes(fx_sample)
+    bad.write_bytes(fx_sample + b" ")
+    run = lambda sample: rm.main(["queue-ok", "--manifest", str(mp), "--pack", "pack-a", "--queue", str(queues["pack-a"]), "--sample", str(sample)])
+    assert run(good) == 0 and run(bad) == 1

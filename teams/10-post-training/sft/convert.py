@@ -717,6 +717,14 @@ def aya_collection(row: dict) -> list[dict]:
     ]
 
 
+def aya_resume_rows(dataset: str, path: str, skip: int, n: int) -> Iterator[dict]:
+    """A RESUME of the Aya collection (Data A review, reported on #2309): `offset` of `aya_collection_rows` counts inside each subset, but a committed cursor counts rows of the whole stream, so a resume at
+    row N used to skip the first N rows of every subset not yet read and lost rows without an error. Read from the start (offsets then agree with the dropped-row positions) and skip the first `skip`
+    rows of the whole stream: the rows after the cursor are exactly the rows a full run produces after the same point."""
+    import itertools
+    return itertools.islice(aya_collection_rows(dataset, path, 0, n), skip, None)
+
+
 def aya_collection_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]:
     """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
 
@@ -2645,7 +2653,10 @@ def main() -> None:
         kind, path = ADAPTERS[a.set][2]
         path = a.file_spec or path
         reader = {"oasst2": oasst2_threads, "aya": aya_collection_rows}.get(kind, hf_file_rows)
-        rows = reader(meta["source"], path, a.hf_offset, a.hf_file)
+        if kind == "aya" and a.part_start:     # a resume: the cursor counts stream rows, not rows per subset
+            rows = aya_resume_rows(meta["source"], path, a.hf_offset, a.hf_file)
+        else:
+            rows = reader(meta["source"], path, a.hf_offset, a.hf_file)
         where = f"hub file {meta['source']} {path} rows {a.hf_offset}..{a.hf_offset + a.hf_file - 1}"
     else:
         config, split = ADAPTERS[a.set][2]

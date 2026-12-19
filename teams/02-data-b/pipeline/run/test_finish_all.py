@@ -41,7 +41,9 @@ def setup(tmp_path, packs=("pack-a",), finish_body='echo ok'):
             import hashlib
             st.put_json(f"done/{pid}.json", {"part": pid, "attempt": "w-1", "outputs": [{"key": key, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}]})
     fin = tmp_path / "fake_finish_pack.sh"
-    fin.write_text("#!/bin/bash\nmkdir -p \"$OUTDIR/finish\"\n" + finish_body + "\n")
+    pins = json.dumps({"script_commit": m["code_commit"], "dictionary_sha256": IDS["dictionary_sha256"], "encoder_sha256": IDS["encoder_sha256"]})
+    cfgj = json.dumps({"shards": {"byte_table_sha256": IDS["byte_table_sha256"]}})
+    fin.write_text("#!/bin/bash\nmkdir -p \"$OUTDIR/finish\"\n" + f"echo '{pins}' > \"$OUTDIR/expect_pins.json\"\necho '{cfgj}' > \"$OUTDIR/finish.json\"\n" + finish_body + "\n")
     env = dict(os.environ, UNMANAGED_RUN="1", PY=sys.executable, MANIFEST=str(mf), MANIFEST_SHA256=rm.sha256_file(mf), REGION="east", S3_STORE=str(store), CONTROL=str(control), WORK=str(tmp_path / "work"),
                RECEIPTS=str(tmp_path / "receipts"), FINISH_PACK_SCRIPT=str(fin), HERE=str(HERE))
     return env, control

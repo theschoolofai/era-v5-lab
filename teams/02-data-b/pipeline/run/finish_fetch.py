@@ -305,6 +305,25 @@ def _sha(path):
     return _sha256_file(path)
 
 
+def finish_identities(m, receipts):
+    """The identities this pack's finish ACTUALLY used (finish_pack.sh writes expect_pins.json and finish.json into the receipts folder) against the run manifest: the code commit, the dictionary,
+    the encoder and the byte table. Returns (record, problems). Data A review: a valid-looking receipt made under changed pins is refused."""
+    ids, out, rec = m["identities"], [], {}
+    try:
+        pins = json.loads((Path(receipts) / "expect_pins.json").read_text(encoding="utf-8"))
+        cfg = json.loads((Path(receipts) / "finish.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}, ["the finish identities (expect_pins.json, finish.json) are missing or unreadable"]
+    got = {"script_commit": pins.get("script_commit"), "dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256"),
+           "byte_table_sha256": (cfg.get("shards") or {}).get("byte_table_sha256")}
+    want = {"script_commit": m["code_commit"], "dictionary_sha256": ids.get("dictionary_sha256"), "encoder_sha256": ids.get("encoder_sha256"), "byte_table_sha256": ids.get("byte_table_sha256")}
+    for k in want:
+        rec[k] = got[k]
+        if got[k] != want[k]:
+            out.append(f"finish identity {k} is {got[k]!r}, the manifest has {want[k]!r}")
+    return rec, out
+
+
 def accept(manifest, pack, queue, receipts, local, store_uri, region, cls, production=True):
     """Write the acceptance record of ONE finished pack, after its finish receipt passed and BEFORE its local copy is deleted. It binds the pack to this run's manifest, queue, store, finish
     receipt and the winning objects, and it keeps the committed catalog (d3_catalog.json: the winning objects with their store URI, region and class) so D3 can later re-open the
@@ -327,6 +346,11 @@ def accept(manifest, pack, queue, receipts, local, store_uri, region, cls, produ
         raise FinishRefused(f"{pack}: the winning plan was made for store {plan_doc.get('store')!r}, not {store_uri!r}")
     if {o["part"] for o in plan_doc["objects"]} != set(v["part_ids"]):
         raise FinishRefused(f"{pack}: the winning objects do not cover exactly the manifest's parts")
+    fin_rec = {}
+    if production:
+        fin_rec, fin_bad = finish_identities(m, receipts)
+        if fin_bad:
+            raise FinishRefused(f"{pack}: " + "; ".join(fin_bad))
     over, seen_claims = 0, 0
     for o in plan_doc["objects"]:                                    # Team 1 review: the rows above the read limit are counted in each part's claim.json; add them up so a total above zero is seen
         if o["key"].endswith("/claim.json") and (Path(local) / o["key"]).is_file():
@@ -343,7 +367,7 @@ def accept(manifest, pack, queue, receipts, local, store_uri, region, cls, produ
            "queue_sha256": v["queue_sha256"], "admission_digest": v["admission_digest"], "completion": rec.get("completion"), "finish_receipt_sha256": _sha(rpath),
            "finish_config_sha256": rec.get("config_sha256"), "code_sha256": rec.get("code_sha256"), "parts": len(v["part_ids"]),
            "objects": len(plan_doc["objects"]), "object_bytes": sum(o["bytes"] for o in plan_doc["objects"]), "winning_plan_sha256": _sha(wp), "d3_catalog": cat.name,
-           "d3_catalog_sha256": _sha(cat), "oversized_rows": over if seen_claims else None, "claims_read": seen_claims}
+           "d3_catalog_sha256": _sha(cat), "oversized_rows": over if seen_claims else None, "claims_read": seen_claims, "finish_identities": fin_rec}
     _put(Path(receipts) / "ACCEPTED.json", json.dumps(doc, indent=1, sort_keys=True).encode())
     return doc
 
@@ -368,6 +392,12 @@ def check_accepted(path, m, pack, production=True):
     store = d.get("store") or ""
     if not store.endswith("/corpus/" + ("private" if v["class"] == "tsai-only" else "shared")) or ("/" + m["run_id"] + "/") not in store:
         out.append(f"{pack}: store {store!r} is not this run's {v['class']} store")
+    if production:
+        fi = d.get("finish_identities")
+        want = {"script_commit": m["code_commit"], "dictionary_sha256": m["identities"].get("dictionary_sha256"), "encoder_sha256": m["identities"].get("encoder_sha256"),
+                "byte_table_sha256": m["identities"].get("byte_table_sha256")}
+        if not isinstance(fi, dict) or any(fi.get(k) != v for k, v in want.items()):
+            out.append(f"{pack}: the finish identities in the acceptance record are not the manifest's")
     for f, key in (("finish/finish_receipt.json", "finish_receipt_sha256"), (d.get("d3_catalog", ""), "d3_catalog_sha256")):
         q = p.parent / f
         if not (HEX64.fullmatch(str(d.get(key) or "")) and q.is_file() and _sha(q) == d[key]):

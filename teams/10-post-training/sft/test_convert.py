@@ -791,3 +791,20 @@ def test_ids_after_a_resume_continue_from_the_cursor(tmp_path, monkeypatch):
     res_sink, _ = _run(tmp_path, "res", rows[cur["next_index"]:], first=cur["next_index"], start=1, carry=cur, carry_parts=full_sink.parts[:1])
     ids = lambda parts: [json.loads(l)["id"] for p in parts for l in p.read_text().splitlines()]   # noqa: E731
     assert ids(full_sink.parts[:1]) + ids(res_sink.parts) == ids(full_sink.parts)
+
+
+def test_data_a_review_a_resumed_aya_run_equals_the_full_run_at_every_stop_point(monkeypatch):
+    sizes = [100, 40, 60, 30, 80, 20, 50, 90]
+    subsets = list(convert.AYA_COLLECTION_SUBSETS)[:len(sizes)] if len(convert.AYA_COLLECTION_SUBSETS) >= len(sizes) else list(convert.AYA_COLLECTION_SUBSETS)
+    sizes = sizes[:len(subsets)]
+    table = {sub: [{"id": f"{sub}-{i}"} for i in range(m)] for sub, m in zip(subsets, sizes)}
+
+    def fake_hf_file_rows(dataset, path, offset, n):
+        return iter([dict(r) for r in table[path][offset:offset + n]])
+
+    monkeypatch.setattr(convert, "hf_file_rows", fake_hf_file_rows)
+    full = [r["source_key"] for r in convert.aya_collection_rows("d", "", 0, 10**9)]
+    assert len(full) == sum(sizes)
+    for stop in (0, 3, 7, 50, 100, sum(sizes) - 1, sum(sizes)):
+        resumed = [r["source_key"] for r in convert.aya_resume_rows("d", "", stop, 10**9)]
+        assert full[:stop] + resumed == full, stop

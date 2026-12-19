@@ -2758,20 +2758,26 @@ class ClaimedElsewhere(Exception):
 
 
 def check_attempt_fence(store, env=None):
-    """ERA_FENCE_SLOT + ERA_ATTEMPT: the store holds `_fleet/fence/<slot>.json` = {"attempt": <the current attempt token>} written by the controller when it replaces or fences a node. A worker
-    whose own attempt is not the current one raises AttemptFenced BEFORE it commits a done marker. No fence file (or no env) = no fencing (a run without a controller). An unreadable fence while the env is set
-    also refuses: a worker that cannot prove it is current does not publish."""
+    """ERA_FENCE_SLOT + ERA_ATTEMPT (+ ERA_FLEET_MANAGED=1): the store holds `_fleet/fence/<slot>.json` = {"attempt": <the current attempt token>, ...} written by the controller when it replaces or
+    fences a node. A worker whose own attempt is not the current one raises AttemptFenced BEFORE it commits a done marker.
+    FAIL CLOSED (Data A review): once ANY of the three variables is set the worker is managed. It then needs both the slot and the attempt, and a fence record that is present, an object, and names its
+    attempt as a non-empty string. A missing record, an empty or null one, a malformed one, an unreadable one and a partial environment all refuse. Only a worker with none of the three variables set
+    is an explicitly unmanaged run (no controller) and may publish without a fence."""
     env = os.environ if env is None else env
-    slot, mine = env.get("ERA_FENCE_SLOT"), env.get("ERA_ATTEMPT")
-    if not slot or not mine:
+    slot, mine, managed = env.get("ERA_FENCE_SLOT"), env.get("ERA_ATTEMPT"), env.get("ERA_FLEET_MANAGED")
+    if not slot and not mine and not managed:
         return None
+    if not slot or not mine:
+        raise AttemptFenced(f"a managed worker needs ERA_FENCE_SLOT and ERA_ATTEMPT (slot={slot!r}, attempt={'set' if mine else 'missing'}): not publishing")
     try:
         cur = store.get_json(f"_fleet/fence/{slot}.json")
     except FileNotFoundError:
-        return None
+        raise AttemptFenced(f"the fence record of slot {slot} is missing: a managed worker that cannot prove it is current does not publish")
     except Exception as e:  # noqa: BLE001
         raise AttemptFenced(f"the fence of slot {slot} cannot be read ({type(e).__name__}): not publishing")
-    if cur and cur.get("attempt") != mine:
+    if not isinstance(cur, dict) or not isinstance(cur.get("attempt"), str) or not cur["attempt"]:
+        raise AttemptFenced(f"the fence record of slot {slot} is empty or malformed: not publishing")
+    if cur["attempt"] != mine:
         raise AttemptFenced(f"slot {slot} is now attempt {cur.get('attempt')!r}, this worker is {mine!r}: not publishing")
     return cur
 

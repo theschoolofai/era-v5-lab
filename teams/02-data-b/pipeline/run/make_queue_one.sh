@@ -4,6 +4,7 @@
 # An earlier queue in out/control/<pack> is NOT kept on sight: second_pack_queue.sh compares the stored request record with this request and
 # refuses a changed request (RESUME_FROZEN=1 is the one deliberate way to keep a frozen queue). The old "kept" shortcut skipped that check.
 set -uo pipefail
+case "${MATERIALIZE:-}" in 1|yes|true) MATERIALIZE=1;; ""|0|no|false) MATERIALIZE=;; *) echo "refused: MATERIALIZE must be 1, yes, true, 0, no, false or empty (got '${MATERIALIZE}')" >&2; exit 2;; esac   # one convention in every script (Data A review)
 pack=${1:?pack}; d=out/control/$pack; mkdir -p "$d"
 # review c3c7b77c A: the pack's rows from EVERY source list (catalog.py), never the first list that mentions the pack. One list: that list. Several: a combined list and its catalog report in $d.
 SRC=$($PY -I teams/02-data-b/supply/catalog.py resolve --pack "$pack" --supply teams/02-data-b/supply --workdir "$d") || { echo "REFUSED $pack: the source catalog does not give the pack a consistent file list"; exit 1; }

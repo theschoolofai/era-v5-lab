@@ -179,7 +179,13 @@ def swe(s, path, plan):
     bad = sorted(i for i, r in last.items() if r.get("status") != "approved")
     if bad:
         return "INCOMPLETE", f"{len(bad)} environments are not approved (first: {bad[0]} {last[bad[0]].get('status')})", None
-    return "COMPLETE", f"{len(last)} approved environments", {"sha256": sha256_file(path), "environments": len(last)}
+    got = hashlib.sha256("\n".join(sorted(last)).encode()).hexdigest()
+    want = s.get("expected_ids_sha256")
+    if plan.get("mode") == "production" and not want:
+        return "INVALID", "a production SWE set needs expected_ids_sha256 in the frozen plan (the immutable membership root)", None
+    if want and want != got:
+        return "INVALID", "the environment id set is not the planned id set (expected_ids_sha256): approved environments of other ids do not stand in for the planned ones", None
+    return "COMPLETE", f"{len(last)} approved environments", {"sha256": sha256_file(path), "environments": len(last), "ids_sha256": got}
 
 
 def dependencies(s, path):

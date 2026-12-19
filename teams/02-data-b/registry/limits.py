@@ -88,8 +88,8 @@ def cut_rows(rows, registry_csv, pilot_ledger=None):
 
 
 # review c3c7b77c A4: packs whose files are grouped by directory (by capability, difficulty, record type or source shard) are cut by STRATA, not by list order: a byte-weighted quota per
-# directory, files inside a directory in a stable hash order. The seed is recorded in the sealed admission. Other packs keep list order (their lists carry no such grouping).
-STRATIFIED_PACKS = ("en-dclm", "en-finephrase", "code-ifm-code-reasoning", "en-dolma3-longmino-pool")
+# directory, files inside a directory in a stable hash order. The seed is recorded in the sealed admission. Other packs keep list order (their lists carry no grouping by directory).
+STRATIFIED_PACKS = ("en-dclm", "en-finephrase", "code-ifm-code-reasoning", "en-dolma3-longmino-pool", "en-fineweb-edu", "en-nemotron-spec-v1-2")   # the last two: one folder per crawl / per subject, sorted by date or name, so list order keeps only the first folders (Data B review)
 STRATA_SEED = "era-v5-strata-1"
 
 

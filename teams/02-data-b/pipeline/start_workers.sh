@@ -12,7 +12,8 @@ cmd=${1:?usage: start_workers.sh start N | stop | status}
 WORK_ROOT=${WORK_ROOT:?}
 # clean_job.py writes only under ./out/ of the repository (it stops with 'output must be a named subfolder of ./out/'), so every worker folder must be below <repo>/out: WORK_ROOT=out/stream-work (repo relative) or an absolute path under <repo>/out
 case "$WORK_ROOT" in out/*|"$(pwd)"/out/*) ;; *) echo "WORK_ROOT $WORK_ROOT must be below ./out of the repository (run from the repository root): clean_job.py refuses any other output folder" >&2; exit 2;; esac
-LOG_DIR=${LOG_DIR:-$WORK_ROOT/logs}; mkdir -p "$LOG_DIR"
+# WORK_ROOT is made here too: `start` writes $WORK_ROOT/stages_$PREFIX.json before any worker folder, and a LOG_DIR outside WORK_ROOT (node_supervisor.py --log-dir) does not create it
+LOG_DIR=${LOG_DIR:-$WORK_ROOT/logs}; mkdir -p "$WORK_ROOT" "$LOG_DIR"
 case $cmd in
   start)
     N=${2:?usage: start_workers.sh start N}

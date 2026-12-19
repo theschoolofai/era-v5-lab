@@ -516,6 +516,7 @@ def main(argv=None):
     qo.add_argument("--manifest", required=True)
     qo.add_argument("--pack", required=True)
     qo.add_argument("--queue", required=True)
+    qo.add_argument("--sample", help="also require this verify sample to be the manifest's sample of the pack")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "compile":
@@ -560,6 +561,9 @@ def main(argv=None):
             v = m["packs"].get(a.pack)
             if v is None or sha256_file(a.queue) != v["queue_sha256"]:
                 print(f"refused: {a.queue} is not the manifest's queue of {a.pack}", file=sys.stderr)
+                return 1
+            if a.sample is not None and sha256_file(a.sample) != v["sample_sha256"]:
+                print(f"refused: {a.sample} is not the manifest's verify sample of {a.pack}", file=sys.stderr)
                 return 1
             return 0
         print(sha256_file(a.file))

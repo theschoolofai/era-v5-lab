@@ -394,3 +394,17 @@ def test_review_0dbd759c_a_preference_set_below_its_approved_minimum_is_incomple
     assert st == "INCOMPLETE" and "minimum" in why
     for bad in (0, -1, True, "3", 2.5):
         assert pv.preference(dict(s, expected_pairs_min=bad), m, {"frozen_at": 0, "mode": "production"})[0] == "INVALID"
+
+
+def test_data_a_review_swe_needs_the_exact_planned_id_set_not_just_the_count(tmp_path):
+    import hashlib
+    out = tmp_path / "out"
+    out.mkdir()
+    root = lambda ids: hashlib.sha256("\n".join(sorted(ids)).encode()).hexdigest()
+    s = {"id": "swe-1", "stage": "swe", "expected": 1, "output": "j.jsonl", "expected_ids_sha256": root(["env-a"])}
+    plan, _ = _plan_for(tmp_path, s)
+    (out / "j.jsonl").write_text('{"id": "env-b", "status": "approved"}\n')          # one approved environment, but another id
+    status = pp.reconcile(plan, out, evidence={})["swe-1"]
+    assert status[0] == "INVALID" and "planned id set" in status[1]
+    (out / "j.jsonl").write_text('{"id": "env-a", "status": "approved"}\n')
+    assert pp.reconcile(plan, out, evidence={})["swe-1"][0] == "COMPLETE"

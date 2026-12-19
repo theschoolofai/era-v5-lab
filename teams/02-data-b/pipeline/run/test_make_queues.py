@@ -78,3 +78,48 @@ def test_the_queue_is_the_materialized_selection_not_cut_by_a_disk_guess(tmp_pat
     r = run(tmp_path, env)
     assert r.returncode == 0
     assert (tmp_path / "out/control/pack-a/seen.txt").read_text().strip() == "free=[] materialize=[1]"
+
+
+def test_data_a_review_a_helper_killed_before_its_result_does_not_pass_on_old_or_partial_files(tmp_path):
+    # the helper writes its files and is killed before it can print its success line: no REFUSED line either
+    env = setup(tmp_path, ["pack-a"], 'echo "{}" > "$QUEUE"; echo "{}" > "$QUEUE.admission.json"; echo "{}" > "$(dirname $QUEUE)/verify_sample.json"; kill -9 $$\n')
+    r = run(tmp_path, env)
+    assert r.returncode == 1 and "MISSING pack-a" in r.stdout and not (tmp_path / "out/control.tgz").exists()
+    # an old valid bundle is removed first and a helper that exits without a word cannot revive it
+    d = tmp_path / "out/control/pack-a"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "queue.jsonl").write_text("old queue\n")
+    (d / "queue.jsonl.admission.json").write_text("{}\n")
+    (d / "verify_sample.json").write_text("{}\n")
+    (tmp_path / "out/control/RESULT.txt").write_text("pack-a 3 parts\n")          # an old success line too
+    r = run(tmp_path, env)
+    assert r.returncode == 1 and "MISSING pack-a" in r.stdout
+    assert not (d / "queue.jsonl").exists() or "old queue" not in (d / "queue.jsonl").read_text()
+
+
+def test_data_a_review_a_deliberate_exclusion_still_works_after_the_per_pack_reset(tmp_path):
+    env = setup(tmp_path, ["pack-a", "pack-b"], 'if [ "$PACK" = pack-b ]; then exit 2; fi\n' + GOOD)
+    ex = tmp_path / "exclude.tsv"
+    ex.write_text("pack-b\tthe owner rejected access\n")
+    r = run(tmp_path, env, EXCLUDE_FILE=str(ex))
+    assert r.returncode == 0 and (tmp_path / "out/control/PACKS.txt").read_text().split() == ["pack-a"]
+
+
+def test_data_a_review_materialize_has_one_convention_in_every_script(tmp_path):
+    for bad in ("2", "maybe", "on"):
+        r = subprocess.run(["bash", "-c", f'MATERIALIZE={bad} PY=x CAPS=x PILOT_LEDGER=x bash "{HERE}/make_queues.sh"'], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 2 and "MATERIALIZE must be" in r.stderr
+        r = subprocess.run(["bash", "-c", f'MATERIALIZE={bad} PY=x CAPS=x PILOT_LEDGER=x bash "{HERE}/make_queue_one.sh" p'], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        assert r.returncode == 2 and "MATERIALIZE must be" in r.stderr
+    for good in ("1", "yes", "true", "0", "no", "false", ""):
+        r = subprocess.run(["bash", "-c", f'MATERIALIZE={good} PY=x CAPS=x PILOT_LEDGER=x bash "{HERE}/make_queue_one.sh" p'], cwd=tmp_path, capture_output=True, text=True, timeout=30)
+        assert "MATERIALIZE must be" not in r.stderr
+
+
+def test_data_b_review_the_two_dated_packs_are_cut_by_directory_strata():
+    sys.path.insert(0, str(HERE.parents[1]))
+    from registry import limits
+    assert "en-fineweb-edu" in limits.STRATIFIED_PACKS and "en-nemotron-spec-v1-2" in limits.STRATIFIED_PACKS
+    rows = [{"path": f"data/CC-MAIN-{y}/f{i}.parquet", "bytes": "100"} for y in (2013, 2019, 2025) for i in range(10)]
+    take, rep = limits.stratified_take(rows, 900)
+    assert {k for k, v in rep.items() if v["selected_files"]} == {"data/CC-MAIN-2013", "data/CC-MAIN-2019", "data/CC-MAIN-2025"}

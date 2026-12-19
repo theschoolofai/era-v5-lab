@@ -55,7 +55,7 @@ def sup(tmp_path, qp, store, clock, worker, **kw):
             calls["stops"] += 1
         return 0
     s = ns.Supervisor("pack-a", qp, store, tmp_path / "status" / "pack-a.json", tmp_path / "logs", "START", "STOP", commit=COMMIT,
-                      wall=clock, sleep=clock.sleep, run_cmd=run_cmd, pids=lambda d: {}, **kw)
+                      wall=clock, sleep=clock.sleep, run_cmd=run_cmd, pids=kw.pop("pids", lambda d: {"w1": 1}), is_alive=lambda p: False, **kw)
     return s, calls
 
 
@@ -151,6 +151,72 @@ def test_reconcile_cli_exit_codes(tmp_path):
     for p in ids:
         done(store, p)
     assert ns.main(["reconcile", "--queue", str(qp), "--store", str(tmp_path / "store"), "--commit", COMMIT]) == 0
+
+
+def test_a_start_that_leaves_no_pid_file_fails_at_once_instead_of_stopping_its_own_workers_every_round(tmp_path):
+    """With no pid file in --log-dir there is nothing to wait for: the round would end at once and the stop command would kill the workers just
+    started, round after round, until the round limit (18 Dec rehearsal of #2309, found while reading)."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def start(n):
+        (tmp_path / "logs" / "n1-w1.log").write_text("no pid file\n")
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, start, pids=lambda d: {})
+    assert s.run() == ns.FAILED and calls["n"] == 1
+    st = status(tmp_path)
+    assert "no pid file in --log-dir" in st["reason"] and st["pending"] == ids
+    assert (tmp_path / "logs" / "round-001" / "n1-w1.log").read_text() == "no pid file\n"   # kept, as on the other two paths
+
+
+def real_sup(tmp_path, qp, start, **kw):
+    """The real command runner: start/stop/archive run in a shell, with the default pid and liveness checks."""
+    return ns.Supervisor("pack-a", qp, stream_v1.open_store(str(tmp_path / "store")), tmp_path / "status" / "pack-a.json", tmp_path / "logs",
+                         start, "true", commit=COMMIT, poll=0.05, **kw)
+
+
+def test_a_failed_start_reports_the_last_lines_of_its_output(tmp_path):
+    """18 Dec rehearsal of #2309: the supervisor printed only 'the start command failed with exit 1'; the reason was in the captured output."""
+    qp, store, clock, ids = make(tmp_path)
+    s = real_sup(tmp_path, qp, 'echo "starting"; echo "FileNotFoundError: out/work_east/stages_east.json" >&2; exit 1')
+    assert s.run() == ns.FAILED
+    reason = status(tmp_path)["reason"]
+    assert "could not start (exit 1)" in reason and "FileNotFoundError: out/work_east/stages_east.json" in reason
+
+
+def test_the_start_command_gets_log_dir_and_each_rounds_worker_log_is_kept(tmp_path):
+    """The start command writes its pid file and log through LOG_DIR (= --log-dir). Round 1 commits one part, round 2 the other, both under the
+    same worker id, as start_workers.sh does: round 1's log must survive round 2."""
+    qp, store, clock, ids = make(tmp_path)
+    d = tmp_path / "store" / "done"
+    start = (f'mkdir -p {d}; if [ -f {d}/{ids[0]}.json ]; then p={ids[1]}; r=2; else p={ids[0]}; r=1; fi; '
+             f"""printf '{{"part": "%s", "script_commit": "{COMMIT}", "attempt": "w-1", "fingerprint": "{"f" * 64}", """
+             f""""outputs": [{{"key": "out/%s/w-1/s.bin", "bytes": 4, "sha256": "{"a" * 64}"}}]}}' "$p" "$p" > {d}/$p.json; """
+             'echo "round $r" > "$LOG_DIR/n1-w1.log"; sh -c \'echo $$ > "$LOG_DIR/n1-w1.pid"\'')
+    s = real_sup(tmp_path, qp, start)
+    assert s.run() == ns.COMPLETE
+    logs = tmp_path / "logs"
+    assert (logs / "round-001" / "n1-w1.log").read_text() == "round 1\n"
+    assert (logs / "round-002" / "n1-w1.log").read_text() == "round 2\n"
+    assert not (logs / "n1-w1.log").exists()
+
+
+def test_a_rerun_in_the_same_log_folder_numbers_its_rounds_after_the_earlier_ones(tmp_path):
+    """Round numbers start at 1 in each supervisor process: a rerun, or the next pack's supervisor, in the same --log-dir must not overwrite
+    round-001/ of the earlier run (Data B lead review of #2318 at 5139ce7b, follow-up 1)."""
+    qp, store, clock, ids = make(tmp_path)
+    earlier = tmp_path / "logs" / "round-001"
+    earlier.mkdir()
+    (earlier / "n1-w1.log").write_text("earlier run\n")
+
+    def start(n):
+        (tmp_path / "logs" / "n1-w1.log").write_text("this run\n")
+        for p in ids:
+            done(store, p)
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, start)
+    assert s.run() == ns.COMPLETE and calls["n"] == 1
+    assert (earlier / "n1-w1.log").read_text() == "earlier run\n"
+    assert (tmp_path / "logs" / "round-002" / "n1-w1.log").read_text() == "this run\n"
 
 
 # ---- the node summary is judged against the manifest ----
@@ -256,3 +322,37 @@ def test_attempt_counts_survive_a_supervisor_restart(tmp_path):
     ns.atomic_write(s1.attempts_file, s1.attempts)
     s2 = sup(tmp_path, qp, store, clock, lambda n: 0)[0]
     assert s2.attempts == {ids[0]: 2}
+
+
+def test_data_a_review_a_replaced_marker_is_read_again_not_taken_from_the_cache(tmp_path):
+    ids = ["train/p/a.parquet"]
+    qp = tmp_path / "q.jsonl"
+    qp.write_text("".join(json.dumps({"part": i}) + "\n" for i in ids))
+    good = {"part": ids[0], "attempt": "a1", "fingerprint": "f" * 64, "script_commit": COMMIT,
+            "outputs": [{"key": f"out/{ids[0]}/a1/s.bin", "bytes": 4, "sha256": "0" * 64}]}
+
+    class Versioned:
+        def __init__(self):
+            self.docs, self.t = {}, {}
+
+        def names(self, prefix):
+            return [k.split("/", 1)[1] for k in self.docs if k.startswith(prefix)]
+
+        def modified_map(self, prefix):
+            return {k.split("/", 1)[1]: self.t[k] for k in self.docs if k.startswith(prefix)}
+
+        def get_json(self, key):
+            return self.docs[key]
+
+    st = Versioned()
+    key = f"done/{ids[0]}.json"
+    st.docs[key], st.t[key] = good, 1.0
+    cache = {}
+    assert ns.snapshot(st, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 1
+    st.docs[key], st.t[key] = {"part": ids[0], "attempt": "a2"}, 2.0          # requeue replaced it with something invalid, with no absent listing between
+    snap = ns.snapshot(st, stream_v1.read_queue(qp), COMMIT, cache=cache)
+    assert snap["done"] == 0 and snap["unusable_markers"] == [ids[0]]
+    del st.docs[key]                                                            # deleted, then back again with the good content at a new time
+    assert ns.snapshot(st, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 0
+    st.docs[key], st.t[key] = good, 3.0
+    assert ns.snapshot(st, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 1

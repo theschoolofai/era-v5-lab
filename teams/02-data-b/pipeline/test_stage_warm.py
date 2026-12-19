@@ -223,10 +223,30 @@ def test_review_a5f5dc8f_a_superseded_attempt_cannot_publish_and_the_current_one
         return
     env_old = {"ERA_FENCE_SLOT": "node-1", "ERA_ATTEMPT": "run-node-1"}
     env_new = {"ERA_FENCE_SLOT": "node-1", "ERA_ATTEMPT": "run-node-1-r1"}
-    sv.check_attempt_fence(store, env_old)                                              # no fence file yet: nothing is fenced
+    with pytest.raises(sv.AttemptFenced, match="missing"):
+        sv.check_attempt_fence(store, env_old)                                          # managed and no fence record: refused (fail closed)
     store.put_json("_fleet/fence/node-1.json", {"attempt": "run-node-1-r1"})
     sv.check_attempt_fence(store, env_new)                                              # the current attempt publishes
     with pytest.raises(sv.AttemptFenced):
         sv.check_attempt_fence(store, env_old)                                          # the old generation does not
     assert issubclass(sv.AttemptFenced, sv.ClaimLost)
     sv.check_attempt_fence(store, {})                                                   # a run without a controller is not fenced
+
+
+def test_data_a_review_a_managed_worker_fails_closed_on_missing_empty_malformed_and_partial_fences(tmp_path):
+    import importlib
+    sv = importlib.import_module("stream_v1")
+    store = sv.LocalStore(tmp_path / "s")
+    full = {"ERA_FENCE_SLOT": "node-1", "ERA_ATTEMPT": "t1"}
+    with pytest.raises(sv.AttemptFenced):                                       # no record
+        sv.check_attempt_fence(store, full)
+    for bad in (None, {}, [], "x", {"attempt": ""}, {"attempt": None}, {"attempt": 7}):
+        store.put_json("_fleet/fence/node-1.json", bad)
+        with pytest.raises(sv.AttemptFenced):
+            sv.check_attempt_fence(store, full)
+    store.put_json("_fleet/fence/node-1.json", {"attempt": "t1", "generation": 0})
+    assert sv.check_attempt_fence(store, full)["generation"] == 0
+    for partial in ({"ERA_FENCE_SLOT": "node-1"}, {"ERA_ATTEMPT": "t1"}, {"ERA_FLEET_MANAGED": "1"}, {"ERA_FLEET_MANAGED": "1", "ERA_ATTEMPT": "t1"}):
+        with pytest.raises(sv.AttemptFenced):                                   # one missing variable does not switch fencing off
+            sv.check_attempt_fence(store, partial)
+    assert sv.check_attempt_fence(store, {}) is None                            # only an environment with none of the three is an unmanaged run
