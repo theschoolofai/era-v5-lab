@@ -459,6 +459,11 @@ REQUIRED_ATTRS = {
     "tokyotech-llm/swallow-code-v2": ("path", "language", "license_type", "detected_licenses", "repo_name", "source_parent"),
     "nvidia/Nemotron-Pretraining-Code-v2": ("language", "seed_source"),
     "OpenCoder-LLM/opc-annealing-corpus": ("lang",),
+    "bigcode/starcoderdata": ("max_stars_repo_name", "max_stars_repo_path", "source_parent"),
+    "bigcode/commitpackft": ("license", "repos", "new_file", "commit"),
+    "nvidia/Nemotron-Pretraining-Specialized-v1": ("license",),     # every subset has a per-row licence column (HF dataset viewer, 19 Dec)
+    "nvidia/Nemotron-Pretraining-Specialized-v1.1": ("license",),
+    "nvidia/Nemotron-Pretraining-Specialized-v1.2": ("license",),
 }
 
 
