@@ -202,7 +202,7 @@ def test_data_3_review_a_misspelt_flag_is_refused_not_ignored(tmp_path, capsys):
     import check_control as cc
     f = tmp_path / "b.tgz"
     f.write_bytes(b"")
-    for bad in (["--trusted_sha256", "x", str(f)], ["--trusted-sha256=x", "--manifest", "m", str(f)], ["--nope", str(f)]):
-        rc = cc.main(bad)
-        assert rc == 2 or rc == 1
+    for bad in (["--trusted_sha256", "x", "--manifest", "m", str(f)], ["--nope", str(f)], ["--trust", "x", "--manifest", "m", str(f)], ["--man", "m", str(f)]):
+        assert cc.main(bad) == 2                     # exactly 2: a misspelt or abbreviated flag is a refusal, never a run without the pin
+    assert cc.main(["--trusted-sha256=x", "--manifest", "m", str(f)]) == 1      # the exact flag with = is accepted; it then fails on the missing manifest
     assert cc.main(["--manifest", "m"]) == 2

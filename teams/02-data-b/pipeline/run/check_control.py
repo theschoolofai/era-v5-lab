@@ -38,7 +38,7 @@ def check_standalone(path):
 
 def main(argv):
     import argparse
-    ap = argparse.ArgumentParser(prog="check_control.py", add_help=True)
+    ap = argparse.ArgumentParser(prog="check_control.py", add_help=True, allow_abbrev=False)
     ap.add_argument("--manifest")
     ap.add_argument("--trusted-sha256")
     ap.add_argument("--caps")

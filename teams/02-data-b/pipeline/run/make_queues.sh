@@ -21,6 +21,8 @@ pstat=("${PIPESTATUS[@]}")   # a killed helper or a tee failure is seen here; th
 [ "${pstat[1]:-0}" -eq 0 ] || { echo "QUEUES_INCOMPLETE: the result log could not be written"; exit 1; }
 : > out/control/PILOT_PACKS.txt
 excluded=$(mktemp); [ -n "${EXCLUDE_FILE:-}" ] && cut -f1 "$EXCLUDE_FILE" > "$excluded" || : > "$excluded"
+unknown=$(grep -v '^[[:space:]]*$' "$excluded" | grep -vxFf "$Q" || true)    # a typo in an exclusion must not ship the pack it meant to hold back
+if [ -n "$unknown" ]; then echo "QUEUES_INCOMPLETE: the exclusion file names pack(s) that are not queued rows of the caps file: $(echo $unknown)"; rm -f "$excluded"; exit 1; fi
 : > out/control/PACKS.txt; missing=0
 while read -r p; do
   if grep -qxF "$p" "$excluded"; then echo "excluded on purpose: $p"; rm -rf "out/control/$p"   # an exclusion wins even when the pack could be built: it is neither listed nor shipped

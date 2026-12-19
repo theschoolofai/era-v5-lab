@@ -132,3 +132,11 @@ def test_data_3_review_an_exclusion_wins_even_for_a_pack_that_builds(tmp_path):
     r = run(tmp_path, env, EXCLUDE_FILE=str(ex))
     assert r.returncode == 0 and "excluded on purpose: pack-b" in r.stdout
     assert (tmp_path / "out/control/PACKS.txt").read_text().split() == ["pack-a"] and not (tmp_path / "out/control/pack-b").exists()
+
+
+def test_data_2_review_an_exclusion_that_names_no_queued_pack_is_refused(tmp_path):
+    env = setup(tmp_path, ["pack-a", "pack-b"], GOOD)
+    ex = tmp_path / "exclude.tsv"
+    ex.write_text("pack-bb\tmeant pack-b, misspelt\n")
+    r = run(tmp_path, env, EXCLUDE_FILE=str(ex))
+    assert r.returncode == 1 and "QUEUES_INCOMPLETE" in r.stdout and "pack-bb" in r.stdout and not (tmp_path / "out/control.tgz").exists()
