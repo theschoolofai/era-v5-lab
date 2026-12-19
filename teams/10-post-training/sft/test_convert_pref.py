@@ -347,3 +347,10 @@ def test_data_12_review_a_bad_source_row_is_skipped_and_counted_not_fatal(monkey
         st = cp.Stats()
         out = list(cp.iter_converted(set_id, [{"x": 1}, {"x": 2}], type("C", (), {"markers": {"<|im_end|>": 1}})(), effort="low", max_len=100, revision="a" * 40, stats=st))
         assert out == [] and st.scanned == 2 and sum(st.skipped.values()) == 2 and all(k.startswith("row shape:") for k in st.skipped)
+
+
+def test_data_10_review_the_hub_run_identity_names_the_active_files_and_the_row_window():
+    import inspect
+    import convert_pref as cp
+    src = inspect.getsource(cp.main)
+    assert '"hf_file": a.hf_file' in src and "by_path.get(p" in src

@@ -265,7 +265,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-distilabel-math-dpo",
-   "output": "pref/rl-distilabel-math-dpo.manifest.json",
+   "output": "pref/rl-distilabel-math-dpo/manifest.json",
    "revision": "440a59870da94a4c252c8f0031e7412cd1dfe3f2",
    "stage": "preference"
   },
@@ -273,7 +273,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-intel-orca-dpo",
-   "output": "pref/rl-intel-orca-dpo.manifest.json",
+   "output": "pref/rl-intel-orca-dpo/manifest.json",
    "revision": "624952e3f420ae18d88b31977ee2ea436c833abb",
    "stage": "preference"
   },
@@ -281,7 +281,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-nectar-rm",
-   "output": "pref/rl-nectar-rm.manifest.json",
+   "output": "pref/rl-nectar-rm/manifest.json",
    "revision": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06",
    "stage": "preference"
   },
@@ -289,7 +289,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-nvidia-helpsteer2",
-   "output": "pref/rl-nvidia-helpsteer2.manifest.json",
+   "output": "pref/rl-nvidia-helpsteer2/manifest.json",
    "revision": "990b2711a36180dd19d9c94b8627844866f8982a",
    "stage": "preference"
   },
@@ -297,7 +297,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-nvidia-helpsteer3",
-   "output": "pref/rl-nvidia-helpsteer3.manifest.json",
+   "output": "pref/rl-nvidia-helpsteer3/manifest.json",
    "revision": "f6d145777bcbde96137596340fab89793acd1031",
    "stage": "preference"
   },
@@ -305,7 +305,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-safety-hh-rlhf",
-   "output": "pref/rl-safety-hh-rlhf.manifest.json",
+   "output": "pref/rl-safety-hh-rlhf/manifest.json",
    "revision": "09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa",
    "stage": "preference"
   },
@@ -313,7 +313,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-skywork-reward-80k",
-   "output": "pref/rl-skywork-reward-80k.manifest.json",
+   "output": "pref/rl-skywork-reward-80k/manifest.json",
    "revision": "9757870d81894c90216e92536bad48f41475d5d0",
    "stage": "preference"
   },
@@ -321,7 +321,7 @@
    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
    "expected": 1,
    "id": "rl-ultrafeedback-clean",
-   "output": "pref/rl-ultrafeedback-clean.manifest.json",
+   "output": "pref/rl-ultrafeedback-clean/manifest.json",
    "revision": "770076f077c4c5e298498fa32f804857f46d5134",
    "stage": "preference"
   },

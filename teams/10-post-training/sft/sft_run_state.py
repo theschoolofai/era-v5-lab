@@ -168,6 +168,7 @@ class IdIndex:
         self.db = sqlite3.connect(str(path))
         self.db.execute("PRAGMA journal_mode=DELETE")
         self.db.execute("CREATE TABLE IF NOT EXISTS ids (id TEXT PRIMARY KEY, part TEXT NOT NULL) WITHOUT ROWID")
+        self.db.execute("CREATE INDEX IF NOT EXISTS ids_part ON ids(part)")     # the per-part delete and count were a full scan each
         self.db.commit()
 
     def add(self, part, ids) -> int:

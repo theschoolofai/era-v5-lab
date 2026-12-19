@@ -44,7 +44,7 @@ def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k
         if not post_plan.HEX40.fullmatch(sha or ""):
             excluded[sid] = f"no 40-hex pin for {hub}"
             continue
-        row = {"id": sid, "stage": "preference", "output": f"pref/{sid}.manifest.json", "expected": 1, "revision": sha, "dictionary_sha256": dictionary_sha256}
+        row = {"id": sid, "stage": "preference", "output": f"pref/{sid}/manifest.json", "expected": 1, "revision": sha, "dictionary_sha256": dictionary_sha256}
         if (thresholds or {}).get(sid):
             row["expected"] = row["expected_pairs_min"] = int(thresholds[sid])      # an APPROVED production threshold; without one the plan stays a rehearsal plan
         sets.append(row)

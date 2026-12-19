@@ -511,7 +511,10 @@ def main(argv=None) -> None:
         locked = {f["path"] for f in entry.get("files", [])}
         if locked and not set(a.file_spec.split("|")) <= locked:
             raise SystemExit("--file-spec names a file that the source lock does not list")
-        source_identity = {"mode": "hub", "source_lock_sha256": pr.file_sha256(a.source_lock), "files": entry.get("files") or a.file_spec.split("|")}
+        by_path = {f["path"]: f for f in entry.get("files", [])}
+        source_identity = {"mode": "hub", "source_lock_sha256": pr.file_sha256(a.source_lock),
+                           "files": [by_path.get(p, {"path": p}) for p in a.file_spec.split("|")],      # the ACTIVE files in the order they are read, not the whole lock inventory
+                           "hf_file": a.hf_file}                                                       # and the requested row window: a larger request is another run
         first_index = a.hf_offset or 0
     else:
         os.environ["HF_HUB_OFFLINE"] = "1"                   # local mode: no network, by contract

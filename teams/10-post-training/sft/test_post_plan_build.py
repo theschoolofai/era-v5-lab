@@ -40,3 +40,11 @@ def test_a_graded_set_needs_an_immutable_checkpoint_and_swe_needs_a_planned_id_l
     assert swe["expected"] == 3 and len(swe["expected_ids_sha256"]) == 64
     with pytest.raises(pp.PlanRefused):
         pp.check(ppb.build(HERE / "post_revisions_18Dec.json", DICT, "r", frozen_at=1.0, model_id="unknown", k=8), HERE / "post_revisions_18Dec.json")
+
+
+def test_data_10_review_each_preference_set_has_its_own_output_folder():
+    import json as _j
+    plan = _j.loads((Path(__file__).resolve().parent / "post_plan_production_18Dec.json").read_text())
+    outs = [s["output"] for s in plan["sets"] if s["stage"] == "preference"]
+    assert outs and all(o.startswith("pref/") and o.endswith("/manifest.json") and o.count("/") == 2 for o in outs)
+    assert len({o.split("/")[1] for o in outs}) == len(outs)          # one folder per set: two sets never share shard-00000.jsonl

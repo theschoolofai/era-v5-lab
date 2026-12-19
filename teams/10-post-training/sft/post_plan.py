@@ -10,7 +10,7 @@ in the plan is not part of the run; a set in the plan that is unknown, unpinned,
 
 Plan file (JSON):
   {"schema": "era-post-plan/1", "run_id": "...", "limits": {"budget_gb": 30, "global_budget_gb": 800, "max_hub_gb": 60, "threads": 4, "roll_mb": 400},
-   "sets": [{"id": "sft-code-commitpackft", "stage": "sft"}, {"id": "pref-ultrafeedback", "stage": "preference", "output": "pref/ultrafeedback.manifest.json"},
+   "sets": [{"id": "sft-code-commitpackft", "stage": "sft"}, {"id": "pref-ultrafeedback", "stage": "preference", "output": "pref/ultrafeedback/manifest.json"},
             {"id": "rl-math-big-math-verified", "stage": "rl", "artifact": "tasks", "expected": 1234, "output": "rl/rl-math-big-math-verified.tasks.jsonl"}],
    "frozen_at": 1766000000}
 Every non-SFT set needs `output` (used by no other set) and `expected`; a preference set also `revision` (40 hex) and `dictionary_sha256`; a graded rl set (`"artifact": "graded"`) also `model_id` and `k`.

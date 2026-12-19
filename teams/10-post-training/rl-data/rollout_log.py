@@ -37,8 +37,12 @@ def _tok(v, name):
 
 
 def _supersedes(old, new):
-    """A task decision of `unresolved` is provisional (a sampler outage, a missing scorer module): a rerun that resolves the task writes the real decision, which replaces it. A real decision is final."""
-    return new.get("event") == "decision" and old.get("event") == "decision" and old.get("decision") == "unresolved" and new.get("decision") != "unresolved"
+    """A task decision of `unresolved` and a grade whose outcome is an error are provisional (a sampler outage, a missing scorer module): a rerun that resolves the task writes the real decision, which replaces it. A real decision is final."""
+    if new.get("event") == "decision" and old.get("event") == "decision":
+        return old.get("decision") == "unresolved" and new.get("decision") != "unresolved"
+    if new.get("event") == "grade" and old.get("event") == "grade":      # a grader error is not a verdict: the retry that grades the sample replaces it
+        return old.get("outcome") != "ok" and new.get("outcome") == "ok"
+    return False
 
 
 class RolloutLog:

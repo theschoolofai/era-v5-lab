@@ -280,3 +280,16 @@ def test_data_10_review_run_filter_survives_a_rerun_after_an_unresolved_task_wit
     rows = run(log)                                       # the outage is over: the same journal, the same task
     assert rows and all(r["decision"] != "unresolved" for r in (rows.values() if isinstance(rows, dict) else rows))
     log.close()
+
+
+def test_data_10_review_a_grader_error_is_replaced_by_the_retry_that_grades_the_sample(tmp_path):
+    p = tmp_path / "j.jsonl"
+    log = rl.RolloutLog(p)
+    assert log.grade("s1", outcome="grader_error", reward=None, verifier_cpu_s=None, verifier_wall_s=0.1, task_id="t1")
+    assert log.grade("s1", outcome="ok", reward=1, verifier_cpu_s=0.1, verifier_wall_s=0.2, task_id="t1")          # the retry succeeded
+    with pytest.raises(rl.RolloutRefused):
+        log.grade("s1", outcome="grader_error", reward=None, verifier_cpu_s=None, verifier_wall_s=0.1, task_id="t1")   # a verdict is not undone by a later error
+    log.close()
+    again = rl.RolloutLog(p)
+    assert again.events[("grade", "s1")]["outcome"] == "ok" and rl.summarize(p)["graded"] == 1
+    again.close()
