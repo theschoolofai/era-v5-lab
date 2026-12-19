@@ -116,3 +116,26 @@ def test_a_manifest_doc_count_equal_to_the_files_passes(tmp_path):
         d.mkdir()
         make(d, docs=docs, doc_count=len(docs))
         assert code(d) == 0, name
+
+
+def test_a_manifest_whose_bin_is_missing_fails(tmp_path, capsys):
+    """Audit of 17 Dec, R8: a shard is found by its manifest too, not only by its .bin, so a manifest left without its
+    payload (a lost or deleted .bin) fails the folder instead of being skipped. One good shard and one orphan manifest."""
+    make(tmp_path)
+    make(tmp_path, name="s-train-000001")
+    (tmp_path / "s-train-000001.bin").unlink()
+    (tmp_path / "s-train-000001.idx.npy").unlink()
+    assert code(tmp_path) == 1
+    out = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert {"shard": "s-train-000001.json", "ok": False, "problems": ["manifest has no .bin"]} in out
+    assert out[-1]["shards"] == 2 and out[-1]["failed"] == 1
+
+
+def test_files_that_are_not_shard_manifests_are_not_counted(tmp_path):
+    """The near miss: the run's summary, record and quality reports sit next to the shards and carry no payload_sha256;
+    they are not shards, so a good folder with them still passes."""
+    make(tmp_path)
+    for name, doc in {"shards_summary.json": {"parts": {}}, "cleaning_pipeline.json": {"stages": []},
+                      "s-train-000000.quality_report.json": {"docs": 2}}.items():
+        (tmp_path / name).write_text(json.dumps(doc))
+    assert code(tmp_path) == 0

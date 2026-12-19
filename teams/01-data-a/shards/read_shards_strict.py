@@ -2,7 +2,8 @@
 
   python3 read_shards_strict.py <folder> [--dictionary-sha256 HEX] [--vocab 1287967] [--eos 130822]
 
-A folder with no shard is an error. Per shard (<name>.bin with <name>.idx.npy and <name>.json): magic 20261025, version 2, header token count equal to the
+A folder with no shard is an error, and so is a shard manifest (<name>.json with a payload_sha256) whose <name>.bin is missing.
+Per shard (<name>.bin with <name>.idx.npy and <name>.json): magic 20261025, version 2, header token count equal to the
 file length, dictionary sha256 in header slots 3 to 10 equal to the pin and to the manifest, every id below the dictionary size (V, not the padded width: ids
 V to V+96 exist only as padding of the head), one EOS per document, last token EOS, idx has documents + 1 offsets that start at 0, end at the token count and
 rise by 2 or more (the writer leaves an empty document out, so none is its EOS alone), payload and index sha256 equal to the manifest,
@@ -102,7 +103,8 @@ def main(argv=None):
     ap.add_argument("--eos", type=int, default=130822)
     a = ap.parse_args(argv)
     bins = sorted(glob.glob(os.path.join(a.folder, "**", "*.bin"), recursive=True))
-    if not bins:
+    orphans = [m for m in shard_manifests(a.folder) if not os.path.isfile(m[: -len(".json")] + ".bin")]
+    if not bins and not orphans:
         print(json.dumps({"ok": False, "problem": f"no .bin shard under {a.folder}"}))
         return 1
     bad = 0
@@ -112,8 +114,29 @@ def main(argv=None):
         total += info.get("tokens", 0)
         bad += bool(problems)
         print(json.dumps({**info, "ok": not problems, "problems": problems}))
-    print(json.dumps({"ok": not bad, "shards": len(bins), "failed": bad, "tokens": total}))
+    for m in orphans:   # audit R8: a manifest whose payload is gone is a shard that cannot be read, not one to skip
+        bad += 1
+        print(json.dumps({"shard": os.path.basename(m), "ok": False, "problems": ["manifest has no .bin"]}))
+    print(json.dumps({"ok": not bad, "shards": len(bins) + len(orphans), "failed": bad, "tokens": total}))
     return 1 if bad else 0
+
+
+def shard_manifests(folder):
+    """The shard manifests under `folder`: JSON objects with a payload_sha256, as shard_writer writes them. The run's
+    shards_summary.json, cleaning_pipeline.json and quality reports carry none, so they are not counted."""
+    out = []
+    for p in sorted(glob.glob(os.path.join(folder, "**", "*.json"), recursive=True)):
+        name = os.path.basename(p)
+        if name in ("shards_summary.json", "cleaning_pipeline.json") or name.endswith(".quality_report.json"):
+            continue   # the run's own files, never a shard: not read at all
+        try:
+            with open(p, encoding="utf-8") as f:
+                doc = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if isinstance(doc, dict) and "payload_sha256" in doc:
+            out.append(p)
+    return out
 
 
 if __name__ == "__main__":
