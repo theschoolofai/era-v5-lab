@@ -1,0 +1,284 @@
+{
+  "pairwise": {
+    "Base_36B__vs__Par_Add": {
+      "pref": {
+        "diff": -0.09375,
+        "ci_lo": -0.171875,
+        "ci_hi": -0.015625,
+        "gained": 7,
+        "lost": 19,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": 0.00390625,
+        "ci_lo": -0.04296875,
+        "ci_hi": 0.05078125,
+        "gained": 7,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Base_36B__vs__Par_FisherRevert_3pct": {
+      "pref": {
+        "diff": -0.0390625,
+        "ci_lo": -0.0859375,
+        "ci_hi": 0.0078125,
+        "gained": 3,
+        "lost": 8,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.00390625,
+        "ci_lo": -0.05078125,
+        "ci_hi": 0.046875,
+        "gained": 6,
+        "lost": 7,
+        "n": 64
+      }
+    },
+    "Base_36B__vs__Par_ScaledTA_MatchedDist": {
+      "pref": {
+        "diff": -0.078125,
+        "ci_lo": -0.1484375,
+        "ci_hi": -0.0078125,
+        "gained": 6,
+        "lost": 16,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.015625,
+        "ci_lo": -0.05859375,
+        "ci_hi": 0.02734375,
+        "gained": 6,
+        "lost": 8,
+        "n": 64
+      }
+    },
+    "Base_36B__vs__Par_RandomRevert_3pct": {
+      "pref": {
+        "diff": -0.09375,
+        "ci_lo": -0.1640625,
+        "ci_hi": -0.0234375,
+        "gained": 6,
+        "lost": 18,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.0078125,
+        "ci_lo": -0.046875,
+        "ci_hi": 0.02734375,
+        "gained": 5,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Base_36B__vs__Par_Add_QRestore": {
+      "pref": {
+        "diff": -0.09375,
+        "ci_lo": -0.1640625,
+        "ci_hi": -0.0234375,
+        "gained": 5,
+        "lost": 17,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.00390625,
+        "ci_lo": -0.04296875,
+        "ci_hi": 0.03515625,
+        "gained": 7,
+        "lost": 8,
+        "n": 64
+      }
+    },
+    "Par_Add__vs__Par_FisherRevert_3pct": {
+      "pref": {
+        "diff": 0.0546875,
+        "ci_lo": 0.0,
+        "ci_hi": 0.1171875,
+        "gained": 11,
+        "lost": 4,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.0078125,
+        "ci_lo": -0.03515625,
+        "ci_hi": 0.01953125,
+        "gained": 2,
+        "lost": 4,
+        "n": 64
+      }
+    },
+    "Par_Add__vs__Par_ScaledTA_MatchedDist": {
+      "pref": {
+        "diff": 0.015625,
+        "ci_lo": -0.015625,
+        "ci_hi": 0.046875,
+        "gained": 3,
+        "lost": 1,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.01953125,
+        "ci_lo": -0.0546875,
+        "ci_hi": 0.015625,
+        "gained": 3,
+        "lost": 7,
+        "n": 64
+      }
+    },
+    "Par_Add__vs__Par_RandomRevert_3pct": {
+      "pref": {
+        "diff": 0.0,
+        "ci_lo": -0.03125,
+        "ci_hi": 0.03125,
+        "gained": 2,
+        "lost": 2,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.01171875,
+        "ci_lo": -0.03515625,
+        "ci_hi": 0.01171875,
+        "gained": 4,
+        "lost": 7,
+        "n": 64
+      }
+    },
+    "Par_Add__vs__Par_Add_QRestore": {
+      "pref": {
+        "diff": 0.0,
+        "ci_lo": -0.0390625,
+        "ci_hi": 0.0390625,
+        "gained": 3,
+        "lost": 3,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.0078125,
+        "ci_lo": -0.03125,
+        "ci_hi": 0.015625,
+        "gained": 4,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Par_FisherRevert_3pct__vs__Par_ScaledTA_MatchedDist": {
+      "pref": {
+        "diff": -0.0390625,
+        "ci_lo": -0.0859375,
+        "ci_hi": 0.0078125,
+        "gained": 3,
+        "lost": 8,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.01171875,
+        "ci_lo": -0.04296875,
+        "ci_hi": 0.015625,
+        "gained": 4,
+        "lost": 6,
+        "n": 64
+      }
+    },
+    "Par_FisherRevert_3pct__vs__Par_RandomRevert_3pct": {
+      "pref": {
+        "diff": -0.0546875,
+        "ci_lo": -0.109375,
+        "ci_hi": -0.0078125,
+        "gained": 3,
+        "lost": 10,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": -0.00390625,
+        "ci_lo": -0.03515625,
+        "ci_hi": 0.02734375,
+        "gained": 7,
+        "lost": 7,
+        "n": 64
+      }
+    },
+    "Par_FisherRevert_3pct__vs__Par_Add_QRestore": {
+      "pref": {
+        "diff": -0.0546875,
+        "ci_lo": -0.109375,
+        "ci_hi": -0.0078125,
+        "gained": 2,
+        "lost": 9,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": 0.0,
+        "ci_lo": -0.0234375,
+        "ci_hi": 0.0234375,
+        "gained": 5,
+        "lost": 5,
+        "n": 64
+      }
+    },
+    "Par_ScaledTA_MatchedDist__vs__Par_RandomRevert_3pct": {
+      "pref": {
+        "diff": -0.015625,
+        "ci_lo": -0.0390625,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 2,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": 0.0078125,
+        "ci_lo": -0.02734375,
+        "ci_hi": 0.04296875,
+        "gained": 7,
+        "lost": 5,
+        "n": 64
+      }
+    },
+    "Par_ScaledTA_MatchedDist__vs__Par_Add_QRestore": {
+      "pref": {
+        "diff": -0.015625,
+        "ci_lo": -0.0390625,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 2,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": 0.01171875,
+        "ci_lo": -0.01171875,
+        "ci_hi": 0.0390625,
+        "gained": 7,
+        "lost": 4,
+        "n": 64
+      }
+    },
+    "Par_RandomRevert_3pct__vs__Par_Add_QRestore": {
+      "pref": {
+        "diff": 0.0,
+        "ci_lo": -0.0234375,
+        "ci_hi": 0.0234375,
+        "gained": 1,
+        "lost": 1,
+        "n": 128
+      },
+      "pass@1": {
+        "diff": 0.00390625,
+        "ci_lo": -0.01953125,
+        "ci_hi": 0.02734375,
+        "gained": 5,
+        "lost": 4,
+        "n": 64
+      }
+    }
+  },
+  "drift_reduction_pct": {
+    "Par_Add": {
+      "Base_36B": 100.0,
+      "Par_Add": 0.0,
+      "Par_FisherRevert_3pct": 43.539054239358656,
+      "Par_ScaledTA_MatchedDist": 15.841015461163321,
+      "Par_RandomRevert_3pct": -1.7729262936261092,
+      "Par_Add_QRestore": 14.911011308204303
+    }
+  }
+}
