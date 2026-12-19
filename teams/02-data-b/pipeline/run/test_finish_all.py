@@ -144,3 +144,21 @@ def test_data_b_review_a_retry_does_not_redo_an_accepted_pack(tmp_path):
     (tmp_path / "receipts/pack-a/ACCEPTED.json").write_text("{}")
     r3 = run(env)
     assert "already accepted" not in r3.stdout.split("pack-b")[0]
+
+
+def test_data_b_review_a_managed_finish_runs_plan_with_the_fleet_spec_and_refuses_a_winner_with_no_known_attempt(tmp_path):
+    env, _ = setup(tmp_path, finish_body=receipt("s3_verified"))
+    env.pop("UNMANAGED_RUN")
+    spec = tmp_path / "fleet_spec.json"
+    spec.write_text(json.dumps({"slots": {"node-0": {"region": "us-east-1"}}}))
+    store = Path(env["S3_STORE"])
+    st = stream_v1.open_store(str(store))
+    st.put_json("_fleet/fence/node-0.json", {"attempt": "tok-0", "slot": "node-0", "generation": 0, "history": []})
+    r = run(env, FLEET_SPEC=str(spec))
+    # the fixture's winners carry no attempt token of the fleet: a managed finish must not certify them
+    assert r.returncode == 1 and "FINISH_FAILED pack-a" in r.stdout, r.stdout + r.stderr
+    log = (tmp_path / "receipts/pack-a.log").read_text()
+    assert "attempt" in log or "managed" in log or "fence" in log, log
+    # without a spec a production managed run refuses before any work
+    r2 = run(env)
+    assert r2.returncode != 0 and "FINISH_REFUSED" in (r2.stdout + r2.stderr)
