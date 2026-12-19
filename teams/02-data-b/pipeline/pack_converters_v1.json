@@ -1565,7 +1565,7 @@
    "evidence": {
     "file": "data/olmocr_science_pdfs-high_quality-science_tech-length_2e15/science_tech_p020_shard_00002809.jsonl.zst",
     "bytes": 4672704,
-    "files_in_pack": 59126,
+    "files_in_pack": 59125,
     "columns": [
      "id:str",
      "metadata:dict",
