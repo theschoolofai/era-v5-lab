@@ -58,6 +58,15 @@ def _close_quietly(encoder) -> None:
         pass
 
 
+def first_ids_of(rows) -> np.ndarray | None:
+    """[V] int64: for every id, the first id whose row has the same bytes (#2055, TSAI's ruling of 17 Dec: a repeated id
+    counts as its first id); None when no row repeats an earlier one. The rule of Team 5's week2/repeated_ids.first_ids,
+    computed here from the dictionary's own rows so the scorer needs no other file."""
+    seen: dict[bytes, int] = {}
+    first = np.fromiter((seen.setdefault(bytes(row), i) for i, row in enumerate(rows)), dtype=np.int64, count=len(rows))
+    return None if np.array_equal(first, np.arange(len(first))) else first
+
+
 def open_dictionary(package, expect_sha256: str, binary=None, threads: int = 4, pipeline=None):
     """KE2's unit encoder on the dictionary package (MANIFEST.json checked against expect_sha256, every file hashed, the
     golden-id check run), started without EOS. Returns (encoder, identity), identity being what a result file records."""
@@ -71,6 +80,9 @@ def open_dictionary(package, expect_sha256: str, binary=None, threads: int = 4, 
     atexit.register(_close_quietly, encoder)
     identity = {"dictionary_sha256": d.sha, "dictionary_version": d.version, "vocab_size": d.vocab_size,
                 "eos_id": d.eos_id, "encoder": Path(encoder.binary).name, "encoder_sha256": _file_sha256(encoder.binary)}
+    # the encoder writes a repeated id as itself (week2/repeated_ids.py), so the scorer maps it to its first id
+    encoder.first_ids = first_ids_of(d.rows)
+    identity["repeated_ids"] = 0 if encoder.first_ids is None else int((encoder.first_ids != np.arange(d.vocab_size)).sum())
     return encoder, identity
 
 
@@ -82,7 +94,7 @@ class DictionaryIds:
 
     TEXT_TOKENIZER = False   # LlamaCppLM's p1536 refusal is for text that llama.cpp tokenizes; these ids are the encoder's
 
-    def __init__(self, model_path: str, *args, encoder, vocab_size: int, eos_id: int, **kwargs):
+    def __init__(self, model_path: str, *args, encoder, vocab_size: int, eos_id: int, first_ids=None, **kwargs):
         super().__init__(model_path, *args, **kwargs)
         self.encoder, self.vocab_size, self.eos_id = encoder, int(vocab_size), int(eos_id)
         n_vocab = self.llm.n_vocab()
@@ -93,6 +105,14 @@ class DictionaryIds:
             raise DictionaryMismatch(f"refusing: {model_path} has EOS {self.llm.token_eos()}, the dictionary "
                                      f"{self.eos_id}: not a GGUF of this dictionary")
         self.padding_ids = n_vocab - self.vocab_size   # head rows above the dictionary (indic3: 97); never encoded
+        # A repeated id counts as its first id (#2055): ids are mapped before scoring, and repeated ids and padding rows
+        # get no probability (the trained head gives them -inf after #2285; a GGUF may still hold a finite logit there).
+        first = getattr(encoder, "first_ids", None) if first_ids is None else first_ids
+        if first is not None and len(first) != self.vocab_size:
+            raise DictionaryMismatch(f"first_ids has {len(first):,} entries, the dictionary {self.vocab_size:,}")
+        self.first_ids = None if first is None else np.asarray(first, dtype=np.int64)
+        repeated = [] if self.first_ids is None else np.flatnonzero(self.first_ids != np.arange(self.vocab_size))
+        self._masked = np.concatenate([np.asarray(repeated, dtype=np.int64), np.arange(self.vocab_size, n_vocab)])
         self._ids: dict[str, list[int]] = {}           # text -> encoder ids, filled one batch per lm_eval call
         self.encode_calls = 0
 
@@ -110,6 +130,8 @@ class DictionaryIds:
             bad = [i for i in ids if not 0 <= i < self.vocab_size]
             if bad:
                 raise DictionaryMismatch(f"the encoder wrote id {bad[0]}, outside the dictionary's {self.vocab_size:,} rows")
+            if self.first_ids is not None:
+                ids = self.first_ids[ids].tolist()   # a repeated id is scored as its first id (#2055)
             self._ids[text] = ids
 
     def _tok(self, text: str, bos: bool) -> list[int]:
@@ -126,6 +148,15 @@ class DictionaryIds:
         if n_spaces:
             continuation, context = context[-n_spaces:] + continuation, context[:-n_spaces]
         return [continuation] if not context else [context, context + continuation, continuation]
+
+    def _logit_rows(self, start: int, stop: int) -> np.ndarray:
+        """LlamaCppLM's rows with the repeated ids and the padding rows left out of the log-softmax, as the trained head
+        has them (#2285): a finite logit there in a quantized file would take probability from the first id. A hook,
+        not a _score override, so a subclass's own _score (run_wide_gguf.py's CountingLM) still runs."""
+        rows = super()._logit_rows(start, stop)
+        if len(self._masked):
+            rows[:, self._masked] = -np.inf
+        return rows
 
     # ------------------------------------------------------------------ lm_eval interface
     def loglikelihood(self, requests, disable_tqdm: bool = False):
@@ -154,6 +185,7 @@ class DictionaryIds:
             for _ in range(max_new):
                 self._eval_reuse_prefix(tokens)
                 row = np.asarray(self.llm.scores[len(tokens) - 1][: self.vocab_size], dtype=np.float64)
+                row[self._masked[self._masked < self.vocab_size]] = -np.inf   # never a repeated id (#2055)
                 nxt = int(row.argmax())
                 if nxt == self.eos_id:
                     break

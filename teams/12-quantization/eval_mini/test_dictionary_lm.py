@@ -142,10 +142,13 @@ def make(mods, encoder=None, **kw):
     return dic.with_dictionary(base.LlamaCppLM)("indic3-Q4_K_M.gguf", encoder=encoder or ToyEncoder(TOY_ROWS), n_ctx=64, **kw)
 
 
-def logp_by_hand(context_ids, continuation_ids):
+def logp_by_hand(context_ids, continuation_ids, masked=()):
+    """The log-probability with the padding rows (and any `masked` ids) left out of the log-softmax, as the scorer does."""
     ids, total = list(context_ids) + list(continuation_ids), 0.0
     for k in range(len(context_ids), len(ids)):
         row = toy_logits(ids[:k]).astype(np.float64)
+        row[ROWS:] = -np.inf
+        row[list(masked)] = -np.inf
         total += row[ids[k]] - np.logaddexp.reduce(row)
     return total
 
@@ -365,3 +368,54 @@ def test_runners_offer_the_dictionary_options(script):
     out = subprocess.run([sys.executable, str(HERE.parent / script), "--help"], capture_output=True, text=True, check=True).stdout
     for option in ("--dictionary", "--dictionary-sha256", "--encoder", "--encoder-threads"):
         assert option in out
+
+
+# ---------------------------------------------------------------------- repeated ids (#2055, #2285)
+LOW_PARIS = 1_000   # a lower id with the same bytes as HIGH + 5 (" Paris"): HIGH + 5 is then a repeated id
+
+
+def repeated_rows():
+    rows = {LOW_PARIS: b" Paris", **TOY_ROWS}        # the encoder writes the later id for these bytes, as the real one does
+    first = np.arange(ROWS, dtype=np.int64)
+    first[HIGH + 5] = LOW_PARIS
+    return rows, first
+
+
+def test_first_ids_are_the_first_row_with_the_same_bytes(mods):
+    _, dic, _ = mods
+    assert dic.first_ids_of([b"a", b"b", b"a", b"c", b"b"]).tolist() == [0, 1, 0, 3, 1]
+    assert dic.first_ids_of([b"a", b"b", b"c"]) is None        # nothing repeats: nothing to map
+
+
+def test_a_repeated_id_from_the_encoder_is_scored_as_its_first_id(mods):
+    rows, first = repeated_rows()
+    encoder = ToyEncoder(rows)
+    assert encoder.encode_batch([" Paris"])[0].ids.tolist() == [HIGH + 5]     # the encoder writes the repeated id
+    lm = make(mods, encoder=encoder, first_ids=first)
+    (lp, _), = lm.loglikelihood([Req(" w1 w2 w3", " Paris")])
+    ctx = [HIGH + 0, HIGH + 1, HIGH + 2]
+    assert math.isclose(lp, logp_by_hand(ctx, [LOW_PARIS], masked=[HIGH + 5]), rel_tol=0, abs_tol=1e-9)
+    assert lm._ids[" Paris"] == [LOW_PARIS]
+
+
+def test_repeated_ids_and_padding_get_no_probability(mods):
+    rows, first = repeated_rows()
+    lm = make(mods, encoder=ToyEncoder(rows), first_ids=first)
+    lm.llm.eval([HIGH + 2])
+    row = lm._logit_rows(0, 1)[0]
+    assert row[HIGH + 5] == -np.inf and np.isneginf(row[ROWS:]).all() and np.isfinite(row[LOW_PARIS])
+
+
+def test_generation_never_writes_a_repeated_id(mods):
+    rows, first = repeated_rows()
+    lm = make(mods, encoder=ToyEncoder(rows), first_ids=first)
+    decoded = []
+    decode = lm.encoder.decode
+    lm.encoder.decode = lambda ids: decoded.extend(ids) or decode(ids)
+    lm.generate_until([Req(" w1 w2 w3", {"until": [], "max_gen_toks": 4})])   # the toy model prefers HIGH + 5 here
+    assert decoded and HIGH + 5 not in decoded
+
+
+def test_first_ids_of_the_wrong_size_are_refused(mods):
+    with pytest.raises(SystemExit, match="first_ids has 3 entries"):
+        make(mods, first_ids=np.arange(3))

@@ -86,12 +86,16 @@ class LlamaCppLM(LM):
         llm.n_tokens = keep                # eval() drops the KV cache from n_tokens onward
         llm.eval(tokens[keep:])
 
+    def _logit_rows(self, start: int, stop: int) -> np.ndarray:
+        """llm.scores[start:stop] as float64. A subclass may leave ids out of the log-softmax here (dictionary_lm.py)."""
+        return np.asarray(self.llm.scores[start:stop], dtype=np.float64)
+
     def _score(self, context_tokens: list[int], continuation_tokens: list[int]) -> tuple[float, bool]:
         tokens = (context_tokens + continuation_tokens)[-self.n_ctx:]   # left-truncate, as HFLM does
         n_cont = len(continuation_tokens)
         self._eval_reuse_prefix(tokens)
         start = len(tokens) - n_cont
-        rows = np.asarray(self.llm.scores[start - 1: len(tokens) - 1], dtype=np.float64)  # row i-1 predicts token i
+        rows = self._logit_rows(start - 1, len(tokens) - 1)  # row i-1 predicts token i
         logsm = rows - np.logaddexp.reduce(rows, axis=1, keepdims=True)
         targets = np.asarray(tokens[start:])
         logprob = float(logsm[np.arange(n_cont), targets].sum())
