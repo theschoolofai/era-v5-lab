@@ -821,6 +821,7 @@ _RESUME_DEFAULT_OMIT = {
     "full_targets": None,
     "freeze_shared_experts": False,
     "shared_muon_lr": None,
+    "bf16_stochastic_rounding": False,
 }
 
 
@@ -1022,6 +1023,7 @@ def _train(args) -> dict:
         marker_lr=args.marker_lr if marker_param is not None else None,
         dt_gate_optim=getattr(args, "dt_gate_optim", "adamw"),
         skip_zero_grad_muon=True,
+        bf16_stochastic_rounding=getattr(args, "bf16_stochastic_rounding", False),
     )
     if args.method == "dt":
         watch_name, layer0 = dtmask.masked_layers(lm)[0]
@@ -1679,6 +1681,8 @@ def parse_args(argv=None):
                    help="optional Muon peak lr for MoE shared-expert 2D matrices when --optimizer hybrid_muon (zero extra state)")
     p.add_argument("--dt-gate-optim", default="adamw", choices=("shape", "adamw"),
                    help="for DT under hybrid_muon: shape routes 2D gates to Muon; adamw keeps gates on AdamW")
+    p.add_argument("--bf16-stochastic-rounding", action="store_true",
+                   help="use vectorized IEEE-754 BF16 stochastic rounding on BF16 Muon weight updates (zero extra state)")
     p.add_argument("--optim-state-out", type=Path, default=None,
                    help="optional path to save full optimizer state_dict (including Muon momentum buffers)")
     p.add_argument("--grad-checkpointing", action="store_true",
