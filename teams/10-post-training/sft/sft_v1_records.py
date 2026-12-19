@@ -691,7 +691,12 @@ def run_identity(a, route) -> dict:
     revisions = None
     if getattr(a, "revisions_json", None):
         revisions = hashlib.sha256(Path(a.revisions_json).read_bytes()).hexdigest()
-    code = {n: sha256_file(HERE / n) for n in ("convert.py", "sft_v1_records.py", "native_codec.py", "native_route.py", "sft_run_state.py", "render.py") if (HERE / n).exists()}
+    code = {n: sha256_file(HERE / n) for n in ("convert.py", "sft_v1_records.py", "native_codec.py", "native_route.py", "sft_run_state.py") if (HERE / n).exists()}
+    for rel in ("chat-format/render.py", "chat-format/splice_encode.py", "chat-format/chat_template.jinja"):     # the renderer the run really loads and what it splices with: a change to any of them is another namespace
+        if (TEAM / rel).is_file():
+            code[rel] = sha256_file(TEAM / rel)
+    for f in sorted((TEAM / "adapters").glob("*.py")):
+        code[f"adapters/{f.name}"] = sha256_file(f)
     try:
         route_id = route.record_fields()
     except OSError:   # a tokenizer file that is not there: the run will refuse later; the budget gates before it still answer

@@ -135,3 +135,12 @@ def test_data_10_review_the_cap_check_sees_a_final_overshoot(tmp_path):
     d.mkdir(exist_ok=True)
     (d / "x.bin").write_bytes(b"x" * 80)            # wrote 80 against a reservation of 50
     assert q.headroom("s") == 0 and q.headroom_signed("s") == -30
+
+
+def test_data_10_review_the_run_identity_covers_the_renderer_and_the_adapters():
+    import types
+    import sft_v1_records as rec
+    a = types.SimpleNamespace(set="s", revisions_json=None, roll_mb=1, max_rows=None, local_root=None)
+    route = types.SimpleNamespace(kind="x", record_fields=lambda: {"route": "x"})
+    code = rec.run_identity(a, route)["code"]
+    assert "chat-format/render.py" in code and "chat-format/splice_encode.py" in code and any(k.startswith("adapters/") for k in code) and "convert.py" in code
