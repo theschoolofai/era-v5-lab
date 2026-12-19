@@ -9,6 +9,10 @@ so a run here is like for like with G9's baseline. Per task it writes:
   <out>/<format>/<task>_<k>shot.samples.jsonl   one line per item: task, doc_id, filter, metric values (no item text)
   <out>/<format>/summary.json                   run metadata + one record per (task, metric, filter)
 A task whose records are already in summary.json is skipped, so an interrupted run resumes where it stopped.
+
+A lab model above p1536 (the final dictionary) is scored from the production encoder's ids (dictionary_lm.py):
+    python run_mini_gguf.py ... --dictionary <package> --dictionary-sha256 <pin> [--encoder <supertok_enc>]
+summary.json's run_meta then records the dictionary and encoder identity. Without --dictionary nothing changes.
 """
 from __future__ import annotations
 
@@ -65,6 +69,8 @@ def main() -> None:
     ap.add_argument("--n-gpu-layers", type=int, default=-1, help="-1 = all layers on the GPU")
     ap.add_argument("--model", default="allenai/OLMoE-1B-7B-0924")
     ap.add_argument("--revision", default="6d84c48581ece794365f2b8e9cfb043c68ade9c5")
+    from dictionary_lm import add_dictionary_args, make_lm
+    add_dictionary_args(ap)
     args = ap.parse_args()
 
     g9 = load_g9(args.g9_harness)
@@ -79,7 +85,7 @@ def main() -> None:
     import llama_cpp, lm_eval
     from llamacpp_lm import LlamaCppLM
     t0 = time.perf_counter()
-    lm = LlamaCppLM(str(args.gguf), n_ctx=args.n_ctx, n_gpu_layers=args.n_gpu_layers, seed=g9.DEFAULT_SEED)
+    lm, dictionary = make_lm(LlamaCppLM, args.gguf, args, n_ctx=args.n_ctx, n_gpu_layers=args.n_gpu_layers, seed=g9.DEFAULT_SEED)
     load_s = time.perf_counter() - t0
     summary["run_meta"] = {
         "model": args.model, "model_revision": args.revision, "format": args.format,
@@ -89,6 +95,8 @@ def main() -> None:
         "n_gpu_layers": args.n_gpu_layers, "seed": g9.DEFAULT_SEED, "load_s": round(load_s, 1),
         "g9_harness_sha256": hashlib.sha256(args.g9_harness.read_bytes()).hexdigest()[:16],
     }
+    if dictionary:
+        summary["run_meta"]["dictionary"] = dictionary
     for name in tasks:
         if name in done:
             print(f"{args.format}/{name}: already done, skipped", flush=True); continue

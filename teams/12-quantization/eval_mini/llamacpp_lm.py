@@ -21,7 +21,29 @@ from lm_eval.api.model import LM
 from tqdm import tqdm
 
 
+P1536_IDS = 131_072                    # the frozen tokenizer p1536 (teams/03-tokenizer/release/README.md)
+LAB_PRE_TOKENIZER = "granite-embed-multi-97m"   # quantize_eval.py and tokenizer/convert_frozen.py write it into every lab GGUF
+
+
+def refuse_text_scoring_above_p1536(n_vocab: int, pre: str | None, where: str) -> None:
+    """Stop on a lab model above p1536 (#2059). This class scores text that llama.cpp tokenizes with the GGUF's own merges,
+    and above p1536 that never reaches the dictionary units the production encoder writes, so the scores would use ids
+    the model never trained on, and still look valid. The rule of quantize_eval.py (#2066) and Team 9's scorers (#1945).
+    Only lab GGUFs (pre-tokenizer granite-embed-multi-97m) are refused: a public model, such as gemma-2-2b with 256,000
+    ids, is scored with its own tokenizer, which is right for it. A lab model converted outside these tools, under another
+    pre-tokenizer name, is not recognised and is not refused; convert lab models with quantize_eval.py --tokenizer or
+    tokenizer/convert_frozen.py."""
+    if pre == LAB_PRE_TOKENIZER and n_vocab > P1536_IDS:
+        raise SystemExit(f"refusing: {where} is a lab model with {n_vocab:,} ids, above p1536's {P1536_IDS:,}. "
+                         "LlamaCppLM scores text that llama.cpp tokenizes itself, which above p1536 is not the production "
+                         "encoder's segmentation (#2059; quantize_eval.py refuses the same since #2066, Team 9's scorers "
+                         "since #1945). Not scored: this model needs prompts sent as the production encoder's ids.")
+
+
 class LlamaCppLM(LM):
+    # False in a subclass that gets its ids from the production encoder (dictionary_lm.py), not from llama.cpp's text tokenizer
+    TEXT_TOKENIZER = True
+
     def __init__(self, model_path: str, n_ctx: int = 2048, n_gpu_layers: int = -1, max_gen_toks: int = 256,
                  seed: int = 42, n_batch: int = 512):
         super().__init__()
@@ -29,6 +51,8 @@ class LlamaCppLM(LM):
                          seed=seed, n_batch=n_batch, verbose=False)
         self.n_ctx, self.max_gen_toks = n_ctx, max_gen_toks
         meta = self.llm.metadata
+        if self.TEXT_TOKENIZER:
+            refuse_text_scoring_above_p1536(self.llm.n_vocab(), meta.get("tokenizer.ggml.pre"), model_path)
         self.add_bos = meta.get("tokenizer.ggml.add_bos_token", "false") == "true"
         bos, eos = self.llm.token_bos(), self.llm.token_eos()
         # lm_eval's HF model uses this token as the context of an empty-context request
@@ -62,12 +86,16 @@ class LlamaCppLM(LM):
         llm.n_tokens = keep                # eval() drops the KV cache from n_tokens onward
         llm.eval(tokens[keep:])
 
+    def _logit_rows(self, start: int, stop: int) -> np.ndarray:
+        """llm.scores[start:stop] as float64. A subclass may leave ids out of the log-softmax here (dictionary_lm.py)."""
+        return np.asarray(self.llm.scores[start:stop], dtype=np.float64)
+
     def _score(self, context_tokens: list[int], continuation_tokens: list[int]) -> tuple[float, bool]:
         tokens = (context_tokens + continuation_tokens)[-self.n_ctx:]   # left-truncate, as HFLM does
         n_cont = len(continuation_tokens)
         self._eval_reuse_prefix(tokens)
         start = len(tokens) - n_cont
-        rows = np.asarray(self.llm.scores[start - 1: len(tokens) - 1], dtype=np.float64)  # row i-1 predicts token i
+        rows = self._logit_rows(start - 1, len(tokens) - 1)  # row i-1 predicts token i
         logsm = rows - np.logaddexp.reduce(rows, axis=1, keepdims=True)
         targets = np.asarray(tokens[start:])
         logprob = float(logsm[np.arange(n_cont), targets].sum())

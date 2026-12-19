@@ -3,7 +3,7 @@
 
     python build_notebook.py
 
-The notebook carries its own copy of llamacpp_lm.py, run_mini_gguf.py and paired.py (written to disk by its
+The notebook carries its own copy of llamacpp_lm.py, dictionary_lm.py, run_mini_gguf.py and paired.py (written to disk by its
 first code cell), so it runs without this branch being pushed. The .py files stay the source of truth: edit
 them, then rebuild. G9's run_eval_mini.py is still fetched from upstream main, where it is published.
 
@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-SOURCES = ["llamacpp_lm.py", "run_mini_gguf.py", "paired.py", "test_llamacpp_lm.py"]
+SOURCES = ["llamacpp_lm.py", "dictionary_lm.py", "run_mini_gguf.py", "paired.py", "test_llamacpp_lm.py"]
 
 
 def md(s):
@@ -309,7 +309,7 @@ did not mount, download it from the runtime before the session ends.
 
 def build() -> Path:
     src = {name: (HERE / name).read_text() for name in SOURCES}
-    writer = ["# the evaluation code (llamacpp_lm.py, run_mini_gguf.py, paired.py), embedded by build_notebook.py",
+    writer = ["# the evaluation code (llamacpp_lm.py, dictionary_lm.py, run_mini_gguf.py, paired.py), embedded by build_notebook.py",
               "SOURCES = " + json.dumps(src, ensure_ascii=True, indent=0),
               "for _name, _text in SOURCES.items():",
               "    open(f\"{CODE}/{_name}\", \"w\").write(_text)",
