@@ -241,3 +241,42 @@ def test_data_10_review_a_damaged_or_doubled_journal_is_refused_by_the_open_and_
         rl.RolloutLog(p)
     p.write_text(json.dumps(rec) + "\n" + json.dumps(rec) + "\n")                      # an identical repeat is harmless
     assert rl.summarize(p)["physical_calls"] == 1
+
+
+def test_data_10_review_a_rerun_may_replace_an_unresolved_decision_and_a_regrade_keeps_the_verdict(tmp_path):
+    p = tmp_path / "j.jsonl"
+    log = rl.RolloutLog(p)
+    assert log.decision("t1", "unresolved")
+    assert log.decision("t1", "keep")                       # the rerun resolved it
+    with pytest.raises(rl.RolloutRefused):
+        log.decision("t1", "too_hard")                      # a real decision is final
+    assert not log.decision("t1", "keep")
+    assert log.grade("s1", outcome="ok", reward=1, verifier_cpu_s=0.1, verifier_wall_s=0.2, task_id="t1")
+    assert not log.grade("s1", outcome="ok", reward=1, verifier_cpu_s=0.3, verifier_wall_s=0.9, task_id="t1")   # same verdict, other timings
+    with pytest.raises(rl.RolloutRefused):
+        log.grade("s1", outcome="ok", reward=0, verifier_cpu_s=0.1, verifier_wall_s=0.2, task_id="t1")           # another verdict is refused
+    log.close()
+    again = rl.RolloutLog(p)                                 # the journal with both decision lines reopens
+    assert again.events[("decision", "t1")]["decision"] == "keep"
+    assert rl.summarize(p)["graded"] == 1
+    again.close()
+
+
+def test_data_10_review_run_filter_survives_a_rerun_after_an_unresolved_task_with_the_same_journal(tmp_path):
+    p = tmp_path / "j.jsonl"
+
+    class Down(Sampler):
+        def __call__(self, prompt, seed):
+            self.local.u = None
+            raise TimeoutError("outage")
+
+    log = rl.RolloutLog(p)
+    try:
+        run(log, Down(), retry=pf.RetryPolicy(attempts=1) if hasattr(pf.RetryPolicy(), "attempts") else pf.RetryPolicy())
+    except Exception:  # noqa: BLE001
+        pass                                              # the first run may end with an exit-2 style failure; the journal holds what it spent
+    log.close()
+    log = rl.RolloutLog(p)
+    rows = run(log)                                       # the outage is over: the same journal, the same task
+    assert rows and all(r["decision"] != "unresolved" for r in (rows.values() if isinstance(rows, dict) else rows))
+    log.close()

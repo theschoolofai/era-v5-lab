@@ -270,13 +270,17 @@ class Quota:
         d = self.dir.parent / owner
         return _tree_bytes(d) if d.exists() else 0
 
-    def headroom(self, owner) -> int:
-        """Bytes this owner may still write: its reservation minus what it already wrote, and not more than the global cap leaves."""
+    def headroom_signed(self, owner) -> int:
+        """Like headroom, but NEGATIVE when the owner wrote past its reservation or past the global cap (by how much)."""
         with self._locked():
             led = self._load()
             mine = led["reserved"].get(owner, 0) - self._owner_disk(owner)
             others = sum(max(0, v - self._owner_disk(o)) for o, v in led["reserved"].items() if o != owner)
-            return max(0, min(mine, self.cap - self.used_on_disk() - others))
+            return min(mine, self.cap - self.used_on_disk() - others)
+
+    def headroom(self, owner) -> int:
+        """Bytes this owner may still write: its reservation minus what it already wrote, and not more than the global cap leaves."""
+        return max(0, self.headroom_signed(owner))
 
     def release(self, owner):
         with self._locked():

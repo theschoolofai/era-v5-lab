@@ -125,3 +125,13 @@ def test_data_10_review_a_restart_of_a_published_namespace_keeps_the_parts_manif
     (tmp_path / "s.part0001.jsonl.gz").write_text("x")
     gone = st_.remove_uncommitted(tmp_path, "s", keep=1)
     assert "s.PARTS.json" not in gone and (tmp_path / "s.PARTS.json").exists() and gone == ["s.part0001.jsonl.gz"]
+
+
+def test_data_10_review_the_cap_check_sees_a_final_overshoot(tmp_path):
+    import sft_run_state as st_
+    q = st_.Quota(tmp_path, 100)
+    assert q.reserve("s", 50)
+    d = tmp_path / "s"
+    d.mkdir(exist_ok=True)
+    (d / "x.bin").write_bytes(b"x" * 80)            # wrote 80 against a reservation of 50
+    assert q.headroom("s") == 0 and q.headroom_signed("s") == -30

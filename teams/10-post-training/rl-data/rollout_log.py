@@ -36,6 +36,11 @@ def _tok(v, name):
     return v
 
 
+def _supersedes(old, new):
+    """A task decision of `unresolved` is provisional (a sampler outage, a missing scorer module): a rerun that resolves the task writes the real decision, which replaces it. A real decision is final."""
+    return new.get("event") == "decision" and old.get("event") == "decision" and old.get("decision") == "unresolved" and new.get("decision") != "unresolved"
+
+
 class RolloutLog:
     """The append-only call journal. Restart rules (review 00acfbc6): a complete line that does not parse is CORRUPTION and refuses the open; an unterminated final fragment is salvaged when it is a whole
     record, else QUARANTINED to its own file and the journal refuses new dispatches until an operator acknowledges it with written evidence (it may have been a paid request). Ordinals and open calls
@@ -85,7 +90,7 @@ class RolloutLog:
 
     def _index(self, r):
         old = self.events.get((r["event"], r["id"]))
-        if old is not None and old != r:
+        if old is not None and old != r and not _supersedes(old, r):
             raise RolloutRefused(f"{self.path.name}: the {r['event']} record {r['id']!r} appears twice with different content (two writers, or an edit): the journal is refused")
         self.events[(r["event"], r["id"])] = r
         if r["event"] == "dispatch":
@@ -127,9 +132,12 @@ class RolloutLog:
         row = dict(row, event=event, id=ident)
         with self.lock:
             old = self.events.get((event, ident))
-            if old is not None:
-                if old != row:
+            if old is not None and old != row:
+                if event == "grade" and all(old.get(k) == row.get(k) for k in ("task_id", "outcome", "reward")):
+                    return False        # a re-graded sample after a restart: the wall and cpu times of the second run never repeat, the verdict is the fact
+                if not _supersedes(old, row):
                     raise RolloutRefused(f"{event} {ident[:20]} was recorded with other values")
+            elif old is not None:
                 return False
             if event == "dispatch" and self.quarantine is not None:
                 raise RolloutRefused(f"an unreadable journal fragment was quarantined ({self.quarantine.name}); acknowledge it with evidence before any new dispatch")
@@ -205,7 +213,7 @@ def summarize(path_or_log):
                 key = (r["event"], r["id"])
             except (ValueError, KeyError, TypeError):
                 raise RolloutRefused(f"{Path(path_or_log).name} line {n} is not a valid journal record: a summary of a damaged journal would under-count the spend")
-            if key in events and events[key] != r:
+            if key in events and events[key] != r and not _supersedes(events[key], r):
                 raise RolloutRefused(f"{Path(path_or_log).name}: the {key[0]} record {key[1]!r} appears twice with different content")
             events[key] = r
     disp = {i: r for (e, i), r in events.items() if e == "dispatch"}

@@ -327,7 +327,7 @@ def run_filter(tasks: list[dict], sample: Callable[[str, int], str], k: int, sco
             except Exception as e:  # noqa: BLE001
                 if rollout_log is not None:
                     u = (getattr(sample, "usage", None) or (lambda: None))() or {}
-                    rollout_log.result(cid, outcome="timeout" if isinstance(e, TimeoutError) else "service_error", usage=u, error=f"{type(e).__name__}: {e}")
+                    rollout_log.result(cid, outcome="timeout" if isinstance(e, TimeoutError) or isinstance(e.__cause__, TimeoutError) else "service_error", usage=u, error=f"{type(e).__name__}: {e}")
                 raise
             u = (getattr(sample, "usage", None) or (lambda: None))() or {}
             if rollout_log is not None:
