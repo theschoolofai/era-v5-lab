@@ -157,10 +157,15 @@ def test_a_start_that_leaves_no_pid_file_fails_at_once_instead_of_stopping_its_o
     """With no pid file in --log-dir there is nothing to wait for: the round would end at once and the stop command would kill the workers just
     started, round after round, until the round limit (18 Dec rehearsal of #2309, found while reading)."""
     qp, store, clock, ids = make(tmp_path)
-    s, calls = sup(tmp_path, qp, store, clock, lambda n: 0, pids=lambda d: {})
+
+    def start(n):
+        (tmp_path / "logs" / "n1-w1.log").write_text("no pid file\n")
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, start, pids=lambda d: {})
     assert s.run() == ns.FAILED and calls["n"] == 1
     st = status(tmp_path)
     assert "no pid file in --log-dir" in st["reason"] and st["pending"] == ids
+    assert (tmp_path / "logs" / "round-001" / "n1-w1.log").read_text() == "no pid file\n"   # kept, as on the other two paths
 
 
 def real_sup(tmp_path, qp, start, **kw):
@@ -193,6 +198,25 @@ def test_the_start_command_gets_log_dir_and_each_rounds_worker_log_is_kept(tmp_p
     assert (logs / "round-001" / "n1-w1.log").read_text() == "round 1\n"
     assert (logs / "round-002" / "n1-w1.log").read_text() == "round 2\n"
     assert not (logs / "n1-w1.log").exists()
+
+
+def test_a_rerun_in_the_same_log_folder_numbers_its_rounds_after_the_earlier_ones(tmp_path):
+    """Round numbers start at 1 in each supervisor process: a rerun, or the next pack's supervisor, in the same --log-dir must not overwrite
+    round-001/ of the earlier run (Data B lead review of #2318 at 5139ce7b, follow-up 1)."""
+    qp, store, clock, ids = make(tmp_path)
+    earlier = tmp_path / "logs" / "round-001"
+    earlier.mkdir()
+    (earlier / "n1-w1.log").write_text("earlier run\n")
+
+    def start(n):
+        (tmp_path / "logs" / "n1-w1.log").write_text("this run\n")
+        for p in ids:
+            done(store, p)
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, start)
+    assert s.run() == ns.COMPLETE and calls["n"] == 1
+    assert (earlier / "n1-w1.log").read_text() == "earlier run\n"
+    assert (tmp_path / "logs" / "round-002" / "n1-w1.log").read_text() == "this run\n"
 
 
 # ---- the node summary is judged against the manifest ----

@@ -10,7 +10,9 @@ or the retry limit stops it. Every outcome is a durable status record. Only an e
   node_supervisor.py summary --manifest M --region R --status-dir DIR --out F [--node N] [--trusted-sha256 S]
 
 The start, stop and archive commands run with LOG_DIR set to --log-dir: the supervisor waits on the pid files start_workers.sh writes there. Each
-round's worker logs (<log dir>/<worker id>.log) are moved to <log dir>/round-NNN/ after the round, before --archive runs.
+round's worker logs (<log dir>/<worker id>.log) are moved to <log dir>/round-NNN/ after the round, before --archive runs, so an --archive
+command copies the round-NNN/ folders. NNN counts on from the highest round-NNN already in the log folder, so a rerun, or the next pack's
+supervisor in the same folder, does not overwrite earlier logs.
 
 Status values of a pack: COMPLETE, BUDGET_STOP (time, or a drain request: resumable, lists the unfinished parts), FAILED (a part used its attempts, or workers could
 not start), INCOMPLETE (the round limit). Exit codes of `pack`: 0 COMPLETE, 3 BUDGET_STOP, 4 FAILED or INCOMPLETE, 2 usage.
@@ -146,6 +148,7 @@ class Supervisor:
         except (OSError, ValueError):
             pass
         self.last_output = ""
+        self.round_base = max((int(d.name[6:]) for d in self.log_dir.glob("round-*") if d.name[6:].isdigit()), default=0)   # earlier runs' rounds
 
     def _run(self, cmd):
         """Run a start, stop or archive command with LOG_DIR set to --log-dir, so start_workers.sh writes its pid files where this supervisor
@@ -231,6 +234,7 @@ class Supervisor:
             if not mine:   # nothing to wait for: the round would end at once and the stop command would kill workers that are running
                 self.log(f"the start command exited 0 but left no pid file in {self.log_dir}")
                 self.run_cmd(self.stop_cmd)
+                self.keep_round_logs()
                 self.archive_logs()
                 return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall, self.cache),
                                    f"workers could not be found: no pid file in --log-dir {self.log_dir} (a --start command must write its workers' pid files there; "
@@ -248,11 +252,15 @@ class Supervisor:
             self.write(INCOMPLETE, snap, "round ended")
 
     def keep_round_logs(self):
-        """Move this round's worker logs (<worker id>.log) to <log dir>/round-NNN/: the next round starts the same worker ids and would overwrite them."""
-        dest = self.log_dir / f"round-{self.round:03d}"
-        for f in sorted(self.log_dir.glob("*.log")):
+        """Move this round's worker logs (<worker id>.log) to <log dir>/round-NNN/: the next round starts the same worker ids and would overwrite them.
+        NNN is this round's number after the highest round-NNN that was in the folder when this supervisor started (round_base)."""
+        dest = self.log_dir / f"round-{self.round_base + self.round:03d}"
+        logs = sorted(self.log_dir.glob("*.log"))
+        for f in logs:
             dest.mkdir(parents=True, exist_ok=True)
             os.replace(f, dest / f.name)
+        if logs:
+            self.log(f"worker logs kept in {dest}")
 
     def archive_logs(self):
         if self.archive:
