@@ -69,7 +69,7 @@ import json
 import re
 import sys
 from collections import Counter, defaultdict
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 sys.dont_write_bytecode = True
 
@@ -504,7 +504,10 @@ def raw_link(m, q):
                           path (hub_path) where the claim gives them, the row groups of a sub-part, and its row count
       "sub-part claim"    stream_v1's own claim of a sub-part or piece: the part is <split>/<pack>/<claim_file> of the
                           entry, and the row count of a sub-part is the queue's
-    The last two link by name, revision and rows, not by content: the download was checked against the queue's sha256
+      "stream piece claim" a stream entry (make_stream_queue.py: "files": [] and a "stream" record; the part stage,
+                          txt_to_part.py, fetches its own byte range): the claim's part is the one txt_to_part.py names
+                          for the entry's piece id, and the claim carries the piece's own sha256 (piece_sha256)
+    The last three link by name, revision and rows, not by content: the download was checked against the queue's sha256
     before any stage ran (a whole file), and the claim's sha256 is that of the file the stage made from it. None and the
     problem when nothing links the part to the entry."""
     files = q.get("files") or []
@@ -515,6 +518,8 @@ def raw_link(m, q):
     claim = (m.get("clean") or {}).get("claim") or {}
     if (claim.get("piece") or {}).get("file_sha256") in shas and claim.get("sha256") == raw:
         return "piece file_sha256", None
+    if not files and isinstance(q.get("stream"), dict):
+        return stream_link(claim, raw, q)
     lead = "the part manifest's raw sha256 is not one of the queue entry's files"
     if not claim:
         return None, f"{lead}, and the part has no claim that names the file"
@@ -542,6 +547,43 @@ def raw_link(m, q):
     if f.get("rows") is not None and rows != f["rows"]:
         why.append(f"{rows!r} rows, the queue's {f['rows']!r}")
     return (None, f"{lead}, and its claim does not name that file: {'; '.join(why)}") if why else (link, None)
+
+
+def stream_piece_part(piece_id):
+    """The part txt_to_part.py writes for a stream piece (its claim's "part"): train/<pack>/part-<file stem>-p<5 digits>.parquet,
+    from the piece id <pack>--<Hub path with / as __>--p<5 digits> (txt_to_part.parse_part's rule). None for any other id."""
+    pid = piece_id if isinstance(piece_id, str) else ""
+    pack, sep, rest = pid.partition("--")
+    name, sep2, index = rest.rpartition("--p")
+    if not (sep and sep2 and pack and name.endswith(".txt") and re.fullmatch(r"[0-9]{5}", index)) or any(c in pid for c in "/\\\0"):
+        return None
+    return f"train/{pack}/part-{PurePosixPath(name.replace('__', '/')).stem}-p{index}.parquet"
+
+
+def stream_link(claim, raw, q):
+    """raw_link for a stream entry ("files": [] and a "stream" record): the queue names no file, so the part is tied to it by
+    the claim it was cleaned against. The cleaner keeps the claim's part, sha256, rows and piece_sha256 (clean_job.claimed),
+    so the link is the part name txt_to_part.py gives the entry's piece, the claim's sha256 is the cleaned input's, and the
+    piece's own bytes were hashed after the download (piece_sha256)."""
+    lead = "the queue entry is a stream piece (no files queued)"
+    piece_id = q.get("claim_file") or q.get("part")
+    want = stream_piece_part(piece_id)
+    if want is None:
+        return None, f"{lead}, and its id {piece_id!r} is not a piece id (<pack>--<Hub path>--p<5 digits>)"
+    if not claim:
+        return None, f"{lead}, and the part has no claim that names the piece"
+    why = []
+    if claim.get("sha256") != raw:
+        why.append("its sha256 is not the part manifest's raw sha256")
+    if claim.get("part") != want:
+        why.append(f"part {claim.get('part')!r}, the piece's {want!r}")
+    if q.get("pack") is not None and q["pack"] != want.split("/")[1]:
+        why.append(f"pack {q['pack']!r}, the piece id's {want.split('/')[1]!r}")
+    if not HEX[64].fullmatch(str(claim.get("piece_sha256") or "")):
+        why.append("no piece_sha256 (the sha256 of the piece's own bytes, which txt_to_part.py records)")
+    if "settings" in claim:
+        why.append("it is a converter's claim (settings), not a piece's")
+    return (None, f"{lead}, and its claim does not name that piece: {'; '.join(why)}") if why else ("stream piece claim", None)
 
 
 def expected_pins(expect_file=None, run_of_record=None):
