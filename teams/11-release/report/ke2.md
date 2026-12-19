@@ -53,7 +53,7 @@ The counts are [number: waiting for TSAI].
 
 For the later dictionary, the KE2 team prepared all-ID and bf16 collision checks on a full-size stand-in. This checks table and codec behavior; it is not an evaluation of the dictionary's language quality ([#1761](https://github.com/theschoolofai/era-v5-lab/pull/1761)).
 The team supplied unigram counts for the KAS prior and checked duplicate-row reporting ([#1989](https://github.com/theschoolofai/era-v5-lab/pull/1989), [#2012](https://github.com/theschoolofai/era-v5-lab/pull/2012), [#2055](https://github.com/theschoolofai/era-v5-lab/pull/2055)).
-It also added all-ID KAS input and head coverage for the released dictionary ([#1998](https://github.com/theschoolofai/era-v5-lab/pull/1998)).
+It also added all-ID KAS input and head coverage for the frozen p1536 table ([#1998](https://github.com/theschoolofai/era-v5-lab/pull/1998)).
 
 ### A converter for the data pipeline
 
