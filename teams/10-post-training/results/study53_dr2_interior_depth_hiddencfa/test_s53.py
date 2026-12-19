@@ -12,15 +12,9 @@ import torch
 import torch.nn as nn
 
 HERE = Path(__file__).resolve().parent
-STUDIES = HERE.parent
-for _p in (HERE, STUDIES / "study36_cfa_vs_selfreplay_muon_dr2"):
-    if str(_p) not in sys.path:
-        sys.path.insert(0, str(_p))
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
 
-try:
-    from cfa_s36 import cfa_anchor_loss  # noqa: E402
-except ImportError:
-    cfa_anchor_loss = None
 from depth_cfa_s53 import (  # noqa: E402
     build_multidepth_cfa_cache,
     capture_block_hiddens,
@@ -130,19 +124,19 @@ def test_loss_zero_at_base_positive_after_perturb_and_parity_with_s36():
 
     loss_s53_l7 = multidepth_hidden_cfa_loss(lm, ids, cache, (7,), use_bf16=False)
     assert float(loss_s53_l7.item()) > 1e-4
-    if cfa_anchor_loss is not None:
-        loss_s36 = cfa_anchor_loss(
-            lm,
-            ids,
-            E_norm=None,
-            mu_star=None,
-            h_star=cache["h_star"][7],
-            w_tilde=cache["w_tilde"],
-            mode="hidden",
-            use_varentropy=True,
-            use_bf16=False,
-        )
-        assert torch.allclose(loss_s53_l7, loss_s36, rtol=1e-4, atol=1e-6)
+    cfa_s36 = pytest.importorskip("cfa_s36")
+    loss_s36 = cfa_s36.cfa_anchor_loss(
+        lm,
+        ids,
+        E_norm=None,
+        mu_star=None,
+        h_star=cache["h_star"][7],
+        w_tilde=cache["w_tilde"],
+        mode="hidden",
+        use_varentropy=True,
+        use_bf16=False,
+    )
+    assert torch.allclose(loss_s53_l7, loss_s36, rtol=1e-4, atol=1e-6)
 
     # Check micro-batching with row_indices matches full batch.
     micro0 = multidepth_hidden_cfa_loss(lm, ids[:2], cache, (5, 7), row_indices=torch.tensor([0, 1]), use_bf16=False)
@@ -378,3 +372,23 @@ def test_plans_match_prereg():
         assert p.shared_lr == 0.00055
         assert p.compass_start_step == 61
         assert p.replay_frac == 0.0
+
+
+def test_make_arm53_class_and_runner_imports():
+    import importlib
+    import study_s53
+
+    for mod_name in (
+        "modal_s12",
+        "modal_s16",
+        "study_s18",
+        "study_s26",
+        "study_s29",
+        "cfa_s36",
+        "study_s36",
+        "compass_s39",
+        "study_s39",
+    ):
+        assert importlib.import_module(mod_name) is not None
+    Arm53 = study_s53._make_arm53_class()
+    assert issubclass(Arm53, object) and hasattr(Arm53, "before_clip") and hasattr(Arm53, "evaluate")

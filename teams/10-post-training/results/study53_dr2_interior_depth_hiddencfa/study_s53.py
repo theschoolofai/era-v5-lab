@@ -28,17 +28,8 @@ if importlib.util.find_spec("modal") is None:
     sys.modules["modal"] = _ModalStub()
 
 HERE = Path(__file__).resolve().parent
-STUDIES = HERE.parent
-for _p in (
-    HERE,
-    STUDIES / "study39_hiddencfa_frontier_compass_dr2",
-    STUDIES / "study36_cfa_vs_selfreplay_muon_dr2",
-    STUDIES / "study29_base_self_replay_muon_dr2",
-    STUDIES / "study26_muonh_polar_express_dr2",
-    STUDIES / "study18_muon_vs_adamw_fullft_mlp_dr2",
-    STUDIES / "study16_sst_vs_dt_dr2",
-    STUDIES / "study12_dr2_pareto",
-):
+TEAM = HERE.parents[1]
+for _p in (HERE, TEAM / "capstone", TEAM / "rl-loop"):
     if _p.is_dir() and str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -193,7 +184,7 @@ def _closure_fraction_45(row: dict[str, Any]) -> float:
 def select_best_interior_arm(arms: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """Deterministically select the s1234 interior/multi-depth winner for seed-4242 confirmation.
 
-    Rule (PREREG_STUDY53.md):
+    Rule:
       - Lowest max_slice among finite candidates meeting cl45 >= 75.0%.
       - Fallback: lowest max_slice among all finite candidates.
       - Tie-breakers: (max_slice, eval_nll, plan.name).
