@@ -23,7 +23,7 @@ TSAI took the decisions on KE2 at the gates, and the results of the team were pa
 - At Gate 3, TSAI chose the KE2 output head for the model, in place of the dense untied head ([#694](https://github.com/theschoolofai/era-v5-lab/pull/694), [#702](https://github.com/theschoolofai/era-v5-lab/pull/702)).
   The output head is the last part of the model, which scores each token as the next token.
   A dense untied head is the standard output head.
-- After TSAI froze p1536, the team rechecked its tables and collisions ([#498](https://github.com/theschoolofai/era-v5-lab/pull/498)). The full-vocabulary codec tests were completed by the KE2 team ([#499](https://github.com/theschoolofai/era-v5-lab/pull/499)).
+- After TSAI froze p1536, the team rechecked its tables and collisions ([#498](https://github.com/theschoolofai/era-v5-lab/pull/498)). The KE2 team completed the full-vocabulary codec tests ([#499](https://github.com/theschoolofai/era-v5-lab/pull/499)).
 - The KE2 team gave Architecture reference values for the KE2 layers ([#765](https://github.com/theschoolofai/era-v5-lab/pull/765)).
   With these values, the training code can be checked against the KE2 team's own version.
 - The team supplied a job request for timing the frozen-tokenizer input path inside Performance's training-step harness ([#731](https://github.com/theschoolofai/era-v5-lab/pull/731)). Its earlier standalone p1536 timing tools and CPU/MPS runs are recorded in [#588](https://github.com/theschoolofai/era-v5-lab/pull/588) and [#624](https://github.com/theschoolofai/era-v5-lab/pull/624); the in-step CUDA measurement was still pending in that record.
@@ -97,9 +97,9 @@ The checks of each piece are in How the team checked its work, and in the sectio
 | Infrastructure | Updated the launch path to accept production loader options and require tokenizer/dictionary checkpoint pins | [#1866](https://github.com/theschoolofai/era-v5-lab/pull/1866) |
 | Architecture | Connected the final dictionary byte table and duplicate-row file to the trainer | [#1867](https://github.com/theschoolofai/era-v5-lab/pull/1867) |
 | Infrastructure | Added cross-process locking and recovery for interrupted checkpoint-log appends in the folder store | [#1845](https://github.com/theschoolofai/era-v5-lab/pull/1845), [#1880](https://github.com/theschoolofai/era-v5-lab/pull/1880) |
-| Infrastructure | Added the GPU health-check requirement for NCCL collectives | [#1790](https://github.com/theschoolofai/era-v5-lab/pull/1790) |
+| Infrastructure | Made the GPU health check fail if communication between GPUs falls back from NCCL, the GPU backend, to Gloo, which is meant for CPUs | [#1790](https://github.com/theschoolofai/era-v5-lab/pull/1790) |
 | Quantization | Proposed reuse of the KAS V2 input lookup across vocabulary-export chunks and a follow-up to share the lookup implementation. Both pull requests remain open | [#2245](https://github.com/theschoolofai/era-v5-lab/pull/2245), [#2323](https://github.com/theschoolofai/era-v5-lab/pull/2323) |
-| Architecture | Proposed an experimental blockwise Newton-Schulz Muon path, with an FP32 proxy and native-BF16 shape-level probe. The PR remains open; a training-code trial is pending, and production dispatch is unchanged | [#2292](https://github.com/theschoolofai/era-v5-lab/pull/2292) |
+| Architecture | Proposed an experimental Muon optimizer change that runs its Newton-Schulz step on blocks of each weight matrix. It has an FP32 proxy and a native-BF16 shape check. The PR remains open; a training-code trial is pending, and production dispatch is unchanged | [#2292](https://github.com/theschoolofai/era-v5-lab/pull/2292) |
 | Tokenizer | The KE2 half of a joint task on a longer list of units on top of p1536. The Tokenizer team's shared table ([#924](https://github.com/theschoolofai/era-v5-lab/pull/924)) left the KE2 columns blank, and they are still blank. The KE2 team's measurements for them, the cost of scoring the longer list and a short screen of the units, are in [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) | [#924](https://github.com/theschoolofai/era-v5-lab/pull/924), [#1098](https://github.com/theschoolofai/era-v5-lab/pull/1098) |
 | Data A and Data B | The converter for the IndicCorpV2 text files. The hash of each converted piece is carried through the cleaning stage and the shard stage, so it can be checked after download | [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) |
 | Quantization | A note on exporting [text: waiting for TSAI, the input side of the model] as a standard table. A check covers every token ID | [#628](https://github.com/theschoolofai/era-v5-lab/pull/628) |
@@ -197,8 +197,6 @@ The team listed the parts of the model that these tools cannot run, with KE2 amo
 The team wrote an export that turns a lab checkpoint with KE2 layers into a standard Hugging Face model ([#762](https://github.com/theschoolofai/era-v5-lab/pull/762), [#777](https://github.com/theschoolofai/era-v5-lab/pull/777), [#780](https://github.com/theschoolofai/era-v5-lab/pull/780)).
 [text: waiting for TSAI, how the export writes the KE2 layers]
 
-Open follow-up proposals address repeated KAS V2 input lookup work during vocabulary export. [#2245](https://github.com/theschoolofai/era-v5-lab/pull/2245) reuses the lookup across chunks; [#2323](https://github.com/theschoolofai/era-v5-lab/pull/2323) extracts a shared implementation. Neither is merged into the main export path yet.
-
 The export refuses a part that the target format cannot hold exactly, unless the user asks to drop it.
 Some parts are dropped without asking, because the served model does not need them.
 They are the multi-token prediction head and a router bias that never picks an expert, such as an all-zero one.
@@ -241,7 +239,7 @@ A run that the kill rule stopped has no final score.
 The tokenizer study read a sample of each language's file, not the whole file, and the rarest causes rest on few occurrences.
 It did not measure the sources that come as Parquet files.
 The tokenizer is frozen, so these are findings for the decoder, the dictionary and the cleaner, not changes to the tokenizer.
-The isolated component checks do not measure a complete training step or establish model quality. The open export and optimizer proposals are not evidence of main-run adoption. MPS checks establish results only for their recorded software and test setup.
+The isolated component checks do not measure a complete training step or establish model quality. MPS checks establish results only for their recorded software and test setup.
 [text: waiting for TSAI. The limits that apply to the published design go here]
 
 ---
@@ -288,4 +286,4 @@ Parts written by another team (kept in their own table, so that this record, [#1
 
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
-| Running a KE2 model outside the lab code | Quantization, with KE2 for the wording on KE2 | `teams/12-quantization/docs/unsupported_parts.md`, `teams/12-quantization/ollama/`, and the evidence links above; open follow-ups [#2245](https://github.com/theschoolofai/era-v5-lab/pull/2245) and [#2323](https://github.com/theschoolofai/era-v5-lab/pull/2323) | Quantization: no; KE2: no |
+| Running a KE2 model outside the lab code | Quantization, with KE2 for the wording on KE2 | `teams/12-quantization/docs/unsupported_parts.md`, `teams/12-quantization/ollama/`, and the evidence links above | Quantization: no; KE2: no |
