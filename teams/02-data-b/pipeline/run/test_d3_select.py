@@ -276,6 +276,8 @@ def test_data_a_review_a_self_consistent_forgery_of_the_rows_is_refused(tmp_path
         "a short document": (lambda rs: rs, lambda m: m["params"].update(min_tokens=9000), "below min_tokens"),
         "false token total": (lambda rs: rs, lambda m: m["selection"].update(tokens=m["selection"]["tokens"] + 1), "tokens, the manifest says"),
         "false per-family record": (lambda rs: rs, lambda m: m["per_family"].update({"fw2": {"documents": 99, "tokens": 1}}), "per_family"),
+        "a hidden shortfall": (lambda rs: rs, lambda m: (m["params"].update(budget_tokens=10**9), m["shortfall"].update(overall_tokens=0)), "shortfall overall_tokens"),
+        "an undisposed overrun of a family budget": (lambda rs: rs, lambda m: (m["params"].update(family_budget={"fw2": 5}), m["shortfall"].update(family_tokens={"fw2": 0}, family_excess={"fw2": m["selection"]["tokens"] - 5})), "no recorded disposition"),
         "over the budget": (lambda rs: rs, lambda m: m["params"].update(budget_tokens=10), "over the budget"),
         "a shard index out of range": (lambda rs: [dict(rs[0], shard=7)] + rs[1:], None, "not a shard"),
     }

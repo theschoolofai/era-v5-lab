@@ -305,6 +305,23 @@ def verify(out_dir, root, fetch=False):
     bt = m["params"].get("budget_tokens")
     if bt is not None and total > bt:
         raise SelectionRefused(f"the rows hold {total} tokens, over the budget {bt}")
+    # Data A review: the shortfall figures, the family budgets and the disposition are recomputed from the rows, not read back from the manifest
+    fb = m["params"].get("family_budget") or {}
+    want_sf = {"overall_tokens": max(0, bt - total) if bt is not None else None,
+               "family_tokens": {k: max(0, v - fam_seen.get(k, {}).get("tokens", 0)) for k, v in sorted(fb.items())},
+               "family_excess": {k: max(0, fam_seen.get(k, {}).get("tokens", 0) - v) for k, v in sorted(fb.items())}}
+    got_sf = m.get("shortfall") or {}
+    for k, v in want_sf.items():
+        if got_sf.get(k) != v:
+            raise SelectionRefused(f"shortfall {k} in the manifest is {got_sf.get(k)!r}, the rows give {v!r}")
+    owed = {"net": want_sf["overall_tokens"] or 0, "family": {k: v for k, v in want_sf["family_tokens"].items() if v > 0}, "family_excess": {k: v for k, v in want_sf["family_excess"].items() if v > 0}}
+    disp = got_sf.get("disposition")
+    if owed["net"] or owed["family"] or owed["family_excess"]:
+        if not (isinstance(disp, dict) and all(disp.get(x) not in (None, "") for x in ("decision_id", "reason", "destination")) and isinstance(disp.get("covers"), dict)):
+            raise SelectionRefused(f"the selection owes {owed} and has no recorded disposition (decision_id, reason, destination, covers)")
+        cov = {"net": disp["covers"].get("net", 0), "family": disp["covers"].get("family", {}), "family_excess": disp["covers"].get("family_excess", {})}
+        if cov != owed:
+            raise SelectionRefused(f"the disposition covers {cov}, the selection owes {owed}: each component is resolved on its own")
     return m
 
 

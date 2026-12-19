@@ -137,6 +137,11 @@ class LocalStore:
         d = self._p(prefix)
         return sorted(p.name for p in d.iterdir() if p.is_file()) if d.is_dir() else []
 
+    def version_map(self, prefix):
+        """{object name: version} for the files directly under `prefix`: mtime in ns, size and inode, so a replaced file differs even when the second is the same."""
+        d = self._p(prefix)
+        return {p.name: f"{p.stat().st_mtime_ns}:{p.stat().st_size}:{p.stat().st_ino}" for p in d.iterdir() if p.is_file()} if d.is_dir() else {}
+
     def modified_map(self, prefix):
         """{object name: modification time in epoch seconds} for the files directly under `prefix`: the STORE's own clock (a file's mtime here)."""
         d = self._p(prefix)
@@ -279,6 +284,18 @@ class S3Store:
             token = r.get("NextContinuationToken")
             if not token:
                 return sorted(out)
+
+    def version_map(self, prefix):
+        """{object name: ETag} for the objects directly under `prefix` (one listing): the identity of the exact object, so a replaced, deleted-and-rewritten or same-second object differs."""
+        out, token = {}, None
+        while True:
+            kw = dict(Bucket=self.bucket, Prefix=self._k(prefix), Delimiter="/", **({"ContinuationToken": token} if token else {}))
+            r = self.s3.list_objects_v2(**kw)
+            for o in r.get("Contents", []):
+                out[o["Key"].rsplit("/", 1)[-1]] = f"{o.get('ETag')}:{o.get('Size')}"
+            token = r.get("NextContinuationToken")
+            if not token:
+                return out
 
     def modified_map(self, prefix):
         """{object name: LastModified in epoch seconds} for the objects directly under `prefix`: S3's OWN clock, one clock for every writer, never a worker's."""

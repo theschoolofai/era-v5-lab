@@ -356,6 +356,8 @@ def accept(manifest, pack, queue, receipts, local, store_uri, region, cls, produ
         fin_rec, fin_bad = finish_identities(m, receipts)
         if fin_bad:
             raise FinishRefused(f"{pack}: " + "; ".join(fin_bad))
+        if _sha(Path(receipts) / "finish.json") != rec.get("config_sha256"):
+            raise FinishRefused(f"{pack}: finish.json is not the config the finish receipt hashed (config_sha256): a receipt made under another config is refused")
     over, seen_claims = 0, 0
     for o in plan_doc["objects"]:                                    # Team 1 review: the rows above the read limit are counted in each part's claim.json; add them up so a total above zero is seen
         if o["key"].endswith("/claim.json") and (Path(local) / o["key"]).is_file():
@@ -403,6 +405,14 @@ def check_accepted(path, m, pack, production=True):
                 "byte_table_sha256": m["identities"].get("byte_table_sha256")}
         if not isinstance(fi, dict) or any(fi.get(k) != v for k, v in want.items()):
             out.append(f"{pack}: the finish identities in the acceptance record are not the manifest's")
+    if production:
+        try:
+            rc = json.loads((p.parent / "finish" / "finish_receipt.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            rc = {}
+        fj = p.parent / "finish.json"
+        if not fj.is_file() or _sha(fj) != rc.get("config_sha256") or d.get("finish_config_sha256") != rc.get("config_sha256"):
+            out.append(f"{pack}: finish.json is not the config the finish receipt hashed")
     for f, key in (("finish/finish_receipt.json", "finish_receipt_sha256"), (d.get("d3_catalog", ""), "d3_catalog_sha256")):
         q = p.parent / f
         if not (HEX64.fullmatch(str(d.get(key) or "")) and q.is_file() and _sha(q) == d[key]):

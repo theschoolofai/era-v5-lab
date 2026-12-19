@@ -356,3 +356,22 @@ def test_data_a_review_a_replaced_marker_is_read_again_not_taken_from_the_cache(
     assert ns.snapshot(st, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 0
     st.docs[key], st.t[key] = good, 3.0
     assert ns.snapshot(st, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 1
+
+
+def test_data_a_review_a_replacement_in_the_same_second_is_seen_through_the_object_identity(tmp_path):
+    import os as _os
+    store = stream_v1.LocalStore(tmp_path / "s")
+    ids = ["p-a.parquet"]
+    qp = tmp_path / "q.jsonl"
+    qp.write_text(json.dumps({"part": ids[0]}) + "\n")
+    good = {"part": ids[0], "attempt": "a1", "fingerprint": "f" * 64, "script_commit": COMMIT, "outputs": [{"key": f"out/{ids[0]}/a1/s.bin", "bytes": 4, "sha256": "0" * 64}]}
+    key = f"done/{ids[0]}.json"
+    store.put_json(key, good)
+    p = store._p(key)
+    cache = {}
+    assert ns.snapshot(store, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 1
+    st = p.stat()
+    p.unlink()
+    store.put_json(key, {"part": ids[0], "attempt": "a2"})                            # invalid replacement ...
+    _os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))                                  # ... with exactly the same modification time
+    assert ns.snapshot(store, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 0

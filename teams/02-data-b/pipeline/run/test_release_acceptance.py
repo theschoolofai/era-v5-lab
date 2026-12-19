@@ -41,6 +41,11 @@ def write_finish_ids(rdir, m, **over):
     pins.update({k: v for k, v in over.items() if k in pins})
     (rdir / "expect_pins.json").write_text(json.dumps(pins))
     (rdir / "finish.json").write_text(json.dumps({"shards": {"byte_table_sha256": over.get("byte_table_sha256", m["identities"]["byte_table_sha256"])}}))
+    rp = rdir / "finish" / "finish_receipt.json"
+    if rp.is_file():                          # the receipt hashed this very config file (finish_data_a.py: config_sha256 = sha256 of the --config file)
+        r = json.loads(rp.read_text())
+        r["config_sha256"] = hashlib.sha256((rdir / "finish.json").read_bytes()).hexdigest()
+        rp.write_text(json.dumps(r))
 
 
 def accept_all(tmp_path, m, mp, queues, skip=(), completion="s3_verified"):
@@ -517,3 +522,23 @@ def test_data_3_review_an_attempt_fenced_twice_counts_from_the_earlier_time_and_
     assert ff.check_fenced_winners(marker, twice, ["node-0"], {"p": 150.0})                 # refused: A was fenced at 100
     with pytest.raises(ff.FinishRefused, match="names no attempt"):
         ff.check_fenced_winners(marker, {"node-0": {"attempt": "B", "slot": "node-0", "history": [{"fenced_at": 1.0}]}}, ["node-0"], {"p": 150.0})
+
+
+def test_data_a_review_a_receipt_made_under_another_config_is_refused_at_acceptance_and_later(tmp_path):
+    m, mp, queues = build(tmp_path)
+    store = STORE[("east", "shared")]
+    rdir, local = tmp_path / "r", tmp_path / "l"
+    (rdir / "finish").mkdir(parents=True)
+    local.mkdir()
+    (rdir / "finish/finish_receipt.json").write_text(json.dumps({"status": "complete", "completion": "s3_verified", "config_sha256": "9" * 64, "code_sha256": "8" * 64}))
+    objs = [{"key": f"out/{pid}/a1/s.bin", "bytes": 4, "sha256": hashlib.sha256(b"x").hexdigest(), "part": pid} for pid in m["packs"]["pack-a"]["part_ids"]]
+    (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": "east", "class": "shared"}))
+    write_finish_ids(rdir, m)
+    (rdir / "finish.json").write_text(json.dumps({"shards": {"byte_table_sha256": m["identities"]["byte_table_sha256"]}, "threads": 99}))      # the config changed after the finish
+    with pytest.raises(ff.FinishRefused, match="config the finish receipt hashed"):
+        ff.accept(mp, "pack-a", queues["pack-a"], rdir, local, store, "east", "shared")
+    write_finish_ids(rdir, m)
+    d = ff.accept(mp, "pack-a", queues["pack-a"], rdir, local, store, "east", "shared")
+    assert ff.check_accepted(rdir / "ACCEPTED.json", m, "pack-a") == []
+    (rdir / "finish.json").write_text("{}")
+    assert any("config the finish receipt hashed" in x for x in ff.check_accepted(rdir / "ACCEPTED.json", m, "pack-a"))

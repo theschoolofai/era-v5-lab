@@ -72,9 +72,9 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
     cache = cache if cache is not None else {}
     expected = [p["part"] for p in queue]
     done, failed, held, other = [], {}, {}, []
-    mod = getattr(store, "modified_map", None)
+    mod = getattr(store, "version_map", None) or getattr(store, "modified_map", None)
     versions = {}
-    if mod is not None:                                              # Data A review: requeue_stale deletes and replaces markers, so a cached "valid" is tied to the version listed with it
+    if mod is not None:                                              # Data A review: requeue_stale deletes and replaces markers, so a cached "valid" is tied to the object identity (ETag or file identity) listed with it
         versions = {n[:-5]: t for n, t in mod("done/").items() if n.endswith(".json")}
         listed = set(versions)
     else:
