@@ -1,9 +1,8 @@
-"""Does the fast code tokeniser (dedup/fast_code_tokens.py) keep the same code duplicates as Pygments, and how fast is it?
+"""Does the fast code tokeniser (fast_code_tokens.py, in this folder) keep the same code duplicates as Pygments, and how fast is it?
 
-Run from the root of a checkout that has teams/01-data-a/dedup/fast_code_tokens.py (the t01-signer-speed branch), on
-Linux or WSL:
+Run from the root of a main checkout, on Linux or WSL:
 
-    python code_tokens_eval.py --docs <cleaned sample>/train [--packs code-python code-js-ts ...] [--max-docs 20000]
+    python teams/01-data-a/jobs/logs/2026-12-10-signing-cost/code_tokens_eval.py --docs <cleaned sample>/train [--packs code-python code-js-ts ...] [--max-docs 20000]
 
 For each code pack (every train/<code-*> folder by default) it reads the cleaned documents and:
   1. tokenises each document both ways (overlap_rules.code_shingles with Pygments; code_shingles_fast), timing each;
@@ -23,6 +22,7 @@ from pathlib import Path
 
 REPO = Path.cwd()
 DEDUP = REPO / "teams/01-data-a/dedup"
+HERE = Path(__file__).resolve().parent
 BANDS, ROWS, THRESHOLD, MIN_LINES, MAX_BUCKET = 32, 4, 0.85, 20, 2000
 
 
@@ -33,9 +33,10 @@ def main():
     ap.add_argument("--max-docs", type=int, default=0, help="at most this many documents per pack (0: all)")
     ap.add_argument("--out", type=Path, default=Path("out/code_tokens_eval"))
     a = ap.parse_args()
-    if not (DEDUP / "fast_code_tokens.py").exists():
-        sys.exit("run this from the root of a checkout that has teams/01-data-a/dedup/fast_code_tokens.py")
-    sys.path.insert(0, str(DEDUP))
+    if not (DEDUP / "overlap_rules.py").exists():
+        sys.exit("run this from the root of a main checkout (teams/01-data-a/dedup/ is needed)")
+    sys.path.insert(0, str(HERE))
+    sys.path.insert(1, str(DEDUP))
     import numpy as np
     import pyarrow.parquet as pq
     from fast_code_tokens import code_shingles_fast
