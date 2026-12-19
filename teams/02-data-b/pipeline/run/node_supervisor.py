@@ -9,6 +9,11 @@ or the retry limit stops it. Every outcome is a durable status record. Only an e
   node_supervisor.py pack --pack P --queue Q --store S --status-file F --log-dir D [--start CMD] [--stop CMD] [--deadline-epoch T] ...
   node_supervisor.py summary --manifest M --region R --status-dir DIR --out F [--node N] [--trusted-sha256 S]
 
+The start, stop and archive commands run with LOG_DIR set to --log-dir: the supervisor waits on the pid files start_workers.sh writes there. Each
+round's worker logs (<log dir>/<worker id>.log) are moved to <log dir>/round-NNN/ after the round, before --archive runs, so an --archive
+command copies the round-NNN/ folders. NNN counts on from the highest round-NNN already in the log folder, so a rerun, or the next pack's
+supervisor in the same folder, does not overwrite earlier logs.
+
 Status values of a pack: COMPLETE, BUDGET_STOP (time, or a drain request: resumable, lists the unfinished parts), FAILED (a part used its attempts, or workers could
 not start), INCOMPLETE (the round limit). Exit codes of `pack`: 0 COMPLETE, 3 BUDGET_STOP, 4 FAILED or INCOMPLETE, 2 usage.
 """
@@ -142,10 +147,16 @@ class Supervisor:
             self.attempts = {k: int(v) for k, v in json.loads(self.attempts_file.read_text()).items()}
         except (OSError, ValueError):
             pass
+        self.last_output = ""
+        self.round_base = max((int(d.name[6:]) for d in self.log_dir.glob("round-*") if d.name[6:].isdigit()), default=0)   # earlier runs' rounds
 
-    @staticmethod
-    def _run(cmd):
-        return subprocess.run(cmd, shell=True, capture_output=True, text=True).returncode
+    def _run(self, cmd):
+        """Run a start, stop or archive command with LOG_DIR set to --log-dir, so start_workers.sh writes its pid files where this supervisor
+        looks for them. The last lines of the output are kept: a failed start reports them instead of a bare exit code."""
+        r = subprocess.run(cmd, shell=True, capture_output=True, text=True, env=dict(os.environ, LOG_DIR=str(self.log_dir)))
+        lines = [x for x in (r.stdout + "\n" + r.stderr).splitlines() if x.strip()]
+        self.last_output = " | ".join(lines[-5:])[-1000:]
+        return r.returncode
 
     def log(self, msg, **kw):
         ev = dict(kw, at=self.wall(), pack=self.pack, round=self.round, msg=msg)
@@ -165,9 +176,8 @@ class Supervisor:
     def out_of_time(self):
         return self.deadline is not None and self.wall() >= self.deadline
 
-    def wait_for_owned_workers(self):
+    def wait_for_owned_workers(self, mine):
         """Wait for the workers THIS round started (their pid files), not for any process whose name matches."""
-        mine = self.pids(self.log_dir)
         while any(self.is_alive(p) for p in mine.values()):
             if self.out_of_time() or self.draining():
                 return False
@@ -210,14 +220,28 @@ class Supervisor:
                 continue
             self.round += 1
             self.log(f"starting workers for {len(snap['pending'])} pending part(s)")
+            self.last_output = ""
             rc = self.run_cmd(self.start_cmd)
             if rc != 0:
-                self.log(f"the start command failed with exit {rc}")
+                said = self.last_output
+                self.log(f"the start command failed with exit {rc}" + (f": {said}" if said else ""))
                 self.run_cmd(self.stop_cmd)
+                self.keep_round_logs()
                 self.archive_logs()
-                return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall, self.cache), f"workers could not start (exit {rc})")
-            self.wait_for_owned_workers()
+                return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall, self.cache),
+                                   f"workers could not start (exit {rc})" + (f": {said}" if said else ""))
+            mine = self.pids(self.log_dir)
+            if not mine:   # nothing to wait for: the round would end at once and the stop command would kill workers that are running
+                self.log(f"the start command exited 0 but left no pid file in {self.log_dir}")
+                self.run_cmd(self.stop_cmd)
+                self.keep_round_logs()
+                self.archive_logs()
+                return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall, self.cache),
+                                   f"workers could not be found: no pid file in --log-dir {self.log_dir} (a --start command must write its workers' pid files there; "
+                                   "start_workers.sh does, through LOG_DIR)")
+            self.wait_for_owned_workers(mine)
             self.run_cmd(self.stop_cmd)
+            self.keep_round_logs()
             self.archive_logs()
             before = set(snap["pending"])
             snap = snapshot(self.store, self.queue, self.commit, self.wall, self.cache)
@@ -226,6 +250,17 @@ class Supervisor:
                     self.attempts[p] = self.attempts.get(p, 0) + 1
             atomic_write(self.attempts_file, self.attempts)
             self.write(INCOMPLETE, snap, "round ended")
+
+    def keep_round_logs(self):
+        """Move this round's worker logs (<worker id>.log) to <log dir>/round-NNN/: the next round starts the same worker ids and would overwrite them.
+        NNN is this round's number after the highest round-NNN that was in the folder when this supervisor started (round_base)."""
+        dest = self.log_dir / f"round-{self.round_base + self.round:03d}"
+        logs = sorted(self.log_dir.glob("*.log"))
+        for f in logs:
+            dest.mkdir(parents=True, exist_ok=True)
+            os.replace(f, dest / f.name)
+        if logs:
+            self.log(f"worker logs kept in {dest}")
 
     def archive_logs(self):
         if self.archive:
