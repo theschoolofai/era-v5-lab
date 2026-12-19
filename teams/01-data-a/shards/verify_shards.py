@@ -461,6 +461,9 @@ REQUIRED_ATTRS = {
     "OpenCoder-LLM/opc-annealing-corpus": ("lang",),
     "bigcode/starcoderdata": ("max_stars_repo_name", "max_stars_repo_path", "source_parent"),
     "bigcode/commitpackft": ("license", "repos", "new_file", "commit"),
+    "nvidia/Nemotron-Pretraining-Specialized-v1": ("license",),     # every subset has a per-row licence column (HF dataset viewer, 19 Dec)
+    "nvidia/Nemotron-Pretraining-Specialized-v1.1": ("license",),
+    "nvidia/Nemotron-Pretraining-Specialized-v1.2": ("license",),
 }
 
 

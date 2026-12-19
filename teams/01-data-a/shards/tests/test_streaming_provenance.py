@@ -1312,6 +1312,26 @@ def test_v3_pa001_required_attributes_are_columns_of_the_converter_evidence():
         assert row["converter"] == "general_to_part_v1"                    # the converter that stamps --require-lineage
 
 
+def test_v3_pa001_a_licence_column_of_a_release_source_is_required():
+    """A source whose rows carry their own licence (a licence column in the converter evidence) and whose stages file runs the
+    release profile (--require-lineage) must list that column in REQUIRED_ATTRS: otherwise the release check passes a document
+    whose licence was never kept (audit of 17 Dec, R5: the three Nemotron Specialized packs)."""
+    import verify_shards as vs
+    pipeline = HERE.parents[2] / "02-data-b/pipeline"
+    conv = json.loads((pipeline / "pack_converters_v1.json").read_text(encoding="utf-8"))["packs"]
+    licence = {"license", "licenses", "license_type", "detected_licenses"}
+    checked = []
+    for pack, row in conv.items():
+        cols = {c.split(":")[0] for c in (row.get("evidence") or {}).get("columns", [])} & licence
+        stages = pipeline / "stages_packs" / f"stages_top1m_{pack}.json"
+        if not cols or not stages.is_file() or "--require-lineage" not in stages.read_text(encoding="utf-8"):
+            continue
+        need = set(vs.REQUIRED_ATTRS.get(row["args"].get("hub_id")) or ())
+        assert cols <= need, (pack, sorted(cols - need))
+        checked.append(pack)
+    assert checked                                                         # the rule is not empty: some packs carry a licence per row
+
+
 def test_v3_pa001_text_piece_locator_is_kept():
     import shard_writer as sw
     meta = json.dumps({"_part": "IndicCorpV2/hi.txt", "_piece": 3, "_line": 5, "_offset": 1234})
