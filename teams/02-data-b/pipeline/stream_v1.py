@@ -3179,11 +3179,14 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     reusable = set()  # parts whose done marker has the expected pins and this run's fingerprint, objects checked (once)
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), WorkerBeat(claims.worker, log=log) as beat, ThreadPoolExecutor(max_workers=1) as pool:
+        fence_tries = 0
         while True:
             try:
-                check_attempt_fence(store)       # Data B review: the fence is checked at the start and before each pass; a superseded worker gives its claims back and stops
+                check_attempt_fence(store)
+                fence_tries = 0       # Data B review: the fence is checked at the start and before each pass; a superseded worker gives its claims back and stops
             except FenceUnreadable as e:
-                log(f"fence not readable right now, retrying: {e}")
+                fence_tries += 1
+                log(f"fence not readable right now, retry {fence_tries} (the retries have no limit; the heartbeat keeps the claims): {e}")
                 time.sleep(min(30.0, max(0.1, getattr(claims, "ttl", 60) / 8)))
                 continue
             except AttemptFenced as e:
