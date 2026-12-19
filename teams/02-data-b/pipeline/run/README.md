@@ -19,3 +19,5 @@ locked requirements, the worker envelope and the stage allocation (`../../regist
 Planning: `../../registry/stage_allocation_10t.json` is the approved allocation and stays unchanged. `../../registry/stage_allocation_10t_flex_proposed.json` and `../../registry/allocation.py` hold the PROPOSED flexible profile (a 1T unassigned reserve, native learner passes as its meter, idempotent reserve transfers, sixteen separate counters). Compiling it launches nothing.
 
 Tests: `cd teams/02-data-b/pipeline/run && python -m pytest -q`.
+
+**Dispatch order.** `stream_v1.py` reads a pack's `dispatch.jsonl` only when the environment variable `DISPATCH_FILE` names it. The repository scripts do not set it: the node launcher exports `DISPATCH_FILE=<control folder>/<pack>/dispatch.jsonl` for each pack that has one. Without it the workers run in queue order and nothing reports that.
