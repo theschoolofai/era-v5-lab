@@ -252,15 +252,15 @@ def test_the_real_licence_table_allows_every_preference_set_rohan_admitted():
 def test_a_set_without_a_pinned_revision_is_refused(tmp_path):
     t = tmp_path / "t.md"
     t.write_text(TABLE, encoding="utf-8")
-    f = tmp_path / "rows.jsonl"
-    f.write_text(json.dumps({"chosen": [U("q"), A("a")], "rejected": [U("q"), A("b")]}) + "\n", encoding="utf-8")
-    cp.convert.REVISIONS.pop("Skywork/Skywork-Reward-Preference-80K-v0.2", None)
-    with pytest.raises(cp.convert.UnpinnedSourceError):
-        cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--dictionary-dir", str(tmp_path), "--encoder", str(tmp_path / "e"), "--max-len", "100",
-                 "--out", str(tmp_path / "o.jsonl"), "--licence-table", str(t)])
+    lock = tmp_path / "lock.json"
+    lock.write_text(json.dumps({"datasets": {"Skywork/Skywork-Reward-Preference-80K-v0.2": {"sha": "main"}}}))
+    with pytest.raises(SystemExit, match="40-hex"):
+        cp.main(["--set", "rl-skywork-reward-80k", "--hf-file", "10", "--source-lock", str(lock), "--dictionary-dir", str(tmp_path), "--encoder", str(tmp_path / "e"),
+                 "--expect-dictionary-sha", "a" * 64, "--expect-encoder-sha", "b" * 64, "--max-len", "100", "--out-dir", str(tmp_path / "o"), "--licence-table", str(t)])
 
 
 def test_cli_end_to_end_on_the_real_dictionary(tmp_path):
+    import hashlib
     d, enc = os.environ.get("V5_DICT_DIR"), os.environ.get("V5_ENCODER")
     if not d or not enc:
         pytest.skip("real encoder/dictionary not available (set V5_DICT_DIR and V5_ENCODER)")
@@ -268,10 +268,14 @@ def test_cli_end_to_end_on_the_real_dictionary(tmp_path):
     t.write_text(TABLE, encoding="utf-8")
     f = tmp_path / "rows.jsonl"
     f.write_text("\n".join(json.dumps(CASES[k][1]) for k in ("uf_one_turn", "uf_hindi", "uf_telugu")) + "\n", encoding="utf-8")
-    cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--revision", REV, "--dictionary-dir", d, "--encoder", enc, "--max-len", "512",
-             "--out", str(tmp_path / "o.jsonl"), "--licence-table", str(t), "--expect-dictionary-sha", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"])
-    man = json.loads((tmp_path / "o.jsonl.manifest.json").read_text())
-    recs = pr.read_records(tmp_path / "o.jsonl", expect_sha256=man["file_sha256"])
+    rc = tmp_path / "rows.receipt.json"
+    rc.write_text(json.dumps({"dataset": "Skywork/Skywork-Reward-Preference-80K-v0.2", "revision": REV,
+                              "files": [{"path": "rows.jsonl", "size": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}]}))
+    cp.main(["--set", "rl-skywork-reward-80k", "--input", str(f), "--acquisition-receipt", str(rc), "--dictionary-dir", d, "--encoder", enc, "--max-len", "512",
+             "--out-dir", str(tmp_path / "o"), "--licence-table", str(t), "--expect-dictionary-sha", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+             "--expect-encoder-sha", hashlib.sha256(Path(enc).read_bytes()).hexdigest()])
+    man = pr.read_manifest(tmp_path / "o")
+    recs = list(pr.iter_shard_records(tmp_path / "o"))
     assert man["pairs"] == 3 == len(recs) and man["codec"]["dictionary_sha256"].startswith("12940dda") and man["licence"]["decision"] == "allowed"
 
 
@@ -330,3 +334,16 @@ def test_local_jsonl_gz_is_read(tmp_path):
     rows = list(cp.read_rows_any(f))
     recs, man = cp.convert_pairs("rl-safety-hh-rlhf", rows, _stub(), effort="4k", max_len=512, revision=REV)
     assert len(recs) == 1 and man["pairs"] == 1
+
+
+def test_data_12_review_a_bad_source_row_is_skipped_and_counted_not_fatal(monkeypatch):
+    import convert_pref as cp
+    set_id = next(iter(cp.SET_ADAPTERS))
+    adapter = cp.SET_ADAPTERS[set_id][0]
+    for exc in (IndexError("list index out of range"), AttributeError("'str' object has no attribute 'get'"), ValueError("bad"), KeyError("k"), TypeError("t")):
+        def boom(row, cols, _e=exc):
+            raise _e
+        monkeypatch.setitem(cp.ADAPTER_FNS, adapter, boom)
+        st = cp.Stats()
+        out = list(cp.iter_converted(set_id, [{"x": 1}, {"x": 2}], type("C", (), {"markers": {"<|im_end|>": 1}})(), effort="low", max_len=100, revision="a" * 40, stats=st))
+        assert out == [] and st.scanned == 2 and sum(st.skipped.values()) == 2 and all(k.startswith("row shape:") for k in st.skipped)

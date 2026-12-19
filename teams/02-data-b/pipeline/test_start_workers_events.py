@@ -32,6 +32,8 @@ def repo(tmp_path):
     v = tmp_path / "teams/01-data-a/pipeline"
     v.mkdir(parents=True)
     (v / "verify_sample.py").write_text("import sys\nsys.exit(0)\n")
+    (tmp_path / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg").mkdir(parents=True)
+    (tmp_path / "teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json").write_text("{}")
     (tmp_path / "out").mkdir()
     (tmp_path / "out/sample.json").write_text("{}")
     (tmp_path / "out/stages.json").write_text(json.dumps({"stages": [{"cmd": ["echo", "<THREADS>"]}]}))
@@ -94,3 +96,14 @@ def test_control_dry_run_and_status_need_no_run_id(repo):
     r = run(repo, "start", "1", DRY="1")
     assert r.returncode == 0, r.stderr
     assert not (repo / "out/w/logs/expect_workers_n1.txt").exists()   # nothing really starts, so nothing is expected
+
+
+def test_a_log_dir_outside_work_root_still_starts_the_workers(repo):
+    """node_supervisor.py keeps the pid files in its --log-dir, which need not be below WORK_ROOT. The stages file is written to WORK_ROOT
+    before any worker folder is made, so the script must make WORK_ROOT itself (18 Dec rehearsal of #2309: exit 1, nothing started)."""
+    r = run(repo, "start", "2", RUN_ID="r", WORK_ROOT="out/fresh", LOG_DIR=str(repo / "logs-elsewhere"))
+    assert r.returncode == 0, r.stderr
+    assert (repo / "out/fresh/stages_n1.json").is_file()
+    assert sorted(f.name for f in (repo / "logs-elsewhere").glob("*.pid")) == ["n1-w1.pid", "n1-w2.pid"]
+    for wid in ("n1-w1", "n1-w2"):
+        assert seen(repo, wid) is not None

@@ -1136,6 +1136,41 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.sleeps, [])
 
 
+class HashInPath(unittest.TestCase):
+    """#2306: CommitPackFT has the folders data/c# and data/f#. A '#' in a source-list url is part of the path, but urllib cut the url there
+    and asked for data/c, a 404. The test server keys its files by the raw request path, so the file stored at /data/c%23/data.jsonl is
+    found only when the request sends the '#' as %23."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hub = Hub()
+        self.data = blob(50_000)
+        self.hub.add("/data/c%23/data.jsonl", self.data)
+        self.url = self.hub.base + "/data/c#/data.jsonl"
+
+    def tearDown(self):
+        self.hub.close()
+        shutil.rmtree(self.tmp)
+
+    def test_request_url_sends_a_hash_as_pct23_and_leaves_other_urls_alone(self):
+        self.assertEqual(sv.request_url("https://h/d/resolve/r/data/f#/data.jsonl"), "https://h/d/resolve/r/data/f%23/data.jsonl")
+        for u in ("https://h/d/resolve/r/data/go/data.jsonl", "https://h/d/resolve/r/data/c%23/data.jsonl"):
+            self.assertEqual(sv.request_url(u), u)
+
+    def test_a_file_whose_path_holds_a_hash_downloads(self):
+        dest = self.tmp / "raw" / "data.jsonl"
+        sv.fetch_resumable(self.url, dest, len(self.data), sleep=lambda s: None)
+        self.assertEqual(dest.read_bytes(), self.data)
+        plain = self.tmp / "plain.jsonl"
+        sv.fetch(self.url, plain)
+        self.assertEqual(plain.read_bytes(), self.data)
+
+    def test_a_byte_range_of_a_file_whose_path_holds_a_hash_reads(self):
+        with sv.RangeFile(self.url, len(self.data)) as f:
+            f.seek(1000)
+            self.assertEqual(f.read(500), self.data[1000:1500])
+
+
 class SubPartDownload(unittest.TestCase):
     """Rehearsal finding 8 (#1979): a sub-part read every 1 MiB block with its own Range request, about 1 MB/s on the Hub. Its row groups are now
     one span of the file, fetched with one resumable Range request; only the footer is read in small requests."""
@@ -1434,6 +1469,36 @@ class ClaimsTests:
         sv.Claims(self.store, "other", -5).acquire(parts[1]["part"])  # already expired
         c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         self.assertEqual((c["done"], c["claimed_elsewhere"]), (3, 0))
+
+    def test_data_b_review_a_fenced_worker_gives_its_claims_back_and_stops_without_publishing(self):
+        import os
+        from unittest import mock
+        parts, q = self.shard_parts()
+        env = {"ERA_FENCE_SLOT": "node-1", "ERA_ATTEMPT": "t1"}
+        with mock.patch.dict(os.environ, {"ERA_FLEET_MANAGED": "1"}, clear=False):     # a partial environment: slot and attempt missing
+            for k in ("ERA_FENCE_SLOT", "ERA_ATTEMPT"):
+                os.environ.pop(k, None)
+            with self.assertRaises(sv.WorkerFenced):
+                RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        self.assertFalse(any(self.store.exists(f"done/{p['part']}.json") for p in parts))
+        # a current worker is fenced after its first part: it stops, holds no claim, and publishes nothing more
+        self.store.put_json("_fleet/fence/node-1.json", {"attempt": "t1", "generation": 0})
+        store = self.store
+        first = parts[0]["part"]
+
+        def fetcher(url, dest):
+            sv.fetch(url, dest)
+            if Path(dest).parent.parent.name == first:      # the controller replaces this node while the first part downloads
+                store.put_json("_fleet/fence/node-1.json", {"attempt": "t1-r1", "generation": 1})
+        with mock.patch.dict(os.environ, env, clear=False):
+            with self.assertRaises(sv.WorkerFenced):
+                RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me", fetcher=fetcher)
+        self.assertFalse(self.store.exists(f"done/{first}.json"))
+        for p in parts:
+            if self.store.exists(f"claims/{p['part']}.json"):
+                self.assertNotEqual(self.store.get_json(f"claims/{p['part']}.json").get("status"), "claimed")
+        # an unreadable fence is a retry in the loop, never a stop (the commit still refuses)
+        self.assertTrue(issubclass(sv.FenceUnreadable, sv.AttemptFenced) and not issubclass(sv.WorkerFenced, sv.ClaimLost))
 
     def test_when_the_claim_is_lost_the_part_is_dropped_without_upload_or_done_marker(self):
         parts, q = self.shard_parts()
@@ -3428,3 +3493,57 @@ class PartTimes(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_footers_are_read_in_parallel_and_the_queue_is_the_same_as_a_serial_read(tmp_path, monkeypatch):
+    import csv as _csv
+    import threading
+    import time as _t
+    monkeypatch.delenv("FOOTER_PLAN_CACHE", raising=False)
+    rows = [{"pack_id": "pk", "path": f"d/f{i:03d}.parquet", "bytes": "300000000", "sha256": "", "url": f"https://huggingface.co/datasets/o/d/resolve/{'a' * 40}/d/f{i:03d}.parquet", "revision": "a" * 40, "hub_id": "o/d"} for i in range(40)]
+    lst = tmp_path / "source_list_v1_files.csv"
+    with open(lst, "w", newline="") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    live, peak, calls = [0], [0], []
+    lock = threading.Lock()
+
+    def footers(url, size):
+        with lock:
+            live[0] += 1
+            peak[0] = max(peak[0], live[0])
+            calls.append(url)
+        _t.sleep(0.02)
+        with lock:
+            live[0] -= 1
+        return [(100_000_000, 10)] * 3
+
+    monkeypatch.setattr(sv, "FOOTER_WORKERS", 8)
+    par = sv._pack_places(lst, ["pk"], 128 * 2**20, footers)
+    assert peak[0] > 1 and len(calls) == 40                          # parallel, and each footer read once
+    monkeypatch.setattr(sv, "FOOTER_WORKERS", 1)
+    ser = sv._pack_places(lst, ["pk"], 128 * 2**20, footers)
+    assert par == ser and len(par) == 120
+
+
+def test_a_rate_limited_footer_read_is_retried_with_fewer_readers_and_does_not_abort(tmp_path, monkeypatch):
+    import csv as _csv
+    monkeypatch.delenv("FOOTER_PLAN_CACHE", raising=False)
+    monkeypatch.setattr(sv.time, "sleep", lambda s: None)
+    rows = [{"pack_id": "pk", "path": f"d/f{i:03d}.parquet", "bytes": "300000000", "sha256": "", "url": f"https://huggingface.co/datasets/o/d/resolve/{'a' * 40}/d/f{i:03d}.parquet", "revision": "a" * 40, "hub_id": "o/d"} for i in range(30)]
+    lst = tmp_path / "source_list_v1_files.csv"
+    with open(lst, "w", newline="") as f:
+        w = _csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    failed_once = set()
+
+    def footers(url, size):
+        if url.endswith(("f003.parquet", "f017.parquet")) and url not in failed_once:
+            failed_once.add(url)
+            raise RuntimeError(f"{url}: could not read bytes 0-1 (429)")
+        return [(100_000_000, 10)] * 3
+    monkeypatch.setattr(sv, "FOOTER_WORKERS", 16)
+    got = sv._pack_places(lst, ["pk"], 128 * 2**20, footers)
+    assert len(got) == 90 and len(failed_once) == 2

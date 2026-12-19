@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--report", type=Path)
     args = ap.parse_args(argv)
+    import acquired; ACQUIRED = acquired.inputs([args.parquet])  # POST-011: the input must be a file of the acquisition receipt
     import pyarrow.parquet as pq  # noqa: PLC0415
 
     cols = ["problem", "answer", "source", "domain", "llama8b_solve_rate"]

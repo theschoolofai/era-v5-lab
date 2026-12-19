@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -257,9 +258,14 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("date check failed: " + "; ".join(date_problems))
 
     instance_id = f"{owner}__{name}-{args.pr}".lower()
-    env_dir = (args.out_dir or HERE) / instance_id
-    if env_dir.exists() and not args.force:
-        raise SystemExit(f"{env_dir} exists (use --force)")
+    final_dir = (args.out_dir or HERE) / instance_id
+    if final_dir.exists() and not args.force:
+        raise SystemExit(f"{final_dir} exists (use --force)")
+    # Everything is built in a staging folder next to the final one. It is moved into place only after the gold check has found a
+    # FAIL_TO_PASS test, so an unfinished spec (empty test sets) is never visible as an environment.
+    env_dir = final_dir.parent / ".staging" / instance_id
+    if env_dir.exists():
+        shutil.rmtree(env_dir)
 
     cache = CACHE / f"{owner}__{name}"
     if not cache.exists():
@@ -354,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         "timeout_s": 300,
         "FAIL_TO_PASS": [],
         "PASS_TO_PASS": [],
+        "state": "built",
         "quality_verdict": "unreviewed",  # set to keep / keep-flagged after a SWE-bench Verified style review
     }
     (env_dir / "env.json").write_text(json.dumps(env, indent=1) + "\n", encoding="utf-8")
@@ -362,9 +369,20 @@ def main(argv: list[str] | None = None) -> int:
     f2p, p2p, notes = flips(env_dir, env, gold)
     if not f2p:
         raise SystemExit(f"no FAIL_TO_PASS test (fail_after={notes['fail_after'][:5]})")
-    env.update(FAIL_TO_PASS=f2p, PASS_TO_PASS=p2p, build_notes=notes)
+    image_id = verify.ensure_image(env_dir, env)  # the tag `image` is mutable; this id is what the validated tests ran on
+    env.update(FAIL_TO_PASS=f2p, PASS_TO_PASS=p2p, build_notes=notes, image_id=image_id)
+    env["state"] = verify.env_state(env)  # validated here; approved only after a review sets quality_verdict
     (env_dir / "env.json").write_text(json.dumps(env, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps({"instance_id": instance_id, "f2p": len(f2p), "p2p": len(p2p),
+    if final_dir.exists():
+        old = final_dir.with_name(final_dir.name + ".old")
+        if old.exists():
+            shutil.rmtree(old)
+        os.replace(final_dir, old)
+        os.replace(env_dir, final_dir)
+        shutil.rmtree(old)
+    else:
+        os.replace(env_dir, final_dir)
+    print(json.dumps({"instance_id": instance_id, "state": env["state"], "image_id": image_id, "f2p": len(f2p), "p2p": len(p2p),
                       "flaky_dropped": len(notes["flaky_dropped"]), "fail_after": len(notes["fail_after"])}))
     return 0
 

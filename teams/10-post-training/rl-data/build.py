@@ -95,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="comma list of judges: codeforces (default, rating-filtered) or any of aizu, atcoder, "
                          "codechef, hackerearth")
     args = ap.parse_args(argv)
+    import acquired; ACQUIRED = acquired.inputs(list(args.parquet))  # POST-011: the input must be a file of the acquisition receipt
     judges = {JUDGES[j.strip()] for j in args.sources.split(",") if j.strip()}
     import pyarrow.parquet as pq  # noqa: PLC0415  (only needed for the CLI)
 

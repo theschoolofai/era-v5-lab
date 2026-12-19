@@ -137,6 +137,22 @@ class LocalStore:
         d = self._p(prefix)
         return sorted(p.name for p in d.iterdir() if p.is_file()) if d.is_dir() else []
 
+    def modified_map(self, prefix):
+        """{object name: modification time in epoch seconds} for the files directly under `prefix`: the STORE's own clock (a file's mtime here)."""
+        d = self._p(prefix)
+        return {p.name: p.stat().st_mtime for p in d.iterdir() if p.is_file()} if d.is_dir() else {}
+
+    def delete(self, key):
+        self._p(key).unlink(missing_ok=True)
+
+    def delete_if_etag(self, key, etag):
+        """Delete only the exact version that was read. True when deleted; False when the object changed or is gone (nothing is removed)."""
+        _, now = self.get_json_etag(key)
+        if now is None or now != etag:
+            return False
+        self._p(key).unlink(missing_ok=True)
+        return True
+
     def put_json(self, key, obj):
         p = self._p(key)
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -263,6 +279,34 @@ class S3Store:
             token = r.get("NextContinuationToken")
             if not token:
                 return sorted(out)
+
+    def modified_map(self, prefix):
+        """{object name: LastModified in epoch seconds} for the objects directly under `prefix`: S3's OWN clock, one clock for every writer, never a worker's."""
+        out, token = {}, None
+        while True:
+            kw = dict(Bucket=self.bucket, Prefix=self._k(prefix), Delimiter="/", **({"ContinuationToken": token} if token else {}))
+            r = self.s3.list_objects_v2(**kw)
+            for o in r.get("Contents", []):
+                out[o["Key"].rsplit("/", 1)[-1]] = o["LastModified"].timestamp()
+            token = r.get("NextContinuationToken")
+            if not token:
+                return out
+
+    def delete(self, key):
+        self.s3.delete_object(Bucket=self.bucket, Key=self._k(key))
+
+    def delete_if_etag(self, key, etag):
+        """Delete only the exact version that was read (S3 conditional delete, IfMatch). True when deleted; False when the condition failed. A client that cannot send the condition raises: a repair never falls back to an unconditional delete."""
+        meta = getattr(self.s3, "meta", None)
+        if meta is not None and "IfMatch" not in meta.service_model.operation_model("DeleteObject").input_shape.members:
+            raise RuntimeError("this boto3/botocore cannot send a conditional DeleteObject (IfMatch): upgrade it; an unconditional delete is never used for a repair")
+        try:
+            self.s3.delete_object(Bucket=self.bucket, Key=self._k(key), IfMatch=etag)
+            return True
+        except Exception as e:  # noqa: BLE001
+            if self._code(e) in ("PreconditionFailed", "412", "NoSuchKey", "404", "ConditionalRequestConflict", "409"):
+                return False
+            raise
 
     def put_json(self, key, obj):
         self.s3.put_object(Bucket=self.bucket, Key=self._k(key), Body=json.dumps(obj, sort_keys=True).encode("utf-8"))
@@ -531,6 +575,12 @@ def hf_auth_headers(url, env=None):
     return {}
 
 
+def request_url(url):
+    """url as a request sends it. A '#' in a source-list url is part of the file's path (CommitPackFT's data/c#/data.jsonl and
+    data/f#/data.jsonl, #2306): a fragment is never sent to a server, but urllib cuts the url at '#', so it goes out as %23."""
+    return url.replace("#", "%23")
+
+
 class _DropAuthOnOtherHost(urllib.request.HTTPRedirectHandler):
     """A redirect to another host (the signed CDN url of a Hub file) must not carry the Hub token."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -582,7 +632,7 @@ class RangeFile(io.RawIOBase):
     def _range(self, a, b):
         for attempt in range(6):
             try:
-                req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
+                req = urllib.request.Request(request_url(self.url), headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
                 with self.opener(req, timeout=self.timeout) as r:
                     data = r.read()
                 if len(data) == b - a + 1:
@@ -680,6 +730,7 @@ def extract_subpart(f, dest, **dl):
     backoff, sleep, opener, log) into <dest>.span, and the row groups are read from there. A footer larger than one block is fetched the same way first
     (<dest>.footer). Both files are deleted at the end. Reading every 1 MiB block with its own request cost about 0.75 s of waiting per block on the Hub,
     about 1 MB/s (rehearsal finding 8, #1979)."""
+    import pyarrow as pa
     import pyarrow.parquet as pq
     first, last = f["row_groups"]
     dest = Path(dest)
@@ -701,11 +752,20 @@ def extract_subpart(f, dest, **dl):
                 src.attach_span(span[0], span_path)
             writer = pq.ParquetWriter(tmp, pf.schema_arrow, compression="zstd")
             try:
+                # review a91c74fc FL-003: a row group is never decoded whole. It is read in record batches and written out in tables of at most PIECE_WRITE_BYTES, so the peak decoded
+                # size is the batch and the pending table, not the upstream's largest row group (which the writer of the source chose).
                 for i in range(first, last + 1):
-                    group = pf.read_row_group(i)
-                    rows += group.num_rows
-                    writer.write_table(group)
-                    del group
+                    pending, pending_bytes = [], 0
+                    for batch in pf.iter_batches(batch_size=PIECE_BATCH_ROWS, row_groups=[i]):
+                        rows += batch.num_rows
+                        pending.append(batch)
+                        pending_bytes += batch.nbytes
+                        if pending_bytes >= PIECE_WRITE_BYTES:
+                            writer.write_table(pa.Table.from_batches(pending))
+                            pending, pending_bytes = [], 0
+                    if pending:
+                        writer.write_table(pa.Table.from_batches(pending))
+                    del pending
             finally:
                 writer.close()
     finally:
@@ -717,6 +777,8 @@ def extract_subpart(f, dest, **dl):
     os.replace(tmp, dest)
 
 
+PIECE_BATCH_ROWS = 4096            # rows decoded at a time while a piece is cut from its row groups
+PIECE_WRITE_BYTES = 128 << 20      # decoded bytes written at once
 PIECE_EXTS = (".txt", ".jsonl")   # plain text files that are cut at line ends; .zst and .gz are not range-splittable (stream pieces, a later step)
 PIECE_RULE = "byte pieces of one text file: piece i owns the lines whose first byte lies in [i*max_bytes, (i+1)*max_bytes); it starts at the first line start at or after i*max_bytes"
 
@@ -758,24 +820,31 @@ def piece_bounds(f, size, index, max_bytes):
     return a, max(a, b)
 
 
-def extract_piece(f, dest):
+def extract_piece(f, dest, **dl):
     """Write the byte piece f['byte_range'] = [lo, hi) nominal of the source file f['url'] as a standalone file at dest (a temp file, then a rename), and piece.json next to it
-    (source path, piece index, the real byte range, source sha256). Only that range is read from the source (HTTP Range for an http(s) url)."""
+    (source path, piece index, the real byte range, source sha256). Only that range is read from the source. PT-P01: the two line-alignment probes use the block reader; the
+    piece BODY of an http(s) source is one resumable Range transfer (fetch_resumable with an offset, like a sub-part's row-group span), not one request per 1 MiB block.
+    A retry continues <dest>.tmp from the bytes it already holds, at the right source offset, so no byte is lost or read twice. `dl` are fetch_resumable's options."""
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     size, mx, idx = int(f["bytes"]), int(f["piece_max_bytes"]), int(f["piece_index"])
     tmp = dest.with_name(dest.name + ".tmp")
     with open_source(f["url"], size) as src:
         a, b = piece_bounds(src, size, idx, mx)
-        src.seek(a)
-        left = b - a
-        with open(tmp, "wb") as out:
-            while left > 0:
-                data = src.read(min(left, 8 << 20))
-                if not data:
-                    raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
-                out.write(data)
-                left -= len(data)
+        if isinstance(src, RangeFile):
+            fetch_resumable(src.url, tmp, b - a, offset=a, **dl)
+            if tmp.stat().st_size != b - a:
+                raise ValueError(f"{f['url']}: the piece holds {tmp.stat().st_size} bytes, bytes {a}-{b} are {b - a}")
+        else:
+            src.seek(a)
+            left = b - a
+            with open(tmp, "wb") as out:
+                while left > 0:
+                    data = src.read(min(left, 8 << 20))
+                    if not data:
+                        raise ValueError(f"{f['url']}: ended at byte {b - left} before byte {b}")
+                    out.write(data)
+                    left -= len(data)
     os.replace(tmp, dest)
     (dest.parent / "piece.json").write_text(json.dumps({"source_path": f.get("source_path", ""), "piece_index": idx, "piece_max_bytes": mx, "source_bytes": size,
                                                          "source_sha256": f.get("sha256", ""), "start": a, "end": b}, sort_keys=True) + "\n", encoding="utf-8")
@@ -994,6 +1063,45 @@ def canonical_lists(catalog):
     return sorted(catalog.glob("source_list_v1_files*.csv")) if catalog.is_dir() else [catalog]
 
 
+FOOTER_WORKERS = int(os.environ.get("FOOTER_WORKERS", "16"))
+
+
+def _prefetch_plans(lists, packs, split_bytes, footers, plans):
+    """Read the footers of every file that will need a sub-part plan, FOOTER_WORKERS at a time, and save the disk cache every 500 files, so a long listing is neither serial
+    (one network round trip after another: hours for a pack of thousands of files) nor lost when the process stops. The plan of a file is the same however it is read; the
+    sequential pass below then finds every plan in `plans`."""
+    if not split_bytes or FOOTER_WORKERS < 2:
+        return
+    todo = []
+    for f in lists:
+        with open(f, encoding="utf-8") as fh:
+            todo += [r for r in csv.DictReader(fh) if (not packs or r["pack_id"] in packs) and r["path"].endswith(".parquet") and int(r["bytes"]) > split_bytes]
+    done = [0]
+    lock = threading.Lock()
+
+    def one(r):
+        try:
+            _split_plan(r, split_bytes, footers, plans)
+        except (RuntimeError, OSError, urllib.error.URLError, http.client.HTTPException):
+            return r                      # a refused or rate-limited read: tried again below with fewer readers, never fatal here
+        with lock:
+            done[0] += 1
+            if done[0] % 500 == 0:
+                _flush_disk_plans()
+        return None
+    workers = FOOTER_WORKERS
+    for round_ in range(5):
+        if len(todo) < 1:
+            break
+        with ThreadPoolExecutor(max(1, min(workers, len(todo)))) as ex:
+            todo = [r for r in ex.map(one, todo) if r is not None]
+        _flush_disk_plans()
+        if todo:                          # the Hub limits request rates: wait, then use a quarter of the readers
+            print(f"footer prefetch: {len(todo)} files not read yet, retrying with {max(1, workers // 4)} readers", file=sys.stderr)
+            time.sleep(min(60, 15 * (round_ + 1)))
+            workers = max(1, workers // 4)
+
+
 def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, piece_bytes=0, lists=None):
     """(position in the pack, parts in the pack) of every part of every sibling source_list_v1_files*.csv, in file-name order
     and then row order: a pack that spans several lists (en-dclm over five) is numbered once, not from 0 in each list. With
@@ -1002,7 +1110,9 @@ def _pack_places(csv_path, packs=None, split_bytes=0, footers=None, plans=None, 
     footers = footers or parquet_row_groups
     plans = _plan_cache(footers) if plans is None else plans
     order, sizes = {}, {}
-    for f in (sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})):
+    all_lists = sorted(lists) if lists is not None else sorted({*Path(csv_path).parent.glob("source_list_v1_files*.csv"), Path(csv_path)})
+    _prefetch_plans(all_lists, packs, split_bytes, footers, plans)
+    for f in all_lists:
         with open(f, encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
                 pack, name = r["pack_id"], f"{r['pack_id']}--{r['path'].replace('/', '__')}"
@@ -1155,7 +1265,13 @@ def bind_allocation_namespace(store, manifest, adopt=False):
                                          "a changed splitter policy or catalog needs a NEW store (corpus generation), or the original policy")
 
 
-def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None):
+def _catalog_inputs(source_list):
+    """The report of the pack's source catalog (every list path with its sha256, rows and bytes, the row digest and totals), when the list is a combined one made by supply/catalog.py."""
+    rep = Path(str(source_list) + ".catalog.json")
+    return {"catalog": json.loads(rep.read_text(encoding="utf-8"))} if rep.is_file() else {}
+
+
+def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None, pilot_ledger=None, materialize=False):
     """PK-009/V2-PK-005/V2-PK-006: write the source list cut to the registry's pilot ceilings next to `out` (<out>.cut.csv),
     print one line per pack and return (the cut list, the sources list, the UNSEALED admission manifest, registry/admission.py); make-queue seals it
     over the compiled queue and writes <out>.admission.json (V3-PK-002). A pack that is not admitted (registry, caps file, file pins) is refused;
@@ -1171,9 +1287,17 @@ def apply_registry(source_list, registry_csv, packs, sources, out, caps_csv=None
     try:
         admission.build(registry_csv, caps_csv, rows, pilot_ledger_id="precheck")  # refuse before anything is reserved in the pilot ledger
         kept, report = limits.cut_rows(rows, registry_csv, pilot_ledger)
+        mat = None
+        if materialize:   # ROOT-001: a finite selection from the caps file; every pack in scope needs a bound
+            kept, mat = limits.materialize_rows(kept, caps_csv)
+            for p, v in report.items():
+                v["files"] = mat[p]["selected_files"]
+                v["bytes"] = mat[p]["selected_bytes"]
         import pilot_ledger as pl
         manifest = admission.build(registry_csv, caps_csv, kept, {p: v["ceiling"] for p, v in report.items()},
                                    pilot_ledger_id=pl.ledger_id(pilot_ledger) if pilot_ledger else None)
+        if mat is not None:
+            manifest["inputs"] = dict(manifest.get("inputs") or {}, materialization=mat)
     except (limits.PackRefused, admission.AdmissionRefused) as e:
         raise QueueRefused(str(e))
     for p, v in report.items():
@@ -1429,7 +1553,7 @@ USER_AGENT = "era-v5-data-b-stream"
 def fetch(url, dest):
     """Copy a local path, or download an http(s) url, to dest (one request, no resume: see fetch_resumable)."""
     if url.startswith(("http://", "https://")):
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
+        req = urllib.request.Request(request_url(url), headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
         with hf_urlopen(req, timeout=120) as r, open(dest, "wb") as f:
             shutil.copyfileobj(r, f, CHUNK)
     else:
@@ -1455,7 +1579,7 @@ def _http_attempt(url, dest, size, expected, timeout, opener, offset=0):
     elif size:
         headers["Range"] = f"bytes={size}-"
     try:
-        r = opener(urllib.request.Request(url, headers=headers), timeout=timeout)
+        r = opener(urllib.request.Request(request_url(url), headers=headers), timeout=timeout)
     except urllib.error.HTTPError as e:
         try:
             if e.code == 416 and size and not offset:
@@ -1568,7 +1692,7 @@ def download(part, folder, fetcher=fetch, **dl):
         dest = folder / f["name"]
         if f.get("piece_index") is not None:   # a byte piece of a text file: only its range is read; the file is complete or absent (extract_piece renames)
             if not dest.exists():
-                extract_piece(f, dest)
+                extract_piece(f, dest, **dl)
             continue
         if f.get("row_groups"):   # a sub-part: only its row groups are read from the source, and the file is complete or absent (extract_subpart renames)
             if not dest.exists():
@@ -1912,11 +2036,66 @@ def stage_limits(stage, input_bytes, limits=None):
     return deadline, float(stage.get("stall_s") or lim["stall_s"])
 
 
+_WARM = None
+_WARM_OFF = False
+
+
+def _spawn_warm(cmd, log_path, env):
+    """STAGE_WARM=1 (an optimisation, off by default): a plain `python [-I] script.py ...` stage is forked from a warm server that has numpy, pyarrow and tokenizers imported already
+    (stage_warm.py), in its own session and group. Returns a process-like object, or None: any other command, a server that will not start or a refused request uses the normal subprocess path."""
+    global _WARM, _WARM_OFF
+    if os.environ.get("STAGE_WARM") != "1" or _WARM_OFF:
+        return None
+    try:
+        if _WARM is None:
+            import stage_warm
+            _WARM = stage_warm.Warm(os.environ.get("TMPDIR") or "/tmp", extra_path=[str(HERE)]).start()
+        return _WARM.spawn(cmd, log_path, env, os.getcwd())
+    except Exception:   # noqa: BLE001
+        _WARM_OFF = True
+        return None
+
+
+_DISPATCH_CACHE = {}
+
+
+def dispatch_order(queue, queue_path, env=None):
+    """DISPATCH_FILE (a dolma_dispatch.py sidecar) with WORKER_SLOT and WORKER_COUNT: the worker takes the groups in the sidecar's order STARTING at group slot*G//count, so W workers begin in W
+    different places of a queue of thousands of small files instead of all claiming the same first part. The parts and their per-part claims, retries, shard ranges, samples and done markers are
+    unchanged; only the ORDER the worker tries them in changes. The sidecar is verified against the queue first (one hash and exact membership, once per file): a sidecar for another queue refuses the run.
+    Without DISPATCH_FILE the queue is returned as it is."""
+    env = os.environ if env is None else env
+    path = env.get("DISPATCH_FILE")
+    if not path:
+        return queue
+    key = (path, str(queue_path), os.path.getmtime(path), os.path.getmtime(queue_path))
+    if key not in _DISPATCH_CACHE:
+        sys.path.insert(0, str(HERE / "run"))
+        import dolma_dispatch
+        groups = [json.loads(l) for l in Path(path).read_text(encoding="utf-8").splitlines() if l.strip()]
+        only = {p["part"] for p in queue}
+        mine = [g for g in groups if g["children"] and g["children"][0] in only]
+        if not mine:
+            raise QueueRefused(f"DISPATCH_FILE {path} names no part of this queue")
+        problems = dolma_dispatch.verify(queue_path, groups) if len({p["part"] for p in queue}) == sum(len(g["children"]) for g in groups) else [f"the sidecar does not cover exactly this queue's parts"]
+        if problems:
+            raise QueueRefused("DISPATCH_FILE is not this queue's dispatch: " + "; ".join(problems[:3]))
+        _DISPATCH_CACHE[key] = groups
+    groups = _DISPATCH_CACHE[key]
+    slot, count = int(env.get("WORKER_SLOT", "0")), max(1, int(env.get("WORKER_COUNT", "1")))
+    start = (slot % count) * len(groups) // count
+    by_part = {p["part"]: p for p in queue}
+    order = [c for g in groups[start:] + groups[:start] for c in g["children"] if c in by_part]
+    ordered_ids = set(order)
+    rest = [p for p in queue if p["part"] not in ordered_ids]
+    return [by_part[c] for c in order] + rest
+
+
 def run_stage_process(cmd, log_path, out, env, deadline_s, stall_s, name="stage", poll=0.2, grace=STAGE_GRACE_S):
     """Run one stage command in its own process group, with a deadline and a no-progress watchdog. On a timeout the whole
     group (the stage and every descendant) is ended, SIGTERM then SIGKILL, and StageTimeout is raised. Returns the exit code."""
     with open(log_path, "w", encoding="utf-8") as log:
-        proc = subprocess.Popen(_launch_cmd(cmd), stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        proc = _spawn_warm(cmd, log_path, env) or subprocess.Popen(_launch_cmd(cmd), stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
         pgid = proc.pid
         # V6-LD-002: the new stage is owned from this line on. If the guardian cannot be created, the stage and its descendants are ended and reaped
         # BEFORE the error leaves this function; the log closes (the with block) and the live registry never holds a group nobody supervises.
@@ -2584,12 +2763,49 @@ class ClaimedElsewhere(Exception):
     """Another worker holds this part's claim."""
 
 
+def check_attempt_fence(store, env=None):
+    """ERA_FENCE_SLOT + ERA_ATTEMPT (+ ERA_FLEET_MANAGED=1): the store holds `_fleet/fence/<slot>.json` = {"attempt": <the current attempt token>, ...} written by the controller when it replaces or
+    fences a node. A worker whose own attempt is not the current one raises AttemptFenced BEFORE it commits a done marker.
+    FAIL CLOSED (Data A review): once ANY of the three variables is set the worker is managed. It then needs both the slot and the attempt, and a fence record that is present, an object, and names its
+    attempt as a non-empty string. A missing record, an empty or null one, a malformed one, an unreadable one and a partial environment all refuse. Only a worker with none of the three variables set
+    is an explicitly unmanaged run (no controller) and may publish without a fence."""
+    env = os.environ if env is None else env
+    slot, mine, managed = env.get("ERA_FENCE_SLOT"), env.get("ERA_ATTEMPT"), env.get("ERA_FLEET_MANAGED")
+    if not slot and not mine and not managed:
+        return None
+    if not slot or not mine:
+        raise AttemptFenced(f"a managed worker needs ERA_FENCE_SLOT and ERA_ATTEMPT (slot={slot!r}, attempt={'set' if mine else 'missing'}): not publishing")
+    try:
+        cur = store.get_json(f"_fleet/fence/{slot}.json")
+    except FileNotFoundError:
+        raise AttemptFenced(f"the fence record of slot {slot} is missing: a managed worker that cannot prove it is current does not publish")
+    except Exception as e:  # noqa: BLE001
+        raise FenceUnreadable(f"the fence of slot {slot} cannot be read ({type(e).__name__}): not publishing")
+    if not isinstance(cur, dict) or not isinstance(cur.get("attempt"), str) or not cur["attempt"]:
+        raise AttemptFenced(f"the fence record of slot {slot} is empty or malformed: not publishing")
+    if cur["attempt"] != mine:
+        raise AttemptFenced(f"slot {slot} is now attempt {cur.get('attempt')!r}, this worker is {mine!r}: not publishing")
+    return cur
+
+
 class ClaimLost(Exception):
     """This worker's claim ran out and another worker took the part: stop working on it."""
 
 
 class PartDone(Exception):
     """The part's done marker appeared while it was being claimed."""
+
+
+class AttemptFenced(ClaimLost):
+    """This worker belongs to an attempt (ERA_ATTEMPT) that the fleet controller has superseded: it must not publish a completion (review a5f5dc8f). A ClaimLost: the part is the current attempt's now."""
+
+
+class FenceUnreadable(AttemptFenced):
+    """The fence record could not be read right now (a store error). The commit still refuses; the worker's loop treats it as a retry, not as a stop."""
+
+
+class WorkerFenced(Exception):
+    """This worker's attempt is superseded (or its managed environment is incomplete): it released every claim and stops with a non-zero exit. A replacement worker can then take its parts."""
 
 
 class PartCommitted(ClaimLost):
@@ -2951,7 +3167,17 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), WorkerBeat(claims.worker, log=log) as beat, ThreadPoolExecutor(max_workers=1) as pool:
         while True:
-            queue = read_queue(queue_path)
+            try:
+                check_attempt_fence(store)       # Data B review: the fence is checked at the start and before each pass; a superseded worker gives its claims back and stops
+            except FenceUnreadable as e:
+                log(f"fence not readable right now, retrying: {e}")
+                time.sleep(min(30.0, max(0.1, getattr(claims, "ttl", 60) / 8)))
+                continue
+            except AttemptFenced as e:
+                for held in list(claims.held):
+                    _release(claims, held, log)
+                raise WorkerFenced(str(e)) from None
+            queue = dispatch_order(read_queue(queue_path), queue_path)
             try:
                 check_worker_class(queue, worker_class, spec, known)  # a line added while the run goes on, too
                 if admission is not None:
@@ -3083,8 +3309,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     store.put_json(f"state/{pid}.json", dict(state, status="uploaded", outputs=outputs, left_out=left, attempt_prefix=attempt,
                                                              fingerprint=fp, identity=comp, updated=now()))   # V7-PK-002: the publish-pending record
                     _renew(claims, pid, "uploaded")   # V6-PK-002: raw data and local outputs go only after the completion is PUBLISHED (below), not before
+                    seen = check_attempt_fence(store)   # an old generation never commits over the current one
                     won = store.put_json_if_absent(f"done/{pid}.json", {"part": pid, "outputs": outputs, "at": now(), "attempt": attempt,
-                                                                       "worker": claims.worker, "fingerprint": fp, "identity": comp, **pins})
+                                                                       "worker": claims.worker, "fingerprint": fp, "identity": comp, "attempt_token": os.environ.get("ERA_ATTEMPT"),
+                                                                       "fence_generation": (seen or {}).get("generation"), **pins})   # the generation this worker saw: audit only, the ORDER is judged by the store's own clock
                     shutil.rmtree(pwork, ignore_errors=True)   # published (or lost the race): the local copy is no longer needed
                     if not won:  # the one conditional publication: another attempt's completion is committed, ours stays unreferenced
                         raise PartCommitted(f"{pid}: another attempt committed its completion first; this attempt's objects "
@@ -3098,6 +3326,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     # were uploaded, sit under their own attempt prefix and nothing refers to them)
                     shutil.rmtree(pwork, ignore_errors=True)
                     log(f"stopped {pid}: {e}")
+                    if isinstance(e, AttemptFenced) and not isinstance(e, FenceUnreadable):   # a superseded attempt does not keep the claim (the heartbeat would renew it): give every claim back and stop
+                        for held in list(claims.held):
+                            _release(claims, held, log)
+                        raise WorkerFenced(str(e)) from None
                     _part_times(pid, "stopped", claims.worker, tries.get(pid, 0) + 1, t, log)
                 except Exception as e:
                     _part_times(pid, "failed", claims.worker, tries.get(pid, 0) + 1, t, log)
@@ -3345,6 +3577,8 @@ def main(argv=None):
                    "so a second queue build cannot take the same ceiling again (V2-PK-006)")
     q.add_argument("--allow-unadmitted", action="store_true", help="TEST AND SAMPLE ONLY: build a queue with no registry and no caps file, so with no admission "
                    "digest. A worker refuses such a queue unless it is also given --allow-unadmitted")
+    q.add_argument("--materialize", action="store_true", help="ROOT-001: select a finite, deterministic part of each pack from the caps file (fraction = min(1, cap_tokens_b / supply_tokens_b), files in list "
+                   "order, the crossing file kept whole) and record it in the sealed admission manifest. Production always uses it; without it every file of the pack is queued")
     q.add_argument("--allocation-catalog", help="the canonical catalog the shard ranges are numbered from (a folder of source_list_v1_files*.csv, or one file; default "
                    "teams/02-data-b/supply): a part keeps its range whatever the queue's folder, name or selection (V3-PK-003)")
     q.add_argument("--release-profile", action="store_true", help="the production profile: --allow-unadmitted is refused")
@@ -3402,6 +3636,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.cmd in ("make-queue", "run") and a.allow_unadmitted and a.release_profile:
         print("refused: --allow-unadmitted is refused under --release-profile (tests and samples only)", file=sys.stderr)
+        return 2
+    if a.cmd == "make-queue" and a.release_profile and a.source_list and not a.materialize:
+        print("refused: --release-profile needs --materialize (a queue of whole packs is not bounded by the caps)", file=sys.stderr)
         return 2
     if a.cmd == "check-queue":
         try:
@@ -3461,7 +3698,7 @@ def main(argv=None):
                     raise QueueRefused("make-queue --source-list needs --registry and --lanes (the caps file): no admission, no queue "
                                        "(V2-PK-005; --allow-unadmitted is for tests and samples only)")
             if a.registry:
-                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger)
+                src_list, src_sources, manifest = apply_registry(a.source_list, a.registry, a.pack, a.sources, a.out, a.lanes, a.pilot_ledger, a.materialize)
             elif a.sha256sums and not a.allow_unadmitted:
                 raise QueueRefused("make-queue --sha256sums has no registry to admit its shards: it needs --allow-unadmitted (samples only)")
             places = None
@@ -3476,7 +3713,7 @@ def main(argv=None):
                 import admission
                 manifest = admission.seal(manifest, parts, allocation_identity(places, manifest["packs"], a.split_bytes, a.piece_bytes),
                                           {"registry_sha256": admission.file_sha256(a.registry), "caps_sha256": admission.file_sha256(a.lanes),
-                                           "source_list_sha256": admission.file_sha256(a.source_list)})
+                                           "source_list_sha256": admission.file_sha256(a.source_list), **_catalog_inputs(a.source_list)})
                 for p in parts:
                     p["admission"] = manifest["digest"]
                 check_admission(parts, manifest)
@@ -3548,6 +3785,9 @@ def main(argv=None):
     except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)
         return 2
+    except WorkerFenced as e:   # a superseded attempt or an incomplete managed environment: every claim was given back, nothing was published
+        print(f"fenced: {e}", file=sys.stderr)
+        return 75
     held = ""
     if c.held:
         first = min(exp for _, exp in c.held.values())

@@ -85,3 +85,89 @@ def cut_rows(rows, registry_csv, pilot_ledger=None):
         report[r["pack_id"]]["files"] += 1
         report[r["pack_id"]]["bytes"] += int(r["bytes"])
     return kept, report
+
+
+# review c3c7b77c A4: packs whose files are grouped by directory (by capability, difficulty, record type or source shard) are cut by STRATA, not by list order: a byte-weighted quota per
+# directory, files inside a directory in a stable hash order. The seed is recorded in the sealed admission. Other packs keep list order (their lists carry no grouping by directory).
+STRATIFIED_PACKS = ("en-dclm", "en-finephrase", "code-ifm-code-reasoning", "en-dolma3-longmino-pool", "en-fineweb-edu", "en-nemotron-spec-v1-2")   # the last two: one folder per crawl / per subject, sorted by date or name, so list order keeps only the first folders (Data B review)
+STRATA_SEED = "era-v5-strata-1"
+
+
+def stratified_take(mine, limit):
+    """(files taken, strata report): quota_s = limit x bytes_s / total bytes; in each stratum files in sha256(seed:path) order until its quota is reached (the crossing file kept whole)."""
+    import hashlib
+    strata = {}
+    for r in mine:
+        strata.setdefault(r["path"].rsplit("/", 1)[0] if "/" in r["path"] else "", []).append(r)
+    total = sum(int(r["bytes"]) for r in mine)
+    if total <= 0:
+        raise PackRefused("a stratified pack whose files hold no bytes cannot be cut by strata")
+    take, rep = [], {}
+    for d in sorted(strata):
+        rs = sorted(strata[d], key=lambda r: hashlib.sha256(f"{STRATA_SEED}:{r['path']}".encode()).hexdigest())
+        sb = sum(int(r["bytes"]) for r in rs)
+        quota, got, n = limit * sb / total, 0, 0
+        for r in rs:
+            if got >= quota:
+                break
+            take.append(r)
+            got += int(r["bytes"])
+            n += 1
+        rep[d] = {"files": len(rs), "bytes": sb, "selected_files": n, "selected_bytes": got}
+    return take, rep
+
+
+def materialize_rows(rows, caps_csv, max_overshoot_fraction=0.25):
+    """ROOT-001: a finite, deterministic file selection per pack, from the caps file. The caps file states, per pack, its supply and its cap in the same planning unit
+    (billions of p1536 tokens). The fraction of the pack that may be materialized is min(1, cap_tokens_b / supply_tokens_b). Files are taken in list order until their
+    stored bytes reach that fraction of the pack's stored bytes; the file that crosses the limit is kept whole (the unit of selection is a file; overshoot is at most
+    its size, and it is recorded). A pack whose cap is positive but whose supply is missing or zero cannot be bounded and is refused. The sum of overshoots over all
+    packs may not pass `max_overshoot_fraction` of the sum of limits (an impossible minimum unit is refused, not admitted).
+    Returns (kept rows, report {pack: {...}}). The report goes into the sealed admission manifest."""
+    lanes = {r["pack_id"]: r for r in csv.DictReader(open(caps_csv, encoding="utf-8", newline=""))}
+    packs = list(dict.fromkeys(r["pack_id"] for r in rows))
+    kept, report = [], {}
+    tot_limit = tot_over = 0
+    for p in packs:
+        mine = [r for r in rows if r["pack_id"] == p]
+        lane = lanes.get(p)
+        if lane is None:
+            raise PackRefused(f"pack {p}: no row in the caps file {caps_csv}: its materialization cannot be bounded")
+        try:
+            cap, supply = float(lane["cap_tokens_b"]), float(lane.get("supply_tokens_b") or 0)
+        except (KeyError, ValueError):
+            raise PackRefused(f"pack {p}: cap_tokens_b or supply_tokens_b is not a number in the caps file") from None
+        import math
+        if not (math.isfinite(cap) and math.isfinite(supply)):
+            raise PackRefused(f"pack {p}: cap_tokens_b {cap} and supply_tokens_b {supply} must both be finite numbers (inf or nan would read the whole pack or nothing)")
+        if cap <= 0:
+            raise PackRefused(f"pack {p}: cap_tokens_b is {cap}: nothing may be materialized")
+        if supply <= 0:
+            raise PackRefused(f"pack {p}: cap_tokens_b {cap} but supply_tokens_b is missing or zero: the cap cannot be turned into a selection")
+        fraction = min(1.0, cap / supply)
+        total = sum(int(r["bytes"]) for r in mine)
+        limit = int(-(-total * fraction // 1)) if fraction < 1 else total
+        take, got, strata = [], 0, None
+        if fraction < 1 and p in STRATIFIED_PACKS:
+            take, strata = stratified_take(mine, limit)
+            got = sum(int(r["bytes"]) for r in take)
+        else:
+            for r in mine:
+                if fraction < 1 and got >= limit:
+                    break
+                take.append(r)
+                got += int(r["bytes"])
+        over = max(0, got - limit)
+        kept.extend(take)
+        report[p] = {"unit": "stored source bytes; the cap and supply are billions of p1536 tokens", "cap_tokens_b": cap, "supply_tokens_b": supply, "fraction": round(fraction, 9),
+                     "supply_files": len(mine), "supply_bytes": total, "limit_bytes": limit, "selected_files": len(take), "selected_bytes": got, "overshoot_bytes": over,
+                     "selection": "list order until the limit; the crossing file is kept whole" if strata is None else
+                     f"stratified by directory: byte-weighted quotas, stable hash order (seed {STRATA_SEED}); the crossing file of each stratum is kept whole"}
+        if strata is not None:
+            report[p]["strata"] = strata
+        tot_limit += limit if fraction < 1 else 0
+        tot_over += over
+    if tot_limit and tot_over > max_overshoot_fraction * tot_limit:
+        raise PackRefused(f"materialization overshoot {tot_over:,} bytes is over {max_overshoot_fraction:.0%} of the {tot_limit:,} bytes of limits: the files are too large for the caps (split them into pieces first)")
+    rows_kept = set(map(id, kept))
+    return [r for r in rows if id(r) in rows_kept], report

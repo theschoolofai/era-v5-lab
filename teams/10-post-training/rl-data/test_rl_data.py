@@ -76,7 +76,7 @@ def test_decide_keeps_only_tasks_with_mixed_outcomes():
 
 
 def test_run_filter_counts_passes_per_task_with_a_fake_model():
-    tasks = [{"id": "a", "statement": "A"}, {"id": "b", "statement": "B"}, {"id": "c", "statement": "C"}]
+    tasks = [{"id": i, "kind": "stdio", "statement": i.upper(), "tests": [{"input": "", "output": ""}]} for i in "abc"]
     rng = random.Random(0)
 
     def sample(prompt, seed):
@@ -91,7 +91,7 @@ def test_run_filter_counts_passes_per_task_with_a_fake_model():
 
 def test_the_prompt_ends_with_the_io_instruction():
     seen = []
-    pass_filter.run_filter([{"id": "a", "statement": "S"}], lambda p, s: seen.append(p) or "", k=1,
+    pass_filter.run_filter([{"id": "a", "kind": "stdio", "statement": "S", "tests": [{"input": "", "output": ""}]}], lambda p, s: seen.append(p) or "", k=1,
                            score=lambda t, c: {"reward": 0})
     assert seen[0].startswith("S") and "standard input" in seen[0] and "```python" in seen[0]
 
