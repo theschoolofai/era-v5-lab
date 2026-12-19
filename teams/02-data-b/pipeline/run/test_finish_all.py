@@ -1,0 +1,126 @@
+"""finish_all.sh fails closed: a missing queue, a local-only receipt, a skipped read-back and an unfinished pack are failures (FL-005, FL-006)."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
+import run_fixtures as fx  # noqa: E402
+import run_manifest as rm  # noqa: E402
+import stream_v1  # noqa: E402
+
+IDS = {"code_sha256": "1" * 64, "dictionary_sha256": "2" * 64, "dictionary_archive_sha256": "6" * 64, "encoder_sha256": "3" * 64, "byte_table_sha256": "4" * 64,
+       "cleaner_sha256": "5" * 64, "requirements_sha256": "7" * 64}
+
+
+def setup(tmp_path, packs=("pack-a",), finish_body='echo ok'):
+    e = fx.write_bundle(tmp_path / "control-east.tgz", {p: fx.sealed_pack(p) for p in packs})
+    w = fx.write_bundle(tmp_path / "control-west.tgz", {"pack-w": fx.sealed_pack("pack-w")})
+    caps = tmp_path / "caps.csv"
+    caps.write_text("pack_id,queued\n" + "".join(f"{p},yes\n" for p in (*packs, "pack-w")))
+    m = rm.compile_manifest("run-1", caps, {"east": e, "west": w}, IDS, "c" * 40)
+    mf = tmp_path / "m.json"
+    mf.write_text(json.dumps(m))
+    control = tmp_path / "control"
+    store = tmp_path / "bucket/corpus-v1/run-1/corpus/shared"
+    for p in packs:
+        (control / p).mkdir(parents=True)
+        q, a, s = fx.sealed_pack(p)
+        (control / p / "queue.jsonl").write_bytes(q)
+        (control / p / "verify_sample.json").write_bytes(s)
+        st = stream_v1.open_store(str(store))
+        for line in q.decode().splitlines():
+            pid = json.loads(line)["part"]
+            data = pid.encode() * 5
+            key = f"out/{pid}/w-1/shard.bin"
+            (store / key).parent.mkdir(parents=True, exist_ok=True)
+            (store / key).write_bytes(data)
+            import hashlib
+            st.put_json(f"done/{pid}.json", {"part": pid, "attempt": "w-1", "outputs": [{"key": key, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}]})
+    fin = tmp_path / "fake_finish_pack.sh"
+    fin.write_text("#!/bin/bash\nmkdir -p \"$OUTDIR/finish\"\n" + finish_body + "\n")
+    env = dict(os.environ, UNMANAGED_RUN="1", PY=sys.executable, MANIFEST=str(mf), MANIFEST_SHA256=rm.sha256_file(mf), REGION="east", S3_STORE=str(store), CONTROL=str(control), WORK=str(tmp_path / "work"),
+               RECEIPTS=str(tmp_path / "receipts"), FINISH_PACK_SCRIPT=str(fin), HERE=str(HERE))
+    return env, control
+
+
+def receipt(completion, status="complete"):
+    return f"echo '{json.dumps({'status': status, 'completion': completion, 'reason': 'fixture'})}' > \"$OUTDIR/finish/finish_receipt.json\""
+
+
+def run(env, **extra):
+    return subprocess.run(["bash", str(HERE / "finish_all.sh")], env=dict(env, **extra), capture_output=True, text=True, timeout=60)
+
+
+def test_a_missing_required_queue_fails_the_finish(tmp_path):
+    env, control = setup(tmp_path, finish_body=receipt("s3_verified"))
+    (control / "pack-a/queue.jsonl").unlink()
+    r = run(env)
+    assert r.returncode == 1 and "FINISH_FAILED pack-a: no queue" in r.stdout and "ok=0 failed=1" in r.stdout
+
+
+def test_a_queue_that_is_not_the_manifests_fails(tmp_path):
+    env, control = setup(tmp_path, finish_body=receipt("s3_verified"))
+    (control / "pack-a/queue.jsonl").write_text((control / "pack-a/queue.jsonl").read_text() + "\n{}\n")
+    r = run(env)
+    assert r.returncode == 1 and "not the manifest's queue" in r.stdout
+
+
+def test_a_remote_verified_pack_is_ok_and_the_result_file_binds_the_manifest(tmp_path):
+    env, _ = setup(tmp_path, finish_body=receipt("s3_verified"))
+    r = run(env)
+    assert r.returncode == 0 and "FINISH_OK pack-a (s3_verified)" in r.stdout, r.stdout + r.stderr
+    res = json.loads((tmp_path / "receipts/FINISH_RESULT_east_shared.json").read_text())
+    assert res["ok"] and res["packs"]["pack-a"]["completion"] == "s3_verified" and len(res["packs"]["pack-a"]["receipt_sha256"]) == 64
+    assert not (tmp_path / "work/pack-a").exists()      # a finished pack's scratch is removed
+
+
+def test_a_local_only_receipt_is_not_a_production_success(tmp_path):
+    env, _ = setup(tmp_path, finish_body=receipt("local_only"))
+    r = run(env)
+    assert r.returncode == 1 and "FINISH_FAILED pack-a" in r.stdout and (tmp_path / "work/pack-a").exists()   # failed: its copy is kept for the retry
+
+
+def test_no_s3_readback_is_refused_in_production_whatever_its_value(tmp_path):
+    env, _ = setup(tmp_path, finish_body=receipt("local_only"))
+    for v in ("0", "1", "false", ""):
+        r = run(env, NO_S3_READBACK=v)
+        assert r.returncode == 2 and "production never skips" in r.stderr, v
+
+
+def test_rehearsal_may_skip_the_readback_and_says_so(tmp_path):
+    env, _ = setup(tmp_path, finish_body=receipt("local_only"))
+    r = run(env, FINISH_PROFILE="rehearsal", NO_S3_READBACK="1")
+    assert r.returncode == 0 and "profile=rehearsal" in r.stdout
+    assert run(env, FINISH_PROFILE="rehearsal", NO_S3_READBACK="maybe").returncode == 2
+
+
+def test_too_little_scratch_fails_the_pack_before_any_transfer(tmp_path):
+    env, _ = setup(tmp_path, finish_body=receipt("s3_verified"))
+    import shutil
+    free = shutil.disk_usage(tmp_path).free
+    # an artificial margin so large that the plan cannot fit
+    wrapper = tmp_path / "ff.py"
+    wrapper.write_text(f"import sys; sys.argv[0]='x'; sys.path.insert(0, {str(HERE)!r}); import finish_fetch as ff; import functools; ff.plan = functools.partial(ff.plan, margin=1e12)\nraise SystemExit(ff.main(sys.argv[1:]))\n")
+    # run the real plan with a huge margin through the module's CLI
+    r = subprocess.run([sys.executable, str(HERE / "finish_fetch.py"), "plan", "--store", env["S3_STORE"], "--queue", str(Path(env["CONTROL"]) / "pack-a/queue.jsonl"), "--local", str(tmp_path / "w2"), "--margin", "1e15"],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "scratch" in r.stderr and not (tmp_path / "w2/out").exists()
+
+
+def test_review_5987996a_a_production_finish_needs_the_fleet_spec_or_an_explicit_unmanaged_declaration(tmp_path):
+    env, control = setup(tmp_path, finish_body=receipt("s3_verified"))
+    env = {k: v for k, v in env.items() if k != "UNMANAGED_RUN"}
+    r = run(env)
+    assert r.returncode == 2 and "FINISH_REFUSED" in r.stdout
+
+
+def test_team1_review_finish_pack_needs_the_workers_byte_table_pin_not_a_copy(tmp_path):
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if k != "BYTE_TABLE_SHA256"}
+    env.update(PY=sys.executable, PACK="p", STORE=str(tmp_path), QUEUE=str(tmp_path), SAMPLE=str(tmp_path), OUTDIR=str(tmp_path), DICT_DIR=str(tmp_path), ENCODER=str(tmp_path), BYTE_TABLE_DIR=str(tmp_path), SCRIPT_COMMIT="a" * 40)
+    r = subprocess.run(["bash", str(HERE / "finish_pack.sh")], env=env, capture_output=True, text=True, cwd=str(HERE.parents[3]))
+    assert r.returncode != 0 and "BYTE_TABLE_SHA256" in r.stderr

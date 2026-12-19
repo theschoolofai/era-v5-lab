@@ -1,0 +1,143 @@
+{
+ "datasets": {
+  "Agent-Ark/Toucan-1.5M": {
+   "sha": "0df3cf37f2abefb380370cfb02eabea2a35ae782"
+  },
+  "Anthropic/hh-rlhf": {
+   "sha": "09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa"
+  },
+  "CohereLabs/aya_collection": {
+   "sha": "09069079fad96ad9c7f8781be8c1d70471dfa768"
+  },
+  "CohereLabs/aya_dataset": {
+   "sha": "f9ea04583f02a8f86404ff6c58bf75fe637df8a2"
+  },
+  "Intel/orca_dpo_pairs": {
+   "sha": "624952e3f420ae18d88b31977ee2ea436c833abb"
+  },
+  "PersonalAILab/AFM-CodeAgent-SFT-Dataset": {
+   "sha": "9ef8d1f90e36fffbe2df15f979a08c00f1e72ab1"
+  },
+  "SWE-Gym/OpenHands-SFT-Trajectories": {
+   "sha": "4aaa5a4a4b5861f4799d2336908760c190ac3b17"
+  },
+  "SWE-bench/SWE-smith-trajectories": {
+   "sha": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4"
+  },
+  "Salesforce/xlam-function-calling-60k": {
+   "sha": "26d14ebfe18b1f7b524bd39b404b50af5dc97866"
+  },
+  "Skywork/Skywork-Reward-Preference-80K-v0.2": {
+   "sha": "9757870d81894c90216e92536bad48f41475d5d0"
+  },
+  "ai4bharat/indic-align": {
+   "sha": "032b6a9070e7f85f1a38e0506419f4590a20455a"
+  },
+  "argilla/distilabel-math-preference-dpo": {
+   "sha": "440a59870da94a4c252c8f0031e7412cd1dfe3f2"
+  },
+  "argilla/ultrafeedback-binarized-preferences-cleaned": {
+   "sha": "770076f077c4c5e298498fa32f804857f46d5134"
+  },
+  "berkeley-nest/Nectar": {
+   "sha": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06"
+  },
+  "bigcode/commitpackft": {
+   "sha": "fc56fe33c030c6daa414c2b112c932b8eed085e6"
+  },
+  "bigcode/self-oss-instruct-sc2-exec-filter-50k": {
+   "sha": "356bb069eee815daa6e23e9a282eeefe1490ad44"
+  },
+  "codeparrot/apps": {
+   "sha": "21e74ddf8de1a21436da12e3e653065c5213e9d1"
+  },
+  "databricks/databricks-dolly-15k": {
+   "sha": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a"
+  },
+  "internlm/SWE-Fixer-Train-110K": {
+   "sha": "9e3f1366be2c9a1a230d243b4008354436685501"
+  },
+  "ise-uiuc/Magicoder-OSS-Instruct-75K": {
+   "sha": "5f839b1f368a76b161028bb9edff055db34022b2"
+  },
+  "m-a-p/CodeFeedback-Filtered-Instruction": {
+   "sha": "a08c213a9748c66c15d0225814be80a2e77adf4a"
+  },
+  "microsoft/rStar-Coder": {
+   "sha": "3a7a0a0636ec96e3c1ec42ebe79ade467caa040d"
+  },
+  "nebius/SWE-rebench": {
+   "sha": "89cdfbab4ab1bd8f5a658bb212d1b63624f4f881"
+  },
+  "nebius/SWE-rebench-V2": {
+   "sha": "d7608f017a29ab256400ad4b73d5248d97204966"
+  },
+  "nebius/SWE-rebench-openhands-trajectories": {
+   "sha": "35455389ab51bf5e2306bfd436ef72d0f98bf882"
+  },
+  "nvidia/Aegis-AI-Content-Safety-Dataset-1.0": {
+   "sha": "bd96d862068e47630197de64eb91f8d1481ff3e0"
+  },
+  "nvidia/HelpSteer2": {
+   "sha": "990b2711a36180dd19d9c94b8627844866f8982a"
+  },
+  "nvidia/HelpSteer3": {
+   "sha": "f6d145777bcbde96137596340fab89793acd1031"
+  },
+  "nvidia/Nemotron-Agentic-v1": {
+   "sha": "ea36074628ef1a48692015d15980d3b9525d0b46"
+  },
+  "nvidia/Nemotron-Cascade-SFT-SWE": {
+   "sha": "b4ef73ff9bbcfc33d1ec7a48e53017f9ce7af7a3"
+  },
+  "nvidia/Nemotron-SFT-Agentic-v2": {
+   "sha": "7c804833427f633ccd53b582dbf02525fd680f78"
+  },
+  "nvidia/Nemotron-SFT-OpenCode-v1": {
+   "sha": "556d5237acff203f3e1a0be49428634c3606cda2"
+  },
+  "nvidia/Nemotron-SFT-SWE-v3": {
+   "sha": "baee4f13d369ce4d075ff32caca4c1f07df22c59"
+  },
+  "nvidia/Nemotron-Terminal-Corpus": {
+   "sha": "67a3e039a1b07079c04dcf9d0d03fc5798e24fd9"
+  },
+  "nvidia/OpenCodeInstruct": {
+   "sha": "8f3ba5bafe4d6e8db46082cf7ae6741bc370604d"
+  },
+  "nvidia/OpenCodeReasoning": {
+   "sha": "20a1ca19c0d050fe9057fc08339d6b370ec1c67a"
+  },
+  "nvidia/OpenCodeReasoning-2": {
+   "sha": "eadf535931451525f3e5621d0f960c240bc62fd9"
+  },
+  "nvidia/OpenMathReasoning": {
+   "sha": "d3d08664755704f422af97d43a7ff0ded4bd95df"
+  },
+  "nvidia/SWE-Hero-openhands-trajectories": {
+   "sha": "150bc119e52c647216fce285fd801f16b6fd745b"
+  },
+  "nvidia/SWE-Zero-openhands-trajectories": {
+   "sha": "7b3cd106d00f60918e722d33a1d74bc67072a7ea"
+  },
+  "nvidia/open-swe-traces": {
+   "sha": "ff9795fd83e47a856aacbbe8c3775ba5ec3100c8"
+  },
+  "open-r1/OpenR1-Math-220k": {
+   "sha": "e4e141ec9dea9f8326f4d347be56105859b2bd68"
+  },
+  "open-r1/codeforces-cots": {
+   "sha": "39ac85c150806230473c70ad72c31f6232fe3f41"
+  },
+  "open-thoughts/OpenThoughts-114k": {
+   "sha": "bd093c3994fd54d2390985b66988ddf282a55eb6"
+  },
+  "oss-codes/Coding-Conversational-Dataset-Indic": {
+   "sha": "dac4e05595269055bfd63c6e8b3fa9fe96f3449d"
+  },
+  "oss-codes/Computer-Science-Conversational-Dataset-Indic": {
+   "sha": "323f1cbd80d9dbb534cd279d08e9e8b0b49cc465"
+  }
+ },
+ "note": "SFT pins (ke2/sft_pins_all_16Dec.json) plus preference pins (pref_pins_15Dec.json), merged 18 Dec"
+}

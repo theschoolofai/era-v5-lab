@@ -9,7 +9,7 @@ import pytest
 TOOL = pathlib.Path(__file__).resolve().parents[1] / "transfer_tools.py"
 
 
-VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":""}'   # V10-LD-002
+VALID_REQUEST = '{"pack":"p0","source_list":null,"registry":null,"lanes":null,"max_parts":"","min_bytes":"","pick_smallest":"","piece_bytes":"","split_bytes":"","sources":null,"allocation_catalog":"","materialize":""}'   # V10-LD-002
 
 
 def run(*a):

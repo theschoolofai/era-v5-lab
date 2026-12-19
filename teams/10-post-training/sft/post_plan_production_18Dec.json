@@ -1,0 +1,336 @@
+{
+ "excluded": {
+  "rl-code-code-contests-noncf#heldout": "held-out RL evaluation rows: never in RL or SFT training",
+  "rl-code-code-contests-noncf-graded": "no immutable checkpoint named: grading is a later stage (needs a served model)",
+  "rl-code-topup-cf": "proposed top-up: not admitted",
+  "rl-math-hendrycks-math-train": "reserved: separate part, not in the RL pool until TSAI admits Hendrycks MATH for RL",
+  "sft-agentic-afm-webagent-sft-all": "no 40-hex pin for PersonalAILab/AFM-WebAgent-SFT-Dataset",
+  "sft-agentic-claude-code-fable": "no 40-hex pin for armand0e/claude-fable-5-claude-code",
+  "sft-agentic-claude-code-mimo": "no 40-hex pin for choucsan/mimo-claude-code-traces-1k",
+  "sft-agentic-glaive-function-calling-v2": "no 40-hex pin for glaiveai/glaive-function-calling-v2",
+  "sft-agentic-hermes-function-calling-v1": "no 40-hex pin for NousResearch/hermes-function-calling-v1",
+  "sft-agentic-smoltalk2-smolagents": "no 40-hex pin for HuggingFaceTB/smoltalk2",
+  "sft-agentic-toolace": "no 40-hex pin for Team-ACE/ToolACE",
+  "sft-agentic-toolmind": "no 40-hex pin for Nanbeige/ToolMind",
+  "sft-agentic-when2call": "no 40-hex pin for nvidia/When2Call",
+  "sft-bespoke-stratos-17k": "no 40-hex pin for bespokelabs/Bespoke-Stratos-17k",
+  "sft-chat-capybara": "no 40-hex pin for LDJnr/Capybara",
+  "sft-chat-dolci-think-sft-no-wildchat": "no 40-hex pin for allenai/Dolci-Think-SFT",
+  "sft-chat-flan-flan-zs": "no 40-hex pin for Open-Orca/FLAN",
+  "sft-chat-flan-niv2-zs": "no 40-hex pin for Open-Orca/FLAN",
+  "sft-chat-flan-t0-zs": "no 40-hex pin for Open-Orca/FLAN",
+  "sft-chat-llama-nemotron-chat": "no 40-hex pin for nvidia/Llama-Nemotron-Post-Training-Dataset",
+  "sft-chat-llama-nemotron-safety": "no 40-hex pin for nvidia/Llama-Nemotron-Post-Training-Dataset",
+  "sft-chat-magpie-llama33-pro-1m": "no 40-hex pin for Magpie-Align/Magpie-Llama-3.3-Pro-1M-v0.1",
+  "sft-chat-magpie-qwen25-pro-300k": "no 40-hex pin for Magpie-Align/Magpie-Qwen2.5-Pro-300K-Filtered",
+  "sft-chat-nemotron-chat-v4": "no 40-hex pin for nvidia/Nemotron-SFT-Instruction-Following-Chat-v4",
+  "sft-chat-nemotron-if-v1": "no 40-hex pin for nvidia/Nemotron-Instruction-Following-Chat-v1",
+  "sft-chat-nemotron-if-v2": "no 40-hex pin for nvidia/Nemotron-SFT-Instruction-Following-Chat-v2",
+  "sft-chat-nemotron-if-v3": "no 40-hex pin for nvidia/Nemotron-SFT-Instruction-Following-Chat-v3",
+  "sft-chat-nemotron-ptd-v1-code": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v1",
+  "sft-chat-nemotron-ptd-v1-math": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v1",
+  "sft-chat-nemotron-ptd-v1-stem": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v1",
+  "sft-chat-nemotron-ptd-v1-tool": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v1",
+  "sft-chat-nemotron-ptd-v2-chat": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-code": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-de": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-es": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-fr": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-it": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-ja": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-math": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-nemotron-ptd-v2-stem": "no 40-hex pin for nvidia/Nemotron-Post-Training-Dataset-v2",
+  "sft-chat-openhermes-2-5": "no 40-hex pin for teknium/OpenHermes-2.5",
+  "sft-chat-openorca": "no 40-hex pin for Open-Orca/OpenOrca",
+  "sft-chat-puffin-all": "no 40-hex pin for LDJnr/Puffin",
+  "sft-chat-smoltalk2-smoltalk": "no 40-hex pin for HuggingFaceTB/smoltalk2",
+  "sft-chat-the-tome": "no 40-hex pin for arcee-ai/The-Tome",
+  "sft-chat-tulu-3-sft-mixture": "no 40-hex pin for allenai/tulu-3-sft-mixture",
+  "sft-chat-wizardlm-evol-v2": "no 40-hex pin for WizardLMTeam/WizardLM_evol_instruct_V2_196k",
+  "sft-code-legoflow-swe": "no 40-hex pin for Lego-X/LegoFlow-SWE",
+  "sft-code-llama-nemotron-code": "no 40-hex pin for nvidia/Llama-Nemotron-Post-Training-Dataset",
+  "sft-code-nebius-swe-agent-trajectories": "no 40-hex pin for nebius/SWE-agent-trajectories",
+  "sft-code-nemotron-cp-v2-all": "no 40-hex pin for nvidia/Nemotron-SFT-Competitive-Programming-v2",
+  "sft-code-nemotron-cuda": "no 40-hex pin for nvidia/Nemotron-SFT-CUDA-v1",
+  "sft-code-swe-zero-12m": "no 40-hex pin for AlienKevin/SWE-ZERO-12M-trajectories",
+  "sft-code-ultrainteract-sft-all": "no 40-hex pin for openbmb/UltraInteract_sft",
+  "sft-indic-aya-tamil-complete": "no 40-hex pin for Cognitive-Lab/Aya_Tamil",
+  "sft-indic-gsm8k-tamil-all": "no 40-hex pin for Vishal0407/GSM8K_TAMIL",
+  "sft-indic-math-aryabhatta-orca-hi-all": "no 40-hex pin for GenVRadmin/Aryabhatta-Orca-Maths-Hindi",
+  "sft-indic-math-orca-math-hi-all": "no 40-hex pin for BhabhaAI/orca-math-word-problems-200k-hindi-filtered",
+  "sft-indic-samvaad-hi-all": "no 40-hex pin for sarvamai/samvaad-hi-v1",
+  "sft-indic-tamil-open-instruct-all": "no 40-hex pin for Hemanth-thunder/tamil-open-instruct-v1",
+  "sft-indic-telugu-multitask-77k-all": "no 40-hex pin for narendarcodes/Telugu-MultiTask-Instruct-77K",
+  "sft-longctx-nemotron-long-context-transduction": "no 40-hex pin for nvidia/Nemotron-SFT-Long-Context-Transduction-v1",
+  "sft-longctx-smoltalk2-longalign": "no 40-hex pin for HuggingFaceTB/smoltalk2",
+  "sft-math-big-math-verified": "no 40-hex pin for SynthLabsAI/Big-Math-RL-Verified",
+  "sft-math-deepmath-103k-all": "no 40-hex pin for zwhe99/DeepMath-103K",
+  "sft-math-hendrycks-math-train": "no 40-hex pin for EleutherAI/hendrycks_math",
+  "sft-math-llama-nemotron-math": "no 40-hex pin for nvidia/Llama-Nemotron-Post-Training-Dataset",
+  "sft-math-nemotron-math-v2": "no 40-hex pin for nvidia/Nemotron-Math-v2",
+  "sft-math-nemotron-proofs": "no 40-hex pin for nvidia/Nemotron-Math-Proofs-v1",
+  "sft-math-nemotron-proofs-v3-sft": "no 40-hex pin for nvidia/Nemotron-Math-Proofs-v3-SFT",
+  "sft-math-nemotron-sft-math-v4": "no 40-hex pin for nvidia/Nemotron-SFT-Math-v4",
+  "sft-math-numinamath-1-5-all": "no 40-hex pin for project-numina/NuminaMath-1.5",
+  "sft-math-numinamath-cot-all": "no 40-hex pin for project-numina/NuminaMath-CoT",
+  "sft-math-numinamath-tir-all": "no 40-hex pin for AI-MO/NuminaMath-TIR",
+  "sft-math-openmathinstruct-2-all": "no 40-hex pin for nvidia/OpenMathInstruct-2",
+  "sft-math-openr1-math-raw": "no 40-hex pin for open-r1/OpenR1-Math-Raw",
+  "sft-math-s1k-1-1-all": "no 40-hex pin for simplescaling/s1K-1.1",
+  "sft-oasst2": "no 40-hex pin for OpenAssistant/oasst2",
+  "sft-reasoning-generalthought-430k-all": "no 40-hex pin for GeneralReasoning/GeneralThought-430K",
+  "sft-reasoning-glaive-reasoning-v1": "no 40-hex pin for glaiveai/reasoning-v1-20m",
+  "sft-reasoning-mixture-of-thoughts-all": "no 40-hex pin for open-r1/Mixture-of-Thoughts",
+  "sft-reasoning-openthoughts2-1m-all": "no 40-hex pin for open-thoughts/OpenThoughts2-1M",
+  "sft-reasoning-sky-t1-all": "no 40-hex pin for NovaSky-AI/Sky-T1_data_17k",
+  "sft-reasoning-synthetic-1": "no 40-hex pin for PrimeIntellect/SYNTHETIC-1",
+  "sft-reasoning-synthetic-2-sft-verified": "no 40-hex pin for PrimeIntellect/SYNTHETIC-2-SFT-verified",
+  "sft-safety-nemotron-sft-v2-all": "no 40-hex pin for nvidia/Nemotron-SFT-Safety-v2",
+  "sft-safety-wildguardmix-train": "no 40-hex pin for allenai/wildguardmix",
+  "sft-safety-wildjailbreak-train": "no 40-hex pin for allenai/wildjailbreak",
+  "sft-science-glm51-phd": "no 40-hex pin for Jackrong/GLM-5.1-Reasoning-1M-Cleaned",
+  "sft-science-llama-nemotron-science": "no 40-hex pin for nvidia/Llama-Nemotron-Post-Training-Dataset",
+  "sft-science-nemotron-science": "no 40-hex pin for nvidia/Nemotron-Science-v1",
+  "sft-science-nemotron-science-v2": "no 40-hex pin for nvidia/Nemotron-SFT-Science-v2",
+  "sft-stem-code-openthoughts3": "no 40-hex pin for open-thoughts/OpenThoughts3-1.2M",
+  "sft-tool-apigen-function-calling-all": "no 40-hex pin for argilla/apigen-function-calling",
+  "sft-tool-hermes-reasoning-tool-use-all": "no 40-hex pin for interstellarninja/hermes_reasoning_tool_use",
+  "swe-envs": "no planned environment id list given"
+ },
+ "frozen_at": 1797000000.0,
+ "limits": {
+  "budget_gb": 30,
+  "global_budget_gb": 800,
+  "max_hub_gb": 60,
+  "roll_mb": 400,
+  "threads": 4
+ },
+ "production_blockers": [
+  "rl-distilabel-math-dpo: needs an approved threshold or immutable roots",
+  "rl-intel-orca-dpo: needs an approved threshold or immutable roots",
+  "rl-nectar-rm: needs an approved threshold or immutable roots",
+  "rl-nvidia-helpsteer2: needs an approved threshold or immutable roots",
+  "rl-nvidia-helpsteer3: needs an approved threshold or immutable roots",
+  "rl-safety-hh-rlhf: needs an approved threshold or immutable roots",
+  "rl-skywork-reward-80k: needs an approved threshold or immutable roots",
+  "rl-ultrafeedback-clean: needs an approved threshold or immutable roots",
+  "rl-code-code-contests-noncf: needs an approved threshold or immutable roots"
+ ],
+ "production_ready": false,
+ "revisions_sha256": "9bdbb766d410a6461db11798c9a84de70b4a051f26f50c6b4777c3e112394488",
+ "run_id": "era-v5-10t-run2",
+ "schema": "era-post-plan/1",
+ "sets": [
+  {
+   "id": "sft-agentic-nemotron-agentic-v1",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-nemotron-sft-agentic-v2-tool-calling",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-swe-smith-trajectories",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-toucan",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-afm-codeagent",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-codefeedback",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-codeforces-cots",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-commitpackft",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-magicoder-oss",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-cascade-swe",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-opencode",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-swe-v3",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-terminal",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-open-swe-traces",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-opencodeinstruct",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-opencodereasoning",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-opencodereasoning-2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-self-oss-instruct",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-fixer",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-gym-trajectories",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-hero-openhands",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-rebench-openhands",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-zero-openhands",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-dolly-15k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-aya-collection",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-aya-dataset",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-code-oss-codes-coding",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-code-oss-codes-cs",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-indic-align-dolly-t",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-indic-align-oasst-t",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-openr1-math",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-openthoughts-114k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-rl-code-rstar-coder",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-rl-math-openmathreasoning",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-salesforce-xlam-60k",
+   "stage": "sft"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-distilabel-math-dpo",
+   "output": "pref/rl-distilabel-math-dpo.manifest.json",
+   "revision": "440a59870da94a4c252c8f0031e7412cd1dfe3f2",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-intel-orca-dpo",
+   "output": "pref/rl-intel-orca-dpo.manifest.json",
+   "revision": "624952e3f420ae18d88b31977ee2ea436c833abb",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-nectar-rm",
+   "output": "pref/rl-nectar-rm.manifest.json",
+   "revision": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-nvidia-helpsteer2",
+   "output": "pref/rl-nvidia-helpsteer2.manifest.json",
+   "revision": "990b2711a36180dd19d9c94b8627844866f8982a",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-nvidia-helpsteer3",
+   "output": "pref/rl-nvidia-helpsteer3.manifest.json",
+   "revision": "f6d145777bcbde96137596340fab89793acd1031",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-safety-hh-rlhf",
+   "output": "pref/rl-safety-hh-rlhf.manifest.json",
+   "revision": "09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-skywork-reward-80k",
+   "output": "pref/rl-skywork-reward-80k.manifest.json",
+   "revision": "9757870d81894c90216e92536bad48f41475d5d0",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-ultrafeedback-clean",
+   "output": "pref/rl-ultrafeedback-clean.manifest.json",
+   "revision": "770076f077c4c5e298498fa32f804857f46d5134",
+   "stage": "preference"
+  },
+  {
+   "artifact": "tasks",
+   "expected": 3251,
+   "id": "rl-code-code-contests-noncf",
+   "output": "rl/rl-code-code-contests-noncf.tasks.jsonl",
+   "stage": "rl"
+  }
+ ]
+}

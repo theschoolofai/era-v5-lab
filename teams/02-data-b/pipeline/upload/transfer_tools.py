@@ -141,7 +141,7 @@ def terminal_state(root):
         sys.exit(f"records: STATE is {text.strip()[:60]!r}, not the successful terminal record 'done <epoch> 0'; a failed or active run is not handed off")
 
 
-REQUEST_KEYS = ("pack", "source_list", "registry", "lanes", "max_parts", "min_bytes", "pick_smallest", "piece_bytes", "split_bytes", "sources", "allocation_catalog")
+REQUEST_KEYS = ("pack", "source_list", "registry", "lanes", "max_parts", "min_bytes", "pick_smallest", "piece_bytes", "split_bytes", "sources", "allocation_catalog", "materialize")
 REQUEST_MAX_BYTES = 64 * 1024
 _SHA_KEYS = ("source_list", "registry", "lanes", "sources")
 
