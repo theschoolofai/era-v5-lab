@@ -27,6 +27,10 @@ for pack in $PACKS; do
   q=$CONTROL/$pack/queue.jsonl
   [ -s "$q" ] || { fail "no queue in the control bundle"; continue; }
   $PY -I "$HERE/run_manifest.py" queue-ok --manifest "$MANIFEST" --pack "$pack" --queue "$q" --sample "$CONTROL/$pack/verify_sample.json" || { fail "the queue is not the manifest's queue (or the verify sample is not its sample)"; continue; }
+  # a retry never redoes an accepted pack: its ACCEPTED.json must still pass check_accepted against THIS manifest (and its finish receipt must still be there)
+  if prev=$($PY -I "$HERE/finish_fetch.py" check-accepted --manifest "$MANIFEST" --pack "$pack" --file "$RECEIPTS/$pack/ACCEPTED.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) 2>/dev/null); then
+    printf '%s\tOK\t%s\n' "$pack" "$prev" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack (already accepted: $(echo "$prev" | cut -f1))"; continue
+  fi
   L=$WORK/$pack; mkdir -p "$L"
   $PY -I "$HERE/finish_fetch.py" plan --store "$S3_STORE" --queue "$q" --local "$L" --region "$REGION" --class "$CLASS" ${FLEET_SPEC:+--fleet-spec "$FLEET_SPEC"} > "$RECEIPTS/$pack.plan.json" 2> "$RECEIPTS/$pack.log" || { fail "plan refused: $(tail -1 "$RECEIPTS/$pack.log")"; continue; }
   $PY -I "$HERE/finish_fetch.py" fetch --store "$S3_STORE" --local "$L" >> "$RECEIPTS/$pack.log" 2>&1 || { fail "fetch failed (the verified objects are kept for the retry)"; continue; }

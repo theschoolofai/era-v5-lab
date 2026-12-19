@@ -1136,6 +1136,41 @@ class Resume(unittest.TestCase):
         self.assertEqual(self.sleeps, [])
 
 
+class HashInPath(unittest.TestCase):
+    """#2306: CommitPackFT has the folders data/c# and data/f#. A '#' in a source-list url is part of the path, but urllib cut the url there
+    and asked for data/c, a 404. The test server keys its files by the raw request path, so the file stored at /data/c%23/data.jsonl is
+    found only when the request sends the '#' as %23."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.hub = Hub()
+        self.data = blob(50_000)
+        self.hub.add("/data/c%23/data.jsonl", self.data)
+        self.url = self.hub.base + "/data/c#/data.jsonl"
+
+    def tearDown(self):
+        self.hub.close()
+        shutil.rmtree(self.tmp)
+
+    def test_request_url_sends_a_hash_as_pct23_and_leaves_other_urls_alone(self):
+        self.assertEqual(sv.request_url("https://h/d/resolve/r/data/f#/data.jsonl"), "https://h/d/resolve/r/data/f%23/data.jsonl")
+        for u in ("https://h/d/resolve/r/data/go/data.jsonl", "https://h/d/resolve/r/data/c%23/data.jsonl"):
+            self.assertEqual(sv.request_url(u), u)
+
+    def test_a_file_whose_path_holds_a_hash_downloads(self):
+        dest = self.tmp / "raw" / "data.jsonl"
+        sv.fetch_resumable(self.url, dest, len(self.data), sleep=lambda s: None)
+        self.assertEqual(dest.read_bytes(), self.data)
+        plain = self.tmp / "plain.jsonl"
+        sv.fetch(self.url, plain)
+        self.assertEqual(plain.read_bytes(), self.data)
+
+    def test_a_byte_range_of_a_file_whose_path_holds_a_hash_reads(self):
+        with sv.RangeFile(self.url, len(self.data)) as f:
+            f.seek(1000)
+            self.assertEqual(f.read(500), self.data[1000:1500])
+
+
 class SubPartDownload(unittest.TestCase):
     """Rehearsal finding 8 (#1979): a sub-part read every 1 MiB block with its own Range request, about 1 MB/s on the Hub. Its row groups are now
     one span of the file, fetched with one resumable Range request; only the footer is read in small requests."""
@@ -1434,6 +1469,36 @@ class ClaimsTests:
         sv.Claims(self.store, "other", -5).acquire(parts[1]["part"])  # already expired
         c = RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
         self.assertEqual((c["done"], c["claimed_elsewhere"]), (3, 0))
+
+    def test_data_b_review_a_fenced_worker_gives_its_claims_back_and_stops_without_publishing(self):
+        import os
+        from unittest import mock
+        parts, q = self.shard_parts()
+        env = {"ERA_FENCE_SLOT": "node-1", "ERA_ATTEMPT": "t1"}
+        with mock.patch.dict(os.environ, {"ERA_FLEET_MANAGED": "1"}, clear=False):     # a partial environment: slot and attempt missing
+            for k in ("ERA_FENCE_SLOT", "ERA_ATTEMPT"):
+                os.environ.pop(k, None)
+            with self.assertRaises(sv.WorkerFenced):
+                RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me")
+        self.assertFalse(any(self.store.exists(f"done/{p['part']}.json") for p in parts))
+        # a current worker is fenced after its first part: it stops, holds no claim, and publishes nothing more
+        self.store.put_json("_fleet/fence/node-1.json", {"attempt": "t1", "generation": 0})
+        store = self.store
+        first = parts[0]["part"]
+
+        def fetcher(url, dest):
+            sv.fetch(url, dest)
+            if Path(dest).parent.parent.name == first:      # the controller replaces this node while the first part downloads
+                store.put_json("_fleet/fence/node-1.json", {"attempt": "t1-r1", "generation": 1})
+        with mock.patch.dict(os.environ, env, clear=False):
+            with self.assertRaises(sv.WorkerFenced):
+                RUN(q, self.store, CHECK, self.tmp / "work", idle_shutdown=0, poll=0, log=lambda m: None, worker_id="me", fetcher=fetcher)
+        self.assertFalse(self.store.exists(f"done/{first}.json"))
+        for p in parts:
+            if self.store.exists(f"claims/{p['part']}.json"):
+                self.assertNotEqual(self.store.get_json(f"claims/{p['part']}.json").get("status"), "claimed")
+        # an unreadable fence is a retry in the loop, never a stop (the commit still refuses)
+        self.assertTrue(issubclass(sv.FenceUnreadable, sv.AttemptFenced) and not issubclass(sv.WorkerFenced, sv.ClaimLost))
 
     def test_when_the_claim_is_lost_the_part_is_dropped_without_upload_or_done_marker(self):
         parts, q = self.shard_parts()

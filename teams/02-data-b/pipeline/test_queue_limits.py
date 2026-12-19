@@ -382,3 +382,18 @@ class WrongSourceList(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_data_b_review_an_infinite_or_nan_cap_or_supply_is_refused_and_zero_byte_strata_are_refused(tmp_path):
+    import pytest
+    import csv
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from registry import limits
+    rows = [{"pack_id": "p", "path": "d/a", "bytes": "100", "stage": "s", "learner": "l", "event": "e"}]
+    for cap, supply in (("inf", "100"), ("nan", "100"), ("10", "inf"), ("10", "nan")):
+        f = tmp_path / f"caps_{cap}_{supply}.csv"
+        f.write_text(f"pack_id,cap_tokens_b,supply_tokens_b\np,{cap},{supply}\n")
+        with pytest.raises(limits.PackRefused, match="finite"):
+            limits.materialize_rows(rows, f)
+    with pytest.raises(limits.PackRefused, match="no bytes"):
+        limits.stratified_take([{"path": "d/a", "bytes": "0"}], 5)

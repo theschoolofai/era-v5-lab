@@ -10,7 +10,9 @@ mkdir -p out/control; Q=$(mktemp); trap 'rm -f "$Q"' EXIT
 "$PY" -I -c "
 import csv, sys
 for r in csv.DictReader(open(sys.argv[1])):
-    if r['queued'] == 'yes': print(r['pack_id'])" "$CAPS" > "$Q" || { echo "QUEUES_INCOMPLETE: the caps file cannot be read"; exit 1; }
+    if r['queued'] == 'yes':
+        if not (r['pack_id'] or '').strip(): sys.exit('a queued row has no pack_id')
+        print(r['pack_id'].strip())" "$CAPS" > "$Q" || { echo "QUEUES_INCOMPLETE: the caps file cannot be read"; exit 1; }
 [ -s "$Q" ] || { echo "QUEUES_INCOMPLETE: the caps file queues no pack"; exit 1; }
 rm -f out/control.tgz out/control/RESULT.txt
 while read -r p; do rm -rf "out/control/$p"; done < "$Q"   # Data A review: an old valid bundle never stands in for this request; every queued pack is rebuilt from nothing

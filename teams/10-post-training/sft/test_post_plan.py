@@ -16,12 +16,14 @@ LIM = {"budget_gb": 30, "global_budget_gb": 800, "max_hub_gb": 60, "threads": 4,
 SET = "sft-code-commitpackft"
 
 
-def write(tmp_path, sets, limits=LIM, excluded=None, pins=None):
+def write(tmp_path, sets, limits=LIM, excluded=None, pins=None, freeze=True):
+    import hashlib
     plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps({"schema": "era-post-plan/1", "run_id": "r1", "limits": limits, "sets": sets, "excluded": excluded or {}, "frozen_at": 1.0, "production_ready": True, "production_blockers": []}))
     repo = convert.licence_row(SET)["source"]
     rev = tmp_path / "rev.json"
     rev.write_text(json.dumps({"datasets": pins if pins is not None else {repo: {"sha": "a" * 40}}}))
+    frozen = {"revisions_sha256": hashlib.sha256(rev.read_bytes()).hexdigest()} if freeze else {}
+    plan.write_text(json.dumps({"schema": "era-post-plan/1", "run_id": "r1", "limits": limits, "sets": sets, "excluded": excluded or {}, "frozen_at": 1.0, "production_ready": True, "production_blockers": [], **frozen}))
     return plan, rev
 
 
@@ -408,3 +410,15 @@ def test_data_a_review_swe_needs_the_exact_planned_id_set_not_just_the_count(tmp
     assert status[0] == "INVALID" and "planned id set" in status[1]
     (out / "j.jsonl").write_text('{"id": "env-a", "status": "approved"}\n')
     assert pp.reconcile(plan, out, evidence={})["swe-1"][0] == "COMPLETE"
+
+
+def test_data_12_review_a_plan_without_the_revisions_freeze_is_refused_and_only_checks_something(tmp_path, capsys):
+    plan, rev = write(tmp_path, [{"id": SET, "stage": "sft"}], freeze=False)
+    assert pp.main(["check", "--plan", str(plan), "--revisions", str(rev)]) == 2
+    plan, rev = write(tmp_path / "x" if (tmp_path / "x").mkdir() is None else tmp_path, [{"id": SET, "stage": "sft"}])
+    out = tmp_path / "out"
+    out.mkdir()
+    with pytest.raises(SystemExit, match="not a set of the plan"):
+        pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--only", "rl-mth-x"])
+    with pytest.raises(SystemExit, match="writes no receipt"):
+        pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--only", SET, "--receipt", str(tmp_path / "R.json")])

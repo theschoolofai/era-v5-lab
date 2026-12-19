@@ -1,5 +1,5 @@
 """Split the sealed queues between the two regions: east (us-east-1 store) and west (us-west-2 store).
-usage: python3 -I split_control.py CONTROL_DIR CAPS_CSV OUT_DIR [--west-share 0.32] [--by-work] [--pin SPLIT.csv]
+usage: python3 -I split_control.py CONTROL_DIR CAPS_CSV OUT_DIR [--west-share 0.315] [--by-work] [--pin SPLIT.csv]
 CONTROL_DIR holds <pack>/queue.jsonl (+ admission, verify sample) and PACKS.txt. Writes OUT_DIR/control-east.tgz and control-west.tgz (each with its own PACKS.txt and PILOT_PACKS.txt, the
 queues of its packs only) and OUT_DIR/SPLIT.csv. West share = west capacity / all capacity (for example 1 of 3 capacity units = 0.33).
 
@@ -21,6 +21,8 @@ PART_OVERHEAD_BYTES = 64 << 20
 def work_of(ctl, pack):
     adm = json.loads((ctl / pack / "queue.jsonl.admission.json").read_text())
     mat = ((adm.get("inputs") or {}).get("materialization") or {}).get(pack) or {}
+    if not mat.get("selected_bytes"):
+        raise SystemExit(f"{pack}: no materialization record in its admission: --by-work cannot weigh it")
     parts = sum(1 for _ in open(ctl / pack / "queue.jsonl"))
     return float(mat.get("selected_bytes") or 0) + parts * PART_OVERHEAD_BYTES
 

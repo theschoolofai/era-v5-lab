@@ -28,10 +28,19 @@ def add_sidecars(src, dst, min_parts=2000):
     import tempfile
     with tempfile.TemporaryDirectory() as td:
         for pack, data in sorted(queues.items()):
-            if data.count(b"\n") < min_parts:
-                continue
             q = Path(td) / f"{pack}.jsonl"
             q.write_bytes(data)
+            old = members.get(f"control/{pack}/dispatch.jsonl")
+            if data.count(b"\n") < min_parts:
+                if old is not None and old[1] is not None:     # Data 12 review: a sidecar that is kept must verify against its own queue
+                    try:
+                        old_groups = [json.loads(x) for x in old[1].decode().splitlines() if x.strip()]
+                        problems = dd.verify(q, old_groups)
+                    except (ValueError, KeyError, TypeError, AttributeError) as e:
+                        problems = [f"unreadable sidecar: {type(e).__name__}"]
+                    if problems:
+                        raise SystemExit(f"{pack}: the existing dispatch.jsonl does not verify against its queue: {problems[:3]}")
+                continue
             groups = dd.build(q, pack)
             problems = dd.verify(q, groups)
             if problems:

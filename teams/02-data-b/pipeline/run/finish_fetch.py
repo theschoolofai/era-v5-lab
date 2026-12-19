@@ -144,7 +144,10 @@ def requeue_stale(store, queue, evidence, fences=None, expected_slots=None, appl
             markers[pid], etags[pid] = store.get_json_etag(f"done/{pid}.json")
     markers = {k: v for k, v in markers.items() if v is not None}
     fences = fences if fences is not None else load_fences(store)
-    flagged = {m.split(":", 1)[0]: m for m in check_fenced_winners(markers, fences, expected_slots, times or None)}
+    raw = check_fenced_winners(markers, fences, expected_slots, times or None)
+    if any(m.startswith("unexpected slot records") for m in raw):      # Data B review: a requeue over a fence folder with a foreign slot must not report "nothing stale"
+        raise FinishRefused(next(m for m in raw if m.startswith("unexpected slot records")))
+    flagged = {m.split(":", 1)[0]: m for m in raw}
     flagged = {pid: why for pid, why in flagged.items() if pid in markers}
     if not apply:
         return flagged
@@ -616,11 +619,25 @@ def main(argv=None):
     f.add_argument("--store", required=True)
     f.add_argument("--local", required=True)
     f.add_argument("--workers", type=int, default=8)
+    ca = sub.add_parser("check-accepted", help="exit 0 and print 'completion<TAB>sha256' when ACCEPTED.json passes check_accepted against the manifest (a retry skips such a pack)")
+    ca.add_argument("--manifest", required=True)
+    ca.add_argument("--pack", required=True)
+    ca.add_argument("--file", required=True)
+    ca.add_argument("--rehearsal", action="store_true")
     r = sub.add_parser("receipt")
     r.add_argument("--file", required=True)
     r.add_argument("--rehearsal", action="store_true")
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "check-accepted":
+            import run_manifest as rm
+            m = rm.load(a.manifest)
+            bad = check_accepted(a.file, m, a.pack, production=not a.rehearsal)
+            if bad:
+                print("; ".join(bad), file=sys.stderr)
+                return 1
+            print(f"{json.loads(Path(a.file).read_text()).get('completion')}\t{_sha(a.file)}")
+            return 0
         if a.cmd == "requeue":
             spec = json.loads(Path(a.fleet_spec).read_text())
             want = {"east": "us-east-1", "west": "us-west-2"}.get(a.region, a.region)

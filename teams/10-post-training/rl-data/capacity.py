@@ -22,6 +22,8 @@ def inventory(manifests_dir):
     for name, p in sorted(d["parts"].items()):
         kind = "heldout" if "heldout" in name or "never in RL" in str(p.get("status", "")) else ("reserved" if "reserved_tasks" in p or str(p.get("status", "")).startswith("reserved") else "pool")
         recorded = p.get("pool_tasks", p.get("reserved_tasks", p.get("tasks")))
+        if kind == "pool" and "train_pool_tasks" not in p:
+            raise ValueError(f"{name}: a pool part needs train_pool_tasks (a missing count is not zero training candidates)")
         cand = p.get("train_pool_tasks", 0) if kind == "pool" else 0
         rows.append({"part": name, "set": p["set"], "kind": kind, "recorded_tasks": recorded, "training_candidates": cand, "status": p.get("status"),
                      "distinct_parents": UNKNOWN, "verified_tasks": UNKNOWN, "context_qualified": UNKNOWN, "difficulty_distribution": UNKNOWN})

@@ -51,3 +51,16 @@ def test_a_worker_finds_the_sidecar_the_node_exports(tmp_path):
     d = tmp_path / "x/control/big"
     order = sv.dispatch_order(sv.read_queue(d / "queue.jsonl"), d / "queue.jsonl", {"DISPATCH_FILE": str(d / "dispatch.jsonl"), "WORKER_SLOT": "1", "WORKER_COUNT": "4"})
     assert len(order) == 2500 and order[0]["part"] != "big-00000"
+
+
+def test_data_12_review_a_junk_sidecar_in_a_small_pack_is_refused_not_sealed(tmp_path):
+    import pytest
+    p = tmp_path / "j.tgz"
+    with tarfile.open(p, "w:gz") as t:
+        data = "".join(json.dumps({"part": f"s-{i}", "files": [{"bytes": 10, "url": f"u{i}", "sha256": "a" * 64}]}) + "\n" for i in range(3)).encode()
+        for name, body in (("control/s/queue.jsonl", data), ("control/s/dispatch.jsonl", b"JUNK NOT A SIDECAR\n")):
+            ti = tarfile.TarInfo(name)
+            ti.size = len(body)
+            t.addfile(ti, io.BytesIO(body))
+    with pytest.raises(SystemExit, match="does not verify"):
+        dc.add_sidecars(p, tmp_path / "o.tgz")

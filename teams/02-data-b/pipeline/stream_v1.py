@@ -575,6 +575,12 @@ def hf_auth_headers(url, env=None):
     return {}
 
 
+def request_url(url):
+    """url as a request sends it. A '#' in a source-list url is part of the file's path (CommitPackFT's data/c#/data.jsonl and
+    data/f#/data.jsonl, #2306): a fragment is never sent to a server, but urllib cuts the url at '#', so it goes out as %23."""
+    return url.replace("#", "%23")
+
+
 class _DropAuthOnOtherHost(urllib.request.HTTPRedirectHandler):
     """A redirect to another host (the signed CDN url of a Hub file) must not carry the Hub token."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -626,7 +632,7 @@ class RangeFile(io.RawIOBase):
     def _range(self, a, b):
         for attempt in range(6):
             try:
-                req = urllib.request.Request(self.url, headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
+                req = urllib.request.Request(request_url(self.url), headers={"Range": f"bytes={a}-{b}", "User-Agent": USER_AGENT, **hf_auth_headers(self.url)})
                 with self.opener(req, timeout=self.timeout) as r:
                     data = r.read()
                 if len(data) == b - a + 1:
@@ -1547,7 +1553,7 @@ USER_AGENT = "era-v5-data-b-stream"
 def fetch(url, dest):
     """Copy a local path, or download an http(s) url, to dest (one request, no resume: see fetch_resumable)."""
     if url.startswith(("http://", "https://")):
-        req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
+        req = urllib.request.Request(request_url(url), headers={"User-Agent": USER_AGENT, **hf_auth_headers(url)})
         with hf_urlopen(req, timeout=120) as r, open(dest, "wb") as f:
             shutil.copyfileobj(r, f, CHUNK)
     else:
@@ -1573,7 +1579,7 @@ def _http_attempt(url, dest, size, expected, timeout, opener, offset=0):
     elif size:
         headers["Range"] = f"bytes={size}-"
     try:
-        r = opener(urllib.request.Request(url, headers=headers), timeout=timeout)
+        r = opener(urllib.request.Request(request_url(url), headers=headers), timeout=timeout)
     except urllib.error.HTTPError as e:
         try:
             if e.code == 416 and size and not offset:
@@ -2774,7 +2780,7 @@ def check_attempt_fence(store, env=None):
     except FileNotFoundError:
         raise AttemptFenced(f"the fence record of slot {slot} is missing: a managed worker that cannot prove it is current does not publish")
     except Exception as e:  # noqa: BLE001
-        raise AttemptFenced(f"the fence of slot {slot} cannot be read ({type(e).__name__}): not publishing")
+        raise FenceUnreadable(f"the fence of slot {slot} cannot be read ({type(e).__name__}): not publishing")
     if not isinstance(cur, dict) or not isinstance(cur.get("attempt"), str) or not cur["attempt"]:
         raise AttemptFenced(f"the fence record of slot {slot} is empty or malformed: not publishing")
     if cur["attempt"] != mine:
@@ -2792,6 +2798,14 @@ class PartDone(Exception):
 
 class AttemptFenced(ClaimLost):
     """This worker belongs to an attempt (ERA_ATTEMPT) that the fleet controller has superseded: it must not publish a completion (review a5f5dc8f). A ClaimLost: the part is the current attempt's now."""
+
+
+class FenceUnreadable(AttemptFenced):
+    """The fence record could not be read right now (a store error). The commit still refuses; the worker's loop treats it as a retry, not as a stop."""
+
+
+class WorkerFenced(Exception):
+    """This worker's attempt is superseded (or its managed environment is incomplete): it released every claim and stops with a non-zero exit. A replacement worker can then take its parts."""
 
 
 class PartCommitted(ClaimLost):
@@ -3153,6 +3167,16 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
     idle_since = None
     with Heartbeat(claims, claims.ttl / 4, log), WorkerBeat(claims.worker, log=log) as beat, ThreadPoolExecutor(max_workers=1) as pool:
         while True:
+            try:
+                check_attempt_fence(store)       # Data B review: the fence is checked at the start and before each pass; a superseded worker gives its claims back and stops
+            except FenceUnreadable as e:
+                log(f"fence not readable right now, retrying: {e}")
+                time.sleep(min(30.0, max(0.1, getattr(claims, "ttl", 60) / 8)))
+                continue
+            except AttemptFenced as e:
+                for held in list(claims.held):
+                    _release(claims, held, log)
+                raise WorkerFenced(str(e)) from None
             queue = dispatch_order(read_queue(queue_path), queue_path)
             try:
                 check_worker_class(queue, worker_class, spec, known)  # a line added while the run goes on, too
@@ -3302,6 +3326,10 @@ def _run_locked(queue_path, store, stages, work, *, worker_class, upload, record
                     # were uploaded, sit under their own attempt prefix and nothing refers to them)
                     shutil.rmtree(pwork, ignore_errors=True)
                     log(f"stopped {pid}: {e}")
+                    if isinstance(e, AttemptFenced) and not isinstance(e, FenceUnreadable):   # a superseded attempt does not keep the claim (the heartbeat would renew it): give every claim back and stop
+                        for held in list(claims.held):
+                            _release(claims, held, log)
+                        raise WorkerFenced(str(e)) from None
                     _part_times(pid, "stopped", claims.worker, tries.get(pid, 0) + 1, t, log)
                 except Exception as e:
                     _part_times(pid, "failed", claims.worker, tries.get(pid, 0) + 1, t, log)
@@ -3757,6 +3785,9 @@ def main(argv=None):
     except (QueueRefused, StorePinsRefused, StoreIdentityRefused, WorkerBusy) as e:  # a queue line of another class, a done marker of other pins or identity, or a busy work folder
         print(f"refused: {e}", file=sys.stderr)
         return 2
+    except WorkerFenced as e:   # a superseded attempt or an incomplete managed environment: every claim was given back, nothing was published
+        print(f"fenced: {e}", file=sys.stderr)
+        return 75
     held = ""
     if c.held:
         first = min(exp for _, exp in c.held.values())

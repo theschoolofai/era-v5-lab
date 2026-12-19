@@ -100,6 +100,8 @@ def stratified_take(mine, limit):
     for r in mine:
         strata.setdefault(r["path"].rsplit("/", 1)[0] if "/" in r["path"] else "", []).append(r)
     total = sum(int(r["bytes"]) for r in mine)
+    if total <= 0:
+        raise PackRefused("a stratified pack whose files hold no bytes cannot be cut by strata")
     take, rep = [], {}
     for d in sorted(strata):
         rs = sorted(strata[d], key=lambda r: hashlib.sha256(f"{STRATA_SEED}:{r['path']}".encode()).hexdigest())
@@ -135,6 +137,9 @@ def materialize_rows(rows, caps_csv, max_overshoot_fraction=0.25):
             cap, supply = float(lane["cap_tokens_b"]), float(lane.get("supply_tokens_b") or 0)
         except (KeyError, ValueError):
             raise PackRefused(f"pack {p}: cap_tokens_b or supply_tokens_b is not a number in the caps file") from None
+        import math
+        if not (math.isfinite(cap) and math.isfinite(supply)):
+            raise PackRefused(f"pack {p}: cap_tokens_b {cap} and supply_tokens_b {supply} must both be finite numbers (inf or nan would read the whole pack or nothing)")
         if cap <= 0:
             raise PackRefused(f"pack {p}: cap_tokens_b is {cap}: nothing may be materialized")
         if supply <= 0:

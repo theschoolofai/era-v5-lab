@@ -250,3 +250,12 @@ def test_data_a_review_a_managed_worker_fails_closed_on_missing_empty_malformed_
         with pytest.raises(sv.AttemptFenced):                                   # one missing variable does not switch fencing off
             sv.check_attempt_fence(store, partial)
     assert sv.check_attempt_fence(store, {}) is None                            # only an environment with none of the three is an unmanaged run
+
+
+def test_a_stage_that_leaves_a_file_unclosed_still_gets_it_written_and_its_atexit_and_threads_run(tmp_path, warm):
+    out = tmp_path / "result.txt"
+    body = (f"import atexit, threading, time\nf = open({str(out)!r}, 'w')\nf.write('line\\n')\n"                              # never closed, as a three-line stage may leave it
+            f"atexit.register(lambda: open({str(out) + '.atexit'!r}, 'w').write('ran'))\n"
+            f"threading.Thread(target=lambda: (time.sleep(0.3), open({str(out) + '.thread'!r}, 'w').write('done'))).start()\n")
+    rc, _ = run(warm, tmp_path, "unclosed.py", body)
+    assert rc == 0 and out.read_text() == "line\n" and Path(str(out) + ".atexit").read_text() == "ran" and Path(str(out) + ".thread").read_text() == "done"

@@ -92,7 +92,9 @@ def queue_lines(queue_bytes):
 
 
 def pack_class(parts):
-    classes = {p.get("worker", "shared") for p in parts}
+    if any("worker" not in p for p in parts):
+        raise ManifestRefused("a queue part has no worker class: the manifest does not guess `shared`")
+    classes = {p["worker"] for p in parts}
     if len(classes) != 1:
         raise ManifestRefused(f"a queue holds parts of {len(classes)} worker classes")
     return classes.pop()
@@ -100,8 +102,10 @@ def pack_class(parts):
 
 def gated_packs(sources_csv):
     """{pack} whose dataset is gated on the Hub (source_list_v1.csv `gated` starts with yes): its files need a credential on the worker."""
-    if not sources_csv or not Path(sources_csv).exists():
+    if not sources_csv:
         return set()
+    if not Path(sources_csv).exists():
+        raise ManifestRefused(f"the source list {sources_csv} that names the gated packs is missing: no pack would be marked gated")
     with open(sources_csv, encoding="utf-8", newline="") as f:
         return {r["pack_id"] for r in csv.DictReader(f) if (r.get("gated") or "").strip().lower().startswith("yes")}
 

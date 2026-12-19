@@ -6,8 +6,7 @@ its ACCEPTED.json and catalog).
 
   finish_plan.py --manifest M [--region east] [--bytes-per-token 4] [--overhead 1.25] [--margin 1.1] [--measured winning_plan.json ...]
 
-winning bytes of a pack = max over (a) the ESTIMATE target tokens x bytes per token x overhead (uint32 ids + document index + manifests) and (b) the bytes MEASURED in a winning_plan.json once the pack is
-finished (the estimate is replaced by the measurement as soon as there is one). Everything printed from an estimate says "estimate". Nothing here launches anything.
+winning bytes of a pack = the ESTIMATE (target tokens x bytes per token x overhead: uint32 ids + document index + manifests) until the pack is finished; the bytes MEASURED in its winning_plan.json then REPLACE the estimate. Everything printed from an estimate says "estimate". Nothing here launches anything.
 """
 import argparse
 import json
@@ -67,7 +66,8 @@ def main(argv=None):
     if a.out:
         Path(a.out).write_text(json.dumps(res, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print(f"FINISH {res['region']}: {res['packs']} packs, largest {res['largest_pack']} {res['largest_pack_bytes'] / 1e12:.2f} TB ({res['basis']}), finish disk {res['finish_disk_gb']} GB "
-          f"(upper bound {res['finish_disk_gb_upper']} GB), {res['total_bytes_to_finish'] / 1e12:.1f} TB selected ({res['total_bytes_upper'] / 1e12:.1f} TB upper) to finish in sequence")
+          f"(upper bound {res['finish_disk_gb_upper']} GB), {res['total_bytes_to_finish'] / 1e12:.1f} TB selected ({res['total_bytes_upper'] / 1e12:.1f} TB upper) to finish in sequence"
+          + (f"; {len(res['packs_without_a_size'])} pack(s) WITHOUT a size, not in these figures: {', '.join(res['packs_without_a_size'][:5])}" if res["packs_without_a_size"] else ""))
     return 0
 
 

@@ -259,7 +259,7 @@ def verify(out_dir, root, fetch=False):
         if int(idx[-1]) != s["tokens"]:
             raise SelectionRefused(f"{s['bin']['key']}: token count differs from the manifest")
     # Data A review: a row must be a WHOLE real document of its shard (doc id, start and end from the shard's own docs table and idx), at least min_tokens long, unique, and the sums must be the claimed ones
-    rows, total, cur, docs, idx, seen_ids = 0, 0, None, None, None, set()
+    rows, total, cur, docs, idx, seen_ids, fam_seen = 0, 0, None, None, None, set(), {}
     min_tokens = m["params"].get("min_tokens") or 1
     with open(sel, encoding="utf-8") as f:
         for line in f:
@@ -288,12 +288,20 @@ def verify(out_dir, root, fetch=False):
             if r["doc_id"] in seen_ids:
                 raise SelectionRefused(f"row {rows}: document {r['doc_id']!r} is selected twice")
             seen_ids.add(r["doc_id"])
+            fam = r.get("source_family")
+            if fam != docs["source_family"][i]:
+                raise SelectionRefused(f"row {rows}: source family {fam!r} is not the shard's {docs['source_family'][i]!r}")
+            f_ = fam_seen.setdefault(fam, {"documents": 0, "tokens": 0})
+            f_["documents"] += 1
+            f_["tokens"] += r["n_tokens"]
             total += r["n_tokens"]
             rows += 1
     if rows != m["selection"]["rows"]:
         raise SelectionRefused("row count differs from the manifest")
     if total != m["selection"].get("tokens"):
         raise SelectionRefused(f"the rows hold {total} tokens, the manifest says {m['selection'].get('tokens')}")
+    if fam_seen != m.get("per_family"):
+        raise SelectionRefused("per_family in the manifest is not what the rows hold (documents and tokens per source family are recomputed from the rows)")
     bt = m["params"].get("budget_tokens")
     if bt is not None and total > bt:
         raise SelectionRefused(f"the rows hold {total} tokens, over the budget {bt}")

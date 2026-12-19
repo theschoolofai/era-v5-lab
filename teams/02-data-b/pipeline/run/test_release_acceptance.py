@@ -499,3 +499,13 @@ def test_data_a_review_the_post_plan_must_be_the_trusted_one_not_just_self_consi
     assert any("not the trusted one" in p for p in probs)
     probs = ff.release(mp, results, tmp_path / "y.json", post=str(post), post_plan=str(plan), trusted_sha256=ff._sha(mp))["problems"]
     assert any("not the trusted one" in p for p in probs)
+
+
+def test_data_b_review_a_requeue_over_an_unexpected_slot_record_refuses_instead_of_reporting_nothing_stale(tmp_path):
+    st = ff.stream_v1.LocalStore(tmp_path / "s")
+    st.put_json("_fleet/fence/node-0.json", {"attempt": "n0", "slot": "node-0", "generation": 0, "history": []})
+    st.put_json("_fleet/fence/node-9.json", {"attempt": "n9", "slot": "node-9", "generation": 0, "history": []})
+    q = tmp_path / "q.jsonl"
+    q.write_text(json.dumps({"part": "p1"}) + "\n")
+    with pytest.raises(ff.FinishRefused, match="unexpected slot records"):
+        ff.requeue_stale(st, ff.stream_v1.read_queue(q), "evidence of at least twenty chars", expected_slots=["node-0"], apply=False)

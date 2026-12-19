@@ -115,3 +115,12 @@ def test_the_imports_check_finds_the_native_shard_reader_in_the_real_tree_and_re
     (tmp_path / "empty").mkdir()
     rc, out = run("imports", "--file", str(f), "--root", str(tmp_path / "empty"))
     assert rc != 0 and "not in the release archive" in out
+
+
+def test_data_12_review_the_trusted_digest_pins_every_subcommand_and_the_rendered_names_come_from_start_workers(tmp_path):
+    f, *_ = release(tmp_path)
+    rc, out = run("env", "--file", str(f), "--region", "east", "--trusted-sha256", "0" * 64)
+    assert rc != 0 and "not the pinned" in out
+    import verify_release as vr
+    names = vr.rendered_by_start_workers(HERE.parents[3])
+    assert {"DICT_DIR", "BYTE_TABLE_DIR"} <= names and "NO_SUCH_PLACEHOLDER" not in names

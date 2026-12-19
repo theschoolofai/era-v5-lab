@@ -91,6 +91,15 @@ def check_imports(root, python):
     return 0
 
 
+def rendered_by_start_workers(root):
+    """The <NAME> placeholders start_workers.sh fills in when it renders a stage file on the node (read from the script itself)."""
+    sw = Path(root) / "teams/02-data-b/pipeline/start_workers.sh"
+    try:
+        return set(re.findall(r'"<([A-Z][A-Z_0-9]+)>"', sw.read_text(encoding="utf-8")))
+    except OSError:
+        return set()
+
+
 def check_stages(m, root, region):
     """Render every stage template of the region's packs the way start_workers.sh does (<RUN> is RUN_OF_RECORD) and check that every file the commands name
     that ends in clean.json exists and is the pinned one, and that no <...> value is left. Offline: nothing is acquired. (FL-001 acceptance)"""
@@ -104,6 +113,9 @@ def check_stages(m, root, region):
             bad.append(f"{pack}: no stage file")
             continue
         text = st.read_text(encoding="utf-8").replace("<RUN>", RUN_OF_RECORD)
+        left = sorted(set(re.findall(r"<([A-Z][A-Z_0-9]+)>", text)) - rendered_by_start_workers(root))     # Data 12 review: a placeholder nobody renders would fail later, on the node
+        if left:
+            bad.append(f"{pack}: unrendered placeholder(s) {left} in the stage file")
         spec = json.loads(text)
         for s in spec["stages"]:
             for arg in s["cmd"]:
@@ -132,7 +144,7 @@ def main(argv=None):
     ap.add_argument("--root")
     ap.add_argument("--python")
     a = ap.parse_args(argv)
-    m = load(a.file, a.trusted_sha256 if a.cmd == "manifest" else None)
+    m = load(a.file, a.trusted_sha256)       # the trusted digest pins EVERY subcommand, not only `manifest`
     if a.cmd == "manifest":
         if a.region not in (m["control_sha256"] or {}):
             raise SystemExit(f"FAIL the manifest has no control bundle for {a.region}")

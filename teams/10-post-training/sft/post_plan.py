@@ -61,7 +61,9 @@ def check(plan, revisions_path, convert=None):
     pins = json.loads(Path(revisions_path).read_text(encoding="utf-8")).get("datasets", {})
     want_rev = plan.get("revisions_sha256")
     got_rev = hashlib.sha256(Path(revisions_path).read_bytes()).hexdigest()
-    if want_rev is not None and want_rev != got_rev:
+    if not (isinstance(want_rev, str) and len(want_rev) == 64):
+        problems.append("the plan has no revisions_sha256: the pin file it converts from is not frozen, a hand edit could change which pins are converted")
+    elif want_rev != got_rev:
         problems.append(f"the revisions file is not the one the plan froze (plan {str(want_rev)[:12]}, file {got_rev[:12]}): a different valid pin would change what is converted")
     for s in plan["sets"]:
         sid, stage = s.get("id"), s.get("stage")
@@ -229,7 +231,11 @@ def main(argv=None):
             return 0
         ev = {}
         if a.only:
+            if a.receipt:
+                raise SystemExit("POST_TRAINING_REFUSED: --only writes no receipt (a receipt must cover every set of the plan)")
             plan = dict(plan, sets=[x for x in plan["sets"] if x["id"] == a.only])
+            if not plan["sets"]:
+                raise SystemExit(f"POST_TRAINING_REFUSED: --only {a.only!r} is not a set of the plan (nothing would be checked)")
         plan = dict(plan, mode=a.mode)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
         res = reconcile(plan, a.out_dir, a.rl_dir, ev)
         bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}

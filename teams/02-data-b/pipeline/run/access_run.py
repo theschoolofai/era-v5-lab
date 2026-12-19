@@ -41,7 +41,7 @@ def probe(url, gated, env, opener=None):
     if gated and "Authorization" not in headers and stream_v1.hf_auth_headers(url, {"HF_TOKEN": "x"}):
         return "NO_CREDENTIAL", "HF_TOKEN is not set on this node"
     try:
-        r = (opener or urllib.request.build_opener(stream_v1._DropAuthOnOtherHost()).open)(urllib.request.Request(url, headers=headers), timeout=60)
+        r = (opener or urllib.request.build_opener(stream_v1._DropAuthOnOtherHost()).open)(urllib.request.Request(stream_v1.request_url(url), headers=headers), timeout=60)
         code = getattr(r, "status", None) or r.getcode()
         cr = r.headers.get("Content-Range") if hasattr(r, "headers") else None
         try:
@@ -68,7 +68,7 @@ def probe(url, gated, env, opener=None):
     if code == 200:
         return "RANGE_UNSUPPORTED", "200: the server ignored the Range header (the file is only readable whole)"
     return ({401: ("CREDENTIAL", "401: wrong, revoked or expired token"), 403: ("NO_ACCESS", "403: terms not accepted by this account"), 404: ("NOT_FOUND", "404: pinned file or revision missing")}.get(code)
-            or ("UNREACHABLE" if code >= 500 else "NOT_FOUND", f"HTTP {code}"))
+            or ("UNREACHABLE" if code >= 500 or code in (408, 429) else "NOT_FOUND", f"HTTP {code}"))
 
 
 def with_retry(fn, tries=3, sleep=time.sleep, base=2.0):

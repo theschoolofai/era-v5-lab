@@ -156,3 +156,12 @@ def test_review_a5f5dc8f_the_real_command_runs_with_only_an_absolute_aws_path_ou
 def shutil_which(name):
     import shutil
     return shutil.which(name)
+
+
+def test_data_b_review_a_rate_limit_or_timeout_is_unreachable_and_a_hash_in_the_path_is_sent_quoted():
+    env = {"HF_TOKEN": "t"}
+    for code in (408, 429):
+        assert ar.probe(URL, True, env, opener(lambda r, c=code: c))[0] == "UNREACHABLE"
+    seen = []
+    ar.probe("https://huggingface.co/datasets/x/resolve/abc1234/data/c#/data.jsonl", True, env, opener(lambda r: (seen.append(r.full_url), Resp(206, "bytes 0-0/9"))[1]))
+    assert seen == ["https://huggingface.co/datasets/x/resolve/abc1234/data/c%23/data.jsonl"]

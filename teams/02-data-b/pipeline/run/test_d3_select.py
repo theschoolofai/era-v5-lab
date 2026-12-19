@@ -275,6 +275,7 @@ def test_data_a_review_a_self_consistent_forgery_of_the_rows_is_refused(tmp_path
         "a duplicate": (lambda rs: rs + [rs[0]], lambda m: m["selection"].update(rows=m["selection"]["rows"] + 1), "twice"),
         "a short document": (lambda rs: rs, lambda m: m["params"].update(min_tokens=9000), "below min_tokens"),
         "false token total": (lambda rs: rs, lambda m: m["selection"].update(tokens=m["selection"]["tokens"] + 1), "tokens, the manifest says"),
+        "false per-family record": (lambda rs: rs, lambda m: m["per_family"].update({"fw2": {"documents": 99, "tokens": 1}}), "per_family"),
         "over the budget": (lambda rs: rs, lambda m: m["params"].update(budget_tokens=10), "over the budget"),
         "a shard index out of range": (lambda rs: [dict(rs[0], shard=7)] + rs[1:], None, "not a shard"),
     }

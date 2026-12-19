@@ -40,7 +40,8 @@ def build(manifest, queues, sources):
                 problems.append(f"{pack}: unpinned or non-Hub source ({hub!r}, {rev!r})")
             for prof in PROFILES[p["region"]]:
                 rows.append({"pack": pack, "region": p["region"], "profile": prof, "role": ROLES[prof], "store_class": p["class"], "gated": bool(p.get("gated")), "hub": hub, "revision": rev,
-                             "selected_urls": len(urls), "probe_url": sorted(urls)[0], "queue_sha256": p["queue_sha256"], "status": "UNVERIFIED"})
+                             "selected_urls": len(urls), "probe_url": next((u for u in sorted(urls) if "#" in u), sorted(urls)[0]),   # a url that needs quoting is probed when the pack has one (#2311)
+                              "queue_sha256": p["queue_sha256"], "status": "UNVERIFIED"})
     return rows, problems
 
 

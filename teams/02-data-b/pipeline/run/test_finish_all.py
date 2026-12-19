@@ -126,3 +126,21 @@ def test_team1_review_finish_pack_needs_the_workers_byte_table_pin_not_a_copy(tm
     env.update(PY=sys.executable, PACK="p", STORE=str(tmp_path), QUEUE=str(tmp_path), SAMPLE=str(tmp_path), OUTDIR=str(tmp_path), DICT_DIR=str(tmp_path), ENCODER=str(tmp_path), BYTE_TABLE_DIR=str(tmp_path), SCRIPT_COMMIT="a" * 40)
     r = subprocess.run(["bash", str(HERE / "finish_pack.sh")], env=env, capture_output=True, text=True, cwd=str(HERE.parents[3]))
     assert r.returncode != 0 and "BYTE_TABLE_SHA256" in r.stderr
+
+
+def test_data_b_review_a_retry_does_not_redo_an_accepted_pack(tmp_path):
+    flag = tmp_path / "pack_b_may_pass"
+    body = f'if [ "$PACK" = pack-b ] && [ ! -f "{flag}" ]; then exit 1; fi\n' + receipt("s3_verified")
+    env, _ = setup(tmp_path, packs=("pack-a", "pack-b"), finish_body=body)
+    r1 = run(env)
+    assert r1.returncode == 1 and "FINISH_OK pack-a (s3_verified)" in r1.stdout and "FINISH_FAILED pack-b" in r1.stdout
+    flag.write_text("x")
+    r2 = run(env)
+    assert r2.returncode == 0 and "FINISH_OK pack-a (already accepted: s3_verified)" in r2.stdout and "FINISH_OK pack-b (s3_verified)" in r2.stdout, r2.stdout + r2.stderr
+    assert not (tmp_path / "work/pack-a").exists()                 # pack-a was not fetched again
+    res = json.loads((tmp_path / "receipts/FINISH_RESULT_east_shared.json").read_text())
+    assert res["ok"] and set(res["packs"]) == {"pack-a", "pack-b"}
+    # an accepted record that no longer matches the manifest is not skipped
+    (tmp_path / "receipts/pack-a/ACCEPTED.json").write_text("{}")
+    r3 = run(env)
+    assert "already accepted" not in r3.stdout.split("pack-b")[0]

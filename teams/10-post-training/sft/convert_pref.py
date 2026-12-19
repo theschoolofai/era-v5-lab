@@ -296,7 +296,7 @@ def iter_converted(set_id: str, rows: Iterable[dict], codec, *, effort: str, max
         except pr.PreferenceRecordError as exc:
             st.skipped["record refused: " + str(exc)[:80]] += 1
             continue
-        except (KeyError, TypeError) as exc:
+        except (KeyError, TypeError, IndexError, AttributeError, ValueError) as exc:    # a bad source row is skipped and counted, so a resumed run does not stop on it again
             st.skipped[f"row shape: {type(exc).__name__} {str(exc)[:60]}"] += 1
             continue
         st.pairs += 1

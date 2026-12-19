@@ -71,6 +71,8 @@ def _serve(sock_path, preload, extra_path=(), parent=None):
                 reply = {"done": pid in done, "rc": done.get(pid)}
             elif op == "spawn":
                 reply = _spawn(req)
+                if "pid" in reply:
+                    done.pop(reply["pid"], None)      # a pid that comes back (pid_max is small on some hosts) must not answer with the earlier child's exit code
             else:
                 reply = {"error": f"unknown op {op!r}"}
             f.write((json.dumps(reply) + "\n").encode())
@@ -116,7 +118,7 @@ def _spawn(req):
         sys.stdout = os.fdopen(1, "w", buffering=1, closefd=False)
         sys.stderr = os.fdopen(2, "w", buffering=1, closefd=False)
         try:
-            runpy.run_path(script, run_name="__main__")
+            ns = runpy.run_path(script, run_name="__main__")
             code = 0
         except SystemExit as e:
             code = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
@@ -127,6 +129,17 @@ def _spawn(req):
             traceback.print_exc()
             code = 1
     finally:
+        # what a plain `python script.py` does at exit, before os._exit: wait for its threads, run its atexit handlers, let the script's own objects (an unclosed file) flush
+        with contextlib.suppress(Exception):
+            import atexit
+            import gc
+            import threading
+            threading._shutdown()
+            atexit._run_exitfuncs()
+            ns_ = locals().get("ns")
+            if isinstance(ns_, dict):
+                ns_.clear()
+            gc.collect()
         with contextlib.suppress(Exception):
             sys.stdout.flush()
             sys.stderr.flush()

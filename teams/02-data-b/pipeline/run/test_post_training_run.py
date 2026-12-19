@@ -51,7 +51,8 @@ def run(tmp_path, sets, extra_env=None, plan_extra=None, s3=False):
     rev = tmp_path / "rev.json"
     rev.write_text(json.dumps({"datasets": pins}))
     plan = tmp_path / "plan.json"
-    plan.write_text(json.dumps({"schema": "era-post-plan/1", "run_id": "r", "limits": {"budget_gb": 7, "global_budget_gb": 70, "max_hub_gb": 5, "threads": 3, "roll_mb": 111},
+    import hashlib
+    plan.write_text(json.dumps({"schema": "era-post-plan/1", "run_id": "r", "revisions_sha256": hashlib.sha256(rev.read_bytes()).hexdigest(), "limits": {"budget_gb": 7, "global_budget_gb": 70, "max_hub_gb": 5, "threads": 3, "roll_mb": 111},
                                 "sets": [{"id": s, "stage": "sft"} for s in sets], "frozen_at": 1.0, "production_ready": True, "production_blockers": [], **(plan_extra or {})}))
     exe(tmp_path / "fake_sft.py", FAKE_SFT)
     exe(tmp_path / "aws", AWS)

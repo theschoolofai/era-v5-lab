@@ -21,3 +21,5 @@ Planning: `../../registry/stage_allocation_10t.json` is the approved allocation 
 Tests: `cd teams/02-data-b/pipeline/run && python -m pytest -q`.
 
 **Dispatch order.** `stream_v1.py` reads a pack's `dispatch.jsonl` only when the environment variable `DISPATCH_FILE` names it. The repository scripts do not set it: the node launcher exports `DISPATCH_FILE=<control folder>/<pack>/dispatch.jsonl` for each pack that has one. Without it the workers run in queue order and nothing reports that.
+
+**Deliberate exclusions.** `supply/run_exclusions_10t.tsv` lists the queued rows of the 10T caps file that this run does not build (`pack<TAB>reason`). Pass it as `EXCLUDE_FILE` to `make_queues.sh` and the same pack ids to `run_manifest.py compile --exclude`, so the queue build and the manifest agree. The caps files stay unchanged (their hash is part of every queue's admission).

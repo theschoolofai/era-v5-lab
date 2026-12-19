@@ -334,3 +334,16 @@ def test_local_jsonl_gz_is_read(tmp_path):
     rows = list(cp.read_rows_any(f))
     recs, man = cp.convert_pairs("rl-safety-hh-rlhf", rows, _stub(), effort="4k", max_len=512, revision=REV)
     assert len(recs) == 1 and man["pairs"] == 1
+
+
+def test_data_12_review_a_bad_source_row_is_skipped_and_counted_not_fatal(monkeypatch):
+    import convert_pref as cp
+    set_id = next(iter(cp.SET_ADAPTERS))
+    adapter = cp.SET_ADAPTERS[set_id][0]
+    for exc in (IndexError("list index out of range"), AttributeError("'str' object has no attribute 'get'"), ValueError("bad"), KeyError("k"), TypeError("t")):
+        def boom(row, cols, _e=exc):
+            raise _e
+        monkeypatch.setitem(cp.ADAPTER_FNS, adapter, boom)
+        st = cp.Stats()
+        out = list(cp.iter_converted(set_id, [{"x": 1}, {"x": 2}], type("C", (), {"markers": {"<|im_end|>": 1}})(), effort="low", max_len=100, revision="a" * 40, stats=st))
+        assert out == [] and st.scanned == 2 and sum(st.skipped.values()) == 2 and all(k.startswith("row shape:") for k in st.skipped)
