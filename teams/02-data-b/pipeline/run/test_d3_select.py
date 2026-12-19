@@ -246,3 +246,42 @@ def test_review_92ed8006_a_text_disposition_or_one_without_covers_is_refused(tmp
     for bad in ("x", {"decision_id": "D", "reason": "r", "destination": "d"}):
         with pytest.raises(d3.SelectionRefused, match="recorded decision"):
             d3.select(plan(tmp_path, objs), tmp_path, tmp_path / f"o{len(str(bad))}", 100, budget_tokens=5000, dictionary_sha256=DICT, shortfall_disposition=bad)
+
+
+def _retamper(sel_dir, rows_fn=None, manifest_fn=None):
+    """A self-consistent forgery: change the rows and/or the manifest, then repair the selection hash and the manifest digest the way an author of a forged selection would."""
+    import hashlib
+    sel_dir = Path(sel_dir)
+    rows = [json.loads(l) for l in (sel_dir / "selection.jsonl").read_text().splitlines()]
+    if rows_fn:
+        rows = rows_fn(rows)
+    (sel_dir / "selection.jsonl").write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in rows))
+    m = json.loads((sel_dir / "selection.manifest.json").read_text())
+    m["selection"]["sha256"] = d3.sha256_file(sel_dir / "selection.jsonl")
+    if manifest_fn:
+        manifest_fn(m)
+    m["digest"] = hashlib.sha256(json.dumps({k: v for k, v in m.items() if k != "digest"}, sort_keys=True).encode()).hexdigest()
+    (sel_dir / "selection.manifest.json").write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
+
+
+def test_data_a_review_a_self_consistent_forgery_of_the_rows_is_refused(tmp_path):
+    objs = shard(tmp_path, "p1", "a1", "s0", [50, 9000, 8192, 10])
+    run(tmp_path, objs, min_tokens=8192)
+    import shutil
+    base = tmp_path / "sel"
+    cases = {
+        "a partial document": (lambda rs: [dict(rs[0], start=rs[0]["start"] + 10, n_tokens=rs[0]["n_tokens"] - 10)] + rs[1:], None, "whole document"),
+        "a wrong doc id": (lambda rs: [dict(rs[0], doc_id="forged")] + rs[1:], None, "whole document"),
+        "a duplicate": (lambda rs: rs + [rs[0]], lambda m: m["selection"].update(rows=m["selection"]["rows"] + 1), "twice"),
+        "a short document": (lambda rs: rs, lambda m: m["params"].update(min_tokens=9000), "below min_tokens"),
+        "false token total": (lambda rs: rs, lambda m: m["selection"].update(tokens=m["selection"]["tokens"] + 1), "tokens, the manifest says"),
+        "over the budget": (lambda rs: rs, lambda m: m["params"].update(budget_tokens=10), "over the budget"),
+        "a shard index out of range": (lambda rs: [dict(rs[0], shard=7)] + rs[1:], None, "not a shard"),
+    }
+    for name, (rows_fn, man_fn, msg) in cases.items():
+        work = tmp_path / ("case-" + name.replace(" ", "-"))
+        shutil.copytree(base, work)
+        _retamper(work, rows_fn, man_fn)
+        with pytest.raises(d3.SelectionRefused, match=msg):
+            d3.verify(work, tmp_path)
+    assert d3.verify(base, tmp_path)["selection"]["rows"] == 2

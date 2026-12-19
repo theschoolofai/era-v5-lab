@@ -258,16 +258,45 @@ def verify(out_dir, root, fetch=False):
         _, idx, _ = read_shard(root, g, dsha, st)       # the whole native check again, on the permanent references
         if int(idx[-1]) != s["tokens"]:
             raise SelectionRefused(f"{s['bin']['key']}: token count differs from the manifest")
-    rows = 0
+    # Data A review: a row must be a WHOLE real document of its shard (doc id, start and end from the shard's own docs table and idx), at least min_tokens long, unique, and the sums must be the claimed ones
+    rows, total, cur, docs, idx, seen_ids = 0, 0, None, None, None, set()
+    min_tokens = m["params"].get("min_tokens") or 1
     with open(sel, encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
-            s = m["shards"][r["shard"]]
+            si = r.get("shard")
+            if not isinstance(si, int) or isinstance(si, bool) or not (0 <= si < len(m["shards"])):
+                raise SelectionRefused(f"row {rows}: shard index {si!r} is not a shard of the selection")
+            s = m["shards"][si]
             if not (0 <= r["start"] < r["end"] <= s["tokens"]) or r["end"] - r["start"] != r["n_tokens"]:
                 raise SelectionRefused(f"row {rows}: outside its shard's payload")
+            if si != cur:
+                g = {"docs.parquet": s["docs"], "idx.npy": s["idx"], "bin": s["bin"], "json": s["json"]}
+                st = None
+                if fetch:
+                    import stream_v1
+                    st = stream_v1.open_store(s["store"])
+                docs, idx, _ = read_shard(root, g, dsha, st)
+                cur = si
+            i = r.get("doc_index")
+            if not isinstance(i, int) or isinstance(i, bool) or not (0 <= i < len(docs["doc_id"])):
+                raise SelectionRefused(f"row {rows}: document index {i!r} is not a document of shard {si}")
+            if docs["doc_id"][i] != r["doc_id"] or int(idx[i]) != r["start"] or int(idx[i + 1]) != r["end"]:
+                raise SelectionRefused(f"row {rows}: is not the whole document {docs['doc_id'][i]!r} of its shard (doc id, start and end must be the shard's own)")
+            if r["n_tokens"] < min_tokens:
+                raise SelectionRefused(f"row {rows}: {r['n_tokens']} tokens, below min_tokens {min_tokens}")
+            if r["doc_id"] in seen_ids:
+                raise SelectionRefused(f"row {rows}: document {r['doc_id']!r} is selected twice")
+            seen_ids.add(r["doc_id"])
+            total += r["n_tokens"]
             rows += 1
     if rows != m["selection"]["rows"]:
         raise SelectionRefused("row count differs from the manifest")
+    if total != m["selection"].get("tokens"):
+        raise SelectionRefused(f"the rows hold {total} tokens, the manifest says {m['selection'].get('tokens')}")
+    bt = m["params"].get("budget_tokens")
+    if bt is not None and total > bt:
+        raise SelectionRefused(f"the rows hold {total} tokens, over the budget {bt}")
     return m
 
 

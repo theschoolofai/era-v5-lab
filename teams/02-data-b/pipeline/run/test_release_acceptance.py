@@ -145,7 +145,7 @@ def test_a_global_release_needs_d3_and_the_post_receipt(tmp_path):
     plan = tmp_path / "pp.json"
     plan.write_text(json.dumps({"sets": [{"id": "s1", "stage": "sft"}]}))
     post = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(plan))
-    res = ff.release(mp, results, tmp_path / "rel2.json", post=str(post), post_plan=str(plan), trusted_sha256=ff._sha(mp))
+    res = ff.release(mp, results, tmp_path / "rel2.json", post=str(post), post_plan=str(plan), trusted_post_plan_sha256=ff._sha(plan), trusted_sha256=ff._sha(mp))
     assert not res["complete"] and not any(p.startswith("post-training:") for p in res["problems"])
 
 
@@ -215,12 +215,12 @@ def test_review_ce28edf1_a_production_release_needs_the_frozen_post_plan_and_eve
     post = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(plan))
     kw = dict(post=str(post), trusted_sha256=ff._sha(mp))
     assert any("frozen post plan" in p for p in ff.release(mp, results, tmp_path / "a.json", **kw)["problems"])
-    assert not any(p.startswith("post-training:") for p in ff.release(mp, results, tmp_path / "b.json", post_plan=str(plan), **kw)["problems"])
+    assert not any(p.startswith("post-training:") for p in ff.release(mp, results, tmp_path / "b.json", post_plan=str(plan), trusted_post_plan_sha256=ff._sha(plan), **kw)["problems"])
     plan.write_text(json.dumps({"sets": [{"id": "s1", "stage": "sft"}, {"id": "s2", "stage": "rl"}]}))                # a plan with a set the receipt lacks
     post = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(plan))
-    assert any("not for the frozen post plan" in p for p in ff.release(mp, results, tmp_path / "c.json", post=str(post), post_plan=str(plan), trusted_sha256=ff._sha(mp))["problems"])
+    assert any("not for the frozen post plan" in p for p in ff.release(mp, results, tmp_path / "c.json", post=str(post), post_plan=str(plan), trusted_post_plan_sha256=ff._sha(plan), trusted_sha256=ff._sha(mp))["problems"])
     unpub = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(plan), sets={"s1": {"status": "COMPLETE", "stage": "rl", "evidence": {"x": 1}, "publication": None}, "s2": {"status": "COMPLETE", "stage": "rl", "evidence": {"x": 1}, "publication": None}})
-    assert any("post-training" in p for p in ff.release(mp, results, tmp_path / "d.json", post=str(unpub), post_plan=str(plan), trusted_sha256=ff._sha(mp))["problems"])
+    assert any("post-training" in p for p in ff.release(mp, results, tmp_path / "d.json", post=str(unpub), post_plan=str(plan), trusted_post_plan_sha256=ff._sha(plan), trusted_sha256=ff._sha(mp))["problems"])
 
 
 def test_review_92ed8006_the_manifest_validator_takes_the_native_exposure_allocation_and_refuses_it_in_the_legacy_slot(tmp_path):
@@ -249,7 +249,7 @@ def test_review_a5f5dc8f_an_unpublished_sft_set_cannot_be_reclassified_as_d3_to_
     plan = tmp_path / "post_plan.json"
     plan.write_text(json.dumps({"sets": [{"id": "s1", "stage": "sft"}]}))
     lie = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(plan), sets={"s1": {"status": "COMPLETE", "stage": "d3", "evidence": {"x": 1}, "publication": None}})        # SFT relabelled d3, no publication
-    probs = ff.release(mp, results, tmp_path / "e.json", post=str(lie), post_plan=str(plan), trusted_sha256=ff._sha(mp))["problems"]
+    probs = ff.release(mp, results, tmp_path / "e.json", post=str(lie), post_plan=str(plan), trusted_post_plan_sha256=ff._sha(plan), trusted_sha256=ff._sha(mp))["problems"]
     assert any("receipt stage differs from frozen plan" in p for p in probs)
 
 
@@ -484,3 +484,18 @@ def test_data_a_review_the_verify_sample_must_be_the_manifests_sample(tmp_path):
     bad.write_bytes(fx_sample + b" ")
     run = lambda sample: rm.main(["queue-ok", "--manifest", str(mp), "--pack", "pack-a", "--queue", str(queues["pack-a"]), "--sample", str(sample)])
     assert run(good) == 0 and run(bad) == 1
+
+
+def test_data_a_review_the_post_plan_must_be_the_trusted_one_not_just_self_consistent(tmp_path):
+    m, mp, queues = build(tmp_path)
+    _, results = accept_all(tmp_path, m, mp, queues)
+    plan = tmp_path / "post_plan.json"
+    plan.write_text(json.dumps({"sets": [{"id": "s1", "stage": "sft"}]}))
+    post = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(plan))
+    other = tmp_path / "other_plan.json"                                           # a different plan with a matching receipt for it
+    other.write_text(json.dumps({"sets": [{"id": "s1", "stage": "sft"}], "note": "substituted"}))
+    post2 = _post(tmp_path, m["run_id"], plan_sha256=ff._sha(other))
+    probs = ff.release(mp, results, tmp_path / "x.json", post=str(post2), post_plan=str(other), trusted_post_plan_sha256=ff._sha(plan), trusted_sha256=ff._sha(mp))["problems"]
+    assert any("not the trusted one" in p for p in probs)
+    probs = ff.release(mp, results, tmp_path / "y.json", post=str(post), post_plan=str(plan), trusted_sha256=ff._sha(mp))["problems"]
+    assert any("not the trusted one" in p for p in probs)

@@ -447,7 +447,7 @@ def summary(manifest, region, cls, results, out, receipts=None, production=True)
     return res
 
 
-def release(manifest, results, out, production=True, d3=None, d3_root=None, post=None, scope="all", trusted_sha256=None, dictionary_sha256=None, post_plan=None):
+def release(manifest, results, out, production=True, d3=None, d3_root=None, post=None, scope="all", trusted_sha256=None, dictionary_sha256=None, post_plan=None, trusted_post_plan_sha256=None):
     """The release receipt. Pretraining: the pack ids of the manifest equal the accepted pack ids (no extras, no repeats), every store result is ok and made for this manifest, and every pack's
     acceptance record is re-read and checked. scope=all (the default) ALSO needs the selected D3 (a verified selection manifest) and the post-training receipt, and joins everything into one
     root digest: a store result alone cannot certify all stages."""
@@ -504,8 +504,25 @@ def release(manifest, results, out, production=True, d3=None, d3_root=None, post
                     problems.append("D3: the selection holds no tokens")
                 if dm["params"].get("budget_tokens") in (None, 0):
                     problems.append("D3: the selection has no approved budget")
-                if dictionary_sha256 and dm["params"].get("dictionary_sha256") != dictionary_sha256:
+                run_dict = m["identities"].get("dictionary_sha256")      # the TRUSTED manifest's dictionary, not an optional command-line value
+                if dictionary_sha256 and dictionary_sha256 != run_dict:
+                    problems.append("D3: the dictionary given on the command line is not the run manifest's dictionary")
+                if dm["params"].get("dictionary_sha256") != run_dict:
                     problems.append("D3: the selection was made with another dictionary than the run's")
+                known = {}
+                for f2 in results:
+                    rr = json.loads(Path(f2).read_text())
+                    for pk in rr.get("packs", {}):
+                        cp = Path(rr.get("receipts") or ".") / pk / "d3_catalog.json"
+                        if cp.is_file():
+                            for o in json.loads(cp.read_text()).get("objects", []):
+                                known[(o["key"], o["sha256"])] = pk
+                for sh in dm["shards"]:
+                    for kind in ("docs", "idx", "bin", "json"):
+                        o = sh[kind]
+                        if (o["key"], o["sha256"]) not in known:
+                            problems.append(f"D3: shard member {o['key']} is in no accepted pack's catalog of this run")
+                            break
                 if (dm.get("shortfall") or {}).get("disposition") and not isinstance(dm["shortfall"]["disposition"], dict):
                     problems.append("D3: a shortfall needs a recorded decision (decision_id, reason, tokens), not free text")
                 parts["d3"] = dm["digest"]
@@ -534,6 +551,8 @@ def release(manifest, results, out, production=True, d3=None, d3_root=None, post
                 problems.append(f"post-training: the receipt is for run {pr.get('run_id')!r}, not {m['run_id']!r}")
             elif production and not post_plan:
                 problems.append("post-training: a production release needs the frozen post plan (--post-plan) the receipt must be for")
+            elif production and not (trusted_post_plan_sha256 and HEX64.fullmatch(trusted_post_plan_sha256) and _sha(post_plan) == trusted_post_plan_sha256):
+                problems.append("post-training: the frozen post plan is not the trusted one (--trusted-post-plan-sha256, from the release record)")
             elif post_plan and (_sha(post_plan) != pr.get("plan_sha256") or set(pr.get("sets") or {}) != {x["id"] for x in json.loads(Path(post_plan).read_text())["sets"]}):
                 problems.append("post-training: the receipt is not for the frozen post plan, or its sets are not exactly the plan's sets")
             elif post_plan and any(pr["sets"][s["id"]].get("stage") != s["stage"] for s in json.loads(Path(post_plan).read_text())["sets"]):
@@ -571,6 +590,7 @@ def main(argv=None):
     rl.add_argument("--post", help="POST_RECEIPT.json from post_training_run.sh")
     rl.add_argument("--post-plan", help="the frozen post-training plan the receipt must be for")
     rl.add_argument("--trusted-sha256", help="sha256 of the manifest FILE, from the release record (required for a production release)")
+    rl.add_argument("--trusted-post-plan-sha256", help="sha256 of the frozen post plan FILE, from the release record (required for a production release with a post stage)")
     rl.add_argument("--dictionary-sha256", help="the run's dictionary sha256; the D3 selection must have been made with it")
     ac = sub.add_parser("accept")
     for k in ("manifest", "pack", "queue", "receipts", "local", "store", "region", "class"):
@@ -633,7 +653,7 @@ def main(argv=None):
             print(f"FINISH_SUMMARY region {a.region} class {a.cls}: ok {len(res['packs']) - len(bad)} not ok {len(bad)}" + (f" ({', '.join(bad[:10])})" if bad else ""))
             return 0 if res["ok"] else 1
         if a.cmd == "release":
-            res = release(a.manifest, a.result, a.out, production=not a.rehearsal, d3=a.d3, d3_root=a.d3_root, post=a.post, scope=a.scope, trusted_sha256=a.trusted_sha256, dictionary_sha256=a.dictionary_sha256, post_plan=a.post_plan)
+            res = release(a.manifest, a.result, a.out, production=not a.rehearsal, d3=a.d3, d3_root=a.d3_root, post=a.post, scope=a.scope, trusted_sha256=a.trusted_sha256, trusted_post_plan_sha256=a.trusted_post_plan_sha256, dictionary_sha256=a.dictionary_sha256, post_plan=a.post_plan)
             print("RELEASE_" + ("COMPLETE" if res["complete"] else "INCOMPLETE"), f"accepted {res['accepted']} of {res['packs']}", *res["problems"][:5])
             return 0 if res["complete"] else 1
         ok, why = check_receipt(a.file, a.rehearsal)
