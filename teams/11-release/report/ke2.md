@@ -180,11 +180,12 @@ This part gives what the study found beyond the counts, and what followed from i
 
 ### Experiments for Capstone Lab 5
 
-For Capstone Lab 5, the KE2 team ran small experiments on [text: waiting for TSAI, the design changes that the team tested] ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205)).
+For Capstone Lab 5, the KE2 team screened byte-built vocabulary units, vocabulary dropout, spelling adaptation, and input-side n-gram memory ([#1196](https://github.com/theschoolofai/era-v5-lab/pull/1196), [#1200](https://github.com/theschoolofai/era-v5-lab/pull/1200), [#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205)).
 It also wrote a step for the growth tests for the Architecture team ([#1423](https://github.com/theschoolofai/era-v5-lab/pull/1423), [#1431](https://github.com/theschoolofai/era-v5-lab/pull/1431)).
 The Architecture rows of What the KE2 team gave the other teams, and the section Growth, describe that step.
 TSAI keeps the list of new results, because unpublished work stays internal.
-[text: waiting for TSAI, the results that TSAI publishes]
+
+The new-units study tested byte-built vocabulary units and vocabulary dropout, and compared spelling after fine-tuning with KAS and a dense head ([#1205](https://github.com/theschoolofai/era-v5-lab/pull/1205)). Examples improved the byte-built units' ranks, but they stayed below most trained units, and vocabulary dropout did not close the gap. Spelling varied across seeds, so the study treated KAS and dense as level. These were small screens on public stand-in text, not production results.
 
 ### Running a KE2 model outside the lab code
 
