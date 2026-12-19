@@ -2,7 +2,7 @@
 
 ## Motivation & Hypotheses
 
-In multi-stage post-training, running Stage 2 preference optimization (`SimPO`) sequentially before Stage 3 `RLVR` couples their updates and lets Stage 2 `ECHO` common-mode drift enter Stage 3. Recent dense-AdamW model-merging analysis shows that summing independent post-training task vectors can preserve skills while compounding KL drift superadditively, and that reverting a small budget of squared update mass (`eps = 0.03`) ranked by base diagonal Fisher curvature removes the majority of quadratic drift.
+In multi-stage post-training, running Stage 2 preference optimization (`SimPO`) sequentially before Stage 3 `RLVR` couples their updates and lets Stage 2 `ECHO` common-mode drift enter Stage 3. Ayed et al. (*"Merging RL Experts: Skills Add, Drifts Compound"*, `arXiv:2612.24751`, Proposition 1, Eq. 12) showed on dense AdamW models that summing independent post-training task vectors can preserve skills while compounding KL drift superadditively, and that reverting a small budget of squared update mass (`eps = 0.03`) ranked by base diagonal Fisher curvature removes the majority of quadratic drift whenever `R(eps) > 2*sqrt(eps) - eps`.
 
 No prior run tested whether either phenomenon holds under **100% Muon-only (`0` AdamW states, `FreezeShared=True`)** post-training on a **`3:1` Gated DeltaNet + `256`E MoE** backbone, where Newton-Schulz orthogonalized updates flatten per-matrix singular spectra and might break diagonal Fisher concentration.
 
@@ -45,17 +45,23 @@ No prior run tested whether either phenomenon holds under **100% Muon-only (`0` 
 
 ## Key Findings & Verdicts
 
-1. **H1 split (sub-additive Muon drift, strong Fisher concentration):** Contrary to dense AdamW merges, 100% Muon-only `SimPO` + `RLVR` deltas on `3:1` DeltaNet MoE are nearly orthogonal (`cos = +0.000125`) and **sub-additive** in general forward-KL drift (`0.684x`). At the same time, **H-Rival is decisively refuted**: diagonal Fisher concentration survives Muon (`R(0.03) = 93.0%` vs `31.6%` threshold), and reverting just `1.15%` of coordinates cuts actual held-out forward-KL drift by **`43.54%`** vs `15.84%` for matched-distance `Par_ScaledTA_MatchedDist` (`2.75x` weaker), `14.91%` for `Par_Add_QRestore` (`2.92x` weaker), and `-1.77%` (worse) for `Par_RandomRevert_3pct` (`+45.31` pp causal separation at identical squared update mass).
+1. **H1 split (sub-additive Muon drift, strong Fisher concentration on this seed):** Contrary to dense AdamW merges in `arXiv:2612.24751`, 100% Muon-only `SimPO` + `RLVR` deltas on `3:1` DeltaNet MoE are nearly orthogonal (`cos = +0.000125`) and **sub-additive** in general forward-KL drift (`0.684x`). At the same time, on this single-seed run (`SEED = 5252`), **H-Rival is not supported**: diagonal Fisher concentration survives Muon (`R(0.03) = 93.0%` vs `31.6%` Proposition 1 threshold), and reverting `1.15%` of coordinates reduces held-out forward-KL drift by **`43.54%`** vs `15.84%` for matched-distance `Par_ScaledTA_MatchedDist` (`2.75x` weaker), `14.91%` for `Par_Add_QRestore` (`2.92x` weaker), and `-1.77%` (worse) for `Par_RandomRevert_3pct` (point estimates over `32` held-out drift prompts without bootstrap CIs).
 2. **H3 confirmed on drift & `ECHO`, with an honest `eps = 0.03` trade-off on `pref_acc_mean`:** `Par_FisherRevert_3pct` slashes `ECHO_cm` **`-56.2%`** (`4.293 -> 1.880`, `5.4x` stronger than `Q-Restore`) and `vocab_well_max` **`-55.0%`** (`0.692 -> 0.311`), and the module breakdown directly explains why `Q-Restore` alone captured only `14.9%` KL / `10.4%` `ECHO` reduction (`self_attn.{k,v,o}` + `linear_attn` hold `63.2%` of predicted drift). On code `pass@1`, all 6 arms fall within overlapping paired 95% CIs (`49.61%-51.56%`; `Par_ScaledTA_MatchedDist` leads numerically at `51.56%` with `hard_forgot_ge2 = 0`, `Par_FisherRevert_3pct` is `50.39%`). On UltraFeedback `pref_acc_mean`, `Par_FisherRevert_3pct` drops `-5.47 pp` vs `Par_Add`/`RandomRevert`/`QRestore` (`68.75%` vs `74.22%`, 95% CI `[-10.94, -0.78]` vs `RandomRevert` and `QRestore`), even while achieving the **highest `mean_margin` (`+0.6165` vs `+0.5376`)** and **highest `pref_acc_dpo` (`52.34%` vs `50.78%`)**. Raw log-probs show why: `Par_Add` shifts both chosen (`+1.536`) and rejected (`+1.557`) log-probs up together (`delta_chosen - delta_rejected = -0.021`), whereas `Par_FisherRevert_3pct` strips `44%` of that common-mode shift and is the only arm with a clear positive differential gain (`+0.874` vs `+0.816`, `+0.058`).
 3. **Actionable tuning implication for ERA V5 (at the production scale TSAI sets):** Because **`81.26%`** of quadratic Fisher drift already concentrates inside **`eps = 0.0025`** (`12x` smaller than `eps = 0.03`), future native ERA V5 parallel-merge evaluations should calibrate `eps in [0.0025, 0.005]` alongside `Par_ScaledTA` (`scale ~ 0.83`).
 4. **Honest scope & transfer limits:** External `35B` architectural twin (not native ERA V5 weights/tokenizer at the production scale TSAI sets); single seed (`5252`); `4` RLVR steps (`64` held-out code problems); Arm 7 (`Seq_S2_to_S3_Plain`) hit the `3500s` soft stop and remains unmeasured on `SEED = 5252`.
 
 ## Verification Commands & Evidence
 
-Standalone CPU unit tests (`35 passed, 2 skipped` on `origin/main` before `#2171`/`#2234` merge; `37/37` pass with the shared study runner modules on `PYTHONPATH`) and offline manifest/hygiene audit (`9/9` SHA-256 verified):
+Standalone CPU unit tests (`37 passed, 2 skipped` on `origin/main` before `#2171`/`#2234` merge; `39/39` pass with the `#2171` stack on `PYTHONPATH`) and offline manifest/hygiene audit (`9/9` SHA-256 verified):
 ```bash
 python3 -m pytest -q teams/10-post-training/results/study52_deltanet_muon_fisher_merge/test_s52.py
 python3 teams/10-post-training/results/study52_deltanet_muon_fisher_merge/verify_s52.py teams/10-post-training/results/study52_deltanet_muon_fisher_merge/out --allow-stopped
 ```
 
-**Recommended merge order before Study 52:** `#2171` (`pref_s38.py` + shared pure-Python runner modules) -> `#2173` (`pref_s40.py`) -> `#2176` (`rlvr_s42.py`) -> `#2204` (`pipeline_s46.py`) -> `#2234` (`pipeline_s49.py`) -> this PR.
+Repeatable CLI invocation that produced `out/` (matching `out/run.json` defaults `max_seconds=3500`, `cap_usd=5.20`):
+```bash
+python3 teams/10-post-training/results/study52_deltanet_muon_fisher_merge/pipeline_s52.py \
+  --vol-dir <vol_dir> --model-dir <pinned_weights_dir> --max-seconds 3500 --cap-usd 5.20
+```
+
+**Dependency / merge order:** Waits on the `#2171` stack (`#2171` -> `#2173` -> `#2176` -> `#2204` -> `#2234` -> this PR).

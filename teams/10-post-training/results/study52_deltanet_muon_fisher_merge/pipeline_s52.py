@@ -1,6 +1,7 @@
 """Study 52: parallel SimPO + RLVR composition with base-Fisher reversion."""
 from __future__ import annotations
 
+import argparse
 from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 import hashlib
@@ -21,9 +22,9 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 STUDIES = HERE.parent
-TEAM = STUDIES / "pr_worktrees/g10_study49_deltanet_normgate_stage_order/teams/10-post-training"
+TEAM = HERE.parents[1]
 for path in (
-    TEAM / "rl-loop", TEAM / "capstone",
+    TEAM / "rl-loop", TEAM / "capstone", TEAM / "rl-data",
     STUDIES / "study49_deltanet_normgate_stage_order",
     STUDIES / "study46_deltanet_s2_to_s3_composition",
     STUDIES / "study40_deltanet_echo_amnesia_hiddencfa",
@@ -630,7 +631,7 @@ def _eval_code(model, routers, tokenizer, scorer, held, cache, name, check_deadl
     }
 
 
-def run_study52(vol_dir, model_dir, *, max_seconds=2850, hourly_usd=4.54, cap_usd=4.90, commit_fn=None):
+def run_study52(vol_dir, model_dir, *, max_seconds=3500, hourly_usd=4.54, cap_usd=5.20, commit_fn=None):
     from muon_learner_s28 import MuonLearner36B
     from pipeline_s46 import snapshot_active_weights
     from pipeline_s49 import apply_q_restore_from_snap
@@ -948,3 +949,25 @@ def run_study52(vol_dir, model_dir, *, max_seconds=2850, hourly_usd=4.54, cap_us
     if status == "DONE":
         verify(out)
     return result
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Run Study 52 parallel Muon SimPO+RLVR Base-Fisher merge.")
+    parser.add_argument("--vol-dir", type=Path, required=True, help="Directory holding inputs/, work_cache/, and out/.")
+    parser.add_argument("--model-dir", type=Path, required=True, help="Local directory with pinned Qwen3.6-35B-A3B weights.")
+    parser.add_argument("--max-seconds", type=int, default=3500)
+    parser.add_argument("--hourly-usd", type=float, default=4.54)
+    parser.add_argument("--cap-usd", type=float, default=5.20)
+    args = parser.parse_args(argv)
+    run_study52(
+        args.vol_dir,
+        args.model_dir,
+        max_seconds=args.max_seconds,
+        hourly_usd=args.hourly_usd,
+        cap_usd=args.cap_usd,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

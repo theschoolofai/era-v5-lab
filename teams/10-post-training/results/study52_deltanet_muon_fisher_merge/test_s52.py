@@ -387,3 +387,22 @@ def test_seven_arm_resume_reuses_branches_and_code_chunks(monkeypatch):
         assert code_calls[pause_at:] == [5284] + [5252, 5284] * 4
         assert verify(root / "out")["manifest_ok"] == 10
         assert study.run_study52(root, root) == second
+
+
+def test_repo_sys_path_and_hybrid_optim_import():
+    import importlib
+    import inspect
+    import sys
+
+    assert study.TEAM == study.HERE.parents[1]
+    assert (study.TEAM / "rl-loop").is_dir() and str(study.TEAM / "rl-loop") in sys.path
+    assert (study.TEAM / "capstone").is_dir() and str(study.TEAM / "capstone") in sys.path
+    assert importlib.import_module("hybrid_optim") is not None
+    sig = inspect.signature(study.run_study52)
+    assert sig.parameters["max_seconds"].default == 3500
+    assert sig.parameters["cap_usd"].default == 5.20
+
+
+def test_learner_import_on_stack():
+    muon_learner = pytest.importorskip("muon_learner_s28")
+    assert hasattr(muon_learner, "MuonLearner36B")
