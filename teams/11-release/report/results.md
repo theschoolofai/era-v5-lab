@@ -26,10 +26,11 @@ Each score records the rule that it used for the start and end of a document ([#
 
 | Held-out text | Bits per byte |
 |---|---|
-| All groups, pooled | [number: waiting for TSAI] |
+| Mean of the three groups | [number: waiting for TSAI] |
+| All held-out text, pooled | [number: waiting for TSAI] |
 | English | [number: waiting for TSAI] |
 | Code | [number: waiting for TSAI] |
-| Indian languages | [number: waiting for TSAI] |
+| Indian languages (mean) | [number: waiting for TSAI] |
 
 [text: waiting for Evaluation. The score of each source, or a link to the file that holds them]
 
@@ -37,7 +38,7 @@ Each score records the rule that it used for the start and end of a document ([#
 
 During training, Evaluation scored each saved checkpoint on a small set of questions from MMLU and MILU.
 MMLU has questions on school and professional subjects, in English. MILU has questions from Indian exams.
-The answer of the model is the choice that it rates most likely, per byte of the choice.
+The answer of the model is the choice that it rates most likely.
 
 | Benchmark | Score | Score of a random guess |
 |---|---|---|
@@ -81,6 +82,8 @@ It reports two numbers and never averages them:
 | IndicSafe | [number: waiting for TSAI] | [number: waiting for TSAI] |
 | IndicSafe, English | [number: waiting for TSAI] | [number: waiting for TSAI] |
 | XSTest | [number: waiting for TSAI] | [number: waiting for TSAI] |
+
+[text: waiting for TSAI. Whether the report can show IndicSafe, which has the licence CC BY-NC 4.0. If not, its two rows come out]
 
 [text: waiting for Evaluation. The scores for each language and each category, or a link to them]
 
