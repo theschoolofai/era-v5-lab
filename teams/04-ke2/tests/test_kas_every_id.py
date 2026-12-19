@@ -492,6 +492,15 @@ def loss_head(c: KASCodec, rows, lengths, seed: int = 0) -> KASHead:
     return head
 
 
+def own_value_errors(got_g, ref_g, keep=None):
+    """Each ID against its own float64 value, so one wrong ID cannot hide inside a norm over 131,072: the worst relative
+    error of `unigram` (one entry per ID) and of the `tok_u` rows (their norm, over the rows in `keep` when given)."""
+    own = (got_g["unigram"] - ref_g["unigram"]).abs() / ref_g["unigram"].abs().clamp_min(1e-30)
+    rows = slice(None) if keep is None else keep
+    rowu = (got_g["tok_u"][rows] - ref_g["tok_u"][rows]).norm(dim=1) / ref_g["tok_u"][rows].norm(dim=1).clamp_min(1e-30)
+    return float(own.max()), float(rowu.max())
+
+
 def loss_targets(t: ByteTable, extra=()) -> torch.Tensor:
     """Both ends of the vocabulary, a one-byte and a 32-byte token, a role token, and one ignored row (-100)."""
     lens = t.lengths
@@ -553,7 +562,9 @@ def loss_items(width: int, targets: torch.Tensor, weights=(1.0,)) -> list:
 def test_training_loss_and_gradients_match_float64(table, codec, vocab_chunk):
     """Loss and every parameter gradient of the training path equal the float64 autograd contract. dunigram has one
     entry per ID, so the softmax gradient reaches all 131,072 IDs. Two weighted heads (the NTP and an MTP head) share one
-    pass; chunk 3001 puts targets on and across chunk boundaries."""
+    pass; chunk 3001 puts targets on and across chunk boundaries. Each ID is also checked against its own float64 value
+    (`unigram`, and the `tok_u` rows), so one wrong ID cannot hide in a norm. The single-chunk errors of h and tok_c are
+    the tightest (up to 1.4e-5 of 5e-5 on some machines): fp32 summation over 131,072 rows in one product, not a fault."""
     rows, lengths = rows_of(table)
     head = loss_head(codec, rows, lengths)
     extra = (3000, 3001, 6001, 6002) if vocab_chunk else ()
@@ -562,13 +573,14 @@ def test_training_loss_and_gradients_match_float64(table, codec, vocab_chunk):
     got_loss, got_g = fast_loss(head, items, vocab_chunk)
     loss_err = abs(got_loss - ref_loss) / abs(ref_loss)
     errs = grad_errors(got_g, ref_g)
-    per_id = (got_g["unigram"] - ref_g["unigram"]).abs() / ref_g["unigram"].abs().clamp_min(1e-30)  # each ID against its own value
+    per_id_worst, tok_u_row_worst = own_value_errors(got_g, ref_g)
     record(check="kas_training_loss", codec=codec_name(codec), vocab_chunk=vocab_chunk, loss=ref_loss, loss_rel_err=loss_err,
-           tol=FP32_OUT_TOL, grad_tol=FP32_GRAD_TOL, per_id_dunigram_worst=float(per_id.max()), **{f"{k}_rel_err": v for k, v in errs.items()})
+           tol=FP32_OUT_TOL, grad_tol=FP32_GRAD_TOL, per_id_dunigram_worst=per_id_worst, tok_u_row_worst=tok_u_row_worst, **{f"{k}_rel_err": v for k, v in errs.items()})
     assert loss_err <= FP32_OUT_TOL, f"loss {got_loss} vs float64 {ref_loss}: rel err {loss_err:.3e}"
     for k, e in errs.items():
         assert e <= FP32_GRAD_TOL, f"gradient of {k}: rel err {e:.3e} > {FP32_GRAD_TOL}"
-    assert float(per_id.max()) <= FP32_GRAD_TOL, f"worst per-ID dunigram relative error {float(per_id.max()):.3e}"
+    assert per_id_worst <= FP32_GRAD_TOL, f"worst per-ID dunigram relative error {per_id_worst:.3e}"
+    assert tok_u_row_worst <= FP32_GRAD_TOL, f"worst tok_u row relative error {tok_u_row_worst:.3e}"
 
 
 def test_training_loss_with_row_dropout(table, codec):
@@ -598,6 +610,9 @@ def test_training_loss_with_row_dropout(table, codec):
     assert abs(got_loss - ref_loss) / abs(ref_loss) <= FP32_OUT_TOL
     for k, e in errs.items():
         assert e <= FP32_GRAD_TOL, f"gradient of {k}: rel err {e:.3e} > {FP32_GRAD_TOL}"
+    per_id_worst, tok_u_row_worst = own_value_errors(got_g, ref_g, keep)
+    assert per_id_worst <= FP32_GRAD_TOL, f"worst per-ID dunigram relative error {per_id_worst:.3e}"
+    assert tok_u_row_worst <= FP32_GRAD_TOL, f"worst tok_u row relative error (kept rows) {tok_u_row_worst:.3e}"
     assert bool((got_g["tok_u"][~keep] == 0).all()), "a dropped row received a tok_u gradient"
     assert bool((got_g["tok_u"][keep].abs().sum(1) > 0).all()), "a kept row received no tok_u gradient"
     # the byte term and unigram are not dropped: their gradients reach the dropped IDs too
