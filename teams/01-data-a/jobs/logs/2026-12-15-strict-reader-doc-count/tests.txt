@@ -1,0 +1,176 @@
+== 1. The new tests on main's code (main's read_shards_strict.py, this branch's test file)
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/shards/tests/test_read_shards_strict.py
+>       assert code(tmp_path) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = code(PosixPath('TMP/test_a_manifest_doc_count_that0'))
+{"ok": true, "shards": 1, "failed": 0, "tokens": 7}
+>       assert code(tmp_path) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = code(PosixPath('TMP/test_a_manifest_doc_count_that1'))
+{"ok": true, "shards": 1, "failed": 0, "tokens": 7}
+>       assert code(tmp_path) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = code(PosixPath('TMP/test_a_manifest_doc_count_that2'))
+{"ok": true, "shards": 1, "failed": 0, "tokens": 7}
+>       assert code(tmp_path) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = code(PosixPath('TMP/test_a_manifest_doc_count_that3'))
+{"ok": true, "shards": 1, "failed": 0, "tokens": 7}
+>       assert code(tmp_path) == 1
+E       AssertionError: assert 0 == 1
+E        +  where 0 = code(PosixPath('TMP/test_a_manifest_doc_count_that4'))
+{"ok": true, "shards": 1, "failed": 0, "tokens": 7}
+FAILED teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_manifest_doc_count_that_is_not_the_files_fails[kw0]
+FAILED teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_manifest_doc_count_that_is_not_the_files_fails[kw1]
+FAILED teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_manifest_doc_count_that_is_not_the_files_fails[kw2]
+FAILED teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_manifest_doc_count_that_is_not_the_files_fails[kw3]
+FAILED teams/01-data-a/shards/tests/test_read_shards_strict.py::test_a_manifest_doc_count_that_is_not_the_files_fails[kw4]
+5 failed, 14 passed in 0.38s
+
+== 2. The strict reader's tests and its callers' tests, main's code
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/shards/tests/test_read_shards_strict.py teams/01-data-a/pipeline/test_native_canary_v10.py teams/01-data-a/pipeline/test_native_canary_v9.py teams/02-data-b/registry/tests/test_native_route.py teams/02-data-b/registry/tests/test_preflight_flags_need_role.py teams/10-post-training/adapters/tests/test_package_operational_copies.py teams/06-performance/correctness/test_mixture_eos_alone.py
+..........................................................s............. [ 62%]
+............................................                             [100%]
+=============================== warnings summary ===============================
+teams/01-data-a/pipeline/test_native_canary_v9.py:180
+  teams/01-data-a/pipeline/test_native_canary_v9.py:180: PytestUnknownMarkWarning: Unknown pytest.mark.real_reading - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.real_reading
+
+teams/01-data-a/pipeline/test_native_canary_v9.py:187
+  teams/01-data-a/pipeline/test_native_canary_v9.py:187: PytestUnknownMarkWarning: Unknown pytest.mark.real_reading - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.real_reading
+
+teams/02-data-b/registry/tests/test_native_route.py::test_the_outcome_is_bound_to_the_identities_that_ran
+teams/02-data-b/registry/tests/test_native_route.py::test_an_encoder_that_lies_about_a_document_fails_the_route
+teams/02-data-b/registry/tests/test_native_route.py::test_a_learner_that_does_not_resume_equal_fails
+teams/02-data-b/registry/tests/test_native_route.py::test_the_preflight_flag_runs_the_route_and_binds_it_into_the_receipt
+teams/02-data-b/registry/tests/test_native_route.py::test_the_selected_packed_learner_runs_update_save_restore_next_update_equal_to_uninterrupted
+teams/02-data-b/registry/tests/test_native_route.py::test_the_learner_step_reads_the_shard_the_strict_reader_passed
+teams/02-data-b/registry/tests/test_native_route.py::test_a_changed_shard_payload_is_refused_before_the_learner_runs
+teams/02-data-b/registry/tests/test_native_route.py::test_a_restore_that_does_not_continue_the_data_stream_is_refused_by_the_trainer
+teams/02-data-b/registry/tests/test_native_route.py::test_the_route_identities_name_the_learner_and_loader_code
+  SITE_PACKAGES/torch/distributed/checkpoint/utils.py:485: UserWarning: torch.distributed is disabled, unavailable or uninitialized, assuming the intent is to save in a single process.
+    return func(*args, **kwargs)
+
+teams/02-data-b/registry/tests/test_native_route.py::test_the_outcome_is_bound_to_the_identities_that_ran
+teams/02-data-b/registry/tests/test_native_route.py::test_an_encoder_that_lies_about_a_document_fails_the_route
+teams/02-data-b/registry/tests/test_native_route.py::test_a_learner_that_does_not_resume_equal_fails
+teams/02-data-b/registry/tests/test_native_route.py::test_the_preflight_flag_runs_the_route_and_binds_it_into_the_receipt
+teams/02-data-b/registry/tests/test_native_route.py::test_the_selected_packed_learner_runs_update_save_restore_next_update_equal_to_uninterrupted
+teams/02-data-b/registry/tests/test_native_route.py::test_the_learner_step_reads_the_shard_the_strict_reader_passed
+teams/02-data-b/registry/tests/test_native_route.py::test_a_changed_shard_payload_is_refused_before_the_learner_runs
+teams/02-data-b/registry/tests/test_native_route.py::test_a_restore_that_does_not_continue_the_data_stream_is_refused_by_the_trainer
+teams/02-data-b/registry/tests/test_native_route.py::test_the_route_identities_name_the_learner_and_loader_code
+  SITE_PACKAGES/torch/distributed/checkpoint/utils.py:485: UserWarning: torch.distributed is disabled, unavailable or uninitialized, assuming the intent is to load in a single process.
+    return func(*args, **kwargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] teams/01-data-a/pipeline/test_native_canary_v9.py:180: the resident size of the process tree is read from /proc
+115 passed, 1 skipped, 20 warnings in 72.75s (0:01:12)
+real 78.71
+user 57.05
+sys 13.07
+
+== 3. The same, this branch
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/shards/tests/test_read_shards_strict.py teams/01-data-a/pipeline/test_native_canary_v10.py teams/01-data-a/pipeline/test_native_canary_v9.py teams/02-data-b/registry/tests/test_native_route.py teams/02-data-b/registry/tests/test_preflight_flags_need_role.py teams/10-post-training/adapters/tests/test_package_operational_copies.py teams/06-performance/correctness/test_mixture_eos_alone.py
+................................................................s....... [ 59%]
+..................................................                       [100%]
+=============================== warnings summary ===============================
+teams/01-data-a/pipeline/test_native_canary_v9.py:180
+  teams/01-data-a/pipeline/test_native_canary_v9.py:180: PytestUnknownMarkWarning: Unknown pytest.mark.real_reading - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.real_reading
+
+teams/01-data-a/pipeline/test_native_canary_v9.py:187
+  teams/01-data-a/pipeline/test_native_canary_v9.py:187: PytestUnknownMarkWarning: Unknown pytest.mark.real_reading - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.real_reading
+
+teams/02-data-b/registry/tests/test_native_route.py::test_the_outcome_is_bound_to_the_identities_that_ran
+teams/02-data-b/registry/tests/test_native_route.py::test_an_encoder_that_lies_about_a_document_fails_the_route
+teams/02-data-b/registry/tests/test_native_route.py::test_a_learner_that_does_not_resume_equal_fails
+teams/02-data-b/registry/tests/test_native_route.py::test_the_preflight_flag_runs_the_route_and_binds_it_into_the_receipt
+teams/02-data-b/registry/tests/test_native_route.py::test_the_selected_packed_learner_runs_update_save_restore_next_update_equal_to_uninterrupted
+teams/02-data-b/registry/tests/test_native_route.py::test_the_learner_step_reads_the_shard_the_strict_reader_passed
+teams/02-data-b/registry/tests/test_native_route.py::test_a_changed_shard_payload_is_refused_before_the_learner_runs
+teams/02-data-b/registry/tests/test_native_route.py::test_a_restore_that_does_not_continue_the_data_stream_is_refused_by_the_trainer
+teams/02-data-b/registry/tests/test_native_route.py::test_the_route_identities_name_the_learner_and_loader_code
+  SITE_PACKAGES/torch/distributed/checkpoint/utils.py:485: UserWarning: torch.distributed is disabled, unavailable or uninitialized, assuming the intent is to save in a single process.
+    return func(*args, **kwargs)
+
+teams/02-data-b/registry/tests/test_native_route.py::test_the_outcome_is_bound_to_the_identities_that_ran
+teams/02-data-b/registry/tests/test_native_route.py::test_an_encoder_that_lies_about_a_document_fails_the_route
+teams/02-data-b/registry/tests/test_native_route.py::test_a_learner_that_does_not_resume_equal_fails
+teams/02-data-b/registry/tests/test_native_route.py::test_the_preflight_flag_runs_the_route_and_binds_it_into_the_receipt
+teams/02-data-b/registry/tests/test_native_route.py::test_the_selected_packed_learner_runs_update_save_restore_next_update_equal_to_uninterrupted
+teams/02-data-b/registry/tests/test_native_route.py::test_the_learner_step_reads_the_shard_the_strict_reader_passed
+teams/02-data-b/registry/tests/test_native_route.py::test_a_changed_shard_payload_is_refused_before_the_learner_runs
+teams/02-data-b/registry/tests/test_native_route.py::test_a_restore_that_does_not_continue_the_data_stream_is_refused_by_the_trainer
+teams/02-data-b/registry/tests/test_native_route.py::test_the_route_identities_name_the_learner_and_loader_code
+  SITE_PACKAGES/torch/distributed/checkpoint/utils.py:485: UserWarning: torch.distributed is disabled, unavailable or uninitialized, assuming the intent is to load in a single process.
+    return func(*args, **kwargs)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] teams/01-data-a/pipeline/test_native_canary_v9.py:180: the resident size of the process tree is read from /proc
+121 passed, 1 skipped, 20 warnings in 72.25s (0:01:12)
+real 73.99
+user 56.69
+sys 12.92
+
+== 4. Data A's shard and pipeline test suites, this branch
+$ /usr/bin/time -p python3 -m pytest -q -p no:cacheprovider -rs teams/01-data-a/shards/tests teams/01-data-a/pipeline/tests
+........................................................................ [  3%]
+........................................................................ [  7%]
+........................................................................ [ 11%]
+...........................................s.....s...................... [ 15%]
+........................................................................ [ 19%]
+........................................................................ [ 22%]
+.....s...............s.................................................. [ 26%]
+........................................................................ [ 30%]
+........................................................................ [ 34%]
+........................................................................ [ 38%]
+........................................................................ [ 42%]
+........................................................................ [ 45%]
+........................................................................ [ 49%]
+........................................................................ [ 53%]
+........................................................................ [ 57%]
+........................................................................ [ 61%]
+.....s....s............................................................. [ 64%]
+........................................................................ [ 68%]
+........................................................................ [ 72%]
+........................................................................ [ 76%]
+........................................................................ [ 80%]
+........................................................................ [ 84%]
+........................................................................ [ 87%]
+..........................................................s............. [ 91%]
+..s..................................................................... [ 95%]
+........................................................................ [ 99%]
+.....sssssss                                                             [100%]
+=============================== warnings summary ===============================
+teams/01-data-a/shards/tests/test_run_shards.py: 109 warnings
+teams/01-data-a/shards/tests/test_time_writers.py: 133 warnings
+teams/01-data-a/pipeline/tests/test_clean_job.py: 10 warnings
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=52832) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:620: VmHWM is read from /proc (Linux)
+SKIPPED [1] teams/01-data-a/shards/tests/test_run_shards.py:732: PR_SET_PDEATHSIG is Linux only
+SKIPPED [1] teams/01-data-a/shards/tests/test_store_invariants.py:267: could not import 'moto': No module named 'moto'
+SKIPPED [1] teams/01-data-a/shards/tests/test_store_invariants.py:429: could not import 'moto': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_finish_data_a.py:659: could not import 'moto.server': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_finish_data_a.py:737: could not import 'moto.server': No module named 'moto'
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1845: deleting a read-only file needs no change of the file on this system
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1929: a backslash is an ordinary character in a file name here
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:29: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:47: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:64: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:72: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:79: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:85: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:91: SUPERTOK_ENC and TOP1M_DICT are not set
+1869 passed, 15 skipped, 252 warnings in 1652.06s (0:27:32)
+real 1653.52
+user 1403.62
+sys 348.01
