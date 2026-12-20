@@ -283,7 +283,7 @@ Then stop the VM (stop, not terminate).
 
 ### 11A. A managed run on S3, finished in production with the fleet spec, then a requeue (about 30 min)
 
-The real run: TSAI's launcher writes a fence record for every slot before the node starts, workers run with `ERA_FENCE_SLOT` and `ERA_ATTEMPT`, and the finish runs in the production profile with `FLEET_SPEC`. After a Spot node is replaced, a stale winner is taken out with `requeue` and its part is redone by the new attempt. All of it here on an S3 store, with the west packs.
+The real run: TSAI's launcher writes a fence record for every slot before the node starts, workers run with `ERA_FENCE_SLOT` and `ERA_ATTEMPT`, and the finish runs in the production profile with `FLEET_SPEC`. After a worker is replaced by a new attempt, a stale winner is taken out with `requeue` and its part is redone by the new attempt. All of it here on an S3 store, with the west packs.
 
 **Setup: a new store, its fence record (as the launcher writes it), the fleet spec, and a managed copy of the worker script:**
 ```bash
@@ -317,7 +317,7 @@ F="env REGION=west S3_STORE=$S3M CONTROL=out/stage_west/control WORK=$HOME/v5ben
 ```
 **ok:** both packs `COMPLETE` with `attempt w1` in the first line; both markers `attempt_token w1`; then `FINISH_OK ind-brx-indiccorp (s3_verified)`, `FINISH_OK ind-sa-fw2 (s3_verified)`, `FINISH_SUMMARY … failed=0 profile=production`. This is the real run's finish: managed, fleet spec, production, S3.
 
-**A2. A Spot replacement: `w1` is fenced 5 s after its last winner (the `ind-sa-fw2` marker, as that pack ran second), so that winner falls inside the fence window. The finish must refuse it:**
+**A2. A replacement attempt: `w1` is fenced 5 s after its last winner (the `ind-sa-fw2` marker, as that pack ran second), so that winner falls inside the fence window. The finish must refuse it:**
 ```bash
 SA=$(pid ind-sa-fw2)
 T=$($PY -I ~/s3json.py time done/$SA.json); echo "last w1 winner $SA at $T (S3 clock)" | tee $CHECKS/11a2-fence-moved.txt
@@ -329,7 +329,7 @@ $F RECEIPTS=$CHECKS/finish_mgd_2 bash teams/02-data-b/pipeline/run/finish_all.sh
 **A3. The requeue takes out the stale winner (dry run, then `--apply`), on S3:**
 ```bash
 FF=teams/02-data-b/pipeline/run/finish_fetch.py; Q=out/stage_west/control/ind-sa-fw2/queue.jsonl
-EV="rehearsal 20 Dec: w1 fenced inside the window on purpose (runbook 11A), the Spot replacement path"
+EV="rehearsal 20 Dec: w1 fenced inside the window on purpose (runbook 11A), the replacement-attempt path"
 $PY -I $FF requeue --store $S3M --queue $Q --fleet-spec $FS --region west --evidence "$EV" | tee $CHECKS/11a3-requeue-dry.txt
 $PY -I $FF requeue --store $S3M --queue $Q --fleet-spec $FS --region west --evidence "$EV" --apply | tee $CHECKS/11a3-requeue-apply.txt
 $PY -I -c 'import boto3,os; b,_,p=os.environ["S3M"][5:].partition("/"); s3=boto3.client("s3"); [print(d, [o["Key"].rsplit("/",1)[-1] for o in s3.list_objects_v2(Bucket=b, Prefix=f"{p}/{d}/").get("Contents",[])]) for d in ("done", "quarantine/done")]' | tee -a $CHECKS/11a3-requeue-apply.txt
