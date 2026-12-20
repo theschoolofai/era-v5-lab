@@ -1332,6 +1332,32 @@ def test_v3_pa001_a_licence_column_of_a_release_source_is_required():
     assert checked                                                         # the rule is not empty: some packs carry a licence per row
 
 
+@pytest.mark.parametrize("family, others", [
+    ("nvidia/Nemotron-Pretraining-Specialized-v1", {}),
+    ("nvidia/Nemotron-Pretraining-Specialized-v1.1", {}),
+    ("nvidia/Nemotron-Pretraining-Specialized-v1.2", {}),
+    ("bigcode/commitpackft", {"repos": "o/r", "new_file": "a.py", "commit": "c0ffee"}),
+])
+def test_v3_pa001_a_required_licence_is_a_non_empty_text(family, others):
+    """A licence the release profile requires must hold a licence: null, an empty text, a text of only white space (Unicode spaces
+    too) or of only invisible format marks (zero-width space, word joiner, BOM, soft hyphen), or a value that is not a text is refused
+    like a missing key (Data A lead on #2169: such values survived conversion and passed release verification)."""
+    import verify_shards as vs
+    import pyarrow as pa_
+    base = {"doc_id": ["a"], "input_part": ["p"], "input_row": [0], "n_tokens": [3], "n_chars": [2], "lang_label": ["en"], "source_file": ["f"],
+            "source_row": [0], "source_element": [None], "source_id": ["x"], "source_family": [family], "lineage_version": [1]}
+
+    def check(licence, required=True):
+        attrs = json.dumps(dict(others, license=licence))
+        return vs.lineage_problems(pa_.table({k: pa_.array(v) for k, v in dict(base, source_attrs=[attrs]).items()}), required)
+    for good in ("cc-by-4.0", "mit", "cc-by-sa-4.0,gfdl", "cc-by-4.0, additional information: MIT", "mit\u200b"):   # real values; a visible licence with a mark
+        assert check(good) == [], good
+    for bad in (None, "", " ", "\t\n ", "\u00a0", "\u3000", "\u200b", "\ufeff", "\u2060", "\u00ad", "\u200b \u2060\ufeff", 0, ["mit"], {}):
+        problems = check(bad)
+        assert problems and "license" in problems[0] and "not a non-empty text" in problems[0], (bad, problems)
+        assert check(bad, required=False) == []                            # not the release profile: unchanged
+
+
 def test_v3_pa001_text_piece_locator_is_kept():
     import shard_writer as sw
     meta = json.dumps({"_part": "IndicCorpV2/hi.txt", "_piece": 3, "_line": 5, "_offset": 1234})

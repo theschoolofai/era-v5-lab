@@ -1,0 +1,35 @@
+Tests on main 4b0e5aa5 (one laptop, CPU), without and with this branch's three files. Left out: teams/01-data-a/pipeline/tests/test_finish_data_a.py and teams/01-data-a/shards/tests/test_leak_check.py (held for #1990).
+
+$ python3 -m pytest -q --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py --ignore=teams/01-data-a/shards/tests/test_leak_check.py teams/01-data-a/shards/tests
+main:                   739 passed, 4 skipped, 242 warnings in 1197.54s
+main with this branch:  756 passed, 4 skipped, 242 warnings in 1208.22s
+
+$ python3 -m pytest -q --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py --ignore=teams/01-data-a/shards/tests/test_leak_check.py teams/01-data-a/pipeline/tests
+main:                   1061 passed, 9 skipped, 10 warnings in 481.96s
+main with this branch:  1061 passed, 9 skipped, 10 warnings in 421.76s
+
+$ python3 -m pytest -q -k required_licence_is_a_non_empty_text teams/01-data-a/shards/tests/test_streaming_provenance.py
+branch before this commit: 4 failed;  with it: 4 passed
+
+Each of the 21 other test files that import the shard code, run on its own (python3 -m pytest -q FILE): file | main | main with this branch
+teams/01-data-a/jobs/2026-11-19-first-training/tests/test_validation_job.py | 1 passed | 1 passed
+teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py | 88 passed | 88 passed
+teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py | 131 passed | 131 passed
+teams/01-data-a/tests/audit/test_check_dictionary_shard.py | 53 passed | 53 passed
+teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py | 1 passed | 1 passed
+teams/01-data-a/tests/audit/test_check_shard.py | 1 failed, 82 passed | 1 failed, 82 passed
+teams/02-data-b/pipeline/run/test_build_code_archive.py | 2 passed | 2 passed
+teams/02-data-b/pipeline/run/test_d3_select.py | 19 passed | 19 passed
+teams/02-data-b/pipeline/test_pack_stages.py | 14 passed | 14 passed
+teams/02-data-b/pipeline/test_stream_v1.py | 261 passed, 2 skipped, 12 subtests passed | 261 passed, 2 skipped, 12 subtests passed
+teams/03-tokenizer/encoder_checks/test_corpus_checks.py | 6 passed | 6 passed
+teams/03-tokenizer/harness/test_roundtrip_shards.py | 5 passed | 5 passed
+teams/05-architecture/tests/test_piece_check_r5_writer.py | 5 passed, 3 subtests passed | 5 passed, 3 subtests passed
+teams/06-performance/correctness/test_mixture_eos_alone.py | 3 passed | 3 passed
+teams/06-performance/correctness/test_mixture_eos_alone_refused.py | 7 passed | 7 passed
+teams/08-monitoring/clickhouse/tests/test_adapt_stream_composition.py | 1 error | 1 error
+teams/09-evaluation/decontam/tests/test_decode_shard.py | 55 passed, 1 skipped | 55 passed, 1 skipped
+teams/09-evaluation/decontam/tests/test_decode_shard_byte_table.py | 47 passed, 5 skipped | 47 passed, 5 skipped
+teams/09-evaluation/val_bpb/tests/test_shard_contract_v6.py | 39 passed | 39 passed
+teams/09-evaluation/val_bpb/tests/test_val_bpb_indic3_real.py | 9 skipped | 9 skipped
+teams/12-quantization/tokenizer/test_encoder.py | 7 passed | 7 passed

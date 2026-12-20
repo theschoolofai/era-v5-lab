@@ -465,6 +465,8 @@ REQUIRED_ATTRS = {
     "nvidia/Nemotron-Pretraining-Specialized-v1.1": ("license",),
     "nvidia/Nemotron-Pretraining-Specialized-v1.2": ("license",),
 }
+TEXT_ATTRS = ("license",)   # a required attribute that names the document's licence must hold one: null, "" or only white space is refused (Data A lead, #2169)
+_VISIBLE = re.compile(r"[^\s\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]")   # not white space or an invisible format mark (zero-width space, BOM)
 
 
 def lineage_problems(meta, required=False, required_attrs=None):
@@ -473,7 +475,9 @@ def lineage_problems(meta, required=False, required_attrs=None):
     a source_file, a source_row and a source_family. A sidecar that has the column is checked whether required or not: the version
     must be LINEAGE_VERSION, source_file a non-empty text, source_row and source_element null or whole numbers of 0 or more,
     source_id and source_family null or texts, source_attrs null or the JSON of an object. Under `required`, a document of a source in
-    `required_attrs` (default REQUIRED_ATTRS, keyed by source_family) also needs every attribute that source's schema names (V3-PA-001)."""
+    `required_attrs` (default REQUIRED_ATTRS, keyed by source_family) also needs every attribute that source's schema names (V3-PA-001),
+    and a required attribute in TEXT_ATTRS (the licence) must be a text with a visible character: not empty, and not only white space
+    or invisible format marks."""
     required_attrs = REQUIRED_ATTRS if required_attrs is None else required_attrs
     names = set(meta.column_names)
     if "lineage_version" not in names:
@@ -515,6 +519,9 @@ def lineage_problems(meta, required=False, required_attrs=None):
                 absent = [a for a in need if a not in have]
                 if absent:
                     found.append(f"source_attrs of {cols['source_family'][k]} lacks {', '.join(absent)}")
+                empty = [a for a in need if a in TEXT_ATTRS and a in have and not (isinstance(have[a], str) and _VISIBLE.search(have[a]))]
+                if empty:
+                    found.append(f"source_attrs of {cols['source_family'][k]}: {', '.join(empty)} is not a non-empty text")
         if found:
             out.append(f"row {k}: " + "; ".join(found))
             if len(out) >= 3:

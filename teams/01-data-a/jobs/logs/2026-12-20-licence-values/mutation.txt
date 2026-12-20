@@ -1,0 +1,9 @@
+Mutation check of test_v3_pa001_a_required_licence_is_a_non_empty_text (4 cases: the three Nemotron Specialized sources and
+commitpackft), on main 4b0e5aa5 with this branch's three files. Each mutant weakens verify_shards.py's licence value check:
+
+unmodified:                                        4 passed
+mutant: no value check at all                      4 failed (caught)
+mutant: strip() instead of the visible-character   4 failed (caught; a licence of only a zero-width space or a BOM passes strip())
+mutant: a type check only (any text passes)        4 failed (caught)
+mutant: an empty TEXT_ATTRS                        4 failed (caught)
+restored:                                          4 passed
