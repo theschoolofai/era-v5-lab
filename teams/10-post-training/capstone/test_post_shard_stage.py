@@ -141,7 +141,12 @@ def test_a_whole_cut_is_complete_and_its_evidence_binds_the_release(tmp_path, re
 
 
 def test_a_cut_with_a_description_and_one_with_none_are_both_complete(tmp_path, recs):
-    cutdir(tmp_path, recs, description={"pack_id": "post-sft", "split": "train"})
+    cutdir(tmp_path, recs, description={"split": "train", "language": "en"})                     # by set, the pack_id is the source set and is not stated
+    assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
+
+
+def test_a_mixed_sets_cut_with_a_stated_pack_id_is_complete_too(tmp_path, recs):
+    cutdir(tmp_path, recs, one_set_per_shard=False, description={"pack_id": "post-sft", "split": "train"})
     assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
 
 
