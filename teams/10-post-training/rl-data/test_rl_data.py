@@ -180,11 +180,14 @@ def test_expected_outputs_never_enter_the_sandbox(monkeypatch, tmp_path):
     seen = {}
 
     def fake_run(cmd, **kw):
-        work = Path(cmd[cmd.index("-v") + 1].split(":")[0])
-        seen["files"] = {p.name: p.read_text() for p in work.iterdir()}
-
         class P:
             returncode, stdout, stderr = 1, "", ""
+        if "-v" not in cmd:
+            # swap_limit_supported() probes `docker run --rm ... <image> true` before the sandboxed run.
+            P.returncode = 0
+            return P()
+        work = Path(cmd[cmd.index("-v") + 1].split(":")[0])
+        seen["files"] = {p.name: p.read_text() for p in work.iterdir()}
         return P()
 
     monkeypatch.setattr(stdio_check.subprocess, "run", fake_run)
