@@ -22,7 +22,7 @@ import post_plan  # noqa: E402
 RL = HERE.parent / "rl-data" / "manifests"
 
 
-def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k=None, swe_ids=None, limits=None, convert=None, convert_pref=None, thresholds=None, roots=None):
+def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k=None, swe_ids=None, limits=None, convert=None, convert_pref=None, thresholds=None, roots=None, hold=None):
     import convert as _c
     import convert_pref as _cp
     convert, convert_pref = convert or _c, convert_pref or _cp
@@ -38,7 +38,13 @@ def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k
         if not post_plan.HEX40.fullmatch((pins.get(row["source"]) or {}).get("sha", "") or ""):
             excluded[sid] = f"no 40-hex pin for {row['source']}"
             continue
+        if sid in (hold or {}):
+            excluded[sid] = f"held for the first release: {hold[sid]}"
+            continue
         sets.append({"id": sid, "stage": "sft"})
+    unknown_hold = sorted(h for h in (hold or {}) if h not in {s_["id"] for s_ in sets} and not str(excluded.get(h, "")).startswith("held for the first release"))
+    if unknown_hold:
+        raise SystemExit(f"--hold-csv names sets that are not pinned SFT sets of this plan: {unknown_hold}")
     for sid, (_adapter, hub, _lang, _cols) in sorted(convert_pref.SET_ADAPTERS.items()):
         sha = (pins.get(hub) or {}).get("sha", "")
         if not post_plan.HEX40.fullmatch(sha or ""):
@@ -69,6 +75,11 @@ def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k
             "revisions_sha256": hashlib.sha256(Path(revisions).read_bytes()).hexdigest(),
             "sets": sets, "excluded": dict(sorted(excluded.items())), "frozen_at": frozen_at if frozen_at is not None else time.time()}
     missing = [s_["id"] for s_ in sets if (s_["stage"] == "preference" and not s_.get("expected_pairs_min")) or (s_["stage"] == "rl" and s_.get("artifact") == "tasks" and not (s_.get("expected_ids_sha256") and s_.get("expected_content_sha256")))]
+    if hold:
+        plan["held"] = sorted(hold)
+    clash = sorted({s_["id"] for s_ in sets} & set(excluded))
+    if clash:
+        raise SystemExit(f"a set is both planned and excluded: {clash}")
     plan["production_ready"] = not missing
     plan["production_blockers"] = [f"{i}: needs an approved threshold or immutable roots" for i in missing]
     return plan
@@ -99,6 +110,7 @@ def main(argv=None):
     ap.add_argument("--model-id")
     ap.add_argument("--k", type=int)
     ap.add_argument("--swe-ids")
+    ap.add_argument("--hold-csv", help="a selection CSV (set_id, recommendation, reason): every row with recommendation HOLD is left out of the plan, with its reason, and listed in `held`")
     ap.add_argument("--thresholds", help="JSON {preference set id: approved minimum pairs}")
     ap.add_argument("--roots", help="JSON {rl set id: {expected_ids_sha256, expected_content_sha256}} from the reviewed split")
     ap.add_argument("--roots-from-tasks", help="the reviewed code-contests task file: its roots are computed by post_validate.rl_tasks, and its ids must be the "
@@ -107,11 +119,15 @@ def main(argv=None):
     if a.roots and a.roots_from_tasks:
         raise SystemExit("--roots and --roots-from-tasks exclude each other")
     roots = json.loads(Path(a.roots).read_text()) if a.roots else None
+    hold = None
+    if a.hold_csv:
+        import csv
+        hold = {r["set_id"]: r["reason"] for r in csv.DictReader(open(a.hold_csv, encoding="utf-8", newline="")) if r["recommendation"].strip().upper() == "HOLD"}
     if a.roots_from_tasks:
         code = json.loads((RL / "rl_data_v1_close.json").read_text(encoding="utf-8"))["parts"]["code"]
         roots = {code["set"]: roots_from_tasks(a.roots_from_tasks, code["train_pool_tasks"], code["train_pool_ids_sha256"])}
     plan = build(a.revisions, a.dictionary_sha256, a.run_id, a.frozen_at, a.model_id, a.k, a.swe_ids,
-                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=roots)
+                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=roots, hold=hold)
     try:
         post_plan.check(plan, a.revisions)
     except post_plan.PlanRefused as e:
