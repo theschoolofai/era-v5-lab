@@ -14,7 +14,7 @@ sha256 in slots 3-10), then uint32 ids. file size = 1024 + 4 * count; idx[0] = 0
 <stem>.json says split, dictionary, counts and digests and must agree with the catalog and the files. Only split train is eligible. Rows hold TOKEN offsets: a raw reader seeks to
 1024 + 4 * start, a reader on the native memmap (which skips the header) indexes tokens[start:end] and must not add the header again.
 
-  d3_select.py select --plan winning_plan.json [--plan more.json ...] --root LOCAL --dictionary-sha256 D --min-tokens N --out DIR [--budget-tokens N] [--family-budget fam=N ...]
+  d3_select.py select --plan winning_plan.json [--plan more.json ...] --root LOCAL --dictionary-sha256 D --min-tokens N --out DIR [--budget-tokens N] [--family-budget fam=N ...] [--require-family-allowlist]
                       [--fetch] [--shortfall-disposition TEXT]
   d3_select.py verify --out DIR --root LOCAL [--fetch]
 --fetch: an object that is not under --root is fetched from the plan's own `store` (verified by size and sha256 as finish_fetch does), so the selection can be made, and re-opened, after the finish scratch is gone.
@@ -152,7 +152,7 @@ def _open_store(plan):
     return stream_v1.open_store(plan["store"])
 
 
-def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budget=None, dictionary_sha256=None, fetch=False, shortfall_disposition=None):
+def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budget=None, dictionary_sha256=None, fetch=False, shortfall_disposition=None, require_family_allowlist=False):
     paths = [plan_path] if isinstance(plan_path, (str, Path)) else list(plan_path)
     if not (dictionary_sha256 and re.fullmatch(r"[0-9a-f]{64}", dictionary_sha256)):
         raise SelectionRefused("a selection needs the pinned dictionary sha256 (64 hex)")
@@ -164,6 +164,8 @@ def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budg
     out.mkdir(parents=True, exist_ok=True)
     tmp = out / "selection.jsonl.tmp"
     family_budget = dict(family_budget or {})
+    if require_family_allowlist and not family_budget:
+        raise SelectionRefused("--require-family-allowlist needs a family budget: it names the allowed families")
     shards_meta, seen_ids = [], set()
     kept_docs = kept_tokens = dups = short = scanned = 0
     fam_tokens, fam_docs = {}, {}
@@ -187,6 +189,8 @@ def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budg
                 scanned += 1
                 n = int(idx[i + 1] - idx[i])
                 fam = t["source_family"][i]
+                if require_family_allowlist and fam not in family_budget:     # a family with no cap would escape its limit: an unmapped or null family refuses the selection
+                    raise SelectionRefused(f"document {doc_id!r} has source family {fam!r}, which is not in the family budget (allowed: {sorted(family_budget)})")
                 if n < min_tokens:
                     continue
                 if budget_tokens is not None and kept_tokens + n > budget_tokens:
@@ -208,7 +212,7 @@ def select(plan_path, root, out_dir, min_tokens, budget_tokens=None, family_budg
     sel = out / "selection.jsonl"
     os.replace(tmp, sel)
     manifest = {"schema": SCHEMA, "plan_sha256": hashlib.sha256(plan_bytes).hexdigest(), "params": {"min_tokens": min_tokens, "budget_tokens": budget_tokens,
-                "family_budget": family_budget, "dictionary_sha256": dictionary_sha256, "header_bytes": HEADER_BYTES, "token_bytes": TOKEN_BYTES, "offsets": "tokens", "split": ELIGIBLE_SPLIT}, "shards": shards_meta, "selection": {"file": sel.name, "rows": kept_docs, "tokens": kept_tokens,
+                "family_budget": family_budget, "require_family_allowlist": bool(require_family_allowlist), "dictionary_sha256": dictionary_sha256, "header_bytes": HEADER_BYTES, "token_bytes": TOKEN_BYTES, "offsets": "tokens", "split": ELIGIBLE_SPLIT}, "shards": shards_meta, "selection": {"file": sel.name, "rows": kept_docs, "tokens": kept_tokens,
                 "sha256": sha256_file(sel)}, "documents_scanned": scanned, "duplicate_doc_ids_skipped": dups,
                 "per_family": {k: {"documents": fam_docs[k], "tokens": fam_tokens[k]} for k in sorted(fam_tokens)},
                 "shortfall": {"overall_tokens": max(0, budget_tokens - kept_tokens) if budget_tokens is not None else None,
@@ -302,6 +306,10 @@ def verify(out_dir, root, fetch=False):
         raise SelectionRefused(f"the rows hold {total} tokens, the manifest says {m['selection'].get('tokens')}")
     if fam_seen != m.get("per_family"):
         raise SelectionRefused("per_family in the manifest is not what the rows hold (documents and tokens per source family are recomputed from the rows)")
+    if m["params"].get("require_family_allowlist"):
+        outside = sorted(str(k) for k in fam_seen if k not in (m["params"].get("family_budget") or {}))
+        if outside:
+            raise SelectionRefused(f"the manifest requires the family allowlist, and the rows hold families outside it: {outside}")
     bt = m["params"].get("budget_tokens")
     if bt is not None and total > bt:
         raise SelectionRefused(f"the rows hold {total} tokens, over the budget {bt}")
@@ -338,6 +346,7 @@ def main(argv=None):
     s.add_argument("--min-tokens", type=int, required=True)
     s.add_argument("--budget-tokens", type=int)
     s.add_argument("--family-budget", action="append", default=[], metavar="FAMILY=TOKENS")
+    s.add_argument("--require-family-allowlist", action="store_true", help="refuse a document whose source family is not a --family-budget key (production: always)")
     v = sub.add_parser("verify")
     v.add_argument("--out", required=True)
     v.add_argument("--root", required=True)
@@ -354,7 +363,7 @@ def main(argv=None):
         for x in a.family_budget:
             k, _, n = x.partition("=")
             fb[k] = int(n)
-        m = select(a.plan, a.root, a.out, a.min_tokens, a.budget_tokens, fb, a.dictionary_sha256, a.fetch, json.loads(Path(a.shortfall_disposition).read_text()) if a.shortfall_disposition else None)
+        m = select(a.plan, a.root, a.out, a.min_tokens, a.budget_tokens, fb, a.dictionary_sha256, a.fetch, json.loads(Path(a.shortfall_disposition).read_text()) if a.shortfall_disposition else None, a.require_family_allowlist)
         print(json.dumps({k: m[k] for k in ("selection", "per_family", "shortfall", "duplicate_doc_ids_skipped", "documents_scanned")}))
         return 0
     except SelectionRefused as e:
