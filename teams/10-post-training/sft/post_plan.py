@@ -211,7 +211,7 @@ def shard_inputs(s, out_dir):
     return shas, None
 
 
-def reconcile(plan, out_dir, other_dir=None, evidence=None):
+def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False):
     res = {}
     for s in plan["sets"]:
         if s["stage"] == "sft":
@@ -219,11 +219,11 @@ def reconcile(plan, out_dir, other_dir=None, evidence=None):
         elif s["stage"] == "shard":
             import post_validate
             target = Path(other_dir or out_dir) / s["output"]
-            shas, early = shard_inputs(s, out_dir)
+            shas, early = (None, None) if alone else shard_inputs(s, out_dir)      # alone: one published artifact re-opened without the SFT sets (see --alone)
             if early and target.is_file() and target.stat().st_size > 0:   # a release that is not there yet is MISSING, whatever the SFT sets are
                 res[s["id"]] = early
                 continue
-            status, why, ev = post_validate.validate(s, target, plan, sft_inputs=shas)
+            status, why, ev = post_validate.validate(s, target, plan, sft_inputs=shas, bind_inputs=not alone)
             res[s["id"]] = (status, why)
             if evidence is not None and ev:
                 evidence[s["id"]] = ev
@@ -277,6 +277,8 @@ def main(argv=None):
     r.add_argument("--rl-dir")
     r.add_argument("--out")
     r.add_argument("--only", help="check just this set id (used before its artifact is published); writes no receipt")
+    r.add_argument("--alone", action="store_true", help="with --only: re-open one published artifact on its own (the run script's check of the remote copy, where the other sets are absent): "
+                   "a shard set is not tied to its SFT sets here. The receipt always is, so this is refused without --only and with --receipt")
     r.add_argument("--receipt")
     r.add_argument("--mode", choices=["production", "rehearsal"], default="rehearsal", help="production only with a verified remote publication of every SFT set (--publication)")
     r.add_argument("--publication", help="TSV from the wrapper: set<TAB>remote prefix<TAB>verified (1 or 0)")
@@ -310,6 +312,8 @@ def main(argv=None):
                 print(i)
             return 0
         ev = {}
+        if a.alone and (not a.only or a.receipt):
+            raise SystemExit("POST_TRAINING_REFUSED: --alone re-opens one set (--only) and writes no receipt: a receipt binds every set to the others")
         if a.only:
             if a.receipt:
                 raise SystemExit("POST_TRAINING_REFUSED: --only writes no receipt (a receipt must cover every set of the plan)")
@@ -317,7 +321,7 @@ def main(argv=None):
             if not plan["sets"]:
                 raise SystemExit(f"POST_TRAINING_REFUSED: --only {a.only!r} is not a set of the plan (nothing would be checked)")
         plan = dict(plan, mode=a.mode)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
-        res = reconcile(plan, a.out_dir, a.rl_dir, ev)
+        res = reconcile(plan, a.out_dir, a.rl_dir, ev, alone=a.alone)
         bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}
         out = {"run_id": plan.get("run_id"), "sets": {k: {"status": v[0], "why": v[1]} for k, v in res.items()}, "excluded": plan.get("excluded", {}), "complete": not bad}
         if a.out:
