@@ -5,7 +5,9 @@ failed write must leave nothing behind. No checkpoint, tokenizer or lm-eval run 
 
     pytest teams/09-evaluation/harness_lab/tests/test_atomic_write.py -q
 """
+import errno
 import os
+import stat
 import sys
 from pathlib import Path
 
@@ -50,7 +52,8 @@ def test_the_bytes_are_synced_to_disk_before_the_file_takes_the_results_name(tmp
     real_fsync, real_replace = os.fsync, os.replace
 
     def fsync(fd):
-        events.append(("fsync", os.fstat(fd).st_size))
+        if not stat.S_ISDIR(os.fstat(fd).st_mode):   # the folder sync has its own test below
+            events.append(("fsync", os.fstat(fd).st_size))
         real_fsync(fd)
 
     def replace(src, dst):
@@ -64,6 +67,65 @@ def test_the_bytes_are_synced_to_disk_before_the_file_takes_the_results_name(tmp
 
     assert events == [("fsync", len(NEW)), ("replace", "result.json")]   # all the bytes, then the name
     assert out.read_bytes() == NEW
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot open a folder to sync it")
+def test_the_folder_is_synced_after_the_file_takes_the_results_name(tmp_path, monkeypatch):
+    """The new name is an entry in the folder: without this sync a machine crash can lose the rename itself."""
+    out = tmp_path / "result.json"
+    events = []
+    real_fsync, real_replace = os.fsync, os.replace
+
+    def fsync(fd):
+        info = os.fstat(fd)
+        events.append("folder" if stat.S_ISDIR(info.st_mode) and info.st_ino == tmp_path.stat().st_ino else "file")
+        real_fsync(fd)
+
+    def replace(src, dst):
+        events.append("replace")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    monkeypatch.setattr(os, "replace", replace)
+
+    atomic_write(out, NEW)
+
+    assert events == ["file", "replace", "folder"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot open a folder to sync it")
+def test_a_filesystem_that_cannot_sync_a_folder_still_gets_the_result(tmp_path, monkeypatch):
+    """Some filesystems answer EINVAL for a folder. The result is already in place, so the write is not a failure."""
+    out = tmp_path / "result.json"
+    real_fsync = os.fsync
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError(errno.EINVAL, "this filesystem does not sync folders")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+
+    atomic_write(out, NEW)
+
+    assert out.read_bytes() == NEW
+    assert names(tmp_path) == ["result.json"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows cannot open a folder to sync it")
+def test_a_folder_sync_that_fails_for_another_reason_is_raised(tmp_path, monkeypatch):
+    out = tmp_path / "result.json"
+    real_fsync = os.fsync
+
+    def fsync(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError(errno.EIO, "disk error")
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+
+    with pytest.raises(OSError, match="disk error"):
+        atomic_write(out, NEW)
 
 
 def test_a_write_that_fails_keeps_the_old_result_and_leaves_no_temporary_file(tmp_path):
