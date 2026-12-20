@@ -15,8 +15,8 @@ Plan file (JSON):
    "frozen_at": 1766000000}
 Every non-SFT set needs `output` (used by no other set) and `expected`; a preference set also `revision` (40 hex) and `dictionary_sha256`; a graded rl set (`"artifact": "graded"`) also `model_id` and `k`.
    "excluded": {"sft-x": "licence row refused"}}
-A `shard` set is a cut of trainer shards: `output` is the cutter's `release.manifest` (sft/post_shard_cut.py), `expected` the fewest documents, `dictionary_sha256` (and
-optionally `encoder_sha256`) the pins its shards must carry. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
+A `shard` set is a cut of trainer shards: `output` is the cutter's `release.manifest` (sft/post_shard_cut.py), `expected` the fewest documents, `dictionary_sha256`, `tokenizer_sha256`, `vocab_size` (and
+optionally `encoder_sha256`) the pins its shards must carry: the release's own pins are checked against these, never trusted for the check. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
 binding, ids inside the vocabulary) under those pins and the counts reconcile (post_validate.shard_release).
 A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
 """
@@ -111,6 +111,10 @@ def check(plan, revisions_path, convert=None):
                 problems.append(f"{sid}: a shard set needs the 64-hex dictionary_sha256 its shards must carry")
             if stage == "shard" and s.get("encoder_sha256") is not None and not re.fullmatch(r"[0-9a-f]{64}", s["encoder_sha256"]):
                 problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
+            if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("tokenizer_sha256") or ""):
+                problems.append(f"{sid}: a shard set needs the 64-hex tokenizer_sha256 its shards must carry (the sha256 of the dictionary's tokenizer_p1536.json)")
+            if stage == "shard" and (not isinstance(s.get("vocab_size"), int) or isinstance(s.get("vocab_size"), bool) or s["vocab_size"] <= 0):
+                problems.append(f"{sid}: a shard set needs the vocab_size its shards must carry (a positive integer)")
             if stage == "rl" and s.get("artifact") == "graded" and (not s.get("model_id") or s["model_id"] == "unknown" or not isinstance(s.get("k"), int)):
                 problems.append(f"{sid}: a graded rl set needs an immutable model_id (not 'unknown') and k")
             if stage == "rl" and s.get("artifact") not in ("tasks", "graded"):

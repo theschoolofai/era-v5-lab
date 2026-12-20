@@ -217,6 +217,10 @@ def shard_release(s, path, plan):
         return "INVALID", "the release's dictionary_sha256 is not the plan's", None
     if s.get("encoder_sha256") is not None and pins.get("encoder_sha256") != s["encoder_sha256"]:
         return "INVALID", "the release's encoder_sha256 is not the plan's", None
+    if pins.get("tokenizer_sha256") != s.get("tokenizer_sha256"):
+        return "INVALID", "the release's tokenizer_sha256 is not the plan's", None
+    if rel.get("vocab_size") != s.get("vocab_size") or isinstance(rel.get("vocab_size"), bool):
+        return "INVALID", f"the release's vocab_size {rel.get('vocab_size')!r} is not the plan's {s.get('vocab_size')!r}", None
     shards = rel.get("shards")
     if not isinstance(shards, list) or not shards:
         return "INVALID", "the release lists no shard", None
@@ -241,8 +245,8 @@ def shard_release(s, path, plan):
         if not mpath.is_file() or sha256_file(mpath) != entry.get("manifest_sha256"):
             return "CORRUPT", f"{sid}: the manifest is missing or does not match the release's manifest_sha256", None
         try:
-            shard = ps.open_shard(folder, sid, expect_tokenizer_sha256=pins.get("tokenizer_sha256"), expect_dictionary_sha256=pins["dictionary_sha256"],
-                                  expect_vocab_size=rel.get("vocab_size"))
+            shard = ps.open_shard(folder, sid, expect_tokenizer_sha256=s["tokenizer_sha256"], expect_dictionary_sha256=s["dictionary_sha256"],
+                                  expect_vocab_size=s["vocab_size"])
         except (ps.ShardError, OSError, ValueError, KeyError) as e:
             return "CORRUPT", f"{sid}: {e}", None
         m = shard.manifest
