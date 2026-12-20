@@ -273,14 +273,16 @@ A cut of trainer shards is a set of the frozen plan like the others (`post_plan.
 ```
 {"id": "shards-sft-v1", "stage": "shard", "output": "shards/release.manifest", "expected": 120000,
  "from_sets": ["sft-code-commitpackft", "sft-code-codeforces-cots"],
- "dictionary_sha256": "<64 hex>", "tokenizer_sha256": "<64 hex>", "vocab_size": 131072, "encoder_sha256": "<64 hex, optional>"}
+ "dictionary_sha256": "<64 hex>", "tokenizer_sha256": "<64 hex>", "vocab_size": 131072, "encoder_sha256": "<64 hex; required for production>"}
 ```
 
 It is COMPLETE only when all of this holds:
 
 - every `from_sets` id is an `sft` set of the plan and is itself COMPLETE (published, every part hash-verified). Otherwise the cut is INCOMPLETE and the reason names the set;
 - the release's `inputs` (the sha256 of every file the cutter read) are exactly the published parts of those sets. A cut from older records, from only some of the parts or sets, or from a file that is no part of them is INVALID, and the reason names the file or the count;
+- the release's role and every shard's role are `sft` (the plan's shard set may say `"role": "sft"`, no other value is accepted): the SFT trainer trains the `sft` role only, so a cut whose release and shards agree on `rl_prompt`, `dpo_chosen` or `dpo_rejected` is INVALID, not COMPLETE;
 - the release's dictionary, tokenizer and vocabulary pins (and the encoder pin when the plan gives one) equal the plan's, and every shard is opened with the plan's values, so a release rewritten to claim the plan's pin still fails on what its shards carry;
+- a production reconcile (`reconcile --mode production`; `check --mode production` refuses the plan earlier) needs the plan to state the encoder pin. Without it the shards' encoder is not compared with the trainer's, so the cut is INVALID. A rehearsal keeps the pin optional;
 - the folder holds exactly the shards the release lists. The trainer reads every manifest of the folder (`list_shards`), so a second cut copied in, or shards left from an earlier cut, are INVALID and the reason names them;
 - every listed shard passes `open_shard` (hashes, headers, mask binding, ids inside the vocabulary), carries the shard-v1 base fields, the counts reconcile, and the cut holds at least `expected` documents.
 
