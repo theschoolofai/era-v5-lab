@@ -313,6 +313,23 @@ def test_results_do_not_depend_on_the_chunk_size(tmp_path, monkeypatch, chunk):
     assert role_rows(d) == want and failing(want) == {"no special id outside the allow-list inside a document"}
 
 
+@pytest.mark.parametrize("chunk", [1, 2, 7, 64, 1 << 22])
+def test_the_trained_count_per_document_does_not_depend_on_the_chunk_size(monkeypatch, chunk):
+    rng = np.random.default_rng(1)
+    lens = rng.integers(2, 40, 60)  # documents longer than a small chunk form a group of their own
+    idx = np.concatenate([[0], np.cumsum(lens)]).astype(np.int64)
+    bits = (rng.random(int(idx[-1])) < 0.4).astype(np.uint8)
+    monkeypatch.setattr(ptr, "CHUNK", chunk)
+    assert (ptr.trained_per_document(bits, idx) == np.add.reduceat(bits.astype(np.int64), idx[:-1])).all()
+
+
+def test_a_wrong_trained_count_is_found_whatever_the_chunk_size(tmp_path, monkeypatch):
+    d = write_post_shard(tmp_path, n_trained=[4, 6])
+    for chunk in (1, 5, 1 << 22):
+        monkeypatch.setattr(ptr, "CHUNK", chunk)
+        assert failing(role_rows(d)) == {"docs.parquet n_trained = the mask's set bits per document"}
+
+
 # ---- the flag: off by default, on with --role
 
 def test_flag_off_a_post_training_manifest_is_refused_with_one_row_and_no_error(tmp_path):

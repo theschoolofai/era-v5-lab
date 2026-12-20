@@ -95,6 +95,19 @@ def derive_allowed(tokenizer_json, eos_id):
     return sorted(out)
 
 
+def trained_per_document(bits, idx):
+    """The set bits of each document: int64 sums over groups of whole documents of at most CHUNK tokens (a document longer than CHUNK is
+    a group of its own), so the 8-byte-per-bit copy numpy makes is 8 x CHUNK bytes and not 8 x the shard (512 MiB at 2^26 tokens)."""
+    out = np.empty(len(idx) - 1, dtype=np.int64)
+    first = 0
+    while first < len(out):
+        last = max(int(np.searchsorted(idx, idx[first] + CHUNK, side="right")) - 1, first + 1)
+        lo, hi = int(idx[first]), int(idx[last])
+        out[first:last] = np.add.reduceat(bits[lo:hi].astype(np.int64), idx[first:last] - lo)
+        first = last
+    return out
+
+
 def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_sha256, frozen=None, require_files=True):
     """Return a list of {check, status, expected, observed} for one post-training shard.
 
@@ -261,7 +274,7 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
     if bits is not None and idx is not None:
         starts = idx[:-1]
         check("the first token of every document is untrained", not bits[starts].any(), 0, int(bits[starts].sum()))
-        per_doc = np.add.reduceat(bits.astype(np.int64), starts)
+        per_doc = trained_per_document(bits, idx)
         if role in PROMPT_ROLES:
             check("a prompt pool trains nothing", int(bits.sum()) == 0, 0, int(bits.sum()))
         elif role in ROLES:
