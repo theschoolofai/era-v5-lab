@@ -40,6 +40,7 @@ def _synthetic_table(V: int, P: int, seed: int = 42) -> ByteTable:
     return ByteTable(kind="raw", pos_dim=P, bytes=buf, lengths=lens, n_truncated=0, n_fffd_rows=0)
 
 
+@pytest.mark.skipif(not pm._use_rust(), reason="pair_margins_rs extension not active")
 def test_overlap_counts_parity(monkeypatch):
     t = _make_table([b"abc", b"abd", b"ab", b"xbc", b"a\x00", b"a", b""], P=4)
     rs_k = pm.overlap_counts(t.bytes, t.lengths, t.bytes, t.lengths)
@@ -49,6 +50,7 @@ def test_overlap_counts_parity(monkeypatch):
     assert np.array_equal(rs_k, py_k)
 
 
+@pytest.mark.skipif(not pm._use_rust(), reason="pair_margins_rs extension not active")
 def test_pair_cosines_parity(monkeypatch):
     t = _synthetic_table(64, 8, seed=7)
     vals = pm.exact_values(t)
@@ -60,6 +62,7 @@ def test_pair_cosines_parity(monkeypatch):
     assert np.array_equal(rs_cos, py_cos)
 
 
+@pytest.mark.skipif(not pm._use_rust(), reason="pair_margins_rs extension not active")
 def test_self_margins_uniform_parity_and_edge_cases(monkeypatch):
     t = _make_table([b"", b"ab", b"ac", b"ab", b"a\x00", b"a", b"xyz", b""], P=6)
     v64 = pm.exact_values(t)
@@ -79,6 +82,7 @@ def test_self_margins_uniform_parity_and_edge_cases(monkeypatch):
         assert np.array_equal(rs_res[p].margins, py_res[p].margins)
 
 
+@pytest.mark.skipif(not pm._use_rust(), reason="pair_margins_rs extension not active")
 def test_self_margins_non_uniform_fallback_parity(monkeypatch):
     t = _synthetic_table(40, 8, seed=99)
     v = pm.exact_values(t)
@@ -123,6 +127,7 @@ def test_self_margins_benchmark_speedup(monkeypatch):
     print(f"self_margins (V=1024, P=32, 3 precisions): Rust={t_rs:.4f}s, Python={t_py:.4f}s")
 
 
+@pytest.mark.skipif(not pm._use_rust(), reason="pair_margins_rs extension not active")
 def test_self_margins_fp64_norm_parity_p32(monkeypatch):
     """Verify exact IEEE-754 fp64 parity at lengths (12, 20, 21, 31) where norm rounding differs if reassociated."""
     rng = np.random.default_rng(2026)
@@ -177,3 +182,39 @@ def test_namespace_package_falls_back_to_python(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "PAIR_MARGINS_NO_RUST"}
     proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, f"stderr:\n{proc.stderr}"
+
+
+def test_pair_margins_no_rust_env_disables_rust(monkeypatch):
+    monkeypatch.setenv("PAIR_MARGINS_NO_RUST", "1")
+    assert not pm._use_rust()
+
+
+def test_empty_and_zero_length_inputs(monkeypatch):
+    t_zero = _make_table([b"", b"", b""], P=4)
+    v_zero = pm.exact_values(t_zero)
+    empty_q = np.array([], dtype=np.int64)
+
+    # Empty query_ids and empty values list
+    assert pm.self_margins(t_zero, []) == {}
+    res_empty = pm.self_margins(t_zero, [v_zero], query_ids=empty_q)["fp64"]
+    assert res_empty.margins.shape == (0,)
+    assert res_empty.rival_ids.shape == (0,)
+
+    # All L=0 tokens (zero norms): cos == 0.0 everywhere, lowest c != q wins with k=0
+    res_zero = pm.self_margins(t_zero, [v_zero])["fp64"]
+    assert np.array_equal(res_zero.rival_ids, np.array([1, 0, 0], dtype=np.int64))
+    assert np.array_equal(res_zero.overlaps, np.array([0, 0, 0], dtype=np.int64))
+    assert np.array_equal(res_zero.margins, np.zeros(3, dtype=np.float64))
+
+    # Empty overlap_counts / pair_cosines
+    k_empty = pm.overlap_counts(np.zeros((0, 4), dtype=np.uint8), empty_q, t_zero.bytes, t_zero.lengths)
+    assert k_empty.shape == (0, 3)
+    cos_empty = pm.pair_cosines(empty_q, k_empty, v_zero)
+    assert cos_empty.shape == (0, 3)
+
+    if pm._use_rust():
+        monkeypatch.setenv("PAIR_MARGINS_NO_RUST", "1")
+        py_zero = pm.self_margins(t_zero, [v_zero])["fp64"]
+        assert np.array_equal(res_zero.rival_ids, py_zero.rival_ids)
+        assert np.array_equal(res_zero.overlaps, py_zero.overlaps)
+        assert np.array_equal(res_zero.margins, py_zero.margins)

@@ -63,7 +63,7 @@ python -m venv .venv && .venv/bin/pip install -r teams/04-ke2/src/requirements.t
 export KE2_TOKENIZER=/path/to/BrahmicTokenizer-131K   # folder with tokenizer.json and special_tokens_map.json
 .venv/bin/python -m pytest teams/04-ke2/tests -q        # about 3 minutes; tokenizer tests skip without it
 .venv/bin/python teams/04-ke2/src/run_experiment.py     # about 10 minutes; rewrites results/ and experiment.md
-.venv/bin/python teams/04-ke2/src/margins/build_min_margin.py   # about 11 minutes in Python; ~7 s on M-series Mac with pair_margins_rs; rewrites results/min_margin/
+.venv/bin/python teams/04-ke2/src/margins/build_min_margin.py   # about 11 minutes in Python; ~113 s on a 2-core ARM64 CPU with pair_margins_rs; rewrites results/min_margin/
 ```
 
 Optional Rust acceleration for `pair_margins.py` lives in `rust/pair_margins_rs/` (out of the `src/` import path so unbuilt checkouts fall back cleanly to Python). To build and check which path runs:
