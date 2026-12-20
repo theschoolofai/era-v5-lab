@@ -40,7 +40,7 @@ the summary does not record (a summary from before it existed) is not compared. 
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json, os, re, shutil
+import argparse, hashlib, importlib.util, json, os, re, shutil
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -52,6 +52,9 @@ sys.path.insert(0, str(HERE))
 import pack_table  # noqa: E402
 sys.path.insert(0, str(HERE.parent / "pipeline"))
 import byte_table  # noqa: E402  (top-1M dictionary mode: the pinned plain byte table)
+_role_spec = importlib.util.spec_from_file_location("post_training_role", HERE.parent / "audit" / "post_training_role.py")
+post_role = importlib.util.module_from_spec(_role_spec)  # --role: the checks the three checkers share (audit/post_training_role.py)
+_role_spec.loader.exec_module(post_role)
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, version, token count (256 little-endian int32)
 SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the pin (tokenizer sha256, or a dictionary shard's dictionary_sha256), written by shard_writer.py (R5); 11-255 stay zero
@@ -290,6 +293,8 @@ def read_row(path, row):
 
 def check_shard(out, sid, m, ctx, bad, hashes):
     """The checks of one shard (see the docstring). bad(sid, message) records a problem; hashes gets {file name: sha256}."""
+    if post_role.is_post_training(m):  # a post-training manifest has none of the pretraining fields: say why, not which fields
+        return bad(sid, f"the manifest has a role ({m['role']!r}), so it is a post-training shard: verify it with --role")
     lacking = sorted(ctx["keys"] - set(m))  # without the licence fields: they are checked against the pack table below
     if lacking:
         return bad(sid, f"the manifest lacks {', '.join(lacking)}")
@@ -634,6 +639,48 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     return problems, hashes
 
 
+ROLE_SUFFIXES = (".bin", ".mask", ".idx.npy", ".docs.parquet")  # the files of a post-training shard besides its manifest
+
+
+def verify_role(out, tokenizer, *, spec):
+    """--role: the problems of a folder of post-training shards (SFT, RL prompt pools, DPO), as texts, [] when there are none.
+
+    Every shard manifest in `out` must name a role and pass audit/post_training_role.py against `tokenizer` (the tokenizer.json the
+    chat-marker allow-list is derived from) and the spec's EOS, vocabulary and tokenizer sha256, which the .bin header must hold.
+    There is no pipeline manifest, summary, pack table or source text to compare with: a post-training shard has none of them. A
+    .bin, .mask, .idx.npy or .docs.parquet with no manifest is named, so a release cannot carry a shard that was not checked."""
+    out, tokenizer = Path(out), Path(tokenizer)
+    problems, ids, stems = [], [], set()
+    if sha256(tokenizer) != spec.tokenizer_sha256:
+        problems.append(f"the tokenizer given has sha256 {sha256(tokenizer)}, --tokenizer-sha256 says {spec.tokenizer_sha256}")
+    for p in sorted(out.glob("*.json")):
+        if p.name in (SUMMARY, RECORD) or p.name.endswith(".quality_report.json"):
+            continue
+        stems.add(p.stem)
+        try:
+            m = json.loads(p.read_text(encoding="utf-8"))
+        except ValueError:
+            problems.append(f"{p.name} is not valid JSON")
+            continue
+        if not (isinstance(m, dict) and m.get("schema_version") == "shard-v1"):
+            problems.append(f"{p.name} is not a shard manifest")
+        elif not post_role.is_post_training(m):
+            problems.append(f"{p.stem}: a pretraining manifest (it has no role): verify it without --role")
+        else:
+            ids.append(p.stem)
+    if not stems:
+        problems.append(f"no shard manifest in {out}")
+    for sid in ids:
+        rows = post_role.run_checks(out, sid, tokenizer, eos_id=spec.eos_id, vocab_size=spec.vocab_size,
+                                    header_sha256=spec.tokenizer_sha256, require_files=True)
+        problems += [f"{sid}: {text}" for text in post_role.problems_of(rows)]
+    for p in sorted(out.iterdir()):
+        for suffix in ROLE_SUFFIXES:
+            if p.name.endswith(suffix) and p.name[:-len(suffix)] not in stems:
+                problems.append(f"{p.name}: no shard manifest {p.name[:-len(suffix)]}.json for it")
+    return problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, required=True, help="the shard folder")
@@ -654,9 +701,21 @@ def main(argv=None):
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="accept shards whose .bin header has no pin (tokenizer or dictionary sha256) in slots 3-10 (written before R5); "
                          "not in a folder whose summary was written with R5")
+    ap.add_argument("--role", action="store_true",
+                    help="post-training shards (SFT, RL prompt pool, DPO): the role-aware checks of audit/post_training_role.py on every "
+                         "shard in --out, with the chat-marker allow-list derived from --tokenizer. No --manifest, summary or pack table "
+                         "is read. Without it a manifest that has a role is named as a post-training shard")
     a = ap.parse_args(argv)
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("verify_shards: give exactly one of --tokenizer and --dictionary")
+    if a.role:
+        if a.dictionary:
+            sys.exit("verify_shards: --role takes --tokenizer; a dictionary shard is checked by audit/check_dictionary_shard.py --role")
+        problems = verify_role(a.out, a.tokenizer, spec=spec_from_args(a))
+        for p in problems:
+            print(p, file=sys.stderr)
+        print(f"verify_shards --role: {len(problems)} problem(s) in {a.out}")
+        return 1 if problems else 0
     problem = byte_table.arguments_problem(a)
     if problem:
         sys.exit(f"verify_shards: {problem}")
