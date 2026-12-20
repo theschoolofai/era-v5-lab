@@ -195,6 +195,13 @@ class RolloutLog:
             raise RolloutRefused(f"grade outcome {outcome!r} is not one of {GRADE_OUTCOMES}")
         return self._put("grade", sample_key, {"task_id": task_id, "outcome": outcome, "reward": reward, "verifier_cpu_s": verifier_cpu_s, "verifier_wall_s": verifier_wall_s})
 
+    def verdict(self, sample_key):
+        """The reward of a sample whose grade is already journalled as `ok`, else None. A crash between the grade receipt and the checkpoint line leaves such a
+        sample; the filter reuses this verdict on restart, so the sample is neither sampled (paid) nor graded again, and a transient error on a second grade cannot meet it."""
+        with self.lock:
+            r = self.events.get(("grade", sample_key))
+            return r["reward"] if r is not None and r.get("outcome") == "ok" else None
+
     def decision(self, task_id, decision):
         if decision not in DECISIONS:
             raise RolloutRefused(f"decision {decision!r} is not one of {DECISIONS}")

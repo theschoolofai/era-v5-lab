@@ -293,3 +293,49 @@ def test_data_10_review_a_grader_error_is_replaced_by_the_retry_that_grades_the_
     again = rl.RolloutLog(p)
     assert again.events[("grade", "s1")]["outcome"] == "ok" and rl.summarize(p)["graded"] == 1
     again.close()
+
+
+def test_data_10_review_a_restart_reuses_a_journalled_verdict_whose_checkpoint_line_was_lost(tmp_path):
+    """A sample graded `ok` whose checkpoint line never reached disk (a crash in between) is neither sampled nor graded again on restart: a transient grader
+    error on the second grade used to meet the journalled verdict and stop the whole filter (post-merge review of #2343)."""
+    p, ck = tmp_path / "j.jsonl", tmp_path / "ck.jsonl"
+    kw = dict(workers=1, ident={"model_id": MODEL, "run": "r"}, sampling={"t": 0.8}, checkpoint=ck, sleep=lambda s: None)
+    log = rl.RolloutLog(p)
+    first = pf.run_filter([STD], Sampler(), 2, score=lambda t, text: dict(reward=int(text)), rollout_log=log, **kw)
+    log.close()
+    lines = ck.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    ck.write_text(lines[0] + "\n", encoding="utf-8")         # the second sample's checkpoint line was lost in the crash
+
+    def broken(t, text):
+        raise RuntimeError("grader container died")           # the restart meets a transient grader error
+
+    again, sampler = rl.RolloutLog(p), Sampler()
+    rows = pf.run_filter([STD], sampler, 2, score=broken, rollout_log=again, **kw)
+    assert sampler.calls == 0                                 # nothing is paid twice
+    assert rows[0]["decision"] == first[0]["decision"] and rows[0]["pass_rate"] == first[0]["pass_rate"]
+    assert len(ck.read_text(encoding="utf-8").splitlines()) == 2          # the lost checkpoint line is written back from the journal
+    assert rl.summarize(again)["graded"] == 2
+    again.close()
+
+
+def test_data_10_review_a_connect_timeout_is_journalled_as_a_timeout(tmp_path):
+    """urlopen reports a connect timeout as URLError(reason=TimeoutError); the sampler wraps it in ServiceError, so the cause is the URLError, not the
+    TimeoutError. It is a timeout all the same, not a service error (post-merge review of #2343)."""
+    import urllib.error
+
+    class ConnectTimeout(Sampler):
+        def __call__(self, prompt, seed):
+            if self.calls == 0:
+                self.calls += 1
+                self.local.u = None
+                try:
+                    raise urllib.error.URLError(TimeoutError("timed out"))
+                except urllib.error.URLError as e:
+                    raise pf.ServiceError(f"URLError: {e}") from e
+            return super().__call__(prompt, seed)
+
+    log = rl.RolloutLog(tmp_path / "log.jsonl")
+    run(log, ConnectTimeout(), k=1, retry=pf.RetryPolicy(max_attempts=3))
+    outcomes = sorted(r["outcome"] for (ev, _), r in log.events.items() if ev == "result")
+    assert outcomes == ["generated", "timeout"]
