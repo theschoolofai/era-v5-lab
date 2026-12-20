@@ -33,25 +33,43 @@ except ImportError as exc:
 import post_plan as pp  # noqa: E402
 import post_shard as ps  # noqa: E402
 import post_validate as pv  # noqa: E402
+import sft_run_state as st  # noqa: E402
 import test_post_plan as tp  # noqa: E402  (its plan writer)
 
 SID = "shards-sft-v1"
 
 
-def cutdir(tmp_path, recs, name="cut", **over):
+def publish_parts(out, sid, files, complete=True):
+    """Publish `files` as the parts of the SFT set `sid` under `out`, the way sft_v1_records does: PARTS.json with each part's gz_sha256, CURRENT, RUN_STATUS.json."""
+    folder = out / sid / "ff"
+    folder.mkdir(parents=True, exist_ok=True)
+    recs = []
+    for i, f in enumerate(files):
+        part = folder / f"{sid}.part{i:04d}.jsonl.gz"
+        shutil.copyfile(f, part)
+        recs.append({"name": part.name, "plain_bytes": 1, "plain_sha256": "0" * 64, "gz_bytes": part.stat().st_size, "gz_sha256": ps.sha256_file(part)})
+    st.publish(folder, sid, recs, "f" * 64)
+    st.write_json(folder / "RUN_STATUS.json", {"status": "COMPLETE" if complete else "CAP_STOP", "complete": complete})
+
+
+def cutdir(tmp_path, recs, name="cut", publish=True, **over):
+    """A real cut, and (unless publish=False) the SFT set `tp.SET` published with the cut's input file as its one part."""
     d, rows = recs
     over.setdefault("max_tokens", 300)
-    rel = base._cut([base._write(tmp_path / f"{name}.jsonl", rows)], tmp_path / name, **over)
+    src = base._write(tmp_path / f"{name}.jsonl", rows)
+    rel = base._cut([src], tmp_path / name, **over)
+    if publish:
+        publish_parts(tmp_path, tp.SET, [src])
     return rel, tmp_path / name
 
 
 def entry(**over):
     return {"id": SID, "stage": "shard", "output": "cut/release.manifest", "expected": 8, "dictionary_sha256": base.D,
-            "tokenizer_sha256": base.TOK, "vocab_size": base.nat.VALID, **over}
+            "tokenizer_sha256": base.TOK, "vocab_size": base.nat.VALID, "from_sets": [tp.SET], **over}
 
 
 def plan_of(tmp_path, s):
-    path, rev = tp.write(tmp_path, [s])
+    path, rev = tp.write(tmp_path, [{"id": tp.SET, "stage": "sft"}, s])
     return pp.load(path), path, rev
 
 
@@ -64,6 +82,7 @@ def verdict(tmp_path, s):
 def clone(tmp_path, label):
     out = tmp_path / label
     shutil.copytree(tmp_path / "cut", out / "cut")
+    shutil.copytree(tmp_path / tp.SET, out / tp.SET)          # the published SFT set the cut is made from
     return out
 
 
@@ -80,8 +99,8 @@ def edit_release(root, **change):
 
 def test_a_shard_set_that_names_its_output_expected_and_dictionary_is_runnable(tmp_path, capsys):
     plan, path, rev = plan_of(tmp_path, entry())
-    assert pp.check(plan, rev) == [SID]
-    assert pp.main(["check", "--plan", str(path), "--revisions", str(rev)]) == 0 and capsys.readouterr().out == SID + "\n"
+    assert pp.check(plan, rev) == [tp.SET, SID]
+    assert pp.main(["check", "--plan", str(path), "--revisions", str(rev)]) == 0 and capsys.readouterr().out == f"{tp.SET}\n{SID}\n"
 
 
 @pytest.mark.parametrize("change, why", [
@@ -142,9 +161,10 @@ def test_the_stage_runs_through_the_command_line_and_the_receipt(tmp_path, recs,
     plan, path, _ = plan_of(tmp_path, entry())
     receipt = tmp_path / "RECEIPT.json"
     assert pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt)]) == 0
-    assert "POST_RECONCILE COMPLETE 1 of 1" in capsys.readouterr().out
+    assert "POST_RECONCILE COMPLETE 2 of 2" in capsys.readouterr().out
     body = json.loads(receipt.read_text(encoding="utf-8"))
     assert body["sets"][SID]["status"] == "COMPLETE" and body["sets"][SID]["evidence"]["documents"] == 8 and body["complete"] is True
+    assert body["sets"][tp.SET]["status"] == "COMPLETE"             # the SFT set the cut is made from is in the same receipt
 
 
 # ---- not complete, one cause at a time
@@ -262,8 +282,18 @@ def test_a_shard_listed_twice_is_invalid(tmp_path, recs):
 def test_the_validator_alone_gives_the_same_verdict_as_reconcile(tmp_path, recs):
     cutdir(tmp_path, recs)
     plan, _, _ = plan_of(tmp_path, entry())
-    status, why, ev = pv.validate(plan["sets"][0], tmp_path / "cut" / "release.manifest", plan)
+    shard_set = plan["sets"][1]
+    shas, early = pp.shard_inputs(shard_set, tmp_path)
+    assert early is None
+    status, why, ev = pv.validate(shard_set, tmp_path / "cut" / "release.manifest", plan, sft_inputs=shas)
     assert status == "COMPLETE" and ev["documents"] == 8
+
+
+def test_the_validator_alone_refuses_a_cut_that_it_cannot_tie_to_sft_sets(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    plan, _, _ = plan_of(tmp_path, entry())
+    status, why, ev = pv.validate(plan["sets"][1], tmp_path / "cut" / "release.manifest", plan)
+    assert status == "INVALID" and "not tied to SFT sets" in why and ev is None
 
 
 def test_other_stages_do_not_need_numpy_or_pyarrow_to_validate(tmp_path):
@@ -389,3 +419,135 @@ def test_the_plans_own_pins_complete_a_cut_made_under_them(tmp_path, recs):
     cutdir(tmp_path, recs)
     (status, why), ev = verdict(tmp_path, entry(encoder_sha256=base.E))
     assert status == "COMPLETE", why and ev["documents"] == 8
+
+
+# ---- the cut is tied to the SFT sets it is made from: its inputs are exactly their published parts
+
+SET2 = "sft-code-codeforces-cots"
+
+
+def two_set_plan(tmp_path, s):
+    """A plan with two SFT sets (each with its pin and licence row) and the shard set `s`."""
+    path, rev = tp.write(tmp_path, [{"id": tp.SET, "stage": "sft"}, {"id": SET2, "stage": "sft"}, s],
+                         pins={"bigcode/commitpackft": {"sha": "a" * 40}, "open-r1/codeforces-cots": {"sha": "b" * 40}})
+    return pp.load(path), path, rev
+
+
+@pytest.mark.parametrize("change, why", [
+    ({"from_sets": None}, "names the SFT sets it is cut from"),
+    ({"from_sets": []}, "names the SFT sets it is cut from"),
+    ({"from_sets": tp.SET}, "names the SFT sets it is cut from"),
+    ({"from_sets": [tp.SET, tp.SET]}, "names the SFT sets it is cut from"),
+    ({"from_sets": [7]}, "names the SFT sets it is cut from"),
+    ({"from_sets": ["sft-not-in-the-plan"]}, "not an sft set of this plan"),
+    ({"from_sets": [SID]}, "not an sft set of this plan"),
+])
+def test_a_shard_set_that_does_not_name_real_sft_sets_stops_the_plan(tmp_path, change, why):
+    s = {k: v for k, v in {**entry(), **change}.items() if v is not None}
+    plan, _, rev = plan_of(tmp_path, s)
+    with pytest.raises(pp.PlanRefused, match=why):
+        pp.check(plan, rev)
+
+
+def test_a_cut_made_from_exactly_the_published_parts_is_complete(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    (status, why), ev = verdict(tmp_path, entry())
+    assert status == "COMPLETE", why
+
+
+def test_a_cut_from_two_files_is_complete_when_both_are_parts_of_the_set(tmp_path, recs):
+    d, rows = recs
+    a, b = base._write(tmp_path / "a.jsonl", rows[:4]), base._write(tmp_path / "b.jsonl", rows[4:])
+    base._cut([a, b], tmp_path / "cut", max_tokens=300)
+    publish_parts(tmp_path, tp.SET, [a, b])
+    assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
+
+
+def test_a_cut_from_only_one_of_two_published_parts_is_invalid(tmp_path, recs):
+    d, rows = recs
+    a, b = base._write(tmp_path / "a.jsonl", rows[:4]), base._write(tmp_path / "b.jsonl", rows[4:])
+    base._cut([a], tmp_path / "cut", max_tokens=300)
+    publish_parts(tmp_path, tp.SET, [a, b])
+    (status, why), _ = verdict(tmp_path, entry(expected=1))
+    assert status == "INVALID" and "1 published part" in why and "not among the release's inputs" in why
+
+
+def test_a_cut_made_from_older_records_than_the_published_parts_is_invalid(tmp_path, recs):
+    """The SFT set was converted again after the cut: the release names files that are no longer its parts."""
+    cutdir(tmp_path, recs)
+    d, rows = recs
+    newer = base._write(tmp_path / "newer.jsonl", [dict(r, id=r["id"] + "-v2") for r in rows])
+    shutil.rmtree(tmp_path / tp.SET)
+    publish_parts(tmp_path, tp.SET, [newer])
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INVALID" and "not a published part" in why and "cut.jsonl" in why
+
+
+def test_a_cut_from_a_file_that_is_not_an_sft_part_is_invalid_even_beside_a_real_part(tmp_path, recs):
+    d, rows = recs
+    real, stranger = base._write(tmp_path / "real.jsonl", rows[:4]), base._write(tmp_path / "stranger.jsonl", rows[4:])
+    base._cut([real, stranger], tmp_path / "cut", max_tokens=300)
+    publish_parts(tmp_path, tp.SET, [real])
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INVALID" and "stranger.jsonl" in why
+
+
+def test_a_cut_from_one_of_two_sets_is_invalid_and_from_both_is_complete(tmp_path, recs):
+    d, rows = recs
+    a, b = base._write(tmp_path / "a.jsonl", rows[:4]), base._write(tmp_path / "b.jsonl", rows[4:])
+    publish_parts(tmp_path, tp.SET, [a])
+    publish_parts(tmp_path, SET2, [b])
+    base._cut([a], tmp_path / "cut", max_tokens=300)
+    plan, _, _ = two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1))
+    status, why = pp.reconcile(plan, tmp_path)[SID]
+    assert status == "INVALID" and "not among the release's inputs" in why
+    shutil.rmtree(tmp_path / "cut")
+    base._cut([a, b], tmp_path / "cut", max_tokens=300)
+    plan, _, _ = two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2]))
+    assert pp.reconcile(plan, tmp_path)[SID][0] == "COMPLETE"
+
+
+def test_a_set_that_is_not_complete_makes_the_cut_incomplete_and_says_which(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    shutil.rmtree(tmp_path / tp.SET)
+    publish_parts(tmp_path, tp.SET, [tmp_path / "cut.jsonl"], complete=False)             # cap-stopped
+    (status, why), ev = verdict(tmp_path, entry())
+    assert status == "INCOMPLETE" and tp.SET in why and ev is None
+
+
+def test_an_sft_set_that_was_never_published_makes_the_cut_incomplete(tmp_path, recs):
+    cutdir(tmp_path, recs, publish=False)
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INCOMPLETE" and "MISSING" in why
+
+
+def test_a_corrupt_sft_part_makes_the_cut_incomplete(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    next((tmp_path / tp.SET).glob("*/*.jsonl.gz")).write_bytes(b"changed")
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INCOMPLETE" and "CORRUPT" in why
+
+
+@pytest.mark.parametrize("inputs", [None, [], "x", {"a": 1}, [{"file": "a"}], [3], [{"sha256": 5}]])
+def test_a_release_without_usable_inputs_is_invalid(tmp_path, recs, inputs):
+    cutdir(tmp_path, recs)
+    edit_release(tmp_path, inputs=inputs)
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INVALID" and "inputs" in why
+
+
+def test_only_a_shard_set_still_binds_the_cut_to_the_sft_sets(tmp_path, recs, capsys):
+    """`reconcile --only` filters the plan to the one set, so the SFT sets are found by id in the output folder."""
+    cutdir(tmp_path, recs)
+    plan, path, _ = plan_of(tmp_path, entry())
+    assert pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--only", SID]) == 0
+    assert "COMPLETE 1 of 1" in capsys.readouterr().out
+    shutil.rmtree(tmp_path / tp.SET)
+    publish_parts(tmp_path, tp.SET, [base._write(tmp_path / "other.jsonl", recs[1][:2])])
+    assert pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--only", SID]) == 1
+    assert "not a published part" in capsys.readouterr().out
+
+
+def test_a_release_that_is_not_there_is_missing_even_when_the_sft_set_is_not_complete(tmp_path, recs):
+    publish_parts(tmp_path, tp.SET, [base._write(tmp_path / "x.jsonl", recs[1])], complete=False)
+    assert verdict(tmp_path, entry())[0][0] == "MISSING"
