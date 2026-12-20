@@ -12,6 +12,10 @@ A document is a dict with `id`, `input_ids`, `loss_mask`, and optionally `set`, 
 (`sft`, `rl_prompt`, `dpo_chosen`, `dpo_rejected`) is a property of the shard. Every file is written to `<name>.tmp` and renamed,
 and the manifest is renamed last: a shard without a manifest is not a shard (the spec's failure model).
 
+`.bin`: Team 1's header (shard_format_v1.md): slots 3 to 10 hold the manifest's `dictionary_sha256` when the shard has one (Team 1's dictionary shard contract,
+check_dictionary_shard.py), else its `tokenizer_sha256`. `header_pin` is that rule; the writer stamps it and `open_shard` refuses a shard whose header holds anything else,
+the tokenizer digest of a dictionary shard included.
+
 `.mask`: 1,024-byte header (256 little-endian int32: magic 20261026, version 1, token count, sha256 of the `.bin` payload in
 slots 3 to 10, zeros), then ceil(tokens / 8) bytes. Token i is bit i % 8 (least significant first) of byte i // 8.
 """
@@ -79,6 +83,12 @@ def _header(magic: int, version: int, count: int, sha_hex: str | None) -> bytes:
 
 def _header_sha(header: np.ndarray) -> str:
     return header[3:11].astype("<i4").tobytes().hex()
+
+
+def header_pin(dictionary_sha256: str | None, tokenizer_sha256: str) -> str:
+    """The sha256 that slots 3-10 of a `.bin` header hold. Team 1's dictionary shard contract (check_dictionary_shard.py, shard_format_v1.md): a shard whose manifest has
+    `dictionary_sha256` carries that digest in its header, not the tokenizer's; a tokenizer shard (no dictionary) carries `tokenizer_sha256`."""
+    return dictionary_sha256 or tokenizer_sha256
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -169,7 +179,7 @@ def write_shard(out_dir, shard_id: str, docs: Sequence[dict], *, role: str, toke
     starts = np.zeros(len(kept) + 1, dtype=np.int64)
     np.cumsum([len(k["ids"]) for k in kept], out=starts[1:])
     payload = tokens.tobytes()
-    bin_bytes = _header(BIN_MAGIC, BIN_VERSION, total, tokenizer_sha256) + payload
+    bin_bytes = _header(BIN_MAGIC, BIN_VERSION, total, header_pin(dictionary_sha256, tokenizer_sha256)) + payload
     bin_sha = sha256_bytes(payload)
     mask_bytes = _header(MASK_MAGIC, MASK_VERSION, total, bin_sha) + pack_bits(mask_all)
     idx_tmp = out_dir / f"{shard_id}.idx.npy.tmp"
@@ -263,8 +273,12 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
     count = int(bin_head[2])
     if int(mask_head[2]) != count or count != manifest["token_count"]:
         raise ShardError(f"{shard_id}: token counts differ (bin {count}, mask {int(mask_head[2])}, manifest {manifest['token_count']})")
-    if _header_sha(bin_head) != manifest["tokenizer_sha256"]:
-        raise ShardError(f"{shard_id}.bin header holds another tokenizer sha256 than the manifest")
+    pin = header_pin(manifest.get("dictionary_sha256"), manifest["tokenizer_sha256"])
+    if _header_sha(bin_head) != pin:
+        which = "dictionary_sha256" if manifest.get("dictionary_sha256") else "tokenizer_sha256"
+        old = " (it holds the tokenizer_sha256, which is how a dictionary shard was stamped before Team 1's dictionary shard contract)" \
+            if manifest.get("dictionary_sha256") and _header_sha(bin_head) == manifest["tokenizer_sha256"] else ""
+        raise ShardError(f"{shard_id}.bin header slots 3-10 do not hold the manifest's {which}{old}")
     if _header_sha(mask_head) != manifest["bin_payload_sha256"]:
         raise ShardError(f"{shard_id}.mask is bound to another .bin")
     if len(mask_raw) != HEADER_BYTES + (count + 7) // 8:
