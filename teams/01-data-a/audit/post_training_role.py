@@ -166,7 +166,9 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
 
     # The index: where each document starts.
     idx = None
-    ip = folder / Path(str(m.get("index_uri") or f"{shard_id}.idx.npy")).name
+    check("index_uri and payload_uri name this shard's files", m.get("index_uri") == f"{shard_id}.idx.npy" and m.get("payload_uri") == f"{shard_id}.bin",
+          f"{shard_id}.idx.npy, {shard_id}.bin", f"{m.get('index_uri')}, {m.get('payload_uri')}")
+    ip = folder / f"{shard_id}.idx.npy"
     if ip.exists():
         try:
             idx = np.load(ip, allow_pickle=False)
@@ -191,7 +193,7 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
             idx = None  # the document-level checks below need a sound index
 
     # The .bin.
-    bp = folder / Path(str(m.get("payload_uri") or f"{shard_id}.bin")).name
+    bp = folder / f"{shard_id}.bin"
     toks = None
     if bp.exists():
         size = bp.stat().st_size
@@ -209,8 +211,9 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
             check(".bin header slots 3-10 = the pin (tokenizer or dictionary sha256)", pin == header_sha256, want, got)
             check(".bin header slots 11-255 are zeros", not head[11:].any(), "zeros", "zeros" if not head[11:].any() else "non-zero")
             check(".bin sha256 = bin_sha256 = payload_sha256", sha(bp) == m.get("bin_sha256") == m.get("payload_sha256"), "all = the file", DIFFER)
-            toks = np.memmap(bp, dtype="<u4", mode="r", offset=HEADER_BYTES)
-            check("tokens after the header = token_count", len(toks) == tc, tc, len(toks))
+            whole = size > HEADER_BYTES and (size - HEADER_BYTES) % 4 == 0  # a payload that is not whole 4-byte ids cannot be mapped: the size row named it
+            toks = np.memmap(bp, dtype="<u4", mode="r", offset=HEADER_BYTES) if whole else None
+            check("tokens after the header = token_count", toks is not None and len(toks) == tc, tc, len(toks) if toks is not None else "not whole ids")
     else:
         missing(".bin")
     payload_sha = None
@@ -287,9 +290,13 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
     if dp.exists():
         check("docs_sha256 = the file's", m.get("docs_sha256") == sha(dp), "equal", DIFFER)
         import pyarrow.parquet as pq
-        cols = pq.read_schema(dp).names
-        want_cols = [c for c in ("doc_id", "n_tokens", "n_trained", "role") if c in cols]
-        t = pq.read_table(dp, columns=want_cols).to_pydict()
+        try:
+            cols = pq.read_schema(dp).names
+            want_cols = [c for c in ("doc_id", "n_tokens", "n_trained", "role") if c in cols]
+            t = pq.read_table(dp, columns=want_cols).to_pydict()
+        except Exception as e:  # noqa: BLE001  (a file pyarrow cannot read is a FAIL row, not an error in the audit)
+            check("docs.parquet can be read", False, "a readable Parquet file", f"{type(e).__name__}: {str(e)[:80]}")
+            return rows
         n = len(t.get("doc_id", []))
         check("docs.parquet rows = doc_count", n == dc, dc, n)
         check("docs.parquet has doc_id, n_tokens, n_trained and role", len(want_cols) == 4, "4 columns", want_cols)

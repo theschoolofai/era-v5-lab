@@ -305,6 +305,34 @@ def test_a_missing_file_is_a_fail_in_a_folder_audit_and_not_checked_in_a_partial
     assert {r["check"] for r in partial if r["status"] == ptr.NOT_CHECKED} == {row} | DEPENDENTS.get(name, set())
 
 
+@pytest.mark.parametrize("name,data,row", [
+    (".bin", b"x" * 40, ".bin has its 1,024-byte header"), (".bin", b"", ".bin has its 1,024-byte header"),
+    (".bin", b"x" * 1024, "tokens after the header = token_count"), (".mask", b"x" * 10, "mask size = 1024 + ceil(token_count / 8)"),
+    (".mask", b"", "mask size = 1024 + ceil(token_count / 8)"), (".idx.npy", b"garbage", "index can be read"),
+    (".docs.parquet", b"garbage", "docs.parquet can be read")])
+def test_a_truncated_or_unreadable_file_is_a_fail_row_not_an_error(tmp_path, name, data, row):
+    d = write_post_shard(tmp_path)
+    (d / f"{SID}{name}").write_bytes(data)
+    assert row in failing(role_rows(d))
+
+
+def test_a_payload_that_is_not_whole_ids_is_a_fail_row_not_an_error(tmp_path):
+    d = write_post_shard(tmp_path)
+    (d / f"{SID}.bin").write_bytes((d / f"{SID}.bin").read_bytes() + b"abc")
+    got = failing(role_rows(d))
+    assert ".bin size = payload_bytes = 1024 + 4 x token_count" in got and "tokens after the header = token_count" in got
+
+
+@pytest.mark.parametrize("fields", [{"index_uri": None}, {"payload_uri": 5}, {"index_uri": "../other.idx.npy"}, {"payload_uri": "other.bin"}])
+def test_the_manifest_must_name_this_shards_own_files(tmp_path, fields):
+    assert "index_uri and payload_uri name this shard's files" in failing(role_rows(write_post_shard(tmp_path, **fields)))
+
+
+@pytest.mark.parametrize("fields", [{"token_count": "14"}, {"token_count": 0}, {"doc_count": None}, {"allowed_special_ids": ["a"]}, {"role": ["sft"]}])
+def test_a_manifest_field_of_the_wrong_type_is_a_fail_row_not_an_error(tmp_path, fields):
+    assert failing(role_rows(write_post_shard(tmp_path, **fields)))
+
+
 @pytest.mark.parametrize("chunk", [1, 2, 3, 5, 1 << 22])
 def test_results_do_not_depend_on_the_chunk_size(tmp_path, monkeypatch, chunk):
     d = write_post_shard(tmp_path, [([S, 11, BEGIN, 12, E, EOS], [0, 0, 0, 1, 1, 1])] + SFT)
