@@ -1130,7 +1130,7 @@ st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.jso
 '''
 
 
-def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None):
+def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None):
     """The SFT set is 'converted' by a fake command that publishes the cut's input file as its one part; the cut was made by hand beforehand, as it is today."""
     sys.path.insert(0, str(RUN_DIR))
     import test_post_training_run as tr
@@ -1139,6 +1139,10 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None):
     rel, out = cutdir(sub / "out", recs, publish=False)
     records = sub / "out" / "cut.jsonl"
     (sub / "my_sft.py").write_text(FAKE_SFT_PARTS)
+    for rel_name, data in (seed or {}).items():               # files already in the fake bucket before the run (an earlier run under the same prefix)
+        f = sub / "bucket" / "bkt" / "posttrain-v1" / rel_name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
     plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry()]}
     e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), **(env or {})}
     return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
@@ -1174,3 +1178,44 @@ def test_a_cut_shard_file_corrupted_on_the_way_to_the_remote_is_not_a_production
     assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout
     assert "readback differs" in r.stdout and ".mask" in r.stdout                  # caught by the byte comparison with the local file, not by luck
     assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+# ---- exact remote membership (Data A's review of #2354 at 126845c8): the read-back fetches only the listed files, so a stale shard of an earlier run under the
+# same destination was never looked at. POST_REMOTE_INVENTORY=shard (default) | all | off.
+
+STALE = {f"shard/{SID}/post-999999.{e}": b"stale" for e in ("bin", "idx.npy", "docs.parquet", "mask", "json")}
+
+
+def test_a_stale_shard_under_the_same_remote_destination_stops_the_run_and_the_receipt(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE)
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout, r.stdout
+    assert "remote inventory" in r.stdout and "post-999999" in r.stdout and "nothing was deleted" in r.stdout
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+    assert (sub / "bucket/bkt/posttrain-v1" / f"shard/{SID}/post-999999.bin").read_bytes() == b"stale"           # the script deletes nothing
+
+
+def test_one_stale_file_is_enough(tmp_path, recs):
+    _, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/notes.txt": b"x"})
+    assert r.returncode == 1 and "notes.txt" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+
+
+def test_the_inventory_can_be_switched_off_and_then_the_stale_shard_is_not_seen(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_REMOTE_INVENTORY": "off"})
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+def test_a_stale_file_beside_another_stage_is_not_this_stages_concern_in_the_default_mode(tmp_path, recs):
+    other = {"shard/other-set/x.bin": b"x", "sft/other/y": b"y"}
+    _, _, r = _script_run(tmp_path, recs, seed=other)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+def test_a_remote_that_cannot_be_listed_is_not_a_production_set(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_FAIL": "ls --recursive"})
+    assert r.returncode == 1 and "cannot list" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_a_clean_destination_is_complete_with_the_inventory_on_for_every_stage(tmp_path, recs):
+    _, _, r = _script_run(tmp_path, recs, env={"POST_REMOTE_INVENTORY": "all"})
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
