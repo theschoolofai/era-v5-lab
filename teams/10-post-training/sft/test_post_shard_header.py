@@ -37,12 +37,14 @@ def header_hex(tmp_path, sid=SID):
 def restamp(tmp_path, sha_hex, sid=SID):
     """Put `sha_hex` (or zeros) into the `.bin` header and keep the manifest's file hash true, so only the header pin is wrong."""
     path = tmp_path / f"{sid}.bin"
+    old = hashlib.sha256(path.read_bytes()).hexdigest()
     raw = bytearray(path.read_bytes())
     raw[12:44] = bytes.fromhex(sha_hex) if sha_hex else bytes(32)
     path.write_bytes(bytes(raw))
+    new = hashlib.sha256(bytes(raw)).hexdigest()
     mpath = tmp_path / f"{sid}.json"
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
-    manifest["bin_sha256"] = hashlib.sha256(bytes(raw)).hexdigest()
+    manifest = {k: (new if v == old else v) for k, v in manifest.items()}          # every field that names the whole .bin (bin_sha256, and payload_sha256 where the shard-v1 fields exist)
     mpath.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
 
