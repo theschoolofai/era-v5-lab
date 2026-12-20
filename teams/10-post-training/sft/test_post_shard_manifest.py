@@ -190,6 +190,27 @@ def test_a_base_field_that_disagrees_with_the_shard_is_refused(tmp_path, key, va
         ps.open_shard(work, "m-000000")
 
 
+@pytest.mark.parametrize("key, value", [
+    ("split", "test"), ("split", "Train"), ("translation_provenance", "machine"), ("language", 7), ("language", ""), ("dataset_version", "   "),
+    ("domain", ["math"]), ("pack_id", 0),
+])
+def test_a_stored_descriptive_value_that_the_writer_would_refuse_is_refused_on_read(tmp_path, key, value):
+    write(tmp_path, 3, description=DESC)
+    work = clone(tmp_path, "edit")
+    remanifest(work, "m-000000", **{key: value})
+    with pytest.raises(ps.ShardError, match=f"descriptive fields are not valid.*{key}"):
+        ps.open_shard(work, "m-000000")
+    with pytest.raises(ps.ShardError, match="descriptive fields are not valid"):
+        ps.check_shard(work, "m-000000", [base.doc(i) for i in range(3)])
+
+
+def test_stored_descriptive_values_that_are_valid_or_none_still_open(tmp_path):
+    write(tmp_path, 3, description=DESC)
+    work = clone(tmp_path, "edit")
+    remanifest(work, "m-000000", split="validation", translation_provenance="translated", language=None)
+    assert len(ps.open_shard(work, "m-000000")) == 3
+
+
 @pytest.mark.parametrize("key", ps.DESCRIPTION_KEYS)
 def test_a_manifest_with_the_base_fields_but_without_a_descriptive_key_is_refused(tmp_path, key):
     write(tmp_path)

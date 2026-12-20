@@ -164,6 +164,10 @@ def _check_base_fields(shard_id: str, m: dict, out_dir: Path) -> None:
     missing = [k for k in DESCRIPTION_KEYS if k not in m]
     if missing:
         raise ShardError(f"{shard_id}: manifest lacks the descriptive fields {missing} (a field that is not known is None, not absent)")
+    try:
+        shard_description({k: m[k] for k in DESCRIPTION_KEYS})     # the stored values are held to what the writer accepts (Data A review of #2328)
+    except ShardError as e:
+        raise ShardError(f"{shard_id}: manifest descriptive fields are not valid: {e}") from e
 
 
 def shard_description(description: dict | None) -> dict:
