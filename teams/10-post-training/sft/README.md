@@ -266,6 +266,30 @@ The nine optional flags state Team 1's descriptive manifest fields for every sha
 
 Every record is checked with `native_codec.validate_record` against the two pins you give (never against its own provenance); a record from another dictionary or encoder, or with other markers or vocabulary size, stops the run. A record that fails the check, a repeated id (ids are unique across the whole release) and a document the writer leaves out (no target, a special id that is not a chat marker, ...) are listed with a reason in `release.manifest`, which also holds the pins, each shard's manifest sha256, the counts (`records in = documents + left out` is checked), and the sha256 of each input file. Ids and hashes only, no text; the file is not named `*.json`, so `list_shards` does not read it as a shard. Every shard is re-read against its source rows before it counts. The cut is staged in `<out>.tmp` and renamed to `<out>` only when every shard and `release.manifest` are written, so a run that stops leaves no partial release for `--train-shards` to pick up; `<out>` must not exist or must be empty, and a stopped run's own files in `<out>.tmp` are cleared on the next run while any other file there stops the command. The nine marker ids (the eight chat markers and the end-of-text id) must be different and inside the vocabulary, and with `--dictionary DIR` they are compared with the ids in that folder's `tokenizer_p1536.json`. When every document of a buffer is left out, they are listed and the run goes on. `tokenizer_sha256` is Team 1's (the sha256 of `tokenizer_p1536.json` inside the dictionary) and has no default, because the records do not carry it. Shards hold at most `--max-tokens` tokens (default 16,777,216; one shard's rows are held in memory) (`<out>` must not exist or must be empty; the cut is staged as described above). Only the `sft` role is cut: the RL-prompt and DPO records are other record formats. Tests: `capstone/test_post_shard_cut.py`, including a cut folder trained through `sft_g5.py --train-shards`. Not run on real converter output or on the final dictionary.
 
+### The `shard` stage of the frozen plan
+
+A cut of trainer shards is a set of the frozen plan like the others (`post_plan.py`, `post_validate.shard_release`). It needs no new command: the plan names the cut and the pins it must carry, and `post_plan.py reconcile` says whether the cut on disk is that cut.
+
+```
+{"id": "shards-sft-v1", "stage": "shard", "output": "shards/release.manifest", "expected": 120000,
+ "from_sets": ["sft-code-commitpackft", "sft-code-codeforces-cots"],
+ "dictionary_sha256": "<64 hex>", "tokenizer_sha256": "<64 hex>", "vocab_size": 131072, "encoder_sha256": "<64 hex, optional>"}
+```
+
+It is COMPLETE only when all of this holds:
+
+- every `from_sets` id is an `sft` set of the plan and is itself COMPLETE (published, every part hash-verified). Otherwise the cut is INCOMPLETE and the reason names the set;
+- the release's `inputs` (the sha256 of every file the cutter read) are exactly the published parts of those sets. A cut from older records, from only some of the parts or sets, or from a file that is no part of them is INVALID, and the reason names the file or the count;
+- the release's dictionary, tokenizer and vocabulary pins (and the encoder pin when the plan gives one) equal the plan's, and every shard is opened with the plan's values, so a release rewritten to claim the plan's pin still fails on what its shards carry;
+- the folder holds exactly the shards the release lists. The trainer reads every manifest of the folder (`list_shards`), so a second cut copied in, or shards left from an earlier cut, are INVALID and the reason names them;
+- every listed shard passes `open_shard` (hashes, headers, mask binding, ids inside the vocabulary), carries the shard-v1 base fields, the counts reconcile, and the cut holds at least `expected` documents.
+
+`post_plan.py files --set <id>` lists what a remote reader needs for a cut: the five files of every listed shard (`.bin`, `.idx.npy`, `.docs.parquet`, `.mask`, `.json`), the release last. `reconcile --only <id>` still binds the cut to its SFT sets, because it finds them by id in `--out-dir`.
+
+What this does not do: `post_training_run.sh` does not run the cutter, so the cut stays a manual step, and its remote re-open (`reconcile --only` on a folder that holds only that set's files) cannot see the SFT sets. A production run that includes a shard set therefore ends INCOMPLETE until the script is changed; it fails closed and never reports DONE for a cut it could not tie to its inputs. The change belongs in Team 2's script and is not part of this stage.
+
+Tests: `capstone/test_post_shard_stage.py`.
+
 `sft/post_pipeline.py` runs the whole post-training data chain for a list of sets in one command and can be run again after a stop:
 
 ```

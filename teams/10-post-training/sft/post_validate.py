@@ -5,9 +5,12 @@ Each validator takes the plan's set entry and the artifact's path and returns (s
   rl tasks    a task file: every row has a unique id, and the row count is the plan's `expected`;
   rl graded   the filter manifest: published, zero unresolved, the plan's immutable model id and k, row ids unique, rows == `expected` (a failed run's diagnostic manifest says published=false);
   swe         the environment journal: every expected id's LAST record is approved, none failed or refused;
-  shard       the cutter's release.manifest (post_shard_cut.py): the plan's dictionary (and encoder) pins, every listed shard present with its manifest sha256 and opening
-              under post_shard.open_shard with the release's tokenizer and vocabulary (so every file hash, header, mask binding and id range is checked), the shard-v1 base
-              fields present, the counts reconciling (documents + left out = records in; the shards' documents and tokens add up to the release's), and at least `expected` documents;
+  shard       the cutter's release.manifest (post_shard_cut.py): the plan's dictionary, tokenizer and vocabulary pins (and encoder pin when given) equal the release's, and every
+              shard opens under post_shard.open_shard with the PLAN's pins, never the release's own (so every file hash, header, mask binding and id range is checked); the
+              folder holds exactly the listed shards (the trainer reads every manifest of the folder, so one more is refused); the release's `inputs` are exactly the
+              published parts of the SFT sets the plan names in `from_sets` (a cut from older records, from some of the parts, or from another file is refused); every listed
+              shard present with its manifest sha256, the shard-v1 base fields present, the counts reconciling (documents + left out = records in; the shards' documents and
+              tokens add up to the release's), and at least `expected` documents;
 and, for all of them, the file is newer than the plan's `frozen_at` (a file from an earlier run is never this run's) and its path is used by no other set.
 `evidence` is the sha256 of the artifact (and of what it lists), so the post receipt binds the release to bytes, not to a word.
 """
