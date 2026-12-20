@@ -106,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-tests", type=int, default=20)
     ap.add_argument("--min-tests", type=int, default=3)
     a = ap.parse_args(argv)
+    import acquired; ACQUIRED = acquired.inputs([a.input])  # POST-011: the input must be a file of the acquisition receipt
     tasks, report = build(a.source, read_rows(a.input), a.max_tests, a.min_tests)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:

@@ -717,6 +717,14 @@ def aya_collection(row: dict) -> list[dict]:
     ]
 
 
+def aya_resume_rows(dataset: str, path: str, skip: int, n: int) -> Iterator[dict]:
+    """A RESUME of the Aya collection (Data A review, reported on #2309): `offset` of `aya_collection_rows` counts inside each subset, but a committed cursor counts rows of the whole stream, so a resume at
+    row N used to skip the first N rows of every subset not yet read and lost rows without an error. Read from the start (offsets then agree with the dropped-row positions) and skip the first `skip`
+    rows of the whole stream: the rows after the cursor are exactly the rows a full run produces after the same point."""
+    import itertools
+    return itertools.islice(aya_collection_rows(dataset, path, 0, n), skip, None)
+
+
 def aya_collection_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]:
     """The usable Indic templated subsets, an equal share of `n` rows from the start of each (offset applies per subset).
 
@@ -1886,6 +1894,7 @@ def convert(
     set_id: str, rows: Iterable[dict], limit: int | None, tokenizer_path: str | None, first_index: int = 0, sink=None, progress=None,
     max_len: int | None = None, no_length_gate: bool = False, codec=None, allow_identity_skips: int | None = None,
     heldout_families=None, no_heldout_registry: bool = False, heldout_registry_sha256: str | None = None,
+    carry: dict | None = None, carry_parts=(),
 ) -> tuple[list[str], dict]:
     """Convert up to `limit` selected rows. Returns (JSONL lines, manifest).
 
@@ -1958,9 +1967,19 @@ def convert(
     skipped: Counter = Counter()
     efforts: Counter = Counter()
     scanned = taken = tokens = trained = 0
+    if carry:   # a resumed run (POST-004): the counters and the content hash of the parts already committed, so the manifest equals an uninterrupted run's
+        scanned, taken, written, tokens, trained = (int(carry[k]) for k in ("scanned", "taken", "written", "tokens", "trained"))
+        skipped.update(carry["skipped"])
+        efforts.update(carry["effort"])
+        for part in carry_parts:   # the plain bytes of the committed parts, in order (a .gz part is read through gzip)
+            import gzip as _gz
+            with (_gz.open(part, "rb") if str(part).endswith(".gz") else open(part, "rb")) as f:
+                for block in iter(lambda: f.read(1 << 22), b""):
+                    digest.update(block)
     last_report = time.monotonic()
     source = iter(enumerate(rows))
     finished = False
+    last_idx = -1   # the source index of the last row read: a restart continues right after it
     while not finished:
         msgs_of: dict[int, list] = {}              # PT-009: adapted state lives for one chunk only (CHUNK_ROWS rows), never the whole source
         source_ids: dict[int, str] = {}
@@ -1972,6 +1991,7 @@ def convert(
             except StopIteration:
                 finished = True
                 break
+            last_idx = index
             scanned += 1
             if progress and scanned % 500 == 0 and time.monotonic() - last_report >= 2:
                 last_report = time.monotonic()
@@ -2078,6 +2098,10 @@ def convert(
                 sink.write(line)
             else:
                 lines.append(line)
+        if sink is not None and hasattr(sink, "chunk_done"):
+            # a part ends only at a chunk boundary: here the counters are exact for every row before `next_index`, so a restart can begin there (POST-004)
+            sink.chunk_done({"next_index": first_index + last_idx + 1, "scanned": scanned, "taken": taken,
+                             "written": written, "tokens": tokens, "trained": trained, "skipped": dict(skipped), "effort": {e: efforts[e] for e in EFFORTS}, "finished": finished})
 
     if set_id in ENV_SET_KINDS:
         identity_skips = sum(n for reason, n in skipped.items() if reason.startswith("environment identity:"))
@@ -2205,13 +2229,51 @@ class _RangeFile(io.RawIOBase):
         return len(data)
 
 
-def local_path(dataset: str, path: str) -> Path | None:
-    """`$G10_LOCAL_ROOT/<dataset>/<path>` when that variable is set and the file or folder exists (a downloaded copy)."""
+_ACQ_CACHE: dict = {}
+
+
+def acquisition(dataset: str):
+    """The acquisition-receipt entry of `dataset` when local mode is on (G10_LOCAL_ROOT), else None. Local mode REQUIRES G10_ACQ_RECEIPT (POST-011)."""
+    root = os.environ.get("G10_LOCAL_ROOT")
+    if not root:
+        return None
+    rp = os.environ.get("G10_ACQ_RECEIPT")
+    if not rp:
+        raise SystemExit("G10_LOCAL_ROOT is set but G10_ACQ_RECEIPT is not: a local copy must come with its acquisition receipt (acquisition.py make): exact commit, file list, size and sha256 of every file")
+    if rp not in _ACQ_CACHE:
+        _ACQ_CACHE[rp] = _load("g10_acquisition", Path(__file__).resolve().parent / "acquisition.py").load(rp)
+    entry = _ACQ_CACHE[rp]["datasets"].get(dataset)
+    if entry is None:
+        raise SystemExit(f"local mode: {dataset} is not in the acquisition receipt {rp}; local mode never reads the Hub")
+    if entry["commit"] != hub_revision(dataset):
+        raise SystemExit(f"local mode: the receipt's commit {entry['commit'][:12]} for {dataset} is not the pinned commit {hub_revision(dataset)[:12]}")
+    return entry
+
+
+def raw_local_path(dataset: str, path: str) -> Path | None:
+    """The unverified path of a staged file (a downloader's work area, where a file may still be incomplete). Never use it to READ source rows: `local_path` does that."""
     root = os.environ.get("G10_LOCAL_ROOT")
     if not root:
         return None
     p = Path(root) / dataset / path
     return p if p.exists() else None
+
+
+def local_path(dataset: str, path: str) -> Path | None:
+    """`$G10_LOCAL_ROOT/<dataset>/<path>` in local mode: only a file of the acquisition receipt, verified against its size and sha256 before it is read. A path that is not in the
+    receipt is refused, never fetched from the Hub and never taken from whatever else is in the folder."""
+    entry = acquisition(dataset)
+    if entry is None:
+        return None
+    root = Path(os.environ["G10_LOCAL_ROOT"])
+    if path in (".", ""):
+        return root / dataset
+    if path in entry["files"]:
+        _load("g10_acquisition", Path(__file__).resolve().parent / "acquisition.py").verify_file(root, dataset, path, entry)
+        return root / dataset / path
+    if any(f.startswith(path.rstrip("/") + "/") for f in entry["files"]):
+        return root / dataset / path
+    raise SystemExit(f"local mode: {dataset}/{path} is not in the acquisition receipt; local mode never falls back to the network")
 
 
 class _DropAuthOnRedirect(urllib.request.HTTPRedirectHandler):
@@ -2266,13 +2328,11 @@ def expand_paths(dataset: str, spec: str) -> list[str]:
     """`a|b` is a list of files; `glob:dir/` is every .parquet or .jsonl file directly under that prefix."""
     if spec.startswith("glob:"):
         prefix, _, suffix = spec[5:].partition("*")  # `glob:data/*.parquet` keeps one file type
-        local = local_path(dataset, prefix.rpartition("/")[0] or ".")
-        if local is not None and local.is_dir():  # a local copy of the repo (G10_LOCAL_ROOT)
-            names = sorted(p.relative_to(local_path(dataset, ".")).as_posix() for p in local.rglob("*")
-                           if p.is_file() and p.as_posix().endswith(suffix or (".parquet", ".jsonl"))
-                           and p.relative_to(local_path(dataset, ".")).as_posix().startswith(prefix))
+        entry = acquisition(dataset)
+        if entry is not None:   # local mode: the selection is the RECEIPT's file list, not whatever the folder holds
+            names = sorted(f for f in entry["files"] if f.startswith(prefix) and f.endswith(suffix or (".parquet", ".jsonl")))
             if not names:
-                raise SystemExit(f"no data files under {prefix} in the local copy of {dataset}")
+                raise SystemExit(f"no data files under {prefix} in the acquisition receipt of {dataset}")
             return names
         tree = hub_tree(dataset)
         names = sorted(x["path"] for x in tree if x["path"].startswith(prefix)
@@ -2477,13 +2537,15 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
 class RollingSink:
     """Write JSONL lines into `<prefix>.partNNNN.jsonl` files of about `mb` MB each.
 
-    A part is written under a `.tmp` name and renamed when it is complete, so a reader that looks for `*.jsonl`
-    only ever sees whole parts (and a part never ends inside a line).
+    A part is written under a `.tmp` name, fsynced and renamed when it is complete, so a reader that looks for `*.jsonl` only ever sees whole parts. A part
+    ends only at a chunk boundary (convert() calls chunk_done), where its counters are exact: the sidecar `<part>.cursor.json` holds the cumulative state and
+    the source index at which a restart continues (POST-004). `start_part` numbers the first part of a resumed run.
     """
 
-    def __init__(self, prefix: Path, mb: float):
-        self.prefix, self.limit, self.n, self.size, self.f = Path(prefix), int(mb * 1e6), 0, 0, None
+    def __init__(self, prefix: Path, mb: float, start_part: int = 0):
+        self.prefix, self.limit, self.n, self.size, self.f = Path(prefix), int(mb * 1e6), start_part, 0, None
         self.parts: list[Path] = []
+        self.snapshot = None
 
     def _open(self):
         self.f = open(f"{self.prefix}.part{self.n:04d}.jsonl.tmp", "w", encoding="utf-8", newline="")
@@ -2491,8 +2553,13 @@ class RollingSink:
 
     def _close(self):
         if self.f:
+            self.f.flush()
+            os.fsync(self.f.fileno())
             self.f.close()
             final = Path(f"{self.prefix}.part{self.n:04d}.jsonl")
+            side = Path(f"{final}.cursor.json")       # the sidecar first: the rename of the part is the signal a reader acts on, and it must find the cursor already there
+            Path(f"{side}.tmp").write_text(json.dumps(self.snapshot or {}, sort_keys=True), encoding="utf-8")
+            Path(f"{side}.tmp").rename(side)
             Path(f"{final}.tmp").rename(final)
             self.parts.append(final)
             self.f, self.n = None, self.n + 1
@@ -2502,7 +2569,10 @@ class RollingSink:
             self._open()
         self.f.write(line)
         self.size += len(line.encode("utf-8"))
-        if self.size >= self.limit:
+
+    def chunk_done(self, snapshot: dict) -> None:
+        self.snapshot = snapshot
+        if self.f is not None and (self.size >= self.limit or snapshot.get("finished")):
             self._close()
 
     def close(self) -> None:
@@ -2535,6 +2605,9 @@ def main() -> None:
     ap.add_argument("--file-spec", help="with --hf-file: read this file (or `a|b` list) instead of the set's whole source")
     ap.add_argument("--index-base", type=int, help="ids start at <set>/<this number> (for parallel runs on file groups)")
     ap.add_argument("--roll-mb", type=float, help="write <out>.partNNNN.jsonl parts of about this size instead of one file")
+    ap.add_argument("--part-start", type=int, default=0, help="resume (POST-004): number the first new part from this (with --carry, --hf-offset and --index-base at the cursor)")
+    ap.add_argument("--carry", type=Path, help="resume: the cursor sidecar of the last committed part (its cumulative counters)")
+    ap.add_argument("--carry-parts", nargs="*", default=[], type=Path, help="resume: the committed parts, in order, whose bytes go into content_sha256")
     ap.add_argument("--progress", type=Path, help="rewrite this JSON file every few seconds with rows and bytes read")
     ap.add_argument("--heldout-families", type=Path,
                     help="file with one held-out problem family key per line, pf:<20 hex> (post_adapters.problem_family) or sha256:<64 hex> (the OCR2 handoff's problem_family_key): their rows are skipped and counted")
@@ -2584,7 +2657,10 @@ def main() -> None:
         kind, path = ADAPTERS[a.set][2]
         path = a.file_spec or path
         reader = {"oasst2": oasst2_threads, "aya": aya_collection_rows}.get(kind, hf_file_rows)
-        rows = reader(meta["source"], path, a.hf_offset, a.hf_file)
+        if kind == "aya" and a.part_start:     # a resume: the cursor counts stream rows, not rows per subset
+            rows = aya_resume_rows(meta["source"], path, a.hf_offset, a.hf_file)
+        else:
+            rows = reader(meta["source"], path, a.hf_offset, a.hf_file)
         where = f"hub file {meta['source']} {path} rows {a.hf_offset}..{a.hf_offset + a.hf_file - 1}"
     else:
         config, split = ADAPTERS[a.set][2]
@@ -2600,11 +2676,14 @@ def main() -> None:
                                        "at": time.time()}), encoding="utf-8")
             tmp.replace(a.progress)
 
+    carry = json.loads(a.carry.read_text(encoding="utf-8")) if a.carry else None
+    if carry and not a.roll_mb:
+        raise SystemExit("--carry belongs to a rolling run (--roll-mb)")
     if a.roll_mb:
-        sink = RollingSink(a.out, a.roll_mb)
+        sink = RollingSink(a.out, a.roll_mb, a.part_start)
         _, manifest = convert(a.set, rows, a.limit, a.tokenizer, first, sink, report, max_len=a.max_len, no_length_gate=a.no_length_gate, codec=codec,
                                allow_identity_skips=a.allow_identity_skips, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry,
-                               heldout_registry_sha256=a.heldout_registry_sha256)
+                               heldout_registry_sha256=a.heldout_registry_sha256, carry=carry, carry_parts=a.carry_parts)
         sink.close()
         manifest["parts"] = [p.name for p in sink.parts]
         manifest_path = Path(f"{a.out}.manifest.json")
