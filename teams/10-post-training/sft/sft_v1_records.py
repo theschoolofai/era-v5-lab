@@ -691,8 +691,11 @@ def run_identity(a, route) -> dict:
     revisions = None
     if getattr(a, "revisions_json", None):
         revisions = hashlib.sha256(Path(a.revisions_json).read_bytes()).hexdigest()
-    code = {n: sha256_file(HERE / n) for n in ("convert.py", "sft_v1_records.py", "native_codec.py", "native_route.py", "sft_run_state.py") if (HERE / n).exists()}
-    for rel in ("chat-format/render.py", "chat-format/splice_encode.py", "chat-format/chat_template.jinja"):     # the renderer the run really loads and what it splices with: a change to any of them is another namespace
+    # convert.py loads these by path at run time (convert.py: render, hindi_text_prep, env_identity, post_adapters, native_codec, source_index, ocr2_questions,
+    # acquisition, heldout_registry): a change to any of them changes what a run writes, so each is part of the identity (test_sft_run_identity.py keeps the list whole)
+    code = {n: sha256_file(HERE / n) for n in ("convert.py", "sft_v1_records.py", "native_codec.py", "native_route.py", "sft_run_state.py",
+                                               "acquisition.py", "env_identity.py", "heldout_registry.py", "ocr2_questions.py", "source_index.py") if (HERE / n).exists()}
+    for rel in ("chat-format/render.py", "chat-format/splice_encode.py", "chat-format/chat_template.jinja", "swe-task/hindi_text_prep.py"):     # the renderer the run really loads and what it splices with: a change to any of them is another namespace
         if (TEAM / rel).is_file():
             code[rel] = sha256_file(TEAM / rel)
     for f in sorted((TEAM / "adapters").glob("*.py")):
