@@ -157,6 +157,7 @@ def test_a_different_tokenizer_file_is_not_the_one_the_manifest_names(tmp_path):
 def test_a_good_shard_passes_every_row_for_every_role(tmp_path, docs, role):
     rows = role_rows(write_post_shard(tmp_path, docs, role), frozen=cs.FROZEN_TOKENIZERS)
     assert failing(rows) == set() and all(r["status"] == ptr.PASS for r in rows) and len(rows) >= 45
+    assert not [r for r in rows if r["observed"] == ptr.DIFFER]  # a row that passes must not say "differ"
 
 
 def test_a_chat_marker_may_stand_inside_a_document_and_the_eos_only_at_its_end(tmp_path):

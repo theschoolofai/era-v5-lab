@@ -44,7 +44,7 @@ HEADER_BYTES = 1024
 CHUNK = 1 << 22  # tokens read at a time from the .bin
 SCHEMA, FORMAT, TOKEN_DTYPE = "shard-v1", "brahmic_u32_v2+doc_index", "uint32"
 SPLITS = ("train", "validation")
-HEX64 = frozenset("0123456789abcdef")
+DIFFER = "differ"  # what a hash row observes when it fails; a row that passes shows what it was held to
 
 
 def sha(path):
@@ -108,6 +108,8 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
 
     def check(name, ok, expected="", observed=""):
         status = PASS if ok is True else FAIL if ok is False else NOT_CHECKED
+        if ok is True and observed == DIFFER:
+            observed = expected
         rows.append({"check": name, "status": status, "expected": str(expected), "observed": str(observed)})
 
     def missing(name):
@@ -171,7 +173,7 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
               f"{int(idx[0])}..{int(idx[-1])}" if len(idx) else "empty")
         check("every document has >= 2 tokens (one token and the EOS)", bool(len(lens)) and bool((lens >= 2).all()), ">= 2",
               int(lens.min()) if len(lens) else "empty")
-        check("index_sha256 = the file's", m.get("index_sha256") == sha(ip) and m.get("idx_sha256") == sha(ip), "both = the file", "differ")
+        check("index_sha256 = the file's", m.get("index_sha256") == sha(ip) and m.get("idx_sha256") == sha(ip), "both = the file", DIFFER)
         if len(idx) != dc + 1 or int(idx[0]) != 0 or int(idx[-1]) != tc or not bool((lens >= 2).all()):
             idx = None  # the document-level checks below need a sound index
 
@@ -193,7 +195,7 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
             want, got = shown(header_sha256, pin)
             check(".bin header slots 3-10 = the pin (tokenizer or dictionary sha256)", pin == header_sha256, want, got)
             check(".bin header slots 11-255 are zeros", not head[11:].any(), "zeros", "zeros" if not head[11:].any() else "non-zero")
-            check(".bin sha256 = bin_sha256 = payload_sha256", sha(bp) == m.get("bin_sha256") == m.get("payload_sha256"), "all = the file", "differ")
+            check(".bin sha256 = bin_sha256 = payload_sha256", sha(bp) == m.get("bin_sha256") == m.get("payload_sha256"), "all = the file", DIFFER)
             toks = np.memmap(bp, dtype="<u4", mode="r", offset=HEADER_BYTES)
             check("tokens after the header = token_count", len(toks) == tc, tc, len(toks))
     else:
@@ -235,7 +237,7 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
     mp = folder / f"{shard_id}.mask"
     if mp.exists():
         raw = mp.read_bytes()
-        check("mask sha256 = mask_sha256", m.get("mask_sha256") == hashlib.sha256(raw).hexdigest(), "equal", "differ")
+        check("mask sha256 = mask_sha256", m.get("mask_sha256") == hashlib.sha256(raw).hexdigest(), "equal", DIFFER)
         body_len = (tc + 7) // 8
         check("mask size = 1024 + ceil(token_count / 8)", len(raw) == HEADER_BYTES + body_len, HEADER_BYTES + body_len, len(raw))
         if len(raw) >= HEADER_BYTES:
@@ -270,7 +272,7 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
     # The sidecar.
     dp = folder / f"{shard_id}.docs.parquet"
     if dp.exists():
-        check("docs_sha256 = the file's", m.get("docs_sha256") == sha(dp), "equal", "differ")
+        check("docs_sha256 = the file's", m.get("docs_sha256") == sha(dp), "equal", DIFFER)
         import pyarrow.parquet as pq
         cols = pq.read_schema(dp).names
         want_cols = [c for c in ("doc_id", "n_tokens", "n_trained", "role") if c in cols]
@@ -283,9 +285,9 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
         if "role" in t:
             check("docs.parquet role = the manifest's in every row", all(r == role for r in t["role"]), role, sorted(set(map(str, t["role"])))[:4])
         if lens is not None and "n_tokens" in t and idx is not None:
-            check("docs.parquet n_tokens = index lengths", [int(x) for x in lens] == [int(x) for x in t["n_tokens"]], "equal", "differ")
+            check("docs.parquet n_tokens = index lengths", [int(x) for x in lens] == [int(x) for x in t["n_tokens"]], "equal", DIFFER)
         if per_doc is not None and "n_trained" in t:
-            check("docs.parquet n_trained = the mask's set bits per document", [int(x) for x in per_doc] == [int(x) for x in t["n_trained"]], "equal", "differ")
+            check("docs.parquet n_trained = the mask's set bits per document", [int(x) for x in per_doc] == [int(x) for x in t["n_trained"]], "equal", DIFFER)
     else:
         missing(".docs.parquet")
     return rows
