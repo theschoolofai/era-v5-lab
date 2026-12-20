@@ -239,6 +239,7 @@ def dictionary_rows(folder, m, dictionary, special_ids, allow_no_header_sha):
 
 
 ROLE_PIN = "dictionary_sha256 is the dictionary given or a frozen one (--role)"
+GIVEN_TOKENIZER_ROW = "the tokenizer.json given is the dictionary's tokenizer_p1536.json (--role)"
 
 
 def role_rows(folder, shard_id, m, dictionary, special_ids, tokenizer_json, require_files):
@@ -258,6 +259,14 @@ def role_rows(folder, shard_id, m, dictionary, special_ids, tokenizer_json, requ
         return [{"check": ROLE_PIN, "status": FAIL, "expected": "the dictionary given or a frozen one", "observed": str(pin)[:16]}]
     rows = [{"check": ROLE_PIN, "status": PASS if pin == known["sha256"] else FAIL, "expected": known["sha256"][:16] if pin == known["sha256"]
              else known["sha256"], "observed": str(pin)[:16] if pin == known["sha256"] else str(pin)}]
+    # The dictionary pins its own tokenizer (known["tokenizer_sha256"]): the manifest and the file the allow-list is derived from must both be
+    # that one, else another tokenizer with other chat-marker ids would give an allow-list the dictionary does not have.
+    want_tok = known["tokenizer_sha256"]
+    got_man, got_file = m.get("tokenizer_sha256"), post_role.sha(tokenizer_json)
+    rows += [{"check": TOKENIZER_ROW, "status": PASS if got_man == want_tok else FAIL, "expected": shown(want_tok, got_man)[0],
+              "observed": shown(want_tok, got_man)[1]},
+             {"check": GIVEN_TOKENIZER_ROW, "status": PASS if got_file == want_tok else FAIL, "expected": shown(want_tok, got_file)[0],
+              "observed": shown(want_tok, got_file)[1]}]
     return rows + post_role.run_checks(folder, shard_id, tokenizer_json, eos_id=known["eos_id"], vocab_size=known["vocab_size"],
                                        header_sha256=known["sha256"], require_files=require_files)
 

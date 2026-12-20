@@ -454,6 +454,42 @@ def test_p1536_vocab_is_not_the_dictionarys(tmp_path, dictionary):
     assert "vocab_size" in failing(dict_rows(shard, folder))
 
 
+def other_tokenizer(tmp_path, moved):
+    """An unrelated tokenizer.json: the p1536 file with the id of one chat marker moved to an id nobody uses."""
+    data = json.loads(P1536.read_text(encoding="utf-8"))
+    for t in data["added_tokens"]:
+        if t["content"] == moved:
+            t["id"] = 130_000
+    f = tmp_path / "other_tokenizer.json"
+    f.write_text(json.dumps(data), encoding="utf-8")
+    return f
+
+
+def test_a_manifest_and_tokenizer_that_are_not_the_dictionarys_are_refused_on_the_frozen_path(tmp_path):
+    other = other_tokenizer(tmp_path, "<|think|>")
+    shard = write_post_shard(tmp_path / "s", dict_docs(), pin=cds.INDIC3_SHA256, dict_sha=cds.INDIC3_SHA256, vocab=1_287_967, tok_sha=ptr.sha(other))
+    rows = cds.run_checks(shard, SID, role=True, tokenizer_json=other, require_files=True)  # no dictionary folder: the frozen indic3 entry
+    assert {cds.TOKENIZER_ROW, cds.GIVEN_TOKENIZER_ROW} <= failing(rows)
+
+
+def test_a_manifest_and_tokenizer_that_are_not_the_dictionarys_are_refused_with_a_dictionary_folder(tmp_path, dictionary):
+    folder, pin = dictionary
+    other = other_tokenizer(tmp_path, "<|think|>")
+    shard = write_post_shard(tmp_path / "s", dict_docs(), pin=pin, dict_sha=pin, vocab=cds.dictionary_from(folder)["vocab_size"], tok_sha=ptr.sha(other))
+    rows = cds.run_checks(shard, SID, dictionary=cds.dictionary_from(folder), role=True, tokenizer_json=other, require_files=True)
+    assert {cds.TOKENIZER_ROW, cds.GIVEN_TOKENIZER_ROW} <= failing(rows)
+
+
+def test_the_right_tokenizer_in_the_manifest_but_another_file_given_fails_only_the_given_file_row(tmp_path, dictionary):
+    folder, pin = dictionary
+    other = other_tokenizer(tmp_path, "<|think|>")
+    good = dict_rows(write_post_shard(tmp_path / "ok", dict_docs(), pin=pin, dict_sha=pin, vocab=cds.dictionary_from(folder)["vocab_size"]), folder)
+    assert failing(good) == set()
+    shard = write_post_shard(tmp_path / "s", dict_docs(), pin=pin, dict_sha=pin, vocab=cds.dictionary_from(folder)["vocab_size"])
+    rows = cds.run_checks(shard, SID, dictionary=cds.dictionary_from(folder), role=True, tokenizer_json=other, require_files=True)
+    assert cds.GIVEN_TOKENIZER_ROW in failing(rows) and cds.TOKENIZER_ROW not in failing(rows)
+
+
 def test_a_tokenizer_shard_through_the_dictionary_checker_gets_the_p1536_role_rows(tmp_path, dictionary):
     folder, _ = dictionary
     shard = write_post_shard(tmp_path / "s")
