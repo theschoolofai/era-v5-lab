@@ -170,6 +170,29 @@ class Muon(torch.optim.Optimizer):
             self._sr_generators[key] = gen
         return gen
 
+    def state_dict(self):
+        sd = super().state_dict()
+        if self._sr_generators:
+            sd["sr_generator_states"] = {
+                f"{dev_type}:{'' if dev_idx is None else dev_idx}": gen.get_state().cpu()
+                for (dev_type, dev_idx), gen in self._sr_generators.items()
+            }
+        return sd
+
+    def load_state_dict(self, state_dict):
+        sr_states = state_dict.get("sr_generator_states")
+        clean = {k: v for k, v in state_dict.items() if k != "sr_generator_states"} if sr_states is not None else state_dict
+        super().load_state_dict(clean)
+        self._sr_generators.clear()
+        if sr_states:
+            for key_str, raw_state in sr_states.items():
+                dev_type, idx_str = key_str.split(":", 1)
+                dev_idx = None if idx_str == "" else int(idx_str)
+                dev = torch.device(dev_type) if dev_idx is None else torch.device(dev_type, dev_idx)
+                gen = torch.Generator(device=dev)
+                gen.set_state(raw_state.to(dtype=torch.uint8, device="cpu") if dev.type == "cpu" else raw_state.to(dtype=torch.uint8))
+                self._sr_generators[(dev_type, dev_idx)] = gen
+
     @_no_grad()
     def step(self, closure=None):
         loss = None
@@ -194,13 +217,16 @@ class Muon(torch.optim.Optimizer):
                 U = zeropower_batched(torch.stack(gs), group["ns_steps"])
                 alpha = -group["lr"] * (max(1.0, shape[0] / shape[1]) ** 0.5)
                 if use_bf16_sr and p_dtype == torch.bfloat16:
-                    W = torch.stack(ps).float()
-                    if group["weight_decay"]:
-                        W.mul_(1.0 - group["lr"] * group["weight_decay"])
-                    W.add_(U.float(), alpha=alpha)
-                    gen = self._sr_generator(W.device, sr_seed)
-                    W_bf16 = to_bf16_stochastic(W, generator=gen)
-                    torch._foreach_copy_(ps, list(W_bf16.unbind(0)))
+                    # Round per matrix so transient FP32/int32 buffers stay O(1 matrix),
+                    # not O(group_size * matrix) across routed experts sharing one shape.
+                    wd_factor = (1.0 - group["lr"] * group["weight_decay"]) if group["weight_decay"] else 1.0
+                    gen = self._sr_generator(ps[0].device, sr_seed)
+                    for p, u in zip(ps, U.unbind(0)):
+                        w = p.float()
+                        if wd_factor != 1.0:
+                            w.mul_(wd_factor)
+                        w.add_(u.float(), alpha=alpha)
+                        p.copy_(to_bf16_stochastic(w, generator=gen))
                 else:
                     if group["weight_decay"]:
                         torch._foreach_mul_(ps, 1.0 - group["lr"] * group["weight_decay"])
@@ -405,6 +431,14 @@ def build_optimizer(
             agroups.append({"params": adamw_marker, "lr": mlr, "base_lr": mlr})
         named_opts.append(("adamw", torch.optim.AdamW(agroups, lr=lr, betas=betas, eps=eps, weight_decay=wd)))
 
+    muon_all = muon_main + muon_shared + muon_marker
+    bf16_muon_matrices = sum(1 for p in muon_all if p.dtype == torch.bfloat16)
+    if bf16_stochastic_rounding and bf16_muon_matrices == 0:
+        raise ValueError(
+            "bf16_stochastic_rounding=True requires at least one bfloat16 Muon parameter; "
+            f"found 0 of {len(muon_all)} Muon matrices in bfloat16"
+        )
+
     meta = {
         "kind": "hybrid_muon",
         "rule": f"shape (ndim==2 -> Muon wd={float(muon_wd)}; non-2D -> AdamW)",
@@ -412,12 +446,13 @@ def build_optimizer(
         "muon_wd": float(muon_wd),
         "shared_muon_lr": None if shared_muon_lr is None else float(shared_muon_lr),
         "adamw_lr": lr,
-        "muon_params": sum(p.numel() for p in muon_main + muon_shared + muon_marker),
+        "muon_params": sum(p.numel() for p in muon_all),
         "muon_shared_params": sum(p.numel() for p in muon_shared),
         "adamw_params": sum(p.numel() for p in adamw_main + adamw_marker),
         "dt_gate_optim": dt_gate_optim,
         "skip_zero_grad_muon": skip_zero_grad_muon,
         "bf16_stochastic_rounding": bool(bf16_stochastic_rounding),
+        "bf16_sr_matrices": bf16_muon_matrices if bf16_stochastic_rounding else 0,
         **MUON_DEFAULTS,
         "ns_steps": int(muon_ns_steps),
         "ns_coefficients": list(NS_COEFFS),

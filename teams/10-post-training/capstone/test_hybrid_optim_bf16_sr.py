@@ -110,28 +110,71 @@ def test_bf16_sr_muon_rescues_low_lr_update_survival_and_cosine():
     assert cos_sr > 2.5 * max(cos_rtn, 1e-6), f"expected SR cosine >> RTN cosine: sr={cos_sr}, rtn={cos_rtn}"
 
 
-def test_build_optimizer_and_sft_g5_cli_wiring():
+def test_muon_sr_state_dict_resume_exact_parity():
+    torch.manual_seed(19)
+    w_cont = torch.nn.Parameter((torch.randn(32, 32) * 0.02).to(torch.bfloat16))
+    w_res = torch.nn.Parameter(w_cont.detach().clone())
+    g1 = (torch.randn(32, 32) * 0.05).to(torch.bfloat16)
+    g2 = (torch.randn(32, 32) * 0.05).to(torch.bfloat16)
+
+    opt_cont = ho.Muon([w_cont], lr=5e-5, weight_decay=0.0, bf16_stochastic_rounding=True, sr_seed=321)
+    w_cont.grad = g1.clone()
+    opt_cont.step()
+    w_cont.grad = g2.clone()
+    opt_cont.step()
+
+    opt_a = ho.Muon([w_res], lr=5e-5, weight_decay=0.0, bf16_stochastic_rounding=True, sr_seed=321)
+    w_res.grad = g1.clone()
+    opt_a.step()
+    saved = opt_a.state_dict()
+    assert "sr_generator_states" in saved
+
+    opt_b = ho.Muon([w_res], lr=5e-5, weight_decay=0.0, bf16_stochastic_rounding=True, sr_seed=321)
+    opt_b.load_state_dict(saved)
+    w_res.grad = g2.clone()
+    opt_b.step()
+    assert torch.equal(w_cont.detach(), w_res.detach())
+
+
+def test_build_optimizer_fail_closed_and_sft_g5_cli_wiring(tmp_path):
     w = torch.nn.Parameter((torch.randn(16, 16) * 0.02).to(torch.bfloat16))
     b = torch.nn.Parameter(torch.zeros(16, dtype=torch.float32))
     hopt = ho.build_optimizer(
         [("proj.weight", w), ("proj.bias", b)],
         kind="hybrid_muon",
         muon_lr=2e-4,
-        muon_wd=0.1,
+        muon_wd=0.0,
         bf16_stochastic_rounding=True,
         muon_sr_seed=11,
     )
     assert hopt.meta["bf16_stochastic_rounding"] is True
+    assert hopt.meta["bf16_sr_matrices"] == 1
     w.grad = torch.randn_like(w)
     b.grad = torch.randn_like(b)
     hopt.step()
     assert w.dtype == torch.bfloat16
     assert b.dtype == torch.float32
 
+    # Fail closed: bf16_stochastic_rounding=True with only FP32 Muon params must raise.
+    w_fp32 = torch.nn.Parameter(torch.randn(16, 16, dtype=torch.float32))
+    with pytest.raises(ValueError, match="requires at least one bfloat16 Muon parameter"):
+        ho.build_optimizer(
+            [("proj.weight", w_fp32), ("proj.bias", b)],
+            kind="hybrid_muon",
+            muon_lr=2e-4,
+            muon_wd=0.0,
+            bf16_stochastic_rounding=True,
+        )
+
     assert sft_g5._RESUME_DEFAULT_OMIT["bf16_stochastic_rounding"] is False
-    parser = sft_g5.build_arg_parser() if hasattr(sft_g5, "build_arg_parser") else None
-    if parser is not None:
-        ns_off = parser.parse_args([])
-        ns_on = parser.parse_args(["--bf16-stochastic-rounding"])
-        assert ns_off.bf16_stochastic_rounding is False
-        assert ns_on.bf16_stochastic_rounding is True
+    req = [
+        "--adapter-config", str(tmp_path / "adapter.json"),
+        "--train", str(tmp_path / "train.jsonl"),
+        "--eval", str(tmp_path / "eval.jsonl"),
+        "--method", "full",
+        "--out", str(tmp_path / "out"),
+    ]
+    ns_off = sft_g5.parse_args(req)
+    ns_on = sft_g5.parse_args([*req, "--bf16-stochastic-rounding"])
+    assert ns_off.bf16_stochastic_rounding is False
+    assert ns_on.bf16_stochastic_rounding is True
