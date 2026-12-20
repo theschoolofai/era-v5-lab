@@ -41,9 +41,11 @@ while IFS= read -r set || [ -n "$set" ]; do
           [ "$prc" = 0 ] || break
           mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$f" "$rb/$(dirname "$outp")/$f" --only-show-errors && cmp -s "$adir/$f" "$rb/$(dirname "$outp")/$f" || { echo "readback differs for $rdst/$f"; prc=1; }
         done
-        # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published
+        # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.
+        # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
+        # and the final reconcile that writes the receipt binds every set to the others.
         if [ "$prc" = 0 ]; then
-          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
+          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
         fi
         [ "$prc" = 0 ] && printf '%s\t%s\t1\n' "$set" "$rdst" >> "$PUB"
         rm -rf "$rb"
