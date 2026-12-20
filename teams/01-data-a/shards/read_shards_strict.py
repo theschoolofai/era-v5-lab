@@ -2,7 +2,9 @@
 
   python3 read_shards_strict.py <folder> [--dictionary-sha256 HEX] [--vocab 1287967] [--eos 130822]
 
-A folder with no shard is an error, and so is a shard manifest (<name>.json with a payload_sha256) whose <name>.bin is missing.
+A folder with no shard is an error, and so is a shard whose <name>.bin is missing while another of its files is there:
+<name>.idx.npy, .docs.parquet, .quality_report.json or .dump.md (the writer writes them after the .bin), or <name>.json
+unless it reads as JSON and is not a shard manifest (it has neither a payload_sha256 nor a shard-v* schema_version).
 Per shard (<name>.bin with <name>.idx.npy and <name>.json): magic 20261025, version 2, header token count equal to the
 file length, dictionary sha256 in header slots 3 to 10 equal to the pin and to the manifest, every id below the dictionary size (V, not the padded width: ids
 V to V+96 exist only as padding of the head), one EOS per document, last token EOS, idx has documents + 1 offsets that start at 0, end at the token count and
@@ -21,6 +23,8 @@ import numpy as np
 
 DICT = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
 MAGIC, VERSION, HEADER_INTS = 20261025, 2, 256
+SHARD_FILES = (".idx.npy", ".docs.parquet", ".quality_report.json", ".dump.md")  # shard_writer writes these after <name>.bin, and <name>.json last
+RUN_FILES = ("shards_summary.json", "cleaning_pipeline.json")  # the run's own files, never a shard
 
 
 def sha256(path):
@@ -103,8 +107,8 @@ def main(argv=None):
     ap.add_argument("--eos", type=int, default=130822)
     a = ap.parse_args(argv)
     bins = sorted(glob.glob(os.path.join(a.folder, "**", "*.bin"), recursive=True))
-    orphans = [m for m in shard_manifests(a.folder) if not os.path.isfile(m[: -len(".json")] + ".bin")]
-    if not bins and not orphans:
+    lost = lost_shards(a.folder)
+    if not bins and not lost:
         print(json.dumps({"ok": False, "problem": f"no .bin shard under {a.folder}"}))
         return 1
     bad = 0
@@ -114,29 +118,38 @@ def main(argv=None):
         total += info.get("tokens", 0)
         bad += bool(problems)
         print(json.dumps({**info, "ok": not problems, "problems": problems}))
-    for m in orphans:   # audit R8: a manifest whose payload is gone is a shard that cannot be read, not one to skip
+    for b, names in lost.items():   # audit R8: a shard whose payload is gone cannot be read, not one to skip
         bad += 1
-        print(json.dumps({"shard": os.path.basename(m), "ok": False, "problems": ["manifest has no .bin"]}))
-    print(json.dumps({"ok": not bad, "shards": len(bins) + len(orphans), "failed": bad, "tokens": total}))
+        print(json.dumps({"shard": os.path.basename(b), "ok": False, "problems": [f"no .bin; its other files are here: {', '.join(names)}"]}))
+    print(json.dumps({"ok": not bad, "shards": len(bins) + len(lost), "failed": bad, "tokens": total}))
     return 1 if bad else 0
 
 
-def shard_manifests(folder):
-    """The shard manifests under `folder`: JSON objects with a payload_sha256, as shard_writer writes them. The run's
-    shards_summary.json, cleaning_pipeline.json and quality reports carry none, so they are not counted."""
-    out = []
-    for p in sorted(glob.glob(os.path.join(folder, "**", "*.json"), recursive=True)):
+def lost_shards(folder):
+    """{<name>.bin: [names of its other files]} for each shard under `folder` that has lost its .bin: a name with one of
+    SHARD_FILES, or a <name>.json that may be its manifest, but no <name>.bin. The writer writes the .bin first, so its other
+    files without it mean the .bin is gone. A <name>.json alone counts unless it reads as JSON and is not a shard manifest;
+    one that does not parse may be a manifest. Only such a lone .json is opened."""
+    paths = sorted(glob.glob(os.path.join(folder, "**", "*"), recursive=True))
+    listed, found = set(paths), {}
+    for p in paths:
         name = os.path.basename(p)
-        if name in ("shards_summary.json", "cleaning_pipeline.json") or name.endswith(".quality_report.json"):
-            continue   # the run's own files, never a shard: not read at all
-        try:
-            with open(p, encoding="utf-8") as f:
-                doc = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if isinstance(doc, dict) and "payload_sha256" in doc:
-            out.append(p)
-    return out
+        x = next((x for x in SHARD_FILES if name.endswith(x)), ".json" if name.endswith(".json") and name not in RUN_FILES else None)
+        if x is not None:
+            found.setdefault(p[: -len(x)], []).append(x)
+    return {base + ".bin": [os.path.basename(base) + x for x in xs] for base, xs in found.items()
+            if base + ".bin" not in listed and (xs != [".json"] or may_be_manifest(base + ".json"))}
+
+
+def may_be_manifest(path):
+    """A shard manifest (a JSON object with a payload_sha256 or a shard-v* schema_version, as shard_writer writes them), or a
+    file that does not parse as JSON and so may be one."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return True
+    return isinstance(doc, dict) and ("payload_sha256" in doc or str(doc.get("schema_version", "")).startswith("shard-"))
 
 
 if __name__ == "__main__":

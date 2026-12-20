@@ -127,13 +127,58 @@ def test_a_manifest_whose_bin_is_missing_fails(tmp_path, capsys):
     (tmp_path / "s-train-000001.idx.npy").unlink()
     assert code(tmp_path) == 1
     out = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    assert {"shard": "s-train-000001.json", "ok": False, "problems": ["manifest has no .bin"]} in out
+    assert {"shard": "s-train-000001.bin", "ok": False, "problems": ["no .bin; its other files are here: s-train-000001.json"]} in out
     assert out[-1]["shards"] == 2 and out[-1]["failed"] == 1
 
 
+LOST = {   # what is left of shard s-train-000001 when its .bin is gone: {file suffix: its content, None for its .idx.npy}
+    "shard_v1_manifest_without_payload_sha256": {".json": json.dumps({"schema_version": "shard-v1", "shard_id": "s-train-000001"})},
+    "shard_v0_manifest_without_payload_sha256": {".json": json.dumps({"schema_version": "shard-v0", "shard_id": "s-train-000001"})},
+    "corrupt_manifest_and_its_idx": {".json": '{"schema_version": "shard-v1", "payload_sha', ".idx.npy": None},
+    "corrupt_manifest_alone": {".json": b"\x00\xff not json"},
+    "idx_alone": {".idx.npy": None},
+    "docs_parquet_alone": {".docs.parquet": b"PAR1"},
+    "quality_report_alone": {".quality_report.json": json.dumps({"docs_in_shard": 2})},
+    "dump_alone": {".dump.md": "# Shard `s-train-000001`\n"},
+}
+
+
+@pytest.mark.parametrize("case", LOST)
+def test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left(tmp_path, capsys, case):
+    """Review of c0a02563: a manifest without a payload_sha256 but with a shard-v1 schema_version, and a corrupt
+    manifest with its .idx.npy, let the folder pass. The writer writes the .bin first, so any of a shard's other files without
+    its .bin is a lost shard, and a lone .json fails unless it reads as JSON and is not a shard manifest."""
+    make(tmp_path)
+    make(tmp_path, name="s-train-000001")
+    for x in (".bin", ".idx.npy", ".json"):
+        (tmp_path / f"s-train-000001{x}").unlink()
+    for x, body in LOST[case].items():
+        if body is None:   # the shard's own .idx.npy, as make() wrote it
+            np.save(tmp_path / "s-train-000001.idx.npy", np.array([0, 4, 7], dtype=np.int64))
+        elif isinstance(body, bytes):
+            (tmp_path / f"s-train-000001{x}").write_bytes(body)
+        else:
+            (tmp_path / f"s-train-000001{x}").write_text(body)
+    assert code(tmp_path) == 1
+    out = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    left = ", ".join(f"s-train-000001{x}" for x in sorted(LOST[case]))
+    assert {"shard": "s-train-000001.bin", "ok": False, "problems": [f"no .bin; its other files are here: {left}"]} in out
+    assert out[-1]["shards"] == 2 and out[-1]["failed"] == 1
+
+
+def test_a_json_that_reads_and_is_not_a_shard_manifest_is_not_counted(tmp_path):
+    """The near miss: JSON files that parse and carry neither a payload_sha256 nor a shard-v* schema_version (another
+    schema, an object without one, a list) are not shards, so a good folder with them still passes."""
+    make(tmp_path)
+    for name, doc in {"pipeline_manifest.json": {"schema_version": "corpus-v1"}, "notes.json": {"shard_id": None},
+                      "ids.json": [1, 2]}.items():
+        (tmp_path / name).write_text(json.dumps(doc))
+    assert code(tmp_path) == 0
+
+
 def test_files_that_are_not_shard_manifests_are_not_counted(tmp_path):
-    """The near miss: the run's summary, record and quality reports sit next to the shards and carry no payload_sha256;
-    they are not shards, so a good folder with them still passes."""
+    """The near miss: the run's summary and record sit next to the shards and carry no payload_sha256, and a quality report
+    has its shard's .bin beside it; none is a shard of its own, so a good folder with them still passes."""
     make(tmp_path)
     for name, doc in {"shards_summary.json": {"parts": {}}, "cleaning_pipeline.json": {"stages": []},
                       "s-train-000000.quality_report.json": {"docs": 2}}.items():
