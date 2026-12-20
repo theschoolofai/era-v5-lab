@@ -65,13 +65,38 @@ The manifest is Team 1's manifest (`shards/shard_format_v1.md`) plus the fields 
 `script`, `domain`, `capability_lane`, `split`, `programming_language` and `translation_provenance`, which the caller states (`write_shard(...,
 description={...})`) and which are `null` when it states nothing: the writer does not guess what a mixed set's language or lane is. TSAI's
 `adapters/run_checks.py` SHARD-01, SHARD-03 and DATA-06 read these fields; they test that the keys are present, so `null` passes. What the nine mean for
-a post-training shard is asked on #2101 and is not decided here. Team 1's `audit/check_shard.py` also needs the cleaning and decontamination fields of a
+a post-training shard was settled on #2101, #2328 and #2330 (below). Team 1's `audit/check_shard.py` also needs the cleaning and decontamination fields of a
 pretraining shard, so it is not run on these. The reader refuses a manifest that has `schema_version` but disagrees with itself or the files, and reads one
 without it as before. Code and tests: #2328.
 
+**One source set and one split per production shard (decided on #2101, #2328 and #2330).** A production shard holds the records of exactly one source set
+and one split. The source set is the shard's `pack_id`: the cutter (`sft/post_shard_cut.py`) groups by the record's `set` and `split`, starts a new shard when either
+changes, leaves out a record that has no `set` (reason `bad_set`), refuses a `pack_id` the caller states for a by-set cut (the set is the pack), and refuses a record `split` label that disagrees with the cut's
+(`eval` is read as `validation`). The release manifest says which set each shard came from: besides the totals it carries `one_set_per_shard`, the table `set_descriptions`, `sets`, and
+for every shard its `set`, `split`, `pack_id` and `description`, so a reader can attribute a shard to its source without opening it. A mixed-sets cut (`--mixed-sets`) is a choice
+the caller makes explicitly, not the default.
+
+**Roles are not capability lanes.** `role` says how the trainer uses a document (SFT target, RL prompt, DPO side). `capability_lane`, `domain`, `language`, `script`,
+`programming_language`, `dataset_version` and `translation_provenance` describe the data and come from what the caller states about that source set (`--set-descriptions`);
+nothing derives them from `role`, and the writer and the cutter never invent a value to fill a field. A field nobody stated is `null`.
+
+**What the checks prove.** TSAI's `adapters/run_checks.py` checks differ in what they read: SHARD-01 checks the file hashes and the payload size against the manifest;
+SHARD-03 and DATA-06 check that the descriptive keys are present. A `null` value therefore passes SHARD-03 and DATA-06, and that does not establish that the shard is
+ready for production: whether a shard's descriptive fields are the true ones is a separate question that the per-set table of the cutter and the pipeline (`--set-descriptions`, and `--require-set-descriptions` to refuse a set the table does not state) answer, not these checks. (Independent validation by Data A confirmed the distinction.)
+
+**Header slots 3-10 of the `.bin`** hold the `dictionary_sha256` for a dictionary shard (a manifest with a `dictionary_sha256`) and the `tokenizer_sha256` for a tokenizer-only shard.
+This is Team 1's rule (`audit/check_dictionary_shard.py`, `shard_format_v1.md`) and the post-training verifier of section 7 checks it. **Today `sft/post_shard.py` always stamps the
+`tokenizer_sha256`**, also when it is given a `dictionary_sha256`, so a dictionary shard written by it would fail that header row; this is a defect of the writer, to be fixed in the
+writer (with `open_shard`, which compares the header with the manifest's `tokenizer_sha256`), not by relaxing the verifier. The `.mask` header is different: its slots 3-10 bind the mask to the `.bin` payload (above).
+
+**The pretraining loader must refuse these shards.** A reader of pretraining shards (Team 6's `dataio/mixture/shards.py::read_shard`) has to refuse, after its schema check, a
+manifest that has a `role` or a `mask_uri` / `mask_sha256`, by name and independent of the header pin: the header pin is the tokenizer's or the dictionary's hash, so a post-training shard
+passes it, and without this rule a pretraining run would read prompt tokens and masked tokens as ordinary text. The guard is Team 6's code (offered on #2328); the writer
+cannot supply it.
+
 The fields of this module:
 
-`role` (`sft`, `rl_prompts`, `dpo_pairs`), `record_schema` (`sft-record-v1`), `dictionary_sha256` and `encoder_sha256` (from the record's
+`role` (`sft`, `rl_prompt`, `dpo_chosen`, `dpo_rejected`: the same four values as the `role` column and as `ROLES` in `sft/post_shard.py` and in Team 1's `audit/post_training_role.py`), `record_schema` (`sft-record-v1`), `dictionary_sha256` and `encoder_sha256` (from the record's
 provenance), `mask_sha256`, `allowed_special_ids` (the chat markers and the EOS, as ids, taken from the dictionary; a verifier checks this list against the dictionary, it does not trust it, section 7), and the release
 manifest of the plan above.
 
@@ -155,9 +180,10 @@ Three Team 1 checkers fault a chat row for the same reason, a special id inside 
 - `audit/check_shard.py` ("an EOS at the end of every document and no other special id");
 - `audit/check_dictionary_shard.py` (the same checks, with the special ids taken from the dictionary).
 
-Proposal, a flag off by default (Team 1's member review prefers a flag to a copy, which would drift; the decision is the Data A lead's):
+Decision (Data A lead, #2088): one opt-in flag `--role` in each checker, backed by one shared set of checks (`audit/post_training_role.py`, approved at #2359), not three copies that drift.
+The flag is off by default:
 
-- **Flag off:** every pretraining check stays as it is, and the checker refuses a manifest whose `role` is not pretraining (a manifest with no `role` is
+- **Flag off:** every pretraining check stays as it is, and a manifest that has a `role` is refused with one row that says so (a manifest with no `role` is
   pretraining), so a post-training shard fails for that reason and not on its special ids.
 - **Flag on (`--role`):** the checker accepts special ids inside a document only if they are in the allowed list, and it **derives that list itself** from the
   dictionary's tokenizer, not from the file it checks. It then checks that the manifest's `allowed_special_ids` equals the derived list. A verifier that took its
@@ -170,8 +196,13 @@ Proposal, a flag off by default (Team 1's member review prefers a flag to a copy
   p1536 tokenizer, so a check must not hard-code them: it resolves them from the dictionary the manifest names. In `check_shard.py` all of them except `<|im_start|>` lie in the
   reserved block `SPECIAL_LO`..vocab (130,725 to 131,071, line 50), so with the flag on that checker lets exactly these ids through inside a document and nothing else in the block.
 
-Team 10 will propose it as a PR to Team 1's folder once the Data A lead agrees, with a test that supplies a chat row to the pretraining mode and sees it refused.
-Until then the three checkers are not run on post-training shards.
+**Two paths, kept apart.** The legacy tokenizer path (`check_shard.py`, and `check_dictionary_shard.py` on a manifest with no `dictionary_sha256`) pins the p1536 tokenizer: the header
+slots, the vocabulary and the frozen `tokenizer_sha256`. The dictionary-aware path (`check_dictionary_shard.py` on a manifest with a `dictionary_sha256`) takes the vocabulary, the EOS and the
+header pin from the dictionary (the one given with `--dictionary`, or the frozen indic3 entry), and requires both the manifest's `tokenizer_sha256` and the `tokenizer.json` given to be the dictionary's own
+`tokenizer_p1536.json`, so another tokenizer cannot supply the allow-list. `--role` needs `--dictionary` or `--specials-from`, because the allow-list is derived from a tokenizer.
+
+Status: the flag is implemented and approved as #2359 (Team 10's PR to Team 1's folder), with a test that supplies a chat row to the pretraining mode and sees it refused. Without the flag
+the three checkers are not run on post-training shards. The header-pin defect of the writer (section 2) is the one known disagreement between the writer and this verifier.
 
 ## 8. Acceptance
 
@@ -190,5 +221,5 @@ post-training manifest; and a bench-trainer smoke reads the shards and gives the
 
 ## 10. What is not done
 
-No code in this change. The writer (`sft/post_shard.py`, #2101) is a separate PR; the verifier flag, a command-line wrapper, the reader on the trainer and the packed `sft_g5.py` wiring are not built (sections 4, 6 and 7). The size and fill of the real
+No code in this change. The writer (`sft/post_shard.py`, #2101) is a separate PR, and so is the verifier flag (#2359); a command-line wrapper, the reader on the trainer and the packed `sft_g5.py` wiring are not built (sections 4, 6 and 7). The size and fill of the real
 SFT mix are not measured here.
