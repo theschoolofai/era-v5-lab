@@ -99,3 +99,32 @@ def test_t10_readiness_the_cli_takes_roots_from_the_task_file_and_clears_the_rl_
     with pytest.raises(SystemExit, match="exclude each other"):
         ppb.main(["--revisions", str(HERE / "post_revisions_18Dec.json"), "--dictionary-sha256", DICT, "--run-id", "r", "--out", str(out),
                   "--roots", str(f), "--roots-from-tasks", str(f)])
+
+
+def test_data_run_20dec_the_hold_list_leaves_the_held_sets_out_with_their_reasons_and_the_rest_reconcile(tmp_path):
+    """The 20 Dec selection: 120 pinned SFT sets, 105 candidates, 15 held. Every held set is in `excluded` with its reason and in `held`; planned and excluded never overlap; the CSV
+    names exactly the 120 sets of the 20 Dec plan with the pins of the 20 Dec revisions."""
+    import csv
+    rows = list(csv.DictReader(open(HERE / "post_selection_20Dec.csv", encoding="utf-8", newline="")))
+    plan20 = json.loads((HERE / "post_plan_production_20Dec.json").read_text(encoding="utf-8"))
+    assert {r["set_id"] for r in rows} == {s["id"] for s in plan20["sets"] if s["stage"] == "sft"} and len(rows) == 120
+    revs = json.loads((HERE / "post_revisions_20Dec.json").read_text(encoding="utf-8"))["datasets"]
+    assert all(revs[r["repo"]]["sha"] == r["revision"] for r in rows)
+    held = {r["set_id"]: r["reason"] for r in rows if r["recommendation"] == "HOLD"}
+    assert len(held) == 15 and sum(r["recommendation"] == "CANDIDATE" for r in rows) == 105
+    out = tmp_path / "plan.json"
+    assert ppb.main(["--revisions", str(HERE / "post_revisions_20Dec.json"), "--dictionary-sha256", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+                    "--run-id", "era-v5-10t-run2", "--frozen-at", "1", "--hold-csv", str(HERE / "post_selection_20Dec.csv"), "--out", str(out)]) in (0, None)
+    plan = json.loads(out.read_text(encoding="utf-8"))
+    sft = {s["id"] for s in plan["sets"] if s["stage"] == "sft"}
+    assert len(sft) == 105 and not sft & set(held) and sorted(held) == plan["held"]
+    assert all(plan["excluded"][h].startswith("held for the first release: ") and held[h] in plan["excluded"][h] for h in held)
+    assert {r["set_id"] for r in rows} == sft | set(held)                                    # disjoint and exhaustive over the 120
+
+
+def test_data_run_20dec_a_hold_naming_an_unknown_set_is_refused(tmp_path):
+    bad = tmp_path / "h.csv"
+    bad.write_text("set_id,recommendation,reason\nsft-not-a-set,HOLD,x\n")
+    with pytest.raises(SystemExit, match="not pinned SFT sets"):
+        ppb.main(["--revisions", str(HERE / "post_revisions_20Dec.json"), "--dictionary-sha256", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+                 "--run-id", "r", "--frozen-at", "1", "--hold-csv", str(bad), "--out", str(tmp_path / "p.json")])
