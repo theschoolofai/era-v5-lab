@@ -588,3 +588,15 @@ def test_a_shard_entry_that_is_not_a_name_is_left_out_of_the_list(tmp_path, recs
     edit_release(tmp_path, shards=lambda sh: sh + [{"shard_id": 7}])
     names = pv.dependencies(entry(), tmp_path / "cut" / "release.manifest")
     assert names and all(isinstance(n, str) and n.rsplit(".", 1)[0].startswith("post") for n in names)
+
+
+def test_a_folder_that_holds_only_the_cut_cannot_vouch_for_it_alone_and_fails_closed(tmp_path, recs, capsys):
+    """What `post_training_run.sh` does to re-open a published set from the remote copy alone (`reconcile --only` on a folder with just that set's files):
+    the SFT sets are not there, so the cut is INCOMPLETE and says why. It never passes; the README says the script must change before a production run can complete a cut."""
+    cutdir(tmp_path, recs)
+    alone = tmp_path / "alone"
+    shutil.copytree(tmp_path / "cut", alone / "cut")
+    _, path, _ = plan_of(tmp_path, entry())
+    assert pp.main(["reconcile", "--plan", str(path), "--out-dir", str(alone / "parts"), "--rl-dir", str(alone), "--only", SID]) == 1
+    out = capsys.readouterr().out
+    assert f"NOT_COMPLETE {SID}: INCOMPLETE" in out and tp.SET in out
