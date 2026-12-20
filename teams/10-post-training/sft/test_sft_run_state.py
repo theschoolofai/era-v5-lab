@@ -144,3 +144,23 @@ def test_data_10_review_the_run_identity_covers_the_renderer_and_the_adapters():
     route = types.SimpleNamespace(kind="x", record_fields=lambda: {"route": "x"})
     code = rec.run_identity(a, route)["code"]
     assert "chat-format/render.py" in code and "chat-format/splice_encode.py" in code and any(k.startswith("adapters/") for k in code) and "convert.py" in code
+
+
+def test_data_10_review_the_run_identity_covers_every_module_convert_loads():
+    """Post-merge review of #2343: a module convert.py loads (text prep, source index, acquisition, held-out registry, ...) changes what a run writes, so its
+    hash is in the resume identity; a new _load in convert.py without an identity entry fails here."""
+    import re
+    import types
+    import sft_v1_records as rec
+    team = Path(rec.__file__).resolve().parents[1]
+    src = (team / "sft" / "convert.py").read_text(encoding="utf-8")
+    loads = set()
+    for m in re.finditer(r'_load\("[^"]+",\s*(TEAM|Path\(__file__\)\.resolve\(\)\.parent)((?:\s*/\s*"[^"]+")+)\)', src):
+        parts = re.findall(r'"([^"]+)"', m.group(2))
+        loads.add("/".join(parts) if m.group(1) == "TEAM" else "sft/" + "/".join(parts))
+    assert "swe-task/hindi_text_prep.py" in loads and "sft/acquisition.py" in loads, loads       # the pattern still finds convert.py's loads
+    a = types.SimpleNamespace(set="s", revisions_json=None, roll_mb=1, max_rows=None, local_root=None)
+    route = types.SimpleNamespace(kind="x", record_fields=lambda: {"route": "x"})
+    code = rec.run_identity(a, route)["code"]
+    covered = set(code) | {"sft/" + k for k in code if "/" not in k}
+    assert not {p for p in loads if not p.startswith("adapters/")} - covered

@@ -686,13 +686,18 @@ def first_lines_sha256(gz_parts: list[Path], n: int) -> str:
     return h.hexdigest()
 
 
+RUN_IDENTITY_CONVERT_LOADS = ("swe-task/hindi_text_prep.py", "sft/env_identity.py", "sft/source_index.py", "sft/ocr2_questions.py", "sft/acquisition.py",
+                              "sft/heldout_registry.py")   # the modules convert.py loads besides render.py and the adapters: hindi_text_prep changes the text itself
+
+
 def run_identity(a, route) -> dict:
     """Everything that changes what a full run writes. A different value is a different namespace (POST-004)."""
     revisions = None
     if getattr(a, "revisions_json", None):
         revisions = hashlib.sha256(Path(a.revisions_json).read_bytes()).hexdigest()
     code = {n: sha256_file(HERE / n) for n in ("convert.py", "sft_v1_records.py", "native_codec.py", "native_route.py", "sft_run_state.py") if (HERE / n).exists()}
-    for rel in ("chat-format/render.py", "chat-format/splice_encode.py", "chat-format/chat_template.jinja"):     # the renderer the run really loads and what it splices with: a change to any of them is another namespace
+    for rel in ("chat-format/render.py", "chat-format/splice_encode.py", "chat-format/chat_template.jinja",     # the renderer the run really loads and what it splices with: a change to any of them is another namespace
+                *RUN_IDENTITY_CONVERT_LOADS):                                                                    # and every module convert.py loads (test_sft_run_state checks the list against convert.py)
         if (TEAM / rel).is_file():
             code[rel] = sha256_file(TEAM / rel)
     for f in sorted((TEAM / "adapters").glob("*.py")):
