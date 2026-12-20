@@ -294,11 +294,42 @@ def dt_canary_pins(a) -> dict | None:
     return expected
 
 
+def effective_rl_tasks(a, out: Path) -> Path:
+    """Return the merged task file when --easy-rung-tasks is given, else --rl-tasks."""
+    return (out / "rl_tasks_with_easy_rung.jsonl") if getattr(a, "easy_rung_tasks", None) else a.rl_tasks
+
+
+def merge_easy_rung_tasks(base_tasks: Path, easy_rung_tasks: Path, merged_out: Path,
+                          heldout_ids: set[str], excluded_ids: set[str]) -> list[str]:
+    """Validate easy_rung stdio records, verify ID isolation, and write base + easy_rung JSONL."""
+    base_lines = [line for line in base_tasks.read_text(encoding="utf-8").splitlines() if line.strip()]
+    base_ids = {json.loads(line)["id"] for line in base_lines}
+    easy_lines, easy_ids, seen_easy = [], [], set()
+    for line in easy_rung_tasks.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        rec = json.loads(line)
+        tid = rec.get("id")
+        if rec.get("kind") != "stdio" or not isinstance(tid, str) or not tid or not rec.get("statement") or not rec.get("tests"):
+            raise ValueError(f"invalid easy_rung stdio record: {tid!r}")
+        if tid in seen_easy or tid in base_ids or tid in heldout_ids or tid in excluded_ids:
+            raise ValueError(f"easy_rung task id collides with existing/heldout/excluded id: {tid}")
+        seen_easy.add(tid)
+        easy_ids.append(tid)
+        easy_lines.append(line)
+    if not easy_ids:
+        raise ValueError(f"--easy-rung-tasks has no records: {easy_rung_tasks}")
+    merged_out.parent.mkdir(parents=True, exist_ok=True)
+    merged_out.write_text("\n".join(base_lines + easy_lines) + "\n", encoding="utf-8")
+    return easy_ids
+
+
 def check_inputs(a) -> dict:
     import sft_job_v1 as sj  # noqa: PLC0415
     need = {"run folder checkpoint.pt": a.run_folder / "checkpoint.pt", "run folder manifest.json": a.run_folder / "manifest.json",
             "RL tasks": a.rl_tasks, "train pool": a.train_pool, "held-out pool": a.heldout_pool, "easy ids": EASY_IDS,
             "free-reward ids": FREE_IDS, "effort manifest": EFFORT_MANIFEST,
+            **({"easy rung tasks": a.easy_rung_tasks} if getattr(a, "easy_rung_tasks", None) else {}),
             **({"start weights": a.start_weights} if a.start_weights else {}),
             **{f"pack shard {i}": p for i, p in enumerate(a.packs if a.sft_arm != "none" else [])}}
     miss = [f"{k}: {v}" for k, v in need.items() if not Path(v).is_file()]
@@ -409,9 +440,19 @@ def prompt_lengths(tokenizer_path: Path | None, tasks: Path, ids: list[str], nat
 
 def pool_step(a, out: Path) -> dict:
     easy = read_ids(EASY_IDS)
-    p = build_pools(read_pool_ids(a.train_pool), read_pool_ids(a.heldout_pool), read_ids(FREE_IDS), effort_ids(),
+    free_ids = read_ids(FREE_IDS)
+    eff_ids = effort_ids()
+    p = build_pools(read_pool_ids(a.train_pool), read_pool_ids(a.heldout_pool), free_ids, eff_ids,
                     easy, a.heldout_n)
     train, held = p["train_ids"], p["heldout_ids"]
+    easy_rung_ids: list[str] = []
+    if getattr(a, "easy_rung_tasks", None):
+        easy_rung_ids = merge_easy_rung_tasks(
+            a.rl_tasks, a.easy_rung_tasks, out / "rl_tasks_with_easy_rung.jsonl",
+            set(p["heldout_ids"]) | set(read_pool_ids(a.heldout_pool)), set(free_ids) | set(eff_ids),
+        )
+        train = easy_rung_ids + train
+    tasks_path = effective_rl_tasks(a, out)
     block_size = a.max_tokens  # pins() already checked it against the delivered model
     budget = block_size - a.max_new
     block = adapter_native(a) if getattr(a, "native_config", None) else None   # pins() already refused a delivered run without it
@@ -419,7 +460,7 @@ def pool_step(a, out: Path) -> dict:
     if block is not None:   # the same codec the trainer encodes with: pool admission and the heldout budget count its ids (V3-PT-002)
         from native_protocol import NativeProtocol  # noqa: PLC0415
         native = NativeProtocol.from_config(block, Path("/"))
-    lengths = prompt_lengths(a.tokenizer, a.rl_tasks, train + held, native=native)
+    lengths = prompt_lengths(a.tokenizer, tasks_path, train + held, native=native)
     eligible = [i for i in train if lengths[i] <= budget]
     longest_heldout = max((lengths[i] for i in held), default=0)
     # One uniform budget preserves the entire cohort and its batched decode, with matched before/after limits.
@@ -430,7 +471,8 @@ def pool_step(a, out: Path) -> dict:
                   trained_pool=len(eligible), longest_heldout_prompt_tokens=longest_heldout,
                   heldout_over_train_budget=sum(lengths[i] > budget for i in held),
                   heldout_no_completion_room=sum(lengths[i] >= block_size for i in held),
-                  heldout_max_new=heldout_max_new)
+                  heldout_max_new=heldout_max_new,
+                  easy_rung_in_trained_pool=len(set(eligible).intersection(easy_rung_ids)))
     counts["easy_in_trained_pool"] -= easy_removed
     counts["easy_not_in_trained_pool"] += easy_removed
     status = None
@@ -447,8 +489,9 @@ def pool_step(a, out: Path) -> dict:
 def tricks_step(a, out: Path) -> dict:
     """The no-skill programs on the first --tricks-limit (128) screen candidates and the held-out subset; CPU, before the model loads."""
     import score_pool  # noqa: PLC0415
+    tasks_path = effective_rl_tasks(a, out)
     by_id = {}
-    for line in a.rl_tasks.read_text(encoding="utf-8").splitlines():
+    for line in tasks_path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             r = json.loads(line)
             by_id[r["id"]] = r
@@ -485,7 +528,7 @@ def sft_rebuild(a, out: Path) -> dict:
     rows = work / "_inputs" / f"{a.sft_arm}_train.jsonl"
     ns = argparse.Namespace(method="full", lr=a.sft_lr, marker_lr=1e-3, batch=a.sft_batch, max_train_seconds=a.sft_max_train_seconds,
                             device=a.device, seed=a.seed, gen_limit=1, gen_max_new=16, gen_seconds=0.0, heldout=a.heldout,
-                            heldout_sources=a.heldout_sources, eval_batch_tokens=a.eval_batch_tokens, rl_tasks=a.rl_tasks, rl_ids=out / "train_ids.txt", rl_max_new=a.max_new,
+                            heldout_sources=a.heldout_sources, eval_batch_tokens=a.eval_batch_tokens, rl_tasks=effective_rl_tasks(a, out), rl_ids=out / "train_ids.txt", rl_max_new=a.max_new,
                             rl_limit=a.rate_probe_prompts, rl_k=a.k, rl_seconds=a.rate_probe_seconds)
     arm_out = work / f"sft_{a.sft_arm}"
     cmd = sj.sft_cmd(ns, cfg, rows, work / "_inputs" / "dev.jsonl", arm_out, a.sft_steps, True)
@@ -523,7 +566,7 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
            "model": {"kind": "team5_adapter", "adapter_config": str(out / "adapter.yaml"), "kv_cache": True,
                      **({"allow_fixture_smoke": True} if a.allow_fixture_smoke else {}),
                      **({"init_state": str(init_state), "init_state_sha256": init_sha} if init_state else {})},
-           "task": {"kind": "stdio", "require_verifier": True, "tasks": str(a.rl_tasks),
+           "task": {"kind": "stdio", "require_verifier": True, "tasks": str(effective_rl_tasks(a, out)),
                     "train_ids": str(out / "train_ids.txt"), "heldout_ids": str(out / "heldout_ids.txt")},
            "train": {"algo": "objective_v1", "sampler": getattr(a, "sampler", "policy"), "steps": a.updates, "prompts_per_step": a.prompts_per_step,
                      "k": a.k, "max_new": a.max_new, "temperature": 1.0, "lr": a.lr, "ppo_epochs": 1, "kl_coef": 0.0,
@@ -654,7 +697,7 @@ def seal_identity(a, out: Path, cfg: dict) -> dict | None:
     import native_profile as npf  # noqa: PLC0415
     nat = NativeProtocol.from_config(block, Path("/"))
     ids = read_ids(out / "train_ids.txt") + read_ids(out / "heldout_ids.txt")
-    return npf.seal_run_identity(out, cfg, nat.pins, prompt_lengths(a.tokenizer, a.rl_tasks, ids, native=nat))
+    return npf.seal_run_identity(out, cfg, nat.pins, prompt_lengths(a.tokenizer, effective_rl_tasks(a, out), ids, native=nat))
 
 
 def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict:
@@ -663,8 +706,9 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     import train  # noqa: PLC0415  (rl-loop/train.py, unchanged)
     cfg = yaml.safe_load(cfg_path.read_text())
     seal_identity(a, out, cfg)      # before any measured work: the profile collector verifies this record and never makes one
+    tasks_path = effective_rl_tasks(a, out)
     by_id = {}
-    for line in a.rl_tasks.read_text(encoding="utf-8").splitlines():
+    for line in tasks_path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             r = json.loads(line)
             by_id[r["id"]] = r
@@ -754,8 +798,9 @@ def batched_rate(a, bundle, ids: list[str]) -> dict:
     """r for sampler g5_batch: one bundle.sample_many over the rate-probe prompts (real stops, bf16 autocast on cuda as the
     trainer samples), seconds divided by the number of prompts. Fewer rows than a 16-prompt step, so it overstates r."""
     import torch  # noqa: PLC0415
+    tasks_path = effective_rl_tasks(a, out)
     by_id = {}
-    for line in a.rl_tasks.read_text(encoding="utf-8").splitlines():
+    for line in tasks_path.read_text(encoding="utf-8").splitlines():
         if line.strip():
             t = json.loads(line)
             by_id[t["id"]] = t
@@ -912,6 +957,7 @@ def parse_args(argv=None):
     ap.add_argument("--tokenizer", type=Path, required=True)
     ap.add_argument("--byte-table", type=Path, required=True)
     ap.add_argument("--rl-tasks", type=Path, required=True, help="RL data v1 cc.jsonl (the pinned file; also the secret path)")
+    ap.add_argument("--easy-rung-tasks", type=Path, help="optional easy_rung.py stdio jsonl merged into the trained pool")
     ap.add_argument("--train-pool", type=Path, required=True, help="rl-code-v1-train.pool.jsonl (#564)")
     ap.add_argument("--heldout-pool", type=Path, required=True, help="rl-code-v1-heldout.pool.jsonl (#564)")
     ap.add_argument("--sft-arm", choices=("none", "a2", "a4"), default="none", help="rebuild #587's arm in-job (none = the raw checkpoint)")
