@@ -48,3 +48,54 @@ def test_data_10_review_each_preference_set_has_its_own_output_folder():
     outs = [s["output"] for s in plan["sets"] if s["stage"] == "preference"]
     assert outs and all(o.startswith("pref/") and o.endswith("/manifest.json") and o.count("/") == 2 for o in outs)
     assert len({o.split("/")[1] for o in outs}) == len(outs)          # one folder per set: two sets never share shard-00000.jsonl
+
+
+def _math_tasks(path, ids):
+    path.write_text("".join(json.dumps({"id": i, "kind": "math", "problem": f"p{i}", "answer": "1"}) + "\n" for i in ids), encoding="utf-8")
+
+
+def test_t10_readiness_rl_roots_come_from_the_validator_and_match_what_the_release_check_recomputes(tmp_path):
+    """The roots a plan carries are exactly what post_validate.rl_tasks recomputes on the same file, so a production plan with them validates COMPLETE."""
+    import hashlib
+    import post_validate as pv
+    f = tmp_path / "tasks.jsonl"
+    _math_tasks(f, ["b", "a", "c"])
+    close_form = hashlib.sha256("".join(f"{i}\n" for i in ["a", "b", "c"]).encode()).hexdigest()
+    roots = ppb.roots_from_tasks(f, 3, close_form)
+    assert roots["expected_ids_sha256"] == hashlib.sha256("a\nb\nc".encode()).hexdigest() != close_form      # the two digest forms differ
+    st, _msg, ev = pv.rl_tasks({"expected": 3, **roots}, f, {"mode": "production"})
+    assert st == "COMPLETE" and ev["content_sha256"] == roots["expected_content_sha256"]
+
+
+def test_t10_readiness_rl_roots_refuse_a_file_that_is_not_the_reviewed_split(tmp_path):
+    f = tmp_path / "tasks.jsonl"
+    _math_tasks(f, ["a", "b", "c"])
+    with pytest.raises(SystemExit, match="not the reviewed split"):
+        ppb.roots_from_tasks(f, 3, hashlib_close(["a", "b", "x"]))
+    with pytest.raises(SystemExit, match="INCOMPLETE"):
+        ppb.roots_from_tasks(f, 4)
+
+
+def hashlib_close(ids):
+    import hashlib
+    return hashlib.sha256("".join(f"{i}\n" for i in sorted(ids)).encode()).hexdigest()
+
+
+def test_t10_readiness_the_cli_takes_roots_from_the_task_file_and_clears_the_rl_blocker(tmp_path, monkeypatch):
+    close = json.loads((ppb.RL / "rl_data_v1_close.json").read_text())["parts"]["code"]
+    ids = [f"t{i}" for i in range(5)]
+    f = tmp_path / "tasks.jsonl"
+    _math_tasks(f, ids)
+    fake = {"set": close["set"], "train_pool_tasks": 5, "train_pool_ids_sha256": hashlib_close(ids)}
+    real = ppb.roots_from_tasks
+    monkeypatch.setattr(ppb, "roots_from_tasks", lambda p, n, d: real(p, fake["train_pool_tasks"], fake["train_pool_ids_sha256"]))
+    out = tmp_path / "plan.json"
+    assert ppb.main(["--revisions", str(HERE / "post_revisions_18Dec.json"), "--dictionary-sha256", DICT, "--run-id", "r", "--frozen-at", "1", "--out", str(out),
+                     "--roots-from-tasks", str(f)]) == 0
+    plan = json.loads(out.read_text())
+    rl = next(s for s in plan["sets"] if s["stage"] == "rl")
+    assert rl["expected_ids_sha256"] and rl["expected_content_sha256"]
+    assert not any(b.startswith(close["set"]) for b in plan["production_blockers"])
+    with pytest.raises(SystemExit, match="exclude each other"):
+        ppb.main(["--revisions", str(HERE / "post_revisions_18Dec.json"), "--dictionary-sha256", DICT, "--run-id", "r", "--out", str(out),
+                  "--roots", str(f), "--roots-from-tasks", str(f)])

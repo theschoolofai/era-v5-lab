@@ -1,6 +1,6 @@
 """post_plan_build.py - build the PRODUCTION post-training plan from what the repository registers (review 92ed8006 B1), and refuse to write one that post_plan.check does not accept.
 
-  post_plan_build.py --revisions pins.json --dictionary-sha256 HEX64 --run-id RUN --out post_plan.json [--frozen-at EPOCH] [--model-id ID --k 8] [--swe-ids FILE]
+  post_plan_build.py --revisions pins.json --dictionary-sha256 HEX64 --run-id RUN --out post_plan.json [--frozen-at EPOCH] [--model-id ID --k 8] [--swe-ids FILE] [--roots JSON | --roots-from-tasks TASKS.jsonl]
 
 SFT: every adapter in convert.ADAPTERS whose licence row is allowed and whose source has a 40-hex pin. Preference: every converter in convert_pref.SET_ADAPTERS with a pin in the same file (revision =
 the pin). RL tasks: the code-contests train pool at the count its close manifest records (not the held-out rows, not MATH, which is reserved until admitted, not the proposed Codeforces top-up).
@@ -74,6 +74,21 @@ def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k
     return plan
 
 
+def roots_from_tasks(tasks_path, expected: int, reviewed_ids_sha256: str | None = None) -> dict:
+    """The immutable RL roots of a reviewed task file, computed by post_validate.rl_tasks itself (the check the release runs), so the plan's roots can never be
+    in another digest format than the one they are compared with. rl_v1_close records the reviewed split's ids as sha256 over "<id>\\n" lines, which is not the
+    validator's form ("\\n".join, no last newline): the close digest is a membership CHECK here, never copied into the plan."""
+    import post_validate as pv
+    st, msg, ev = pv.rl_tasks({"expected": expected}, Path(tasks_path), {"mode": "rehearsal"})
+    if st != "COMPLETE":
+        raise SystemExit(f"{tasks_path}: {st}: {msg}")
+    if reviewed_ids_sha256:
+        ids = sorted(json.loads(line)["id"] for line in Path(tasks_path).read_text(encoding="utf-8").splitlines() if line.strip())
+        if hashlib.sha256("".join(f"{i}\n" for i in ids).encode()).hexdigest() != reviewed_ids_sha256:
+            raise SystemExit(f"{tasks_path}: its task ids are not the reviewed split (rl_data_v1_close train_pool_ids_sha256 {reviewed_ids_sha256[:12]})")
+    return {"expected_ids_sha256": ev["ids_sha256"], "expected_content_sha256": ev["content_sha256"]}
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--revisions", required=True)
@@ -86,9 +101,17 @@ def main(argv=None):
     ap.add_argument("--swe-ids")
     ap.add_argument("--thresholds", help="JSON {preference set id: approved minimum pairs}")
     ap.add_argument("--roots", help="JSON {rl set id: {expected_ids_sha256, expected_content_sha256}} from the reviewed split")
+    ap.add_argument("--roots-from-tasks", help="the reviewed code-contests task file: its roots are computed by post_validate.rl_tasks, and its ids must be the "
+                                               "train pool rl_data_v1_close records (train_pool_tasks, train_pool_ids_sha256)")
     a = ap.parse_args(argv)
+    if a.roots and a.roots_from_tasks:
+        raise SystemExit("--roots and --roots-from-tasks exclude each other")
+    roots = json.loads(Path(a.roots).read_text()) if a.roots else None
+    if a.roots_from_tasks:
+        code = json.loads((RL / "rl_data_v1_close.json").read_text(encoding="utf-8"))["parts"]["code"]
+        roots = {code["set"]: roots_from_tasks(a.roots_from_tasks, code["train_pool_tasks"], code["train_pool_ids_sha256"])}
     plan = build(a.revisions, a.dictionary_sha256, a.run_id, a.frozen_at, a.model_id, a.k, a.swe_ids,
-                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=json.loads(Path(a.roots).read_text()) if a.roots else None)
+                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=roots)
     try:
         post_plan.check(plan, a.revisions)
     except post_plan.PlanRefused as e:
