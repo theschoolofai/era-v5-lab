@@ -13,6 +13,28 @@ rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_R
 # the exact remote inventory of a published shard cut is mandatory; the variable only widens it (`all`: every published stage). Any other value, `off` included, is refused before anything is published.
 INV=${POST_REMOTE_INVENTORY:-shard}
 case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=$INV is not shard or all (the exact remote inventory of a published cut cannot be turned off)"; exit 2;; esac
+# POST_UPLOAD_JOBS: how many files of a published non-SFT set (shard cut, preference, swe, rl) are uploaded, and read back, at the same time. Default 1 is the one-at-a-time behaviour of before.
+# The artifact itself is always uploaded last, after every other file of its set has finished, whatever the value. A positive integer up to 64; anything else is refused before the first upload.
+JOBS=${POST_UPLOAD_JOBS:-1}
+case "$JOBS" in ''|*[!0-9]*|0?*) JOBS=bad;; esac
+{ [ "$JOBS" != bad ] && [ "$JOBS" -ge 1 ] && [ "$JOBS" -le 64 ]; } || { echo "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=${POST_UPLOAD_JOBS:-} is not a whole number from 1 to 64"; exit 2; }
+# pmap fn file...: run `fn file` for each file, at most $JOBS at a time (one at a time, in the order given, when JOBS is 1); after a failure no new one is started and the running ones finish;
+# returns 1 if any failed. A job writes its own failure marker, so the result does not depend on how `wait` reports a job that has already finished.
+pmap() {
+  local fn=$1 f n=0 d rc=0; shift
+  if [ "$JOBS" -le 1 ]; then for f in "$@"; do "$fn" "$f" || return 1; done; return 0; fi
+  d=$(mktemp -d) || return 1
+  for f in "$@"; do
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n 2>/dev/null; done
+    compgen -G "$d/fail.*" > /dev/null && break
+    n=$((n+1))
+    ( "$fn" "$f" || : > "$d/fail.$n" ) &
+  done
+  wait
+  compgen -G "$d/fail.*" > /dev/null && rc=1
+  rm -rf "$d"
+  return $rc
+}
 mkdir -p "$OUT" "$RECORDS"; LEDGER=$OUT/LEDGER.tsv; : > "$LEDGER"; PUB=$OUT/PUBLISHED.tsv; : > "$PUB"
 if [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then
   "$PY" -I -c 'import sys,json
@@ -38,14 +60,13 @@ while IFS= read -r set || [ -n "$set" ]; do
       if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
         names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
         adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
-        for f in $names; do
-          [ "$prc" = 0 ] || break
-          $AWSB s3 cp "$adir/$f" "$rdst/$f" --only-show-errors || { prc=1; break; }
-        done
-        for f in $names; do      # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
-          [ "$prc" = 0 ] || break
-          mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$f" "$rb/$(dirname "$outp")/$f" --only-show-errors && cmp -s "$adir/$f" "$rb/$(dirname "$outp")/$f" || { echo "readback differs for $rdst/$f"; prc=1; }
-        done
+        # POST_UPLOAD_JOBS files at a time (default 1); the artifact is the last name of the list and goes up only after every other file of the set has finished
+        mapfile -t files <<< "$names"; last=${files[${#files[@]}-1]}; rest=("${files[@]:0:${#files[@]}-1}")
+        up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
+        rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
+        [ "$prc" != 0 ] || { pmap up_one "${rest[@]}" && up_one "$last"; } || prc=1
+        # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
+        [ "$prc" != 0 ] || pmap rb_one "${files[@]}" || prc=1
         # exact membership (POST_REMOTE_INVENTORY=shard|all, default shard; there is no way to turn it off): the read-back above fetched only the files the artifact lists, so a file
         # of an earlier run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix as structured output (s3api, JSON: the keys
         # are exact, a trailing space is a different key) and require exactly the listed names.
