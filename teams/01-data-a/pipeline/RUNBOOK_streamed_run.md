@@ -1,5 +1,12 @@
 # Data A runbook: the streamed production run
 
+> **How the production run uses this runbook (since #2343).** The run's procedure is
+> [`teams/02-data-b/pipeline/run/README.md`](../../02-data-b/pipeline/run/README.md), and its finish works per pack:
+> `finish_fetch.py` fetches that pack's winning objects (not the whole store, as step 4 says), and `finish_all.sh` runs
+> `finish_pack.sh`, which writes the config and runs `finish_data_a.py` (steps 5 to 8) for that one pack, with one receipt
+> and one acceptance record per pack. MinHash is off, so the store has no `minhash/` signature files. The run ends with a
+> finished store; step 9's hand-over to Team 6 is not part of it.
+
 Data A's steps of a streamed production run, in order: what to run, what it needs, what it writes, and the check before
 moving on. Team 2's and the workers' steps are referenced, not repeated. Every value written `$LIKE_THIS` is a variable
 TSAI fills in at run time (TSAI's rule: stage values are variables, no defaults in code). Commands run from the
