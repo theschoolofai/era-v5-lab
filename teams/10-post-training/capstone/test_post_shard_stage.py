@@ -1332,3 +1332,158 @@ def test_a_ledger_digest_that_is_the_reconciled_release_completes_the_receipt(tm
     code, body, digest = _reconcile_with_ledger(tmp_path, recs, "release")
     assert code == 0 and body["complete"] is True and body["gaps"] == []
     assert body["sets"][SID]["publication"]["artifact_sha256"] == digest == body["sets"][SID]["evidence"]["release_sha256"]
+
+# ---- POST_UPLOAD_JOBS: files of a published cut go up and come back several at a time; the artifact is still last (the fake aws records when each copy starts and ends)
+
+def _spans(sub):
+    """[(start_ns, end_ns, command)] of every `s3 cp` the fake aws ran, from its span log (written when AWS_SLEEP is set)."""
+    starts, ends = {}, {}
+    for line in (sub / "aws.log.span").read_text().splitlines():
+        kind, ns, pid, *rest = line.split(" ", 3)
+        (starts if kind == "S" else ends)[pid] = (int(ns), rest[0] if rest else "")
+    return sorted((starts[p][0], ends[p][0], starts[p][1]) for p in starts if p in ends)
+
+
+def _max_overlap(spans):
+    events = sorted([(a, 1) for a, _, _ in spans] + [(b, -1) for _, b, _ in spans], key=lambda e: (e[0], e[1]))
+    now = top = 0
+    for _, d in events:
+        now += d
+        top = max(top, now)
+    return top
+
+
+def _uploads(spans):
+    return [s for s in spans if s[2].split(" ")[3].startswith("s3://") and not s[2].split(" ")[2].startswith("s3://")]
+
+
+def _remote_files(sub):
+    root = sub / "bucket"
+    return {str(p.relative_to(root)): ps.sha256_file(p) for p in root.rglob("*") if p.is_file()}
+
+
+def test_by_default_the_files_of_a_cut_go_up_one_at_a_time(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_SLEEP": "0.05"})
+    assert r.returncode == 0, r.stdout
+    assert _max_overlap(_spans(sub)) == 1
+
+
+@pytest.mark.parametrize("jobs", [2, 4, 8])
+def test_with_jobs_several_copies_run_at_once_never_more_than_asked(tmp_path, recs, jobs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_SLEEP": "0.2", "POST_UPLOAD_JOBS": str(jobs)})
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+    top = _max_overlap(_spans(sub))
+    assert 2 <= top <= jobs, top
+
+
+def test_the_release_goes_up_only_after_every_other_file_of_the_cut_has_finished(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_SLEEP": "0.2", "POST_UPLOAD_JOBS": "8"})
+    assert r.returncode == 0, r.stdout
+    ups = _uploads(_spans(sub))
+    release = [u for u in ups if u[2].endswith("release.manifest --only-show-errors") or "release.manifest s3://" in u[2]]
+    shard_files = [u for u in ups if "/shard/" in u[2] and u not in release]
+    assert len(release) == 1 and len(shard_files) >= 5
+    assert all(u[1] <= release[0][0] for u in shard_files), "a shard file was still uploading when the release started"
+
+
+def test_a_cut_published_with_jobs_is_the_same_cut_as_one_published_one_at_a_time(tmp_path, recs):
+    one, _, r1 = _script_run(tmp_path / "one", recs)
+    many, _, r4 = _script_run(tmp_path / "many", recs, env={"POST_UPLOAD_JOBS": "6"})
+    assert r1.returncode == 0 and r4.returncode == 0
+    assert _remote_files(one) == _remote_files(many) and any("/shard/" in k for k in _remote_files(many))
+    rec1 = json.loads((one / "out/POST_RECEIPT.json").read_text())
+    rec4 = json.loads((many / "out/POST_RECEIPT.json").read_text())
+    assert rec1["sets"][SID]["evidence"] == rec4["sets"][SID]["evidence"] and rec4["complete"] is True
+
+
+def test_a_failed_copy_with_jobs_stops_the_set_and_the_release_is_never_uploaded(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": "4", "AWS_FAIL": ".mask s3://"})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and "FAILED" in r.stdout
+    calls = [ln.split() for ln in (sub / "aws.log").read_text().splitlines() if ln.startswith("s3 cp")]
+    uploads = [c[3] for c in calls if c[3].startswith("s3://") and not c[2].startswith("s3://")]          # `s3 cp <local> <remote>`
+    assert len(uploads) >= 5 and not any(u.endswith("release.manifest") for u in uploads)                  # the artifact was never started
+    assert not (sub / "bucket/bkt/posttrain-v1/shard" / SID / "release.manifest").exists()
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_a_file_corrupted_on_the_way_up_is_caught_by_the_parallel_read_back(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": "4", "AWS_CORRUPT": ".mask"})
+    assert r.returncode == 1 and "readback differs" in r.stdout and ".mask" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_a_stale_shard_is_still_found_with_jobs(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_UPLOAD_JOBS": "4"})
+    assert r.returncode == 1 and "remote inventory" in r.stdout and "post-999999" in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "65", "01", "4 ", "1.5", "1e1", " 2", "٣"])
+def test_a_value_that_is_not_a_whole_number_from_1_to_64_is_refused_before_anything_is_published(tmp_path, recs, value):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": value})
+    assert r.returncode == 2 and "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=" in r.stdout and "whole number from 1 to 64" in r.stdout, r.stdout
+    assert not (sub / "aws.log").exists() and "POST_TRAINING_DONE" not in r.stdout
+
+
+@pytest.mark.parametrize("value", ["1", "2", "64"])
+def test_the_edges_of_the_range_are_accepted(tmp_path, recs, value):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": value})
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+# ---- pmap itself (the helper of post_training_run.sh): run it on its own, many times, because the failure it must not lose is a race
+
+def _pmap_source():
+    text = (RUN_DIR / "post_training_run.sh").read_text(encoding="utf-8")
+    start = text.index("pmap() {")
+    return text[start:text.index("\n}\n", start) + 3]
+
+
+def _bash(body, jobs):
+    import subprocess
+    script = f"JOBS={jobs}\n{_pmap_source()}\n{body}"
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=120)
+
+
+def test_pmap_never_loses_a_failure_however_fast_the_jobs_finish():
+    body = '''bad=0
+fn() { [ "$1" != bad ]; }
+for i in $(seq 1 300); do pmap fn a b bad c d e; [ $? -eq 1 ] || bad=$((bad+1)); done
+echo "lost=$bad"'''
+    r = _bash(body, 4)
+    assert r.returncode == 0 and r.stdout.strip() == "lost=0", r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("jobs", [1, 3, 64])
+def test_pmap_succeeds_when_every_job_does_and_runs_each_once(tmp_path, jobs):
+    body = f'''fn() {{ echo "$1" >> {tmp_path}/ran; }}
+pmap fn a b c d e f g h; echo "rc=$?"'''
+    r = _bash(body, jobs)
+    assert r.stdout.strip() == "rc=0", r.stdout + r.stderr
+    assert sorted((tmp_path / "ran").read_text().split()) == list("abcdefgh")
+
+
+def test_pmap_with_one_job_keeps_the_order_and_starts_nothing_after_a_failure(tmp_path):
+    body = f'''fn() {{ echo "$1" >> {tmp_path}/ran; [ "$1" != c ]; }}
+pmap fn a b c d e; echo "rc=$?"'''
+    r = _bash(body, 1)
+    assert r.stdout.strip() == "rc=1" and (tmp_path / "ran").read_text().split() == ["a", "b", "c"]
+
+
+def test_pmap_with_no_file_is_a_success():
+    assert _bash('fn() { false; }\npmap fn; echo "rc=$?"', 4).stdout.strip() == "rc=0"
+
+
+def test_pmap_loses_no_failure_whether_the_shell_reads_a_file_or_a_string(tmp_path):
+    """`wait -n` reports a job that had already finished differently for `bash -c` and for `bash file` (found while testing): the markers make pmap independent of it."""
+    import subprocess
+    script = tmp_path / "pm.sh"
+    script.write_text(f'JOBS=4\n{_pmap_source()}\nfn() {{ [ "$1" != bad ]; }}\nlost=0\nfor i in $(seq 1 300); do pmap fn a b bad c d e; [ $? -eq 1 ] || lost=$((lost+1)); done\necho "lost=$lost"\n', encoding="utf-8")
+    from_file = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=120).stdout.strip()
+    from_string = subprocess.run(["bash", "-c", script.read_text(encoding="utf-8")], capture_output=True, text=True, timeout=120).stdout.strip()
+    assert from_file == from_string == "lost=0"
+
+
+def test_pmap_leaves_no_temporary_folder_behind(tmp_path):
+    import subprocess
+    r = subprocess.run(["bash", "-c", f'export TMPDIR={tmp_path}\nJOBS=3\n{_pmap_source()}\nfn() {{ [ "$1" != bad ]; }}\npmap fn a bad c d; echo "rc=$?"; pmap fn a b c; echo "rc=$?"'], capture_output=True, text=True, timeout=60)
+    assert r.stdout.split() == ["rc=1", "rc=0"] and list(tmp_path.iterdir()) == []

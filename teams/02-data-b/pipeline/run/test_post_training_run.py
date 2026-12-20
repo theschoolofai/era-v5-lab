@@ -34,6 +34,7 @@ AWS = '''#!/bin/bash
 # a fake bucket in a folder: cp stores the object, ls prints its size
 echo "$@" >> "$AWS_LOG"
 [ -n "${AWS_FAIL:-}" ] && [[ "$*" == *"$AWS_FAIL"* ]] && exit 1
+if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) $$ $*" >> "$AWS_LOG.span"; trap 'echo "E $(date +%s%N) $$" >> "$AWS_LOG.span"' EXIT; sleep "$AWS_SLEEP"; fi
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
 if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
