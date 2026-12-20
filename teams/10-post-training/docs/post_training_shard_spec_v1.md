@@ -85,9 +85,7 @@ SHARD-03 and DATA-06 check that the descriptive keys are present. A `null` value
 ready for production: whether a shard's descriptive fields are the true ones is a separate question that the per-set table of the cutter and the pipeline (`--set-descriptions`, and `--require-set-descriptions` to refuse a set the table does not state) answer, not these checks. (Independent validation by Data A confirmed the distinction.)
 
 **Header slots 3-10 of the `.bin`** hold the `dictionary_sha256` for a dictionary shard (a manifest with a `dictionary_sha256`) and the `tokenizer_sha256` for a tokenizer-only shard.
-This is Team 1's rule (`audit/check_dictionary_shard.py`, `shard_format_v1.md`) and the post-training verifier of section 7 checks it. **Today `sft/post_shard.py` always stamps the
-`tokenizer_sha256`**, also when it is given a `dictionary_sha256`, so a dictionary shard written by it would fail that header row; this is a defect of the writer, to be fixed in the
-writer (with `open_shard`, which compares the header with the manifest's `tokenizer_sha256`), not by relaxing the verifier. The `.mask` header is different: its slots 3-10 bind the mask to the `.bin` payload (above).
+This is Team 1's rule (`audit/check_dictionary_shard.py`, `shard_format_v1.md`) and the post-training verifier of section 7 checks it. The writer stamps it through `header_pin(dictionary_sha256, tokenizer_sha256)` in `sft/post_shard.py` (the approved #2101), and `open_shard` refuses a shard whose header holds anything else, so the writer, the reader and the verifier of section 7 agree. The `.mask` header is different: its slots 3-10 bind the mask to the `.bin` payload (above).
 
 **The pretraining loader must refuse these shards.** A reader of pretraining shards (Team 6's `dataio/mixture/shards.py::read_shard`) has to refuse, after its schema check, a
 manifest that has a `role` or a `mask_uri` / `mask_sha256`, by name and independent of the header pin: the header pin is the tokenizer's or the dictionary's hash, so a post-training shard
@@ -202,7 +200,7 @@ header pin from the dictionary (the one given with `--dictionary`, or the frozen
 `tokenizer_p1536.json`, so another tokenizer cannot supply the allow-list. `--role` needs `--dictionary` or `--specials-from`, because the allow-list is derived from a tokenizer.
 
 Status: the flag is implemented and approved as #2359 (Team 10's PR to Team 1's folder), with a test that supplies a chat row to the pretraining mode and sees it refused. Without the flag
-the three checkers are not run on post-training shards. The header-pin defect of the writer (section 2) is the one known disagreement between the writer and this verifier.
+the three checkers are not run on post-training shards. The writer's header pin (section 2) and this verifier's agree.
 
 ## 8. Acceptance
 
