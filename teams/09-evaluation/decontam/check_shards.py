@@ -17,6 +17,24 @@ Final-dictionary shards (e.g. indic3, ids up to about 1.29M): give --byte-table,
 any shard, and the three flags are passed on to decode_shard.py. Each result records dictionary_sha256 and
 byte_table_sha256 (null for a tokenizer run).
 
+Shards in a store or frozen view (--view instead of the folder). The data run's shards are not in one folder: a synced store
+has done/<part>.json markers and out/<part>/<attempt>/<files>, and a frozen view (Data A's frozen_store_view.py) is the same
+with FROZEN.json and the parts of one moment.
+
+    python check_shards.py --view <store or frozen view> --tokenizer <p1536>/tokenizer.json --work <dir> \
+        --fingerprints ../fingerprints/v32 [--byte-table ... --byte-table-sha256 ... --dictionary-sha256 ...]
+
+The shards are read the way the trainer's loader reads them, with Data A's own code (pipeline/store_layout.py, loaded by
+path): only the shard manifests the done markers list, in the folder each marker names, so an orphan or a losing attempt
+is never read. A frozen view must still check (frozen_store_view.check: its markers and store catalog as frozen); a live
+store is read as it is now, and parts that commit later are not in the run. Before any shard is decoded, every listed
+file must be in the store at its listed size, and the sha256 of each manifest and of its .bin, .idx.npy and .docs.parquet
+must be the ones the done marker lists. decode_shard.py then hashes the three data files against the manifest, so every
+file is checked against the done marker without hashing it twice. A shard_id in two parts, or a view that does not
+check, stops the run (exit 2) before anything is decoded. Train and validation shards are both checked. Each result
+records store_key (the .bin's key in the store), and the summary prints the store catalog sha256 (the value the loader
+and the token ledger print) and, for a frozen view, when it was frozen and its loader pins.
+
 Speed. All steps of all shards share one pool of --jobs worker processes:
   - the biggest shards (by .bin size) start first, so a big shard does not start last and hold up the end;
   - a decoded shard is cut into parts of about --part-tokens tokens (whole documents, in shard order), and
@@ -46,6 +64,7 @@ and the canary count. Exit code: 0 when every shard passed with 0 flagged and 0 
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -244,7 +263,7 @@ def split_parts(text_path, part_tokens, out_dir):
 
 def check_one(shard_id, a, tok_sha, pool):
     """Decode one shard, run both checks on its parts, return the result dict (never document text)."""
-    bin_path = a.shards / f"{shard_id}.bin"
+    bin_path = a.shard_dirs[shard_id] / f"{shard_id}.bin"
     text_dir = a.work / "text"
     t0 = time.time()
     code, out, err = pool.submit(run, [sys.executable, str(HERE / "decode_shard.py"), str(bin_path),
@@ -365,9 +384,101 @@ def find_shards(folder):
     return [s for _, s in sorted(ids, key=lambda x: (-x[0], x[1]))], sorted(incomplete)
 
 
+DATA_A_PIPELINE = HERE.parents[1] / "01-data-a" / "pipeline"
+VIEW_MODULE = "_g9_frozen_store_view"
+
+
+def view_tools():
+    """Data A's frozen_store_view.py, loaded by path (as the trainer's loader loads store_layout.py), so a store is read
+    with Data A's own code. Its store_layout module is view_tools().sl (frozen_store_view imports it from its folder)."""
+    if VIEW_MODULE in sys.modules:
+        return sys.modules[VIEW_MODULE]
+    path = DATA_A_PIPELINE / "frozen_store_view.py"
+    if not path.is_file() or not (DATA_A_PIPELINE / "store_layout.py").is_file():
+        raise CheckError(f"{DATA_A_PIPELINE}: no frozen_store_view.py and store_layout.py, so a store cannot be read")
+    spec = importlib.util.spec_from_file_location(VIEW_MODULE, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sys.modules[VIEW_MODULE] = module
+    return module
+
+
+def store_hint(folder):
+    """For "no shards to check" on a folder: say when it is a store or a raw out/ tree, which --view reads."""
+    try:
+        sl = view_tools().sl
+        if sl.is_store(folder) or sl.attempt_folders(folder):
+            return f": {folder} is a store (done/<part>.json, out/<part>/<attempt>/), so use --view {folder}"
+    except (CheckError, ImportError, OSError):
+        pass
+    return ""
+
+
+def find_view_shards(view):
+    """The shards a synced store or frozen view commits to, read as the loader reads them (store_layout.committed_manifests:
+    only the manifests the done markers list, every listed file at its listed size). Returns (shard IDs biggest .bin
+    first, {shard_id: folder}, {shard_id: the .bin's key}, info for the summary). Raises CheckError, before any shard is
+    decoded, when the folder is not a store, a frozen view does not check, a listed file is missing or has another size,
+    a manifest or one of its .bin, .idx.npy and .docs.parquet is not listed with the sha256 the manifest names, or a
+    shard_id is in two parts."""
+    fsv = view_tools()
+    sl, view = fsv.sl, Path(view)
+    if not sl.is_store(view):
+        attempts = sl.attempt_folders(view) if view.is_dir() else []
+        if attempts:
+            raise CheckError(f"{view} holds attempt folders ({', '.join(str(p.relative_to(view)) for p in attempts[:3])}) "
+                             "and no done/ markers, so it cannot be told which attempt is committed: give the synced "
+                             "store or a frozen view")
+        raise CheckError(f"{view} is not a store or a frozen view (no done/<part>.json markers)")
+    notes, frozen = [], None
+    if (view / "FROZEN.json").is_file():
+        problems = fsv.check(view, notes)
+        if problems:
+            raise CheckError("the frozen view does not check: " + "; ".join(problems))
+        frozen = json.loads((view / "FROZEN.json").read_text(encoding="utf-8"))
+    else:
+        notes.append(f"{view} is a live store, not a frozen view: parts that commit after this listing are not checked")
+    try:
+        manifests = sl.committed_manifests(view, sl.is_shard_manifest)
+        listed = {k: (b, h) for _, k, b, h in sl.committed_objects(view)}
+        catalog = sl.committed_catalog_sha256(view)
+    except sl.StoreLayoutError as e:
+        raise CheckError(f"{view}: {e}") from None
+    dirs, keys, sizes, problems = {}, {}, {}, []
+    for path in map(Path, manifests):
+        key = path.relative_to(view).as_posix()
+        m = json.loads(path.read_text(encoding="utf-8"))
+        shard_id = m.get("shard_id")
+        if path.name != f"{shard_id}.json":
+            problems.append(f"{key}: names shard_id {shard_id!r}, not its file name")
+            continue
+        if shard_id in dirs:
+            problems.append(f"{shard_id} is in two parts: {keys[shard_id]} and {key}")
+            continue
+        folder = key[: -len(path.name)]
+        for ext, field in ((".bin", "payload_sha256"), (".idx.npy", "index_sha256"),
+                           (".docs.parquet", "sample_metadata_sha256")):
+            got = listed.get(f"{folder}{shard_id}{ext}")
+            if got is None:
+                problems.append(f"{folder}{shard_id}{ext} is not listed by the done marker")
+            elif got[1] != m.get(field):
+                problems.append(f"{folder}{shard_id}{ext}: the done marker's sha256 is not the manifest's {field}")
+        dirs[shard_id], keys[shard_id] = path.parent, f"{folder}{shard_id}.bin"
+        sizes[shard_id] = listed.get(keys[shard_id], (0,))[0]
+    if problems:
+        raise CheckError(f"{view}: " + "; ".join(problems[:5])
+                         + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))
+    info = {"view": str(view), "parts": len(list((view / "done").glob("*.json"))), "store_catalog_sha256": catalog,
+            "frozen_at": frozen.get("frozen_at") if frozen else None,
+            "loader_pins": frozen.get("loader_pins") if frozen else None, "notes": notes}
+    ids = sorted(dirs, key=lambda s: (-sizes[s], s))
+    return ids, dirs, keys, info
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("shards", type=Path, help="folder with the shard files (fetch_shards.py --out)")
+    ap.add_argument("shards", type=Path, nargs="?",
+                    help="folder with the shard files (fetch_shards.py --out); or give --view instead")
     ap.add_argument("--tokenizer", type=Path, required=True, help="the frozen tokenizer.json the shards name")
     ap.add_argument("--work", type=Path, required=True,
                     help="work folder: text/ (decoded text while it runs: never commit it) and results/")
@@ -388,7 +499,12 @@ def main(argv=None):
                     help="final-dictionary shards: the plain byte table folder (decode_shard.py --byte-table)")
     ap.add_argument("--byte-table-sha256", help="the pin: the sha256 of its byte_table.sha256 (no default)")
     ap.add_argument("--dictionary-sha256", help="the dictionary sha256 the shards must name (no default)")
+    ap.add_argument("--view", type=Path,
+                    help="instead of the folder: a synced store or frozen view (done/<part>.json, out/<part>/<attempt>/); "
+                         "the shards its done markers commit to are checked")
     a = ap.parse_args(argv)
+    if (a.shards is None) == (a.view is None):
+        ap.error("give either a shard folder or --view <store or frozen view>")
 
     if a.jobs < 1:
         ap.error("--jobs must be 1 or more")
@@ -396,8 +512,14 @@ def main(argv=None):
         ap.error("--part-tokens must be 1 or more")
     if not a.tokenizer.is_file():
         ap.error(f"{a.tokenizer} not found")
-    if not a.shards.is_dir():
+    if a.shards is not None and not a.shards.is_dir():
         ap.error(f"{a.shards} is not a folder")
+    a.view_info, a.store_keys = None, {}
+    if a.view is not None:  # listed before the work folder is touched: a store that does not check stops here
+        try:
+            a.view_ids, a.shard_dirs, a.store_keys, a.view_info = find_view_shards(a.view)
+        except CheckError as e:
+            ap.error(str(e))
     tok_sha = sha256_file(a.tokenizer)
     try:
         check_byte_table(a)
@@ -420,6 +542,12 @@ def main(argv=None):
         work_lock.close()
 
 
+def write_result(rp, r):
+    tmp = rp.with_name(rp.name + ".tmp")
+    tmp.write_text(json.dumps(r, indent=1) + "\n")
+    os.replace(tmp, rp)
+
+
 def clean_text(work):
     """Delete decoded text in <work>/text. Called while this run holds the lock, so no other run uses the folder:
     a file there is this run's, or from a stopped run (also from a step of a crashed run that went on after it)."""
@@ -431,7 +559,13 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     clean_text(a.work)  # text from an earlier run is never a valid input
     a.split_lock = threading.Semaphore(SPLITS_AT_ONCE)
 
-    ids, incomplete = find_shards(a.shards)
+    if a.view is not None:
+        for note in a.view_info["notes"]:
+            print(f"note: {note}", file=sys.stderr)
+        ids, incomplete = list(a.view_ids), []
+    else:
+        ids, incomplete = find_shards(a.shards)
+        a.shard_dirs = {shard_id: a.shards for shard_id in ids}
     if a.only:
         missing = sorted(set(a.only) - set(ids) - set(incomplete))
         if missing:
@@ -441,7 +575,8 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     for shard_id in incomplete:
         print(f"{shard_id}: FAILED: a shard file is missing (run fetch_shards.py again)", file=sys.stderr)
     if not ids and not incomplete:
-        ap.error("no shards to check")
+        ap.error("no shards to check" + (store_hint(a.shards) if a.view is None
+                                         else f": the done markers of {a.view} list no shard manifest"))
     ref = read_reference(a.compare) if a.compare else None
     lock = threading.Lock()
 
@@ -449,25 +584,27 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
         rp = a.work / "results" / f"{shard_id}.json"
         if rp.exists() and not a.force:
             old = json.loads(rp.read_text())
-            manifest = json.loads((a.shards / f"{shard_id}.json").read_text())
+            manifest = json.loads((a.shard_dirs[shard_id] / f"{shard_id}.json").read_text())
             if (old.get("tokenizer_sha256") == tok_sha and old.get("set_sha256") == set_sha
                     and old.get("dictionary_sha256") == a.dictionary_sha256
                     and old.get("byte_table_sha256") == a.byte_table_sha256
                     and old.get("code_sha256") == code_sha
                     and old.get("payload_sha256") == manifest.get("payload_sha256")):
+                if old.get("store_key") != a.store_keys.get(shard_id):  # the same payload, read from another place
+                    old["store_key"] = a.store_keys.get(shard_id)
+                    write_result(rp, old)
                 with lock:
                     print(f"{shard_id}: result kept from an earlier run (use --force to check again)", file=sys.stderr)
                 return old
         try:
             r = check_one(shard_id, a, tok_sha, pool)
             r["code_sha256"] = code_sha
+            r["store_key"] = a.store_keys.get(shard_id)
         except Exception as e:  # one bad shard must not stop the others
             with lock:
                 print(f"{shard_id}: FAILED: {e}", file=sys.stderr)
             return None
-        tmp = rp.with_name(rp.name + ".tmp")
-        tmp.write_text(json.dumps(r, indent=1) + "\n")
-        os.replace(tmp, rp)
+        write_result(rp, r)
         with lock:
             print(f"{shard_id}: docs {r['docs']} tokens {r['tokens']} flagged {r['flagged']} "
                   f"canary hits {r['canary_hits']} ({r['parts']} part(s), {r['seconds']} s)", file=sys.stderr)
@@ -489,6 +626,14 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     if canaries:
         print(f"Canaries checked per shard: {', '.join(map(str, canaries))}")
     print(f"Tokenizer sha256: `{tok_sha}`")
+    if a.view_info:
+        v = a.view_info
+        print(f"Store: `{v['view']}`, {v['parts']} parts, store catalog sha256 `{v['store_catalog_sha256']}`"
+              + (f", frozen at {v['frozen_at']}" if v["frozen_at"] else " (a live store, not a frozen view)"))
+        if v["loader_pins"]:
+            pins = v["loader_pins"]
+            print(f"Loader pins of the view ({pins.get('split')}): shard_list_sha256 `{pins.get('shard_list_sha256')}`, "
+                  f"catalog_sha256 `{pins.get('catalog_sha256')}`")
     if a.byte_table is not None:
         print(f"Dictionary sha256: `{a.dictionary_sha256}`, byte table sha256: `{a.byte_table_sha256}`")
     print(f"Total: {len(results)} shards, {sum(r['docs'] for r in results):,} docs, "

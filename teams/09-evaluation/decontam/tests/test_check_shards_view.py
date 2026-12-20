@@ -1,0 +1,310 @@
+"""Tests for check_shards.py --view: the shards of a synced store or frozen view (G9).
+
+    pytest teams/09-evaluation/decontam/tests/test_check_shards_view.py -q
+
+The store is built the way Data A's own tests build one: real shard-v1 files (test_decode_shard.write_shard, with its
+toy tokenizer) under out/<part>/, and done/<part>.json listing every file (key, bytes, sha256), the marker that
+test_frozen_store_view.write_part writes. Data A's attempt_layout.to_attempt_layout then moves each part to
+out/<part>/<attempt>/ and puts a stale attempt next to it (a flipped payload byte, and a file only that attempt
+wrote). Frozen views are made with Data A's frozen_store_view.freeze. Where os.symlink is not allowed (Windows
+without Developer Mode), freeze's one symlink (view/out to the store's out/) is replaced by a copy of out/ made at the
+freeze; the done markers still decide what is read. check_one is a stub where no decode is needed. One test runs
+decode_shard's own checks, and the real decontam_check.py and canary_scan.py, on the files the run gives them.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("numpy")
+pa = pytest.importorskip("pyarrow")
+pq = pytest.importorskip("pyarrow.parquet")
+pytest.importorskip("tokenizers")
+
+import check_shards as cs  # noqa: E402
+import test_check_shards as tcs  # noqa: E402  (result, fake_set)
+import test_decode_shard as tds  # noqa: E402  (write_shard and the toy tokenizer)
+
+sys.path.insert(0, str(Path(cs.__file__).resolve().parents[2] / "01-data-a" / "shards" / "tests"))
+import attempt_layout as al  # noqa: E402  (Data A's attempt layout with stale attempts)
+
+fsv = cs.view_tools()
+sl = fsv.sl
+A = {"pk-a-train-000064": tds.DOCS, "pk-a-validation-000065": {"v1": "foo bar"}}
+B = {"pk-b-train-000128": {"b1": "hello world foo bar baz qux quux", "b2": "quux", "b3": "foo foo foo"}}
+C = {"pk-c-train-000192": {"c1": "bar baz"}}
+
+
+def _sha(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def commit(store, pid, shards, tok, attempt=None):
+    """One part: its shard files (and the writer's cleaning_pipeline.json) under out/<pid>/, or out/<pid>/<attempt>/,
+    and done/<pid>.json listing every file with its byte count and sha256."""
+    folder = Path(store) / "out" / pid / (attempt or "")
+    folder.mkdir(parents=True)
+    for shard_id, docs in shards.items():
+        tds.write_shard(folder, tok, docs=docs, shard_id=shard_id)
+    (folder / "cleaning_pipeline.json").write_text("{}")
+    write_marker(store, pid, folder)
+
+
+def write_marker(store, pid, folder):
+    prefix = Path(folder).relative_to(store).as_posix()
+    outs = [{"key": f"{prefix}/{p.name}", "bytes": p.stat().st_size, "sha256": _sha(p)}
+            for p in sorted(Path(folder).iterdir()) if p.is_file()]
+    (Path(store) / "done").mkdir(exist_ok=True)
+    (Path(store) / "done" / f"{pid}.json").write_text(json.dumps({"part": pid, "outputs": outs}))
+
+
+@pytest.fixture
+def tok(tmp_path):
+    return tds._toy(tmp_path)
+
+
+@pytest.fixture
+def store(tmp_path, tok):
+    """Two committed parts in the attempt layout, each with a stale attempt next to it."""
+    s = tmp_path / "store"
+    commit(s, "pk-a--p0", A, tok)
+    commit(s, "pk-b--p0", B, tok)
+    al.to_attempt_layout(s, with_orphans=True)
+    assert al.orphan_dirs(s)
+    return s
+
+
+@pytest.fixture
+def freeze(tmp_path, monkeypatch):
+    probe = tmp_path / "symlink-probe"
+    try:
+        os.symlink(tmp_path, probe, target_is_directory=True)
+        probe.unlink()
+    except OSError:  # no symlinks here: the view gets a copy of out/ made at the freeze
+        monkeypatch.setattr(fsv.os, "symlink", lambda src, dst, target_is_directory=False: shutil.copytree(src, dst))
+    return lambda s, view: fsv.freeze(s, view)
+
+
+@pytest.fixture
+def seen(monkeypatch):
+    """check_one replaced by a stub: {shard_id: the .bin path the run gave it}."""
+    calls = {}
+
+    def fake(shard_id, a, tok_sha, pool):
+        calls[shard_id] = a.shard_dirs[shard_id] / f"{shard_id}.bin"
+        manifest = json.loads((a.shard_dirs[shard_id] / f"{shard_id}.json").read_text())
+        r = tcs.result(shard_id, sha=manifest["payload_sha256"])
+        r["tokenizer_sha256"] = tok_sha
+        return r
+
+    monkeypatch.setattr(cs, "check_one", fake)
+    return calls
+
+
+def run_view(tmp_path, view, tok, work="w", *extra, fingerprints=None):
+    return cs.main(["--view", str(view), "--tokenizer", str(tok), "--work", str(tmp_path / work), "--jobs", "2",
+                    "--fingerprints", str(fingerprints or tcs.fake_set(tmp_path)), *extra])
+
+
+def refused(tmp_path, view, tok, capsys, *extra):
+    """Run --view and return stderr; the run must stop with a usage error before the work folder is made."""
+    with pytest.raises(SystemExit) as e:
+        run_view(tmp_path, view, tok, "refused", *extra)
+    assert e.value.code == 2 and not (tmp_path / "refused").exists()
+    return capsys.readouterr().err
+
+
+def result_of(tmp_path, shard_id, work="w"):
+    return json.loads((tmp_path / work / "results" / f"{shard_id}.json").read_text())
+
+
+# ---- what is read ----
+def test_only_the_committed_shards_are_checked_never_a_stale_attempt(tmp_path, store, tok, seen, capsys):
+    assert run_view(tmp_path, store, tok) == 0
+    assert sorted(seen) == sorted([*A, *B])                     # train and validation shards, of both parts
+    for path in seen.values():
+        assert path.parent.name == al.ATTEMPT and path.is_file()  # never the stale attempt next to it
+    assert result_of(tmp_path, "pk-b-train-000128")["store_key"] == f"out/pk-b--p0/{al.ATTEMPT}/pk-b-train-000128.bin"
+    out = capsys.readouterr()
+    assert f"2 parts, store catalog sha256 `{sl.committed_catalog_sha256(store)}`" in out.out
+    assert "(a live store, not a frozen view)" in out.out and "is a live store" in out.err
+
+
+def test_the_biggest_shard_is_listed_first(store):
+    ids, dirs, keys, info = cs.find_view_shards(store)
+    sizes = {s: (dirs[s] / f"{s}.bin").stat().st_size for s in ids}
+    assert ids == sorted(sizes, key=lambda s: (-sizes[s], s)) and len(set(sizes.values())) > 1
+    assert info["parts"] == 2 and info["frozen_at"] is None
+
+
+def test_the_committed_files_pass_the_real_decode_and_checks(tmp_path, store, tok, monkeypatch):
+    """Only the decode step is replaced (a real one needs the frozen tokenizer): it runs decode_shard's own checks
+    with the toy tokenizer on the .bin the run gives it. decontam_check.py and canary_scan.py run as they are. The
+    stale attempt's .bin (a flipped byte) fails the same checks, so reading it would fail the run."""
+    import decode_shard as ds
+    import fpset
+
+    fp_dir = tmp_path / "set"
+    fpset.write_benchmark(fp_dir, "bench", [("bench:test:0", {"prose": [
+        "the old stone bridge over the quiet river was built by farmers who carried every rock from the hills"]})],
+        {"prose": 13, "code": 20}, {"name": "Bench", "tags": ["english"]})
+    fpset.write_index(fp_dir)
+    toy, toy_sha = ds.load_tokenizer(tok, any_tokenizer=True)
+    real_run, decoded = cs.run, []
+
+    def run(cmd):
+        if not cmd[1].endswith("decode_shard.py"):
+            return real_run(cmd)
+        bin_path, out = Path(cmd[2]), Path(cmd[cmd.index("--out") + 1])
+        table = ds.decode_shard(bin_path, toy, toy_sha, eos_id=tds.EOS, special_from=tds.SPECIAL)
+        path = out / f"{bin_path.name[:-len('.bin')]}.text.parquet"
+        pq.write_table(table, path)
+        decoded.append(bin_path)
+        return 0, json.dumps({"out": str(path), "payload_sha256": table.column("payload_sha256")[0].as_py(),
+                              "docs": table.num_rows, "tokens": int(sum(table.column("n_tokens").to_pylist())),
+                              "dataset_version": "test", "split": table.column("split")[0].as_py()}), ""
+
+    monkeypatch.setattr(cs, "run", run)
+    assert run_view(tmp_path, store, tok, fingerprints=fp_dir) == 0
+    assert sorted(p.name for p in decoded) == sorted(f"{s}.bin" for s in [*A, *B])
+    r = result_of(tmp_path, "pk-a-train-000064")
+    assert r["docs"] == len(tds.DOCS) and r["flagged"] == 0 and r["canary_hits"] == 0
+    stale = store / "out" / "pk-a--p0" / al.STALE / "pk-a-train-000064.bin"
+    with pytest.raises(ds.ShardError):
+        ds.decode_shard(stale, toy, toy_sha, eos_id=tds.EOS, special_from=tds.SPECIAL)
+
+
+def test_a_store_in_the_legacy_layout_is_read(tmp_path, tok, seen):
+    s = tmp_path / "legacy"
+    commit(s, "pk-b--p0", B, tok)
+    assert run_view(tmp_path, s, tok) == 0
+    assert list(seen) == ["pk-b-train-000128"]
+    assert result_of(tmp_path, "pk-b-train-000128")["store_key"] == "out/pk-b--p0/pk-b-train-000128.bin"
+
+
+def test_a_frozen_view_checks_only_its_parts(tmp_path, store, tok, seen, freeze, capsys):
+    record = freeze(store, tmp_path / "view")
+    commit(store, "pk-c--p0", C, tok, attempt=al.ATTEMPT)    # commits after the freeze: in the store, not the view
+    assert run_view(tmp_path, tmp_path / "view", tok) == 0
+    assert sorted(seen) == sorted([*A, *B])
+    out = capsys.readouterr()
+    assert f"store catalog sha256 `{record['store_catalog_sha256']}`, frozen at {record['frozen_at']}" in out.out
+    assert "live store" not in out.err
+    seen.clear()
+    assert run_view(tmp_path, store, tok, "w-store") == 0       # the live store has the new part
+    assert sorted(seen) == sorted([*A, *B, *C])
+
+
+# ---- what is refused, before anything is decoded ----
+def test_a_view_changed_after_its_freeze_is_refused(tmp_path, store, tok, seen, freeze, capsys):
+    freeze(store, tmp_path / "view")
+    marker = tmp_path / "view" / "done" / "pk-a--p0.json"
+    marker.write_text(marker.read_text() + "\n")               # the same outputs, not the frozen bytes
+    err = refused(tmp_path, tmp_path / "view", tok, capsys)
+    assert "the frozen view does not check" in err and "done markers differ from the freeze" in err and not seen
+
+
+def test_a_listed_file_with_another_size_is_refused(tmp_path, store, tok, seen, capsys):
+    idx = store / "out" / "pk-b--p0" / al.ATTEMPT / "pk-b-train-000128.idx.npy"
+    idx.write_bytes(idx.read_bytes() + b"\0")
+    assert "the done marker says" in refused(tmp_path, store, tok, capsys) and not seen
+
+
+def test_a_marker_without_outputs_is_refused(tmp_path, store, tok, seen, capsys):
+    (store / "done" / "pk-b--p0.json").write_text(json.dumps({"part": "pk-b--p0", "outputs": []}))
+    assert "lists no outputs" in refused(tmp_path, store, tok, capsys) and not seen
+
+
+def test_a_docs_file_the_marker_does_not_list_is_refused(tmp_path, store, tok, seen, capsys):
+    marker = store / "done" / "pk-b--p0.json"
+    m = json.loads(marker.read_text())
+    m["outputs"] = [o for o in m["outputs"] if not o["key"].endswith(".docs.parquet")]
+    marker.write_text(json.dumps(m))
+    assert "pk-b-train-000128.docs.parquet is not listed by the done marker" in refused(tmp_path, store, tok, capsys)
+    assert not seen
+
+
+def test_a_docs_file_that_is_not_the_manifests_is_refused(tmp_path, tok, seen, capsys):
+    """The marker lists docs.parquet at its size and sha256, but the manifest names another docs file: the sizes all
+    check, so only the sha256 comparison finds it."""
+    s = tmp_path / "s"
+    commit(s, "pk-b--p0", B, tok)
+    docs = s / "out" / "pk-b--p0" / "pk-b-train-000128.docs.parquet"
+    pq.write_table(pa.table({"doc_id": ["x1", "x2", "x3"], "n_tokens": [8, 2, 4]}), docs)
+    write_marker(s, "pk-b--p0", docs.parent)
+    err = refused(tmp_path, s, tok, capsys)
+    assert "the done marker's sha256 is not the manifest's sample_metadata_sha256" in err and not seen
+
+
+def test_a_shard_id_in_two_parts_is_refused(tmp_path, tok, seen, capsys):
+    s = tmp_path / "s"
+    commit(s, "pk-b--p0", B, tok)
+    commit(s, "pk-b--p1", {"pk-b-train-000128": {"z": "foo"}}, tok)
+    assert "pk-b-train-000128 is in two parts" in refused(tmp_path, s, tok, capsys) and not seen
+
+
+# ---- --only, resume ----
+def test_only_and_resume_in_a_store(tmp_path, tok, seen, capsys):
+    s = tmp_path / "s"
+    commit(s, "pk-a--p0", A, tok)
+    commit(s, "pk-b--p0", B, tok)
+    assert run_view(tmp_path, s, tok, "w", "--only", "pk-b-train-000128") == 0
+    assert list(seen) == ["pk-b-train-000128"]
+    seen.clear()
+    r = result_of(tmp_path, "pk-b-train-000128")
+    r["store_key"] = None                                      # as written by a folder run on the same shard
+    (tmp_path / "w" / "results" / "pk-b-train-000128.json").write_text(json.dumps(r))
+    assert run_view(tmp_path, s, tok, "w", "--only", "pk-b-train-000128") == 0
+    assert seen == {} and "result kept" in capsys.readouterr().err
+    assert result_of(tmp_path, "pk-b-train-000128")["store_key"] == "out/pk-b--p0/pk-b-train-000128.bin"
+    # A new upload of the part (other docs, a new marker) is checked again.
+    shutil.rmtree(s / "out" / "pk-b--p0")
+    commit(s, "pk-b--p0", {"pk-b-train-000128": {"n1": "baz qux"}}, tok)
+    assert run_view(tmp_path, s, tok, "w", "--only", "pk-b-train-000128") == 0
+    assert list(seen) == ["pk-b-train-000128"]
+    # A manifest changed without its marker is not a new upload: the store does not check.
+    manifest = s / "out" / "pk-b--p0" / "pk-b-train-000128.json"
+    m = json.loads(manifest.read_text())
+    manifest.write_text(manifest.read_text().replace(m["payload_sha256"], "0" * 64))   # same size, other bytes
+    assert "differs from the sha256 in the done marker" in refused(tmp_path, s, tok, capsys)
+
+
+# ---- usage ----
+def test_a_folder_or_a_view_not_both_and_not_neither(tmp_path, store, tok):
+    fp = ["--fingerprints", str(tcs.fake_set(tmp_path))]
+    for argv in (["--tokenizer", str(tok), "--work", str(tmp_path / "w"), *fp],
+                 [str(store), "--view", str(store), "--tokenizer", str(tok), "--work", str(tmp_path / "w"), *fp]):
+        with pytest.raises(SystemExit) as e:
+            cs.main(argv)
+        assert e.value.code == 2
+
+
+def test_a_store_given_as_the_folder_says_to_use_view(tmp_path, store, tok, capsys):
+    with pytest.raises(SystemExit) as e:
+        cs.main([str(store), "--tokenizer", str(tok), "--work", str(tmp_path / "w"),
+                 "--fingerprints", str(tcs.fake_set(tmp_path))])
+    err = capsys.readouterr().err
+    assert e.value.code == 2 and "no shards to check" in err and f"use --view {store}" in err
+
+
+def test_view_refuses_a_folder_that_is_not_a_store(tmp_path, store, tok, capsys):
+    (tmp_path / "plain").mkdir()
+    assert "is not a store or a frozen view" in refused(tmp_path, tmp_path / "plain", tok, capsys)
+    raw = tmp_path / "raw"                                     # out/<part>/<attempt>/ and no done/ markers
+    shutil.copytree(store / "out", raw / "out")
+    assert "holds attempt folders" in refused(tmp_path, raw, tok, capsys)
+
+
+def test_view_runs_as_a_script_in_isolated_mode(tmp_path, store, tok):
+    """python -I leaves the script's folder out of sys.path: Data A's code is still found by its path."""
+    import subprocess
+
+    p = subprocess.run([sys.executable, "-I", str(Path(cs.__file__)), "--view", str(store), "--tokenizer", str(tok),
+                        "--work", str(tmp_path / "w"), "--fingerprints", str(tcs.fake_set(tmp_path)), "--only", "none"],
+                       capture_output=True, text=True)
+    assert p.returncode == 2 and "not found: none" in p.stderr and "Traceback" not in p.stderr

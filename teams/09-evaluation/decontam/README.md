@@ -240,6 +240,38 @@ set) and `canary_scan.py`. It calls the three scripts unchanged, so the result i
   benchmark text and the lab canary planted in documents of different parts are flagged with their doc_id, and
   nothing else (as check 3 of `results/decontam_shards.md`).
 
+### Shards in a store or frozen view (`check_shards.py --view`)
+
+The data run's shards are not in one folder. A synced store has `done/<part>.json` markers and
+`out/<part>/<attempt>/<files>`. A frozen view (Data A's `pipeline/frozen_store_view.py`) is the same, plus `FROZEN.json`,
+and holds only the parts committed when it was made. Give the store or view with `--view` instead of a folder:
+
+```
+python teams/09-evaluation/decontam/check_shards.py --view <store or frozen view> --tokenizer <p1536>/tokenizer.json \
+    --work <dir> --fingerprints teams/09-evaluation/fingerprints/v32 [--byte-table ... --byte-table-sha256 ... --dictionary-sha256 ...]
+```
+
+- **What is read:** the shards the trainer's loader reads, found with Data A's own code (`pipeline/store_layout.py`,
+  `committed_manifests`). Only the manifests the done markers list are read, in the folder each marker names, so a
+  stale or losing attempt is never read. Train and validation shards are both checked.
+- **Checked before any decode:** a frozen view must still pass `frozen_store_view.check`. Every listed file must be
+  in the store at its listed size. Each manifest, and its `.bin`, `.idx.npy` and `.docs.parquet`, must have the sha256
+  the done marker lists. `decode_shard.py` then hashes the three data files against the manifest. So every file is
+  checked against the done marker, and none is hashed twice.
+- **Refused (exit 2, nothing decoded):** a folder that is not a store, a raw `out/` tree with no done markers, a view
+  changed after its freeze, a missing or resized file, a sha256 that differs, a shard_id in two parts.
+- **A live store** (no `FROZEN.json`) is read as it is at the start. Parts that commit later are not in the run, and
+  the run says so.
+- **Output:** as for a folder. Each result also records `store_key`, the `.bin`'s key in the store. The summary
+  prints the store catalog sha256 (the value the loader and the token ledger print), and for a frozen view, when it
+  was frozen and its loader pins.
+- A store given as the folder stops with "no shards to check" and tells you to use `--view`.
+- **Tests:** `pytest teams/09-evaluation/decontam/tests/test_check_shards_view.py -q` (16 tests). Stores are built as
+  Data A's tests build them, with real shard-v1 files, done markers, Data A's `attempt_layout.py` (stale attempts) and
+  `frozen_store_view.freeze`. One test runs `decode_shard.py`'s own checks and the real `decontam_check.py` and
+  `canary_scan.py` on the committed files. Where symlinks are not allowed (Windows without Developer Mode), the view's
+  `out` link is replaced by a copy made at the freeze.
+
 ## Training text as JSONL (`check_jsonl.py`)
 
 Use this when the training text is staged as JSONL and not as token shards. An example is
