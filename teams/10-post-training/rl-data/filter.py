@@ -275,6 +275,14 @@ def _with_retry(fn, policy: RetryPolicy, retry_on: tuple, sleep: Callable[[float
             attempt += 1
 
 
+def _timed_out(e: BaseException) -> bool:
+    """A timeout however it arrives: raised directly, as the cause of a ServiceError, or (a connect timeout) as the reason of the URLError that is that cause."""
+    for x in (e, e.__cause__, getattr(e.__cause__, "reason", None)):
+        if isinstance(x, TimeoutError):
+            return True
+    return False
+
+
 def run_filter(tasks: list[dict], sample: Callable[[str, int], str], k: int, score: Callable[[dict, str], dict] | None = None,
                workers: int = 4, *, checkpoint: Path | None = None, ident: dict | None = None, sampling: dict | None = None,
                retry: RetryPolicy = RetryPolicy(), sleep: Callable[[float], None] = time.sleep, allow_quarantined: bool = False,
@@ -312,6 +320,8 @@ def run_filter(tasks: list[dict], sample: Callable[[str, int], str], k: int, sco
         key = sample_key(t, kd, prompt, 1000 + s, ident, sampling, graders[TASK_KIND[t["kind"]]])
         if key in ck.done:
             return t["id"], s, key, ck.done[key], None, True
+        if checkpoint is not None and rollout_log is not None and (journalled := rollout_log.verdict(key)) is not None:
+            return t["id"], s, key, journalled, None, False      # graded before a crash, checkpoint line lost: reuse the journalled verdict (no second call, no second grade); the checkpoint line is written now. Only with a checkpoint: a run without one re-samples by design
 
         model_id, sampling_sha = ident.get("model_id", "unknown"), hashlib.sha256(_canon(sampling)).hexdigest()
 
@@ -327,7 +337,7 @@ def run_filter(tasks: list[dict], sample: Callable[[str, int], str], k: int, sco
             except Exception as e:  # noqa: BLE001
                 if rollout_log is not None:
                     u = (getattr(sample, "usage", None) or (lambda: None))() or {}
-                    rollout_log.result(cid, outcome="timeout" if isinstance(e, TimeoutError) or isinstance(e.__cause__, TimeoutError) else "service_error", usage=u, error=f"{type(e).__name__}: {e}")
+                    rollout_log.result(cid, outcome="timeout" if _timed_out(e) else "service_error", usage=u, error=f"{type(e).__name__}: {e}")
                 raise
             u = (getattr(sample, "usage", None) or (lambda: None))() or {}
             if rollout_log is not None:
