@@ -202,8 +202,10 @@ def dependencies(s, path):
     return []
 
 
-def shard_release(s, path, plan):
-    """The `shard` stage: a cut of trainer shards is COMPLETE only when the release and every shard it lists verify (see the module docstring)."""
+def shard_release(s, path, plan, sft_inputs=None):
+    """The `shard` stage: a cut of trainer shards is COMPLETE only when the release and every shard it lists verify (see the module docstring).
+    `sft_inputs` is the set of sha256 of every published part of the plan's SFT sets the cut is made from; the release's `inputs` must be exactly those files.
+    Without it the check refuses: a cut that is not tied to the selected SFT artifacts is not complete."""
     try:
         rel = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -221,6 +223,16 @@ def shard_release(s, path, plan):
         return "INVALID", "the release's tokenizer_sha256 is not the plan's", None
     if rel.get("vocab_size") != s.get("vocab_size") or isinstance(rel.get("vocab_size"), bool):
         return "INVALID", f"the release's vocab_size {rel.get('vocab_size')!r} is not the plan's {s.get('vocab_size')!r}", None
+    if sft_inputs is None:
+        return "INVALID", "the cut is not tied to SFT sets: no input hashes were given to bind the release's inputs to", None
+    inputs = rel.get("inputs")
+    if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) and isinstance(i.get("sha256"), str) for i in inputs):
+        return "INVALID", "the release records no inputs with a sha256", None
+    got = {i["sha256"] for i in inputs}
+    if got - sft_inputs:
+        return "INVALID", f"the release was cut from file(s) that are not a published part of the plan's SFT sets: {sorted(i['file'] for i in inputs if i['sha256'] in got - sft_inputs and 'file' in i)}", None
+    if sft_inputs - got:
+        return "INVALID", f"{len(sft_inputs - got)} published part(s) of the plan's SFT sets are not among the release's inputs (a cut from older records or from some of the sets)", None
     shards = rel.get("shards")
     if not isinstance(shards, list) or not shards:
         return "INVALID", "the release lists no shard", None
@@ -274,8 +286,8 @@ def shard_release(s, path, plan):
 VALIDATORS = {"preference": preference, "rl": None, "swe": swe, "shard": shard_release}
 
 
-def validate(s, path, plan):
-    """(status, why, evidence) of one non-SFT set."""
+def validate(s, path, plan, sft_inputs=None):
+    """(status, why, evidence) of one non-SFT set. `sft_inputs` is, for a shard set, the sha256 of every published part of the SFT sets it is cut from."""
     f = Path(path)
     if not f.is_file() or f.stat().st_size == 0:
         return "MISSING", f"{s['output']} is not there", None
@@ -284,4 +296,6 @@ def validate(s, path, plan):
         return "STALE", old, None
     if s["stage"] == "rl":
         return (rl_graded if s.get("artifact") == "graded" else rl_tasks)(s, f, plan)
+    if s["stage"] == "shard":
+        return shard_release(s, f, plan, sft_inputs)
     return VALIDATORS[s["stage"]](s, f, plan)

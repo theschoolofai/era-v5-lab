@@ -16,7 +16,8 @@ Plan file (JSON):
 Every non-SFT set needs `output` (used by no other set) and `expected`; a preference set also `revision` (40 hex) and `dictionary_sha256`; a graded rl set (`"artifact": "graded"`) also `model_id` and `k`.
    "excluded": {"sft-x": "licence row refused"}}
 A `shard` set is a cut of trainer shards: `output` is the cutter's `release.manifest` (sft/post_shard_cut.py), `expected` the fewest documents, `dictionary_sha256`, `tokenizer_sha256`, `vocab_size` (and
-optionally `encoder_sha256`) the pins its shards must carry: the release's own pins are checked against these, never trusted for the check. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
+optionally `encoder_sha256`) the pins its shards must carry: the release's own pins are checked against these, never trusted for the check. `from_sets` names the SFT sets
+the cut is made from: the release's `inputs` must be exactly the published parts of those sets (by sha256), and each of those sets must itself be COMPLETE. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
 binding, ids inside the vocabulary) under those pins and the counts reconcile (post_validate.shard_release).
 A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
 """
@@ -68,6 +69,7 @@ def check(plan, revisions_path, convert=None):
         problems.append("the plan has no revisions_sha256: the pin file it converts from is not frozen, a hand edit could change which pins are converted")
     elif want_rev != got_rev:
         problems.append(f"the revisions file is not the one the plan froze (plan {str(want_rev)[:12]}, file {got_rev[:12]}): a different valid pin would change what is converted")
+    sft_ids = {s.get("id") for s in plan["sets"] if s.get("stage") == "sft"}
     for s in plan["sets"]:
         sid, stage = s.get("id"), s.get("stage")
         if not isinstance(sid, str) or not sid:
@@ -113,6 +115,12 @@ def check(plan, revisions_path, convert=None):
                 problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
             if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("tokenizer_sha256") or ""):
                 problems.append(f"{sid}: a shard set needs the 64-hex tokenizer_sha256 its shards must carry (the sha256 of the dictionary's tokenizer_p1536.json)")
+            if stage == "shard":
+                src = s.get("from_sets")
+                if not isinstance(src, list) or not src or not all(isinstance(x, str) for x in src) or len(set(src)) != len(src):
+                    problems.append(f"{sid}: a shard set names the SFT sets it is cut from (`from_sets`, a non-empty list of distinct ids)")
+                else:
+                    problems.extend(f"{sid}: from_sets names {x!r}, which is not an sft set of this plan" for x in src if x not in sft_ids)
             if stage == "shard" and (not isinstance(s.get("vocab_size"), int) or isinstance(s.get("vocab_size"), bool) or s["vocab_size"] <= 0):
                 problems.append(f"{sid}: a shard set needs the vocab_size its shards must carry (a positive integer)")
             if stage == "rl" and s.get("artifact") == "graded" and (not s.get("model_id") or s["model_id"] == "unknown" or not isinstance(s.get("k"), int)):
@@ -182,11 +190,34 @@ def d3_result(folder, shard_root):
     return "COMPLETE", f"{m['selection']['rows']} documents, {len(m['shards'])} shards"
 
 
+def shard_inputs(s, out_dir):
+    """(sha256 set, None) of every published part of the SFT sets a shard set is cut from, or (None, (status, why)) when one of those sets is not COMPLETE.
+    The sets are read from out_dir by id, so `reconcile --only <shard set>` still binds the cut to them."""
+    shas, ev = set(), {}
+    for sid in s.get("from_sets") or []:
+        status, why = sft_result(out_dir, sid, ev)
+        if status != "COMPLETE":
+            return None, ("INCOMPLETE", f"the SFT set {sid} that this cut is made from is {status}: {why}")
+        shas.update(h for _, h in ev[sid]["parts"])
+    return shas, None
+
+
 def reconcile(plan, out_dir, other_dir=None, evidence=None):
     res = {}
     for s in plan["sets"]:
         if s["stage"] == "sft":
             res[s["id"]] = sft_result(out_dir, s["id"], evidence)
+        elif s["stage"] == "shard":
+            import post_validate
+            target = Path(other_dir or out_dir) / s["output"]
+            shas, early = shard_inputs(s, out_dir)
+            if early and target.is_file() and target.stat().st_size > 0:   # a release that is not there yet is MISSING, whatever the SFT sets are
+                res[s["id"]] = early
+                continue
+            status, why, ev = post_validate.validate(s, target, plan, sft_inputs=shas)
+            res[s["id"]] = (status, why)
+            if evidence is not None and ev:
+                evidence[s["id"]] = ev
         elif s["stage"] == "d3":   # D3 selection: complete only when its published manifest verifies against the fetched shards (d3_select.py verify)
             res[s["id"]] = d3_result(Path(other_dir or out_dir) / s["output"], s.get("shard_root"))
         else:
