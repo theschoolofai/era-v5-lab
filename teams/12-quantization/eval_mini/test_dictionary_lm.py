@@ -299,6 +299,9 @@ def test_open_dictionary_with_kes_encoder_client(mods, tmp_path, monkeypatch):
         ids = lm._tok(" w1 w2", bos=False)
         assert stand_in.eos_id not in ids                       # started without EOS
         assert encoder.decode(ids) == b" w1 w2"
+        # the runners get first_ids from the encoder that open_dictionary built: it must reach the scorer
+        last = stand_in.rows[-3:]                               # the stand-in's 3 repeated rows
+        assert identity["repeated_ids"] == 3 and lm.first_ids[-3:].tolist() == [stand_in.rows.index(r) for r in last]
     finally:
         encoder.close()
     with pytest.raises(Exception, match="expected"):

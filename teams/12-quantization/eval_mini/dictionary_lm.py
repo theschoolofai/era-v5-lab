@@ -105,8 +105,9 @@ class DictionaryIds:
             raise DictionaryMismatch(f"refusing: {model_path} has EOS {self.llm.token_eos()}, the dictionary "
                                      f"{self.eos_id}: not a GGUF of this dictionary")
         self.padding_ids = n_vocab - self.vocab_size   # head rows above the dictionary (indic3: 97); never encoded
-        # A repeated id counts as its first id (#2055): ids are mapped before scoring, and repeated ids and padding rows
-        # get no probability (the trained head gives them -inf after #2285; a GGUF may still hold a finite logit there).
+        # A repeated id counts as its first id (#2055): ids are mapped before scoring, and repeated ids get no probability
+        # (the trained head gives them -inf after #2285; a GGUF may still hold a finite logit there). The GGUF's padding
+        # rows above the dictionary (the trained head has none) are left out too: nothing ever writes them.
         first = getattr(encoder, "first_ids", None) if first_ids is None else first_ids
         if first is not None and len(first) != self.vocab_size:
             raise DictionaryMismatch(f"first_ids has {len(first):,} entries, the dictionary {self.vocab_size:,}")
@@ -150,9 +151,10 @@ class DictionaryIds:
         return [continuation] if not context else [context, context + continuation, continuation]
 
     def _logit_rows(self, start: int, stop: int) -> np.ndarray:
-        """LlamaCppLM's rows with the repeated ids and the padding rows left out of the log-softmax, as the trained head
-        has them (#2285): a finite logit there in a quantized file would take probability from the first id. A hook,
-        not a _score override, so a subclass's own _score (run_wide_gguf.py's CountingLM) still runs."""
+        """LlamaCppLM's rows with the repeated ids left out of the log-softmax, as the trained head has them (#2285): a
+        finite logit there in a quantized file would take probability from the first id. The GGUF's padding rows are left
+        out too (the trained head has none). A hook, not a _score override, so a subclass's own _score
+        (run_wide_gguf.py's CountingLM) still runs."""
         rows = super()._logit_rows(start, stop)
         if len(self._masked):
             rows[:, self._masked] = -np.inf
