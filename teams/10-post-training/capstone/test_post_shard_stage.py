@@ -1136,7 +1136,7 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None):
     import test_post_training_run as tr
     sub = tmp_path / "run"
     (sub / "out").mkdir(parents=True)
-    rel, out = cutdir(sub / "out", recs, publish=False)
+    rel, out = prod_cut(sub / "out", recs, publish=False)                                  # a production run: the plan's own SFT set, split train, the set stated
     records = sub / "out" / "cut.jsonl"
     (sub / "my_sft.py").write_text(FAKE_SFT_PARTS)
     for rel_name, data in (seed or {}).items():               # files already in the fake bucket before the run (an earlier run under the same prefix)
