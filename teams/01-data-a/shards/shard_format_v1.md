@@ -206,7 +206,7 @@ document), so each has one opt-in flag and they share one module, `audit/post_tr
 | Checker | With `--role` it needs | Without it |
 |---|---|---|
 | `audit/check_shard.py` | `--specials-from <tokenizer.json>` (the p1536 or C3 file the allow-list is derived from) | a manifest that has a `role` gets one FAIL row that says to use `--role` (it used to stop with a `KeyError`) |
-| `audit/check_dictionary_shard.py` | `--dictionary <folder>` (its `tokenizer_p1536.json`) or `--specials-from` | the same one row |
+| `audit/check_dictionary_shard.py` | `--dictionary <folder>` (its `tokenizer_p1536.json`) or `--specials-from`. The manifest's `tokenizer_sha256` and the tokenizer file given must both be the dictionary's own pinned `tokenizer_p1536.json` (two rows), for the frozen indic3 entry and for a dictionary folder alike | the same one row |
 | `verify_shards.py` | `--tokenizer` (a dictionary shard goes to `check_dictionary_shard.py`); no `--manifest`, summary or pack table | the manifest is named as a post-training one, not as "lacking fields" |
 
 With the flag on, a manifest with no `role` is refused, and every pretraining check is as it was with the flag off: the default
