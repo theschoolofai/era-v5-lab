@@ -10,7 +10,8 @@ sources that require a licence (REQUIRED_ATTRS: the three Nemotron Specialized s
   goes through shard_writer.source_lineage and the release check's lineage step (verify_shards.lineage_problems, required). The
   part predates the converter's row field, so each row's index is given as its row.
 
-Each pack runs five times: as the source is, and with every row's licence set to null, to "", to "   " and to a zero-width space.
+Each pack runs nine times: as the source is, and with every row's licence set to null, to "", to "   ", or to one character that is
+not text: a zero-width space, NUL, the Arabic letter mark, a combining grapheme joiner, a Hangul filler.
 Prints, per run, the exit code (Nemotron) or what the check reports (commitpackft).
 
     python3 -I -B teams/01-data-a/jobs/logs/2026-12-20-licence-values/e2e_licence_values.py CADJ_COMMITS_PART.parquet
@@ -40,7 +41,9 @@ NEMOTRON = {"stem-nemotron-spec-v1": "Nemotron-Pretraining-Wiki-Rewrite",
             "code-nemotron-spec-v1-1": "Nemotron-Pretraining-Code-Concepts",
             "en-nemotron-spec-v1-2": "Nemotron-Pretraining-Moral-Scenarios"}
 CASES = {"as the source is": "keep", "licence null": None, 'licence ""': "", 'licence "   "': "   ",
-         "licence U+200B (zero-width space)": "\u200b"}
+         "licence U+200B (zero-width space)": "\u200b", "licence U+0000 (NUL)": "\u0000",
+         "licence U+061C (Arabic letter mark)": "\u061c", "licence U+034F (combining grapheme joiner)": "\u034f",
+         "licence U+3164 (Hangul filler)": "\u3164"}
 CONV = json.loads((ROOT / "teams/02-data-b/pipeline/pack_converters_v1.json").read_text(encoding="utf-8"))["packs"]
 PACK_TABLE = json.loads((ROOT / "teams/01-data-a/shards/pack_table.json").read_text(encoding="utf-8"))
 PT = PACK_TABLE.get("packs", PACK_TABLE)

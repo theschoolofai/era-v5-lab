@@ -2,16 +2,16 @@ Tests on main 4b0e5aa5 (one laptop, CPU), without and with this branch's three f
 
 $ python3 -m pytest -q --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py --ignore=teams/01-data-a/shards/tests/test_leak_check.py teams/01-data-a/shards/tests
 main:                   739 passed, 4 skipped, 242 warnings in 1197.54s
-main with this branch:  756 passed, 4 skipped, 242 warnings in 1208.22s
+main with this branch:  756 passed, 4 skipped, 242 warnings in 1138.98s
 
 $ python3 -m pytest -q --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py --ignore=teams/01-data-a/shards/tests/test_leak_check.py teams/01-data-a/pipeline/tests
 main:                   1061 passed, 9 skipped, 10 warnings in 481.96s
-main with this branch:  1061 passed, 9 skipped, 10 warnings in 421.76s
+main with this branch:  1061 passed, 9 skipped, 10 warnings in 366.34s
 
 $ python3 -m pytest -q -k required_licence_is_a_non_empty_text teams/01-data-a/shards/tests/test_streaming_provenance.py
-branch before this commit: 4 failed;  with it: 4 passed
+no value check (f3a58e62): 4 failed;  first regex (90a0c951): 4 failed (U+0000, U+061C, U+034F, U+3164);  this commit: 4 passed
 
-Each of the 21 other test files that import the shard code, run on its own (python3 -m pytest -q FILE): file | main | main with this branch
+Each of the 21 other test files that import the shard code, run on its own with the first value check (90a0c951); not run again for this commit (python3 -m pytest -q FILE): file | main | main with this branch
 teams/01-data-a/jobs/2026-11-19-first-training/tests/test_validation_job.py | 1 passed | 1 passed
 teams/01-data-a/spec_v1_1/tests/test_f1_org_email.py | 88 passed | 88 passed
 teams/01-data-a/spec_v1_3/tests/test_f1_org_email.py | 131 passed | 131 passed

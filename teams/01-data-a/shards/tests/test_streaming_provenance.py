@@ -1340,8 +1340,8 @@ def test_v3_pa001_a_licence_column_of_a_release_source_is_required():
 ])
 def test_v3_pa001_a_required_licence_is_a_non_empty_text(family, others):
     """A licence the release profile requires must hold a licence: null, an empty text, a text of only white space (Unicode spaces
-    too) or of only invisible format marks (zero-width space, word joiner, BOM, soft hyphen), or a value that is not a text is refused
-    like a missing key (Data A lead on #2169: such values survived conversion and passed release verification)."""
+    too), of only control or format characters or combining marks (NUL, zero-width space, BOM, a combining grapheme joiner), or of
+    letters that render blank (Hangul fillers, the braille blank), or a value that is not a text is refused like a missing key (Data A lead on #2169: such values survived conversion and passed release verification)."""
     import verify_shards as vs
     import pyarrow as pa_
     base = {"doc_id": ["a"], "input_part": ["p"], "input_row": [0], "n_tokens": [3], "n_chars": [2], "lang_label": ["en"], "source_file": ["f"],
@@ -1350,9 +1350,11 @@ def test_v3_pa001_a_required_licence_is_a_non_empty_text(family, others):
     def check(licence, required=True):
         attrs = json.dumps(dict(others, license=licence))
         return vs.lineage_problems(pa_.table({k: pa_.array(v) for k, v in dict(base, source_attrs=[attrs]).items()}), required)
-    for good in ("cc-by-4.0", "mit", "cc-by-sa-4.0,gfdl", "cc-by-4.0, additional information: MIT", "mit\u200b"):   # real values; a visible licence with a mark
+    for good in ("cc-by-4.0", "mit", "cc-by-sa-4.0,gfdl", "cc-by-4.0, additional information: MIT", "mit\u200b", "mit\u034f"):   # real values; with a mark
         assert check(good) == [], good
-    for bad in (None, "", " ", "\t\n ", "\u00a0", "\u3000", "\u200b", "\ufeff", "\u2060", "\u00ad", "\u200b \u2060\ufeff", 0, ["mit"], {}):
+    for bad in (None, "", " ", "\t\n ", "\u00a0", "\u3000", "\u200b", "\ufeff", "\u2060", "\u00ad", "\u200b \u2060\ufeff",
+                "\u0000", "\u061c", "\u034f", "\u0000\u061c\u034f",                  # a control, a format mark, a combining mark (Data A lead, #2169)
+                "\u3164", "\u115f\u1160", "\uffa0", "\u2800", 0, ["mit"], {}):   # letters and a symbol that render blank
         problems = check(bad)
         assert problems and "license" in problems[0] and "not a non-empty text" in problems[0], (bad, problems)
         assert check(bad, required=False) == []                            # not the release profile: unchanged
