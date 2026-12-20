@@ -1,0 +1,120 @@
+"""Tests for verify_shards.py --role: a folder of post-training shards (SFT, RL prompt pools, DPO) is verified with the checks the
+three Team 1 checkers share (audit/post_training_role.py, #2088), and without the flag a post-training manifest is named as one.
+
+The shards are made by the helper of audit's tests (the layout of the spec, not Team 10's writer), so these tests run on a checkout
+that has no writer. G3's frozen p1536 tokenizer is the tokenizer (skipped if it is not in the checkout).
+
+  python -m pytest teams/01-data-a/shards/tests/test_verify_shards_role.py
+"""
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+TEAM = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+from synthetic_run import sha  # noqa: E402  (also puts shards/ and pipeline/ on the path)
+import verify_shards as vs  # noqa: E402
+
+
+def _load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+audit = _load("_post_role_audit_tests", TEAM / "tests" / "audit" / "test_post_training_role.py")  # write_post_shard and its constants
+P1536, SID, EOS, VOCAB = audit.P1536, audit.SID, audit.EOS, audit.VOCAB
+pytestmark = pytest.mark.skipif(not P1536.is_file() or sha(P1536) != audit.cs.P1536_SHA256,
+                                reason="G3's frozen p1536 tokenizer.json is not in this checkout")
+SPEC = vs.make_spec(VOCAB, EOS, audit.cs.P1536_SHA256)
+
+
+def verify(folder):
+    return vs.verify_role(folder, P1536, spec=SPEC)
+
+
+def test_a_folder_of_good_shards_has_no_problems(tmp_path):
+    audit.write_post_shard(tmp_path, audit.SFT, "sft", "sft-train-000000")
+    audit.write_post_shard(tmp_path, audit.PROMPTS, "rl_prompt", "rlp-train-000000")
+    audit.write_post_shard(tmp_path, audit.DPO, "dpo_chosen", "dpo-train-000000")
+    assert verify(tmp_path) == []
+
+
+def test_a_bad_shard_is_named_by_its_id_and_the_good_one_is_not(tmp_path):
+    audit.write_post_shard(tmp_path, audit.SFT, "sft", "sft-train-000000")
+    audit.write_post_shard(tmp_path, audit.SFT, "sft", "sft-train-000001", allowed=audit.ALLOWED[1:])
+    got = verify(tmp_path)
+    assert len(got) == 1 and got[0].startswith("sft-train-000001: allowed_special_ids")
+
+
+@pytest.mark.parametrize("knob,text", [({"mask_bound": "ab" * 32}, "mask is bound to this .bin"),
+                                       ({"pin": "0" * 64}, ".bin header slots 3-10"),
+                                       ({"split": "test"}, "split is train or validation"),
+                                       ({"n_trained": [1, 1]}, "n_trained")])
+def test_each_kind_of_fault_is_a_named_problem(tmp_path, knob, text):
+    audit.write_post_shard(tmp_path, **knob)
+    got = verify(tmp_path)
+    assert got and all(p.startswith(f"{SID}: ") for p in got) and any(text in p for p in got)
+
+
+def test_a_pretraining_manifest_is_named_when_the_flag_is_on(tmp_path):
+    audit.fx.write_shard(tmp_path)
+    assert verify(tmp_path) == [f"{audit.fx.SID}: a pretraining manifest (it has no role): verify it without --role"]
+
+
+def test_flag_off_a_post_training_manifest_is_named_as_one(tmp_path):
+    audit.write_post_shard(tmp_path)
+    problems = []
+    vs.check_shard(tmp_path, SID, vs.json.loads((tmp_path / f"{SID}.json").read_text()), {}, lambda sid, msg: problems.append((sid, msg)), {})
+    assert len(problems) == 1 and problems[0][0] == SID and "post-training shard: verify it with --role" in problems[0][1]
+
+
+@pytest.mark.parametrize("suffix", [".mask", ".bin", ".idx.npy", ".docs.parquet"])
+def test_a_shard_file_with_no_manifest_is_named(tmp_path, suffix):
+    audit.write_post_shard(tmp_path, sid="sft-train-000000")
+    (tmp_path / f"sft-train-000001{suffix}").write_bytes(b"x")
+    assert verify(tmp_path) == [f"sft-train-000001{suffix}: no shard manifest sft-train-000001.json for it"]
+
+
+def test_an_empty_folder_and_a_wrong_tokenizer_sha_are_named(tmp_path):
+    assert verify(tmp_path) == [f"no shard manifest in {tmp_path}"]
+    audit.write_post_shard(tmp_path / "s")
+    got = vs.verify_role(tmp_path / "s", P1536, spec=vs.make_spec(VOCAB, EOS, "0" * 64))
+    assert got[0].startswith("the tokenizer given has sha256") and any(".bin header slots 3-10" in p for p in got)
+
+
+def test_a_manifest_that_is_not_json_or_not_a_shard_manifest_is_named(tmp_path):
+    audit.write_post_shard(tmp_path)
+    (tmp_path / "broken.json").write_text("{")
+    (tmp_path / "other.json").write_text('{"a": 1}')
+    assert verify(tmp_path) == ["broken.json is not valid JSON", "other.json is not a shard manifest"]
+
+
+def command_line(folder, *extra):
+    return ["--out", str(folder), "--tokenizer", str(P1536), "--vocab-size", str(VOCAB), "--eos-id", str(EOS),
+            "--tokenizer-sha256", audit.cs.P1536_SHA256, "--role", *extra]
+
+
+def test_the_command_line(tmp_path, capsys):
+    audit.write_post_shard(tmp_path / "ok")
+    assert vs.main(command_line(tmp_path / "ok")) == 0
+    assert "0 problem(s)" in capsys.readouterr().out
+    audit.write_post_shard(tmp_path / "bad", allowed=audit.ALLOWED[1:])
+    assert vs.main(command_line(tmp_path / "bad")) == 1
+    captured = capsys.readouterr()
+    assert "1 problem(s)" in captured.out and "allowed_special_ids" in captured.err
+    with pytest.raises(SystemExit) as stop:
+        vs.main(command_line(tmp_path / "ok", "--dictionary", str(tmp_path)))
+    assert "give exactly one of --tokenizer and --dictionary" in str(stop.value)
+
+
+def test_a_dictionary_shard_is_sent_to_the_dictionary_checker(tmp_path):
+    args = ["--out", str(tmp_path), "--dictionary", str(tmp_path), "--vocab-size", str(VOCAB), "--eos-id", str(EOS),
+            "--tokenizer-sha256", audit.cs.P1536_SHA256, "--role"]
+    with pytest.raises(SystemExit) as stop:
+        vs.main(args)
+    assert "check_dictionary_shard.py --role" in str(stop.value)
