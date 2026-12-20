@@ -1044,3 +1044,133 @@ def test_one_folder_holding_both_splits_is_refused_in_both_modes(tmp_path, recs)
         assert status == "INVALID", (mode, why)
         if mode == "rehearsal":
             assert "more than one split" in why or "validation" in why
+
+
+# ---- `reconcile --only <id> --alone`: re-open one published cut where the other sets are absent (the run script's check of the remote copy)
+
+def _alone_args(tmp_path, path, *more):
+    alone = tmp_path / "alone"
+    if not alone.exists():
+        shutil.copytree(tmp_path / "cut", alone / "cut")
+    return ["reconcile", "--plan", str(path), "--out-dir", str(alone / "parts"), "--rl-dir", str(alone), "--only", SID, "--alone", *more], alone
+
+
+def test_alone_completes_a_cut_re_opened_without_its_sft_sets(tmp_path, recs, capsys):
+    cutdir(tmp_path, recs)
+    _, path, _ = plan_of(tmp_path, entry())
+    args, _ = _alone_args(tmp_path, path)
+    assert pp.main(args) == 0 and "COMPLETE 1 of 1" in capsys.readouterr().out
+
+
+def test_alone_is_refused_without_only_and_with_a_receipt(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    _, path, _ = plan_of(tmp_path, entry())
+    with pytest.raises(SystemExit, match="--alone re-opens one set"):
+        pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--alone"])
+    with pytest.raises(SystemExit, match="writes no receipt"):
+        pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--only", SID, "--alone", "--receipt", str(tmp_path / "R.json")])
+    assert not (tmp_path / "R.json").exists()
+
+
+@pytest.mark.parametrize("damage, why", [
+    ("shard_file", "CORRUPT"),
+    ("shard_gone", "CORRUPT"),
+    ("plan_pin", "INVALID"),
+    ("inputs_malformed", "INVALID"),
+])
+def test_alone_skips_only_the_tie_to_the_sft_sets_every_other_check_still_runs(tmp_path, recs, capsys, damage, why):
+    rel, _ = cutdir(tmp_path, recs)
+    ent = entry(tokenizer_sha256="cd" * 32) if damage == "plan_pin" else entry()
+    _, path, _ = plan_of(tmp_path, ent)
+    args, alone = _alone_args(tmp_path, path)
+    first = rel["shards"][0]["shard_id"]
+    if damage == "shard_file":
+        with open(alone / "cut" / f"{first}.bin", "r+b") as fh:
+            fh.seek(2000)
+            fh.write(b"\xff\xff\xff\xff")
+    elif damage == "shard_gone":
+        (alone / "cut" / f"{first}.mask").unlink()
+    elif damage == "inputs_malformed":
+        r = json.loads((alone / "cut" / "release.manifest").read_text())
+        r["inputs"] = []
+        (alone / "cut" / "release.manifest").write_text(json.dumps(r, indent=1, sort_keys=True) + "\n")
+    assert pp.main(args) == 1
+    assert f"NOT_COMPLETE {SID}: {why}" in capsys.readouterr().out
+
+
+def test_alone_still_refuses_an_extra_shard(tmp_path, recs, capsys):
+    cutdir(tmp_path, recs)
+    d, rows = recs
+    other = tmp_path / "other"
+    other.mkdir()
+    out2 = other / "cut2"
+    base._cut([base._write(other / "cut2.jsonl", rows)], out2, max_tokens=300, name="extra")
+    _, path, _ = plan_of(tmp_path, entry())
+    args, alone = _alone_args(tmp_path, path)
+    for f in out2.iterdir():
+        if f.name != "release.manifest":
+            shutil.copy2(f, alone / "cut" / f.name)
+    assert pp.main(args) == 1
+    assert f"NOT_COMPLETE {SID}: INVALID" in capsys.readouterr().out
+
+
+# ---- through the real run script (Team 2's post_training_run.sh) with a fake bucket: a cut is published, re-opened from the remote alone, and bound in the receipt
+
+RUN_DIR = HERE.parents[1] / "02-data-b" / "pipeline" / "run"
+FAKE_SFT_PARTS = r'''import json, os, shutil, sys
+sys.path.insert(0, os.environ["SFT_DIR"])
+import sft_run_state as st
+from pathlib import Path
+a = sys.argv[1:]
+sid = a[a.index("--set") + 1]; out = Path(a[a.index("--out-dir") + 1])
+folder = out / sid / "ff"; folder.mkdir(parents=True, exist_ok=True)
+gz = folder / f"{sid}.part0000.jsonl.gz"; shutil.copyfile(os.environ["RECORDS_FILE"], gz)
+rec = {"name": gz.name, "plain_bytes": 1, "plain_sha256": "0" * 64, "gz_bytes": gz.stat().st_size, "gz_sha256": st.sha256_file(gz)}
+st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.json", {"status": "COMPLETE", "complete": True})
+'''
+
+
+def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None):
+    """The SFT set is 'converted' by a fake command that publishes the cut's input file as its one part; the cut was made by hand beforehand, as it is today."""
+    sys.path.insert(0, str(RUN_DIR))
+    import test_post_training_run as tr
+    sub = tmp_path / "run"
+    (sub / "out").mkdir(parents=True)
+    rel, out = cutdir(sub / "out", recs, publish=False)
+    records = sub / "out" / "cut.jsonl"
+    (sub / "my_sft.py").write_text(FAKE_SFT_PARTS)
+    plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry()]}
+    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), **(env or {})}
+    return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
+
+
+def test_the_script_publishes_a_cut_reopens_it_from_the_remote_alone_and_binds_it_in_the_receipt(tmp_path, recs):
+    sub, rel, r = _script_run(tmp_path, recs)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout + r.stderr
+    remote = {p.relative_to(sub / "bucket") for p in (sub / "bucket").rglob("*") if p.is_file()}
+    names = {p.name for p in remote if "shard" in str(p)}
+    assert "release.manifest" in names and all(f"{s['shard_id']}.{e}" in names for s in rel["shards"] for e in SHARD_EXT)
+    up = [ln.split()[3] for ln in (sub / "aws.log").read_text().splitlines() if ln.startswith("s3 cp") and ln.split()[3].startswith("s3://")]
+    release_at = max(i for i, u in enumerate(up) if u.endswith("release.manifest"))
+    assert all(i < release_at for i, u in enumerate(up) if "/shard/" in u and not u.endswith("release.manifest"))      # every shard file before the release
+    receipt = json.loads((sub / "out/POST_RECEIPT.json").read_text())
+    assert receipt["complete"] is True and receipt["sets"][SID]["publication"]["verified"] and receipt["sets"][SID]["evidence"]["documents"] == 8
+    assert receipt["sets"][tp.SET]["status"] == "COMPLETE"
+    assert "COMPLETE" in (sub / "out" / f"{SID}.remote.log").read_text()                  # the remote re-open ran and passed
+
+
+def test_a_cut_made_from_other_records_than_the_published_parts_never_reaches_the_remote_or_a_receipt(tmp_path, recs):
+    other = tmp_path / "elsewhere.jsonl"
+    other.write_text("".join(json.dumps(dict(r, id=r["id"] + "-v2")) + "\n" for r in recs[1]))
+    sub, _, r = _script_run(tmp_path, recs, cut_from=other)             # the 'converted' part is not what the cut was made from
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+    assert "not a published part" in (sub / "out" / f"{SID}.validate.log").read_text()
+    assert not any("/shard/" in ln for ln in (sub / "aws.log").read_text().splitlines()) if (sub / "aws.log").exists() else True    # nothing of the cut was uploaded
+
+
+def test_a_cut_shard_file_corrupted_on_the_way_to_the_remote_is_not_a_production_set(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_CORRUPT": ".mask"})            # the fake bucket flips a byte of every .mask it stores, the size stays the same
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout
+    assert "readback differs" in r.stdout and ".mask" in r.stdout                  # caught by the byte comparison with the local file, not by luck
+    assert not (sub / "out/POST_RECEIPT.json").exists()
