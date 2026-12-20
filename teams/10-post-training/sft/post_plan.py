@@ -1,6 +1,6 @@
 """post_plan.py - ONE frozen plan for the post-training data, checked before work starts and reconciled when it ends (review POST-001, POST-002, POST-005, G1/G5).
 
-The plan names every selected set with its stage (sft, preference, rl, swe), the limits the whole run uses, and the sets that are excluded on purpose. A registered adapter that is not
+The plan names every selected set with its stage (sft, preference, rl, swe, d3, shard), the limits the whole run uses, and the sets that are excluded on purpose. A registered adapter that is not
 in the plan is not part of the run; a set in the plan that is unknown, unpinned, refused by the licence gate, repeated or unsupported stops the run BEFORE any conversion.
 
   post_plan.py check     --plan P --revisions R              exit 0 only when every selected set is runnable; prints the sets, one per line, newline-terminated (the last line too)
@@ -15,6 +15,9 @@ Plan file (JSON):
    "frozen_at": 1766000000}
 Every non-SFT set needs `output` (used by no other set) and `expected`; a preference set also `revision` (40 hex) and `dictionary_sha256`; a graded rl set (`"artifact": "graded"`) also `model_id` and `k`.
    "excluded": {"sft-x": "licence row refused"}}
+A `shard` set is a cut of trainer shards: `output` is the cutter's `release.manifest` (sft/post_shard_cut.py), `expected` the fewest documents, `dictionary_sha256` (and
+optionally `encoder_sha256`) the pins its shards must carry. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
+binding, ids inside the vocabulary) under those pins and the counts reconcile (post_validate.shard_release).
 A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
 """
 import argparse
@@ -26,7 +29,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-STAGES = ("sft", "preference", "rl", "swe", "d3")
+STAGES = ("sft", "preference", "rl", "swe", "d3", "shard")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 LIMITS = ("budget_gb", "global_budget_gb", "max_hub_gb", "threads", "roll_mb")
 
@@ -104,6 +107,10 @@ def check(plan, revisions_path, convert=None):
                     pass
                 if not HEX40.fullmatch(s.get("revision") or "") or not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
                     problems.append(f"{sid}: a preference set needs a 40-hex revision and the 64-hex dictionary_sha256")
+            if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
+                problems.append(f"{sid}: a shard set needs the 64-hex dictionary_sha256 its shards must carry")
+            if stage == "shard" and s.get("encoder_sha256") is not None and not re.fullmatch(r"[0-9a-f]{64}", s["encoder_sha256"]):
+                problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
             if stage == "rl" and s.get("artifact") == "graded" and (not s.get("model_id") or s["model_id"] == "unknown" or not isinstance(s.get("k"), int)):
                 problems.append(f"{sid}: a graded rl set needs an immutable model_id (not 'unknown') and k")
             if stage == "rl" and s.get("artifact") not in ("tasks", "graded"):
