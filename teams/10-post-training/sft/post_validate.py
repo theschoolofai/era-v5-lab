@@ -210,7 +210,9 @@ def shard_release(s, path, plan):
         return "INVALID", "not a readable release manifest", None
     if not isinstance(rel, dict) or rel.get("release_version") != 1:
         return "INVALID", f"release_version is {rel.get('release_version') if isinstance(rel, dict) else None!r}, not 1", None
-    pins = rel.get("pins") or {}
+    pins = rel.get("pins") if rel.get("pins") is not None else {}
+    if not isinstance(pins, dict):
+        return "INVALID", f"the release's pins are a {type(pins).__name__}, not an object", None
     if pins.get("dictionary_sha256") != s.get("dictionary_sha256"):
         return "INVALID", "the release's dictionary_sha256 is not the plan's", None
     if s.get("encoder_sha256") is not None and pins.get("encoder_sha256") != s["encoder_sha256"]:
@@ -227,6 +229,14 @@ def shard_release(s, path, plan):
         if not isinstance(sid, str) or sid in seen:
             return "INVALID", f"a shard entry without a unique shard_id ({sid!r})", None
         seen.add(sid)
+    try:
+        on_disk = set(ps.list_shards(folder))        # the trainer reads every manifest of the folder (sft_g5 -> list_shards), not only the listed ones
+    except (ps.ShardError, OSError) as e:
+        return "CORRUPT", f"the shard folder cannot be listed: {e}", None
+    if on_disk - seen:
+        return "INVALID", f"the folder holds shard(s) the release does not list, which the trainer would read: {sorted(on_disk - seen)}", None
+    for entry in shards:
+        sid = entry["shard_id"]
         mpath = folder / f"{sid}.json"
         if not mpath.is_file() or sha256_file(mpath) != entry.get("manifest_sha256"):
             return "CORRUPT", f"{sid}: the manifest is missing or does not match the release's manifest_sha256", None
