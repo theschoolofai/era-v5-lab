@@ -143,6 +143,19 @@ def test_a_changed_input_config_or_codec_gets_its_own_namespace(env, monkeypatch
     assert json.loads((env / "out/set/CURRENT").read_text())["folder"] == ns(env)[-1].name or True
 
 
+def test_a_change_to_a_file_convert_loads_gets_its_own_namespace_not_the_old_one(env, monkeypatch):
+    """hindi_text_prep.py changes the text itself; before the identity covered it, a restart after such a change resumed into the namespace written by the old code."""
+    assert rec.cmd_full(args(env)) == 0
+    [old] = ns(env)
+    real = rec.sha256_file
+    monkeypatch.setattr(rec, "sha256_file", lambda p: "9" * 64 if str(p).endswith("hindi_text_prep.py") else real(p))
+    assert rec.cmd_full(args(env)) == 0
+    assert len(ns(env)) == 2 and old in ns(env)                                  # a second folder, the first one untouched
+    assert json.loads((env / "out/set/CURRENT").read_text())["folder"] != old.name
+    monkeypatch.setattr(rec, "sha256_file", real)
+    assert rec.cmd_full(args(env)) == 0 and len(ns(env)) == 2                    # the old code again: back in the first namespace, nothing new
+
+
 def test_a_concurrent_writer_of_the_same_namespace_is_refused(env):
     fp = st.fingerprint(rec.run_identity(args(env), FakeRoute()))
     folder = env / "out/set" / fp[:16]
