@@ -1,0 +1,106 @@
+"""post_plan_build.py - build the PRODUCTION post-training plan from what the repository registers (review 92ed8006 B1), and refuse to write one that post_plan.check does not accept.
+
+  post_plan_build.py --revisions pins.json --dictionary-sha256 HEX64 --run-id RUN --out post_plan.json [--frozen-at EPOCH] [--model-id ID --k 8] [--swe-ids FILE]
+
+SFT: every adapter in convert.ADAPTERS whose licence row is allowed and whose source has a 40-hex pin. Preference: every converter in convert_pref.SET_ADAPTERS with a pin in the same file (revision =
+the pin). RL tasks: the code-contests train pool at the count its close manifest records (not the held-out rows, not MATH, which is reserved until admitted, not the proposed Codeforces top-up).
+RL graded: only when --model-id and --k name an immutable checkpoint; the planned task-id digest comes from the tasks file when it exists. SWE: only with --swe-ids (a file of the planned environment
+ids; its digest is recorded). Every set that is registered but NOT selected is listed in `excluded` with its reason, so a missing set is a decision on the page, never an accident.
+"""
+import argparse
+import hashlib
+import json
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "adapters"))
+import post_plan  # noqa: E402
+
+RL = HERE.parent / "rl-data" / "manifests"
+
+
+def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k=None, swe_ids=None, limits=None, convert=None, convert_pref=None, thresholds=None, roots=None):
+    import convert as _c
+    import convert_pref as _cp
+    convert, convert_pref = convert or _c, convert_pref or _cp
+    pins = json.loads(Path(revisions).read_text(encoding="utf-8")).get("datasets", {})
+    sets, excluded = [], {}
+    for sid in sorted(convert.ADAPTERS):
+        try:
+            row = convert.licence_row(sid)
+            convert.check_allowed(row)
+        except (SystemExit, KeyError, ValueError) as e:
+            excluded[sid] = f"licence gate: {str(e)[:80]}"
+            continue
+        if not post_plan.HEX40.fullmatch((pins.get(row["source"]) or {}).get("sha", "") or ""):
+            excluded[sid] = f"no 40-hex pin for {row['source']}"
+            continue
+        sets.append({"id": sid, "stage": "sft"})
+    for sid, (_adapter, hub, _lang, _cols) in sorted(convert_pref.SET_ADAPTERS.items()):
+        sha = (pins.get(hub) or {}).get("sha", "")
+        if not post_plan.HEX40.fullmatch(sha or ""):
+            excluded[sid] = f"no 40-hex pin for {hub}"
+            continue
+        row = {"id": sid, "stage": "preference", "output": f"pref/{sid}/manifest.json", "expected": 1, "revision": sha, "dictionary_sha256": dictionary_sha256}
+        if (thresholds or {}).get(sid):
+            row["expected"] = row["expected_pairs_min"] = int(thresholds[sid])      # an APPROVED production threshold; without one the plan stays a rehearsal plan
+        sets.append(row)
+    close = json.loads((RL / "rl_data_v1_close.json").read_text(encoding="utf-8"))["parts"]
+    n = close["code"]["train_pool_tasks"]
+    rl_row = {"id": close["code"]["set"], "stage": "rl", "artifact": "tasks", "expected": n, "output": f"rl/{close['code']['set']}.tasks.jsonl"}
+    rl_row.update({k_: v for k_, v in ((roots or {}).get(close["code"]["set"]) or {}).items() if k_ in ("expected_ids_sha256", "expected_content_sha256")})      # the immutable membership and content roots of the reviewed split
+    sets.append(rl_row)
+    excluded[close["heldout"]["set"] + "#heldout"] = "held-out RL evaluation rows: never in RL or SFT training"
+    excluded[close["math"]["set"]] = close["math"]["status"]
+    excluded["rl-code-topup-cf"] = "proposed top-up: not admitted"
+    if model_id and k:
+        sets.append({"id": close["code"]["set"] + "-graded", "stage": "rl", "artifact": "graded", "expected": n, "output": f"rl/{close['code']['set']}.graded.json", "model_id": model_id, "k": k})
+    else:
+        excluded[close["code"]["set"] + "-graded"] = "no immutable checkpoint named: grading is a later stage (needs a served model)"
+    if swe_ids:
+        ids = sorted(json.loads(Path(swe_ids).read_text(encoding="utf-8")))
+        sets.append({"id": "swe-envs", "stage": "swe", "expected": len(ids), "output": "swe/envs.journal.jsonl", "expected_ids_sha256": hashlib.sha256("\n".join(ids).encode()).hexdigest()})
+    else:
+        excluded["swe-envs"] = "no planned environment id list given"
+    plan = {"schema": "era-post-plan/1", "run_id": run_id, "limits": limits or {"budget_gb": 30, "global_budget_gb": 800, "max_hub_gb": 60, "threads": 4, "roll_mb": 400},
+            "revisions_sha256": hashlib.sha256(Path(revisions).read_bytes()).hexdigest(),
+            "sets": sets, "excluded": dict(sorted(excluded.items())), "frozen_at": frozen_at if frozen_at is not None else time.time()}
+    missing = [s_["id"] for s_ in sets if (s_["stage"] == "preference" and not s_.get("expected_pairs_min")) or (s_["stage"] == "rl" and s_.get("artifact") == "tasks" and not (s_.get("expected_ids_sha256") and s_.get("expected_content_sha256")))]
+    plan["production_ready"] = not missing
+    plan["production_blockers"] = [f"{i}: needs an approved threshold or immutable roots" for i in missing]
+    return plan
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--revisions", required=True)
+    ap.add_argument("--dictionary-sha256", required=True)
+    ap.add_argument("--run-id", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--frozen-at", type=float)
+    ap.add_argument("--model-id")
+    ap.add_argument("--k", type=int)
+    ap.add_argument("--swe-ids")
+    ap.add_argument("--thresholds", help="JSON {preference set id: approved minimum pairs}")
+    ap.add_argument("--roots", help="JSON {rl set id: {expected_ids_sha256, expected_content_sha256}} from the reviewed split")
+    a = ap.parse_args(argv)
+    plan = build(a.revisions, a.dictionary_sha256, a.run_id, a.frozen_at, a.model_id, a.k, a.swe_ids,
+                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=json.loads(Path(a.roots).read_text()) if a.roots else None)
+    try:
+        post_plan.check(plan, a.revisions)
+    except post_plan.PlanRefused as e:
+        print(f"PLAN_REFUSED {e}")
+        return 1
+    Path(a.out).write_text(json.dumps(plan, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    kinds = {}
+    for s in plan["sets"]:
+        kinds[s["stage"]] = kinds.get(s["stage"], 0) + 1
+    print(f"PLAN_OK {kinds}, {len(plan['excluded'])} excluded, production_ready={plan['production_ready']}" + (f" ({len(plan['production_blockers'])} blockers)" if plan['production_blockers'] else "") + f"; sha256 {hashlib.sha256(Path(a.out).read_bytes()).hexdigest()}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

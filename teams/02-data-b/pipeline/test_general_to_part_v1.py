@@ -224,3 +224,71 @@ class General(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---- PT-004: bounded decoding and flushing ---------------------------------------------------------------------------------------------------------
+
+def _convert_fixture(tmp_path, lines, name="repo.jsonl", **kw):
+    src = tmp_path / "src"
+    src.mkdir(exist_ok=True)
+    (src / name).write_text("".join(lines), encoding="utf-8")
+    return gp.convert(f"code-x--{name}", "fixture/repo", src, tmp_path / "out", split="train", text_column=kw.pop("text_column", "files[].content"),
+                     id_column=kw.pop("id_column", "files[].content_id"), lang_label="code", **kw)
+
+
+import pytest  # noqa: E402
+
+
+def test_a_row_that_fans_out_to_many_documents_flushes_inside_the_fan_out(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "BATCH_ROWS", 1000)
+    docs = [{"content": f"file {i}: return value_{i}\n", "content_id": str(i)} for i in range(2501)]
+    claim = _convert_fixture(tmp_path, [json.dumps({"repo_id": 1, "files": docs}) + "\n"])
+    assert claim["rows"] == 2501 and claim["source_rows"] == 1                      # conservation
+    assert claim["batches"] == {"count": 3, "max_documents": 1000, "max_bytes": claim["batches"]["max_bytes"]}
+    assert claim["limits"]["batch_rows"] == 1000
+
+
+def test_a_batch_also_ends_at_the_byte_bound(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "BATCH_BYTES", 20_000)
+    docs = [{"content": "x" * 900 + str(i), "content_id": str(i)} for i in range(200)]
+    claim = _convert_fixture(tmp_path, [json.dumps({"files": docs}) + "\n"])
+    assert claim["rows"] == 200 and claim["batches"]["count"] > 5
+    assert claim["batches"]["max_bytes"] < 20_000 + 2_000                          # at most one document over the bound
+
+
+def test_a_json_line_above_the_row_bound_is_skipped_counted_and_listed_not_truncated(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    ok1 = json.dumps({"files": [{"content": "alpha", "content_id": "1"}]}) + "\n"
+    big = json.dumps({"files": [{"content": "é" * 20_000, "content_id": "2"}]}) + "\n"   # multi-byte characters across the read blocks
+    ok2 = json.dumps({"files": [{"content": "gamma", "content_id": "3"}]}) + "\n"
+    claim = _convert_fixture(tmp_path, [ok1, big, ok2])
+    assert claim["rows"] == 2 and claim["source_rows"] == 3 and claim["oversized_rows"] == 1
+    assert claim["oversized_first"][0]["row"] == 1 and claim["oversized_first"][0]["bytes"] > 5_000
+    assert claim["limits"]["max_row_bytes"] == 5_000
+
+
+def test_a_restart_gives_the_same_part_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "BATCH_ROWS", 7)
+    docs = [{"content": f"doc {i}", "content_id": str(i)} for i in range(30)]
+    lines = [json.dumps({"files": docs}) + "\n"]
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a = _convert_fixture(tmp_path / "a", lines)
+    b = _convert_fixture(tmp_path / "b", lines)
+    assert a["sha256"] == b["sha256"] and a["rows"] == b["rows"] == 30
+
+
+def test_skewed_parquet_row_groups_get_their_own_batch_size(tmp_path, monkeypatch):
+    small = pa.table({"text": [f"s{i}" for i in range(200)], "id": [str(i) for i in range(200)]})
+    large = pa.table({"text": ["L" * 50_000 + str(i) for i in range(20)], "id": [f"L{i}" for i in range(20)]})
+    f = tmp_path / "src"
+    f.mkdir()
+    with pq.ParquetWriter(f / "d.parquet", small.schema) as w:
+        w.write_table(small)
+        w.write_table(large)
+    monkeypatch.setattr(gp, "READ_BATCH_BYTES", 200_000)
+    sizes = []
+    real = pq.ParquetFile.iter_batches
+    monkeypatch.setattr(pq.ParquetFile, "iter_batches", lambda self, batch_size=None, **k: (sizes.append(batch_size), real(self, batch_size=batch_size, **k))[1])
+    claim = gp.convert("pk--d.parquet", "fixture/p", f, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 220 and sizes[0] > sizes[1] * 100 and sizes[1] <= 4        # the large group is read a few rows at a time
