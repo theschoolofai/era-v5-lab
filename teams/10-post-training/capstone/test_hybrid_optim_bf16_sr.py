@@ -155,8 +155,18 @@ def test_build_optimizer_fail_closed_and_sft_g5_cli_wiring(tmp_path):
     assert w.dtype == torch.bfloat16
     assert b.dtype == torch.float32
 
-    # Fail closed: bf16_stochastic_rounding=True with only FP32 Muon params must raise.
+    # Fail closed: bf16_stochastic_rounding=True with adamw must raise (both BF16 and FP32).
     w_fp32 = torch.nn.Parameter(torch.randn(16, 16, dtype=torch.float32))
+    for p_test in (w, w_fp32):
+        with pytest.raises(ValueError, match="requires kind='hybrid_muon'"):
+            ho.build_optimizer(
+                [("proj.weight", p_test), ("proj.bias", b)],
+                kind="adamw",
+                lr=3e-4,
+                bf16_stochastic_rounding=True,
+            )
+
+    # Fail closed: bf16_stochastic_rounding=True with only FP32 Muon params must raise.
     with pytest.raises(ValueError, match="requires at least one bfloat16 Muon parameter"):
         ho.build_optimizer(
             [("proj.weight", w_fp32), ("proj.bias", b)],
@@ -175,6 +185,14 @@ def test_build_optimizer_fail_closed_and_sft_g5_cli_wiring(tmp_path):
         "--out", str(tmp_path / "out"),
     ]
     ns_off = sft_g5.parse_args(req)
-    ns_on = sft_g5.parse_args([*req, "--bf16-stochastic-rounding"])
+    ns_on_adamw = sft_g5.parse_args([*req, "--bf16-stochastic-rounding"])
+    ns_on_muon = sft_g5.parse_args([*req, "--optimizer", "hybrid_muon", "--bf16-stochastic-rounding"])
     assert ns_off.bf16_stochastic_rounding is False
-    assert ns_on.bf16_stochastic_rounding is True
+    assert ns_on_adamw.bf16_stochastic_rounding is True
+    assert ns_on_adamw.optimizer == "adamw"
+    assert ns_on_muon.bf16_stochastic_rounding is True
+    assert ns_on_muon.optimizer == "hybrid_muon"
+
+    # Fail closed in sft_g5 before loading rows or building the model when optimizer is default adamw.
+    with pytest.raises(SystemExit, match="--bf16-stochastic-rounding requires --optimizer hybrid_muon"):
+        sft_g5.run(ns_on_adamw)

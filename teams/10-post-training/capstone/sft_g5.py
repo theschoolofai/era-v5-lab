@@ -880,6 +880,8 @@ def _train(args) -> dict:
 
     if args.team7_ckpt_remote:
         _refuse_more_than_one_process()
+    if getattr(args, "bf16_stochastic_rounding", False) and getattr(args, "optimizer", "adamw") != "hybrid_muon":
+        raise SystemExit("--bf16-stochastic-rounding requires --optimizer hybrid_muon")
     random.seed(args.seed)
     torch.manual_seed(args.seed)
     device = args.device
