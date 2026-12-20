@@ -261,3 +261,47 @@ def test_a_record_file_run_keeps_the_resume_key_it_had_before_the_shard_argument
     args = sft_g5.parse_args(_argv(d, "o", "full"))
     legacy = json.loads(sft_g5.resume_key(args, {}, torch.nn.Linear(1, 1)))
     assert "train_shards" not in legacy["args"] and "eval_shards" not in legacy["args"] and "shards" not in legacy and "train_sha256" in legacy
+
+
+# ---- the split of a shard is the role of its folder (Data A's review of #2330)
+
+def test_validation_shards_cannot_be_trained_on_and_train_shards_cannot_be_scored(shard_standin):
+    d, codec = shard_standin
+    shutil.rmtree(d / "train_shards")
+    cut(d / "train_shards", nat.records(codec, 8, "train"), description={"split": "validation"})
+    with pytest.raises(SystemExit, match="shard s-000000 is split 'validation', but the folder is given as the 'train' role, which reads 'train' shards"):
+        _run_shards(d, "val-as-train", "full", steps=2)
+    shutil.rmtree(d / "train_shards")
+    shutil.rmtree(d / "eval_shards")
+    cut(d / "train_shards", nat.records(codec, 8, "train"), description={"split": "train"})
+    cut(d / "eval_shards", eval_records(codec, 3), description={"split": "train"})
+    with pytest.raises(SystemExit, match="split 'train', but the folder is given as the 'eval' role, which reads 'validation' shards"):
+        _run_shards(d, "train-as-eval", "full", steps=2)
+
+
+def test_shards_labelled_with_the_right_splits_train(shard_standin):
+    d, codec = shard_standin
+    shutil.rmtree(d / "train_shards")
+    shutil.rmtree(d / "eval_shards")
+    cut(d / "train_shards", nat.records(codec, 8, "train"), description={"split": "train"})
+    cut(d / "eval_shards", eval_records(codec, 3), description={"split": "validation"})
+    sft_g5.run(sft_g5.parse_args(_shard_argv(d, "labelled", "full", "--require-shard-split", steps=2)))
+
+
+def test_a_shard_with_no_split_passes_by_default_and_is_refused_with_require_shard_split(shard_standin):
+    d, codec = shard_standin                                           # the fixture's shards state no split
+    with pytest.raises(SystemExit, match="names no split, and --require-shard-split is set: cut it with --split train"):
+        sft_g5.run(sft_g5.parse_args(_shard_argv(d, "strict", "full", "--require-shard-split", steps=2)))
+    _run_shards(d, "lenient", "full", steps=2)
+
+
+def test_the_split_check_reads_each_shard_of_a_folder(shard_standin):
+    d, codec = shard_standin
+    shutil.rmtree(d / "train_shards")
+    cut(d / "train_shards", nat.records(codec, 8, "train"), description={"split": "train"})
+    m = d / "train_shards" / "s-000001.json"
+    data = json.loads(m.read_text(encoding="utf-8"))
+    data["split"] = "validation"
+    m.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(SystemExit, match="shard s-000001 is split 'validation'"):
+        sft_g5.check_shard_splits(d / "train_shards", ["s-000000", "s-000001"], "train", False)

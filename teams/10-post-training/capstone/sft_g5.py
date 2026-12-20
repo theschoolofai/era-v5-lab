@@ -744,7 +744,24 @@ def preflight_shards(folder: Path) -> list[str]:
     return ids
 
 
-def read_shard_rows(folder: Path, split: str, native) -> tuple[list[dict], list[dict]]:
+SHARD_SPLIT_OF_ROLE = {"train": "train", "eval": "validation"}      # Data A's manifest calls the evaluation split `validation`
+
+
+def check_shard_splits(folder: Path, ids: list[str], split: str, require_label: bool) -> None:
+    """The shards in `folder` are given as the `split` role (--train-shards: train, --eval-shards: eval). A shard whose manifest names the other split
+    is refused (Data A's review of #2330: validation shards trained on, train shards scored). A manifest that names none (a shard cut before the split
+    was described) passes unless `require_label` (--require-shard-split), which a production run sets."""
+    want = SHARD_SPLIT_OF_ROLE[split]
+    for sid in ids:
+        got = json.loads((Path(folder) / f"{sid}.json").read_text(encoding="utf-8")).get("split")
+        if got is None:
+            if require_label:
+                raise SystemExit(f"{folder}: shard {sid} names no split, and --require-shard-split is set: cut it with --split {want}")
+        elif got != want:
+            raise SystemExit(f"{folder}: shard {sid} is split {got!r}, but the folder is given as the {split!r} role, which reads {want!r} shards")
+
+
+def read_shard_rows(folder: Path, split: str, native, require_split_label: bool = False) -> tuple[list[dict], list[dict]]:
     """The rows of a folder of post-training shards (`post_shard.py`), as the rows this consumer trains on, and the identity of the shards read.
     Every shard is opened with all the checks of the spec's section 4, against this run's dictionary and encoder pins and valid vocabulary. Every
     document must be of the `sft` role and have a target. `prompt_len` is the index of the first target (the generation prefix ends where the answer
@@ -754,6 +771,7 @@ def read_shard_rows(folder: Path, split: str, native) -> tuple[list[dict], list[
         raise SystemExit(f"{folder}: shards are read on the native route only: the adapter config needs the block `native` (the dictionary and encoder pins "
                          "the shards are checked against)")
     ids = preflight_shards(folder)
+    check_shard_splits(folder, ids, split, require_split_label)
     rows, tokens, seen = [], 0, set()
     try:
         for r in ps.read_rows(folder, ids, expect_dictionary_sha256=native.pins["dictionary_sha256"],
@@ -1022,8 +1040,8 @@ def _train(args) -> dict:
     need = {role: bool(bound) and not bound[role]["split_bound"] for role in ROLES}
     receipt, shards = None, None
     if mode == "shards":
-        train_rows, train_ident = read_shard_rows(args.train_shards, "train", native)
-        eval_rows, eval_ident = read_shard_rows(args.eval_shards, "eval", native)
+        train_rows, train_ident = read_shard_rows(args.train_shards, "train", native, args.require_shard_split)
+        eval_rows, eval_ident = read_shard_rows(args.eval_shards, "eval", native, args.require_shard_split)
         check_shards_disjoint(args.train_shards, args.eval_shards, train_rows, eval_rows)
         if sum(len(r["input_ids"]) for r in train_rows + eval_rows) > MAX_RETAINED_TOKENS:
             raise SystemExit(f"the train and eval rows together are more than {MAX_RETAINED_TOKENS} tokens: this consumer holds every row in memory "
@@ -1780,6 +1798,8 @@ def parse_args(argv=None):
     p.add_argument("--train-shards", type=Path, help="folder of post-training shards (post_shard.py, docs/post_training_shard_spec_v1.md), with "
                    "--eval-shards: native route only, no --slice-receipt, no --paid-launch (no firewall record is bound to shards yet)")
     p.add_argument("--eval-shards", type=Path)
+    p.add_argument("--require-shard-split", action="store_true", help="shard route: refuse a shard whose manifest names no split (a production run: the shards "
+                   "must say train or validation). A shard that names the other split is always refused.")
     p.add_argument("--method", choices=("full", "lora", "dt", "markers"), required=True)
     p.add_argument("--marker-rows", action="store_true")
     p.add_argument("--train-router", action="store_true",
