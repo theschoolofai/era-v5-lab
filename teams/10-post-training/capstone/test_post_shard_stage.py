@@ -46,7 +46,8 @@ def cutdir(tmp_path, recs, name="cut", **over):
 
 
 def entry(**over):
-    return {"id": SID, "stage": "shard", "output": "cut/release.manifest", "expected": 8, "dictionary_sha256": base.D, **over}
+    return {"id": SID, "stage": "shard", "output": "cut/release.manifest", "expected": 8, "dictionary_sha256": base.D,
+            "tokenizer_sha256": base.TOK, "vocab_size": base.nat.VALID, **over}
 
 
 def plan_of(tmp_path, s):
@@ -335,3 +336,56 @@ def test_pins_that_are_not_an_object_are_invalid(tmp_path, recs, pins):
     edit_release(tmp_path, pins=pins)
     (status, why), _ = verdict(tmp_path, entry())
     assert status == "INVALID" and "pins" in why
+
+
+# ---- the tokenizer and vocabulary pins come from the plan, not from the release that is being checked
+
+@pytest.mark.parametrize("change, why", [
+    ({"tokenizer_sha256": None}, "64-hex tokenizer_sha256"),
+    ({"tokenizer_sha256": "abc"}, "64-hex tokenizer_sha256"),
+    ({"tokenizer_sha256": "G" * 64}, "64-hex tokenizer_sha256"),
+    ({"vocab_size": None}, "needs the vocab_size"),
+    ({"vocab_size": 0}, "needs the vocab_size"),
+    ({"vocab_size": -5}, "needs the vocab_size"),
+    ({"vocab_size": True}, "needs the vocab_size"),
+    ({"vocab_size": "131072"}, "needs the vocab_size"),
+])
+def test_a_shard_set_without_the_tokenizer_or_vocabulary_pin_stops_the_plan(tmp_path, change, why):
+    s = {k: v for k, v in {**entry(), **change}.items() if v is not None}
+    plan, _, rev = plan_of(tmp_path, s)
+    with pytest.raises(pp.PlanRefused, match=why):
+        pp.check(plan, rev)
+
+
+def test_another_tokenizer_in_the_plan_than_in_the_release_is_invalid(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    (status, why), ev = verdict(tmp_path, entry(tokenizer_sha256="cd" * 32))
+    assert status == "INVALID" and "tokenizer_sha256" in why and ev is None
+
+
+@pytest.mark.parametrize("delta", [1, -1])
+def test_another_vocabulary_in_the_plan_than_in_the_release_is_invalid(tmp_path, recs, delta):
+    cutdir(tmp_path, recs)
+    (status, why), _ = verdict(tmp_path, entry(vocab_size=base.nat.VALID + delta))
+    assert status == "INVALID" and "vocab_size" in why
+
+
+def test_a_release_edited_to_claim_the_plans_tokenizer_is_still_caught_by_the_shards(tmp_path, recs):
+    """The release is not trusted for the check: the shards open under the plan's pin, so a release that was rewritten to match the plan cannot hide what the shards carry."""
+    cutdir(tmp_path, recs)
+    edit_release(tmp_path, pins=lambda p: {**p, "tokenizer_sha256": "cd" * 32})
+    (status, why), _ = verdict(tmp_path, entry(tokenizer_sha256="cd" * 32))
+    assert status == "CORRUPT" and "tokenizer" in why.lower()
+
+
+def test_a_release_edited_to_claim_the_plans_vocabulary_is_still_caught_by_the_shards(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    edit_release(tmp_path, vocab_size=base.nat.VALID + 1)
+    (status, why), _ = verdict(tmp_path, entry(vocab_size=base.nat.VALID + 1))
+    assert status == "CORRUPT"
+
+
+def test_the_plans_own_pins_complete_a_cut_made_under_them(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    (status, why), ev = verdict(tmp_path, entry(encoder_sha256=base.E))
+    assert status == "COMPLETE", why and ev["documents"] == 8
