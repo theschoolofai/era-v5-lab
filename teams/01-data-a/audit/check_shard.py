@@ -29,12 +29,17 @@ Exit code 1 when a check fails. Needs numpy, and pyarrow for the .docs.parquet.
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import re
 import sys
 from pathlib import Path
 
 import numpy as np
+
+_spec = importlib.util.spec_from_file_location("post_training_role", Path(__file__).resolve().parent / "post_training_role.py")
+post_role = importlib.util.module_from_spec(_spec)  # python -I: no script folder on sys.path, so it is loaded by path
+_spec.loader.exec_module(post_role)
 
 REPO = Path(__file__).resolve().parents[3]
 TEMPLATE = REPO / "teams/01-data-a/shards/shard_manifest_v1.template.json"
@@ -75,7 +80,7 @@ def special_ids_from(tokenizer_json):
 
 
 def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_tokenizer=None, special_ids=(),
-               expect_dataset_version=None, require_files=False, allow_no_header_sha=False):
+               expect_dataset_version=None, require_files=False, allow_no_header_sha=False, role=False, tokenizer_json=None):
     """Return a list of {check, status, expected, observed}.
 
     expect_tokenizer: a tokenizer sha256 the shard must name (default: either frozen tokenizer).
@@ -83,6 +88,9 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
     expect_dataset_version: the manifest's dataset_version must be this (e.g. corpus-v1); default: only reported.
     require_files: folder audits require every manifest-listed file; single-shard partial bundles may omit them.
     allow_no_header_sha: a .bin whose header slots 3-10 are zero (written before R5) is NOT CHECKED there instead of FAIL.
+    role: check a post-training shard (SFT, RL prompt pool, DPO) with post_training_role.py (needs tokenizer_json, the p1536 or C3
+    tokenizer.json the allow-list is derived from). Off (the default), a manifest that has a role is refused with one row and
+    every pretraining check is as before.
     """
     folder = Path(folder)
     rows = []
@@ -96,6 +104,15 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
 
     man_path = folder / f"{shard_id}.json"
     m = json.loads(man_path.read_text())
+    if role:
+        if tokenizer_json is None:
+            raise ValueError("role: give tokenizer_json (the p1536 or C3 tokenizer.json the allow-list is derived from)")
+        if not post_role.is_post_training(m):
+            return post_role.no_role_rows()
+        return post_role.run_checks(folder, shard_id, tokenizer_json, eos_id=EOS_ID, vocab_size=VOCAB,
+                                    header_sha256=post_role.sha(tokenizer_json), frozen=FROZEN_TOKENIZERS, require_files=require_files)
+    if post_role.is_post_training(m):
+        return post_role.refusal_rows(m)
     check("manifest file sha256 (recorded)", True, "", sha(man_path))
     tc, dc = m.get("token_count"), m.get("doc_count")
 
@@ -458,11 +475,16 @@ def main(argv=None):
     ap.add_argument("--verbose", action="store_true", help="print every check, not only the ones that did not pass")
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="shards written before R5 (no tokenizer sha256 in header slots 3-10): NOT CHECKED there, not FAIL")
+    ap.add_argument("--role", action="store_true",
+                    help="post-training shards (SFT, RL prompt pool, DPO): the role-aware checks of post_training_role.py, with the allow-list "
+                         "derived from --specials-from (required). Without it a manifest that has a role is refused")
     a = ap.parse_args(argv)
+    if a.role and a.specials_from is None:
+        ap.error("--role needs --specials-from <tokenizer.json> (the allow-list of chat markers is derived from it)")
     expect = {v: k for k, v in FROZEN_TOKENIZERS.items()}.get(a.expect_tokenizer)
     specials = special_ids_from(a.specials_from) if a.specials_from else ()
     kw = dict(expect_tokenizer=expect, special_ids=specials, expect_dataset_version=a.expect_dataset_version,
-              allow_no_header_sha=a.allow_no_header_sha)
+              allow_no_header_sha=a.allow_no_header_sha, role=a.role, tokenizer_json=a.specials_from)
 
     if a.shard_id:  # one shard, as before: every check printed
         rows = run_checks(a.folder, a.shard_id, **kw)
@@ -487,7 +509,9 @@ def main(argv=None):
         for k in total:
             total[k] += counts[k]
     summary_path = a.summary or a.folder / SUMMARY
-    if summary_path.exists():
+    if a.role:  # a run summary (run_shards.py) belongs to a pretraining run: a post-training folder has none to read
+        print("map: not applicable with --role (no run summary is read)")
+    elif summary_path.exists():
         rows = run_map_checks(a.folder, json.loads(summary_path.read_text(encoding="utf-8")), subset=a.subset)
         counts = tally(rows)
         result["map"] = {"summary": str(summary_path), "checks": rows, "counts": counts}
