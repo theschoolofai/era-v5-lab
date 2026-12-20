@@ -41,6 +41,28 @@ while IFS= read -r set || [ -n "$set" ]; do
           [ "$prc" = 0 ] || break
           mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$f" "$rb/$(dirname "$outp")/$f" --only-show-errors && cmp -s "$adir/$f" "$rb/$(dirname "$outp")/$f" || { echo "readback differs for $rdst/$f"; prc=1; }
         done
+        # exact membership (POST_REMOTE_INVENTORY=shard|all|off, default shard): the read-back above fetched only the files the artifact lists, so a file of an earlier
+        # run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix and require exactly the listed names.
+        inv=${POST_REMOTE_INVENTORY:-shard}
+        if [ "$prc" = 0 ] && { [ "$inv" = all ] || [ "$inv" = "$stage" ]; }; then
+          listing=$($AWSB s3 ls --recursive "$rdst/" 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; prc=1; }
+          if [ "$prc" = 0 ]; then
+            printf '%s\n' "$listing" | $PY -I -c "
+import sys
+prefix = sys.argv[1].split('/', 3)[3].rstrip('/') + '/' if sys.argv[1].count('/') >= 3 else ''
+want = set(sys.argv[2:])
+have = set()
+for line in sys.stdin:
+    parts = line.split(None, 3)
+    if len(parts) == 4 and parts[3].strip().startswith(prefix):
+        have.add(parts[3].strip()[len(prefix):])
+extra, missing = sorted(have - want), sorted(want - have)
+if extra or missing:
+    print('remote inventory of ' + sys.argv[1] + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted)')
+    sys.exit(1)
+" "$rdst" $names || prc=1
+          fi
+        fi
         # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.
         # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
         # and the final reconcile that writes the receipt binds every set to the others.
