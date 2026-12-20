@@ -706,6 +706,12 @@ def _post_shard_module():
     return post_shard
 
 
+def _post_shard_docs_module():
+    _post_shard_module()                       # puts sft/ on sys.path
+    import post_shard_docs  # noqa: PLC0415
+    return post_shard_docs
+
+
 def _input_mode(args) -> str:
     """`files` (--train and --eval, sft-record-v1 files) or `shards` (--train-shards and --eval-shards, folders of post-training shards,
     docs/post_training_shard_spec_v1.md). Never a mix, and never one of a pair alone."""
@@ -776,15 +782,9 @@ def read_shard_rows(folder: Path, split: str, native, require_split_label: bool 
     try:
         for r in ps.read_rows(folder, ids, expect_dictionary_sha256=native.pins["dictionary_sha256"],
                               expect_encoder_sha256=native.pins["encoder_sha256"], expect_vocab_size=native.valid_vocab_size):
-            if r["role"] != "sft":
-                raise SystemExit(f"{folder}: document {r['id']} is of role {r['role']!r}; SFT trains on the `sft` role only")
-            if r["n_trained"] == 0:
-                raise SystemExit(f"{folder}: document {r['id']} has no supervised target")
-            if not r.get("content_sha256"):      # the training/evaluation overlap check reads it: a document without one would skip the check
-                raise SystemExit(f"{folder}: document {r['id']} has no content_sha256, so it cannot be checked against the other split")
-            if r["id"] in seen:
-                raise SystemExit(f"{folder}: document id {r['id']!r} appears twice")
-            seen.add(r["id"])
+            why = _post_shard_docs_module().row_problem(r, seen)      # the same conditions the plan's shard stage holds a cut to (sft/post_shard_docs.py)
+            if why:
+                raise SystemExit(f"{folder}: {why}")
             r["prompt_len"] = r["loss_mask"].index(1)
             r["split"] = split
             rows.append(r)
