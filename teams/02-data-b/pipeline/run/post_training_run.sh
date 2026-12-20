@@ -8,6 +8,9 @@
 set -uo pipefail
 : "${PY:?}" "${PLAN:?}" "${REVISIONS:?}" "${OUT:?}" "${RECORDS:?}"; TEAM=${TEAM:-teams/10-post-training/sft}; AWSB=${AWS_BIN:-aws}
 [ -n "${S3_OUT:-}" ] || [ "${POST_LOCAL_ONLY:-0}" = 1 ] || { echo "POST_TRAINING_REFUSED: S3_OUT is required (a local-only run is a rehearsal: POST_LOCAL_ONLY=1)"; exit 2; }
+# the exact remote inventory of a published shard cut is mandatory; the variable only widens it (`all`: every published stage). Any other value, `off` included, is refused before anything is published.
+INV=${POST_REMOTE_INVENTORY:-shard}
+case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=$INV is not shard or all (the exact remote inventory of a published cut cannot be turned off)"; exit 2;; esac
 mkdir -p "$OUT" "$RECORDS"; LEDGER=$OUT/LEDGER.tsv; : > "$LEDGER"; PUB=$OUT/PUBLISHED.tsv; : > "$PUB"
 rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"   # a failed rerun leaves no earlier success behind
 if [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then
@@ -16,7 +19,8 @@ p=json.load(open(sys.argv[1]))
 if p.get("production_ready") is not True or p.get("production_blockers"):
     sys.exit("POST_TRAINING_REFUSED: the plan does not declare production_ready=true with zero blockers")' "$PLAN" || exit 2
 fi
-SETS=$($PY -I "$TEAM/post_plan.py" check --plan "$PLAN" --revisions "$REVISIONS") || { echo "POST_TRAINING_REFUSED: the plan is not runnable"; exit 2; }
+CMODE=production; [ "${POST_LOCAL_ONLY:-0}" != 1 ] || CMODE=rehearsal                       # a production check also needs the encoder pin of every shard set
+SETS=$($PY -I "$TEAM/post_plan.py" check --plan "$PLAN" --revisions "$REVISIONS" --mode "$CMODE") || { echo "POST_TRAINING_REFUSED: the plan is not runnable"; exit 2; }
 lim() { $PY -I "$TEAM/post_plan.py" limits --plan "$PLAN" --key "$1"; }
 BUDGET=$(lim budget_gb) && GLOBAL=$(lim global_budget_gb) && HUB=$(lim max_hub_gb) && THREADS=$(lim threads) && ROLL=$(lim roll_mb) || { echo "POST_TRAINING_REFUSED: limits"; exit 2; }
 echo "limits budget_gb=$BUDGET global_budget_gb=$GLOBAL max_hub_gb=$HUB threads=$THREADS roll_mb=$ROLL" | tee "$OUT/LIMITS.txt"
@@ -41,26 +45,32 @@ while IFS= read -r set || [ -n "$set" ]; do
           [ "$prc" = 0 ] || break
           mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$f" "$rb/$(dirname "$outp")/$f" --only-show-errors && cmp -s "$adir/$f" "$rb/$(dirname "$outp")/$f" || { echo "readback differs for $rdst/$f"; prc=1; }
         done
-        # exact membership (POST_REMOTE_INVENTORY=shard|all|off, default shard): the read-back above fetched only the files the artifact lists, so a file of an earlier
-        # run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix and require exactly the listed names.
-        inv=${POST_REMOTE_INVENTORY:-shard}
-        if [ "$prc" = 0 ] && { [ "$inv" = all ] || [ "$inv" = "$stage" ]; }; then
-          listing=$($AWSB s3 ls --recursive "$rdst/" 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; prc=1; }
+        # exact membership (POST_REMOTE_INVENTORY=shard|all, default shard; there is no way to turn it off): the read-back above fetched only the files the artifact lists, so a file
+        # of an earlier run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix as structured output (s3api, JSON: the keys
+        # are exact, a trailing space is a different key) and require exactly the listed names.
+        if [ "$prc" = 0 ] && { [ "$INV" = all ] || [ "$INV" = "$stage" ]; }; then
+          rest=${rdst#s3://}; bkt=${rest%%/*}; pfx=${rest#*/}
+          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; prc=1; }
           if [ "$prc" = 0 ]; then
-            printf '%s\n' "$listing" | $PY -I -c "
-import sys
-prefix = sys.argv[1].split('/', 3)[3].rstrip('/') + '/' if sys.argv[1].count('/') >= 3 else ''
+            printf '%s' "$listing" | $PY -I -c "
+import json, sys
+prefix = sys.argv[1]
 want = set(sys.argv[2:])
-have = set()
-for line in sys.stdin:
-    parts = line.split(None, 3)
-    if len(parts) == 4 and parts[3].strip().startswith(prefix):
-        have.add(parts[3].strip()[len(prefix):])
+try:
+    doc = json.loads(sys.stdin.read() or '{}') or {}
+    keys = [c['Key'] for c in (doc.get('Contents') or [])]
+except (ValueError, KeyError, TypeError, AttributeError):
+    print('the listing of ' + prefix + ' is not the JSON of s3api list-objects-v2')
+    sys.exit(1)
+if any(not k.startswith(prefix) for k in keys):
+    print('the listing of ' + prefix + ' holds a key outside the prefix')
+    sys.exit(1)
+have = {k[len(prefix):] for k in keys}
 extra, missing = sorted(have - want), sorted(want - have)
 if extra or missing:
-    print('remote inventory of ' + sys.argv[1] + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted)')
+    print('remote inventory of ' + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted)')
     sys.exit(1)
-" "$rdst" $names || prc=1
+" "$pfx/" $names || prc=1
           fi
         fi
         # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.

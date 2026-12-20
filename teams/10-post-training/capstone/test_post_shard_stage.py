@@ -1130,7 +1130,7 @@ st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.jso
 '''
 
 
-def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None):
+def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, encoder_pin=True):
     """The SFT set is 'converted' by a fake command that publishes the cut's input file as its one part; the cut was made by hand beforehand, as it is today."""
     sys.path.insert(0, str(RUN_DIR))
     import test_post_training_run as tr
@@ -1143,7 +1143,7 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None):
         f = sub / "bucket" / "bkt" / "posttrain-v1" / rel_name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
-    plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry(encoder_sha256=base.E)]}      # a production run states the encoder pin
+    plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry(**({"encoder_sha256": base.E} if encoder_pin else {}))]}      # a production run states the encoder pin
     e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), **(env or {})}
     return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
 
@@ -1199,9 +1199,15 @@ def test_one_stale_file_is_enough(tmp_path, recs):
     assert r.returncode == 1 and "notes.txt" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
 
 
-def test_the_inventory_can_be_switched_off_and_then_the_stale_shard_is_not_seen(tmp_path, recs):
-    sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_REMOTE_INVENTORY": "off"})
-    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+@pytest.mark.parametrize("value", ["off", "shrad", "", "Shard", "shard "])
+def test_the_inventory_cannot_be_turned_off_or_misspelled_and_nothing_is_published(tmp_path, recs, value):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_REMOTE_INVENTORY": value} if value else {"POST_REMOTE_INVENTORY": ""})
+    if value == "":                                                  # an empty value is the default (shard): the stale shard is found
+        assert r.returncode == 1 and "remote inventory" in r.stdout
+        return
+    assert r.returncode == 2 and "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=" in r.stdout and "cannot be turned off" in r.stdout, r.stdout
+    assert "POST_TRAINING_DONE" not in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+    assert not (sub / "aws.log").exists()                           # refused before the first upload
 
 
 def test_a_stale_file_beside_another_stage_is_not_this_stages_concern_in_the_default_mode(tmp_path, recs):
@@ -1211,7 +1217,7 @@ def test_a_stale_file_beside_another_stage_is_not_this_stages_concern_in_the_def
 
 
 def test_a_remote_that_cannot_be_listed_is_not_a_production_set(tmp_path, recs):
-    sub, _, r = _script_run(tmp_path, recs, env={"AWS_FAIL": "ls --recursive"})
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_FAIL": "list-objects-v2"})
     assert r.returncode == 1 and "cannot list" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
     assert not (sub / "out/POST_RECEIPT.json").exists()
 
@@ -1219,3 +1225,35 @@ def test_a_remote_that_cannot_be_listed_is_not_a_production_set(tmp_path, recs):
 def test_a_clean_destination_is_complete_with_the_inventory_on_for_every_stage(tmp_path, recs):
     _, _, r = _script_run(tmp_path, recs, env={"POST_REMOTE_INVENTORY": "all"})
     assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+# ---- exact object keys (Data A's review of #2354 at ce8af8c0): the listing is structured (s3api, JSON), so a key that differs only by whitespace is a different key
+
+@pytest.mark.parametrize("suffix", [" ", "  ", "\t", "\u00a0"])
+def test_an_extra_key_that_differs_from_a_listed_one_only_by_trailing_whitespace_is_refused(tmp_path, recs, suffix):
+    sub, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/post-000000.bin{suffix}": b"stale"})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout, r.stdout
+    assert "remote inventory" in r.stdout and repr(f"post-000000.bin{suffix}") in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_a_key_with_leading_whitespace_or_a_different_case_is_refused(tmp_path, recs):
+    _, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/ post-000000.json": b"x", f"shard/{SID}/POST-000000.mask": b"x"})
+    assert r.returncode == 1 and "remote inventory" in r.stdout and "' post-000000.json'" in r.stdout and "'POST-000000.mask'" in r.stdout
+
+
+def test_the_inventory_asks_for_the_structured_listing_not_the_text_one(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs)
+    assert r.returncode == 0, r.stdout
+    log = (sub / "aws.log").read_text()
+    assert "s3api list-objects-v2 --bucket bkt --prefix posttrain-v1/shard/" in log and "--output json" in log and "s3 ls --recursive" not in log
+
+
+def test_a_listing_that_is_not_json_is_not_an_inventory(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_LIST_GARBAGE": "1"})
+    assert r.returncode == 1 and "is not the JSON of s3api list-objects-v2" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+
+
+def test_a_production_run_with_a_plan_that_lacks_the_encoder_pin_is_refused_before_anything_is_published(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, encoder_pin=False)
+    assert r.returncode == 2 and "POST_TRAINING_REFUSED: the plan is not runnable" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+    assert not (sub / "aws.log").exists()
