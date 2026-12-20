@@ -74,12 +74,7 @@ fn tskel_inner(s: &str, rm: i32) -> Vec<u8> {
     out
 }
 
-#[inline(always)]
-fn is_vowel(b: u8) -> bool {
-    matches!(b, b'a' | b'e' | b'i' | b'o' | b'u')
-}
-
-fn replace_bytes(src: &[u8], pat: &[u8], rep: &[u8]) -> Vec<u8> {
+fn replace_chars(src: &[char], pat: &[char], rep: &[char]) -> Vec<char> {
     let mut out = Vec::with_capacity(src.len());
     let mut i = 0;
     while i < src.len() {
@@ -94,17 +89,24 @@ fn replace_bytes(src: &[u8], pat: &[u8], rep: &[u8]) -> Vec<u8> {
     out
 }
 
-fn lskel_from_base(base: &[u8], mode: u32) -> Vec<u8> {
-    let mut buf = replace_bytes(base, b"zh", b"l");
+#[inline(always)]
+fn is_vowel_char(c: char) -> bool {
+    matches!(c, 'a' | 'e' | 'i' | 'o' | 'u')
+}
+
+fn lskel_from_base(base: &[char], mode: u32) -> Vec<char> {
+    let mut buf = replace_chars(base, &['z', 'h'], &['l']);
     if mode & 1 != 0 {
         let mut next = Vec::with_capacity(buf.len());
         let mut i = 0;
         while i < buf.len() {
-            if i + 3 <= buf.len() && &buf[i..i + 3] == b"dny" {
-                next.push(b'G');
+            if i + 3 <= buf.len() && buf[i..i + 3] == ['d', 'n', 'y'] {
+                next.push('G');
                 i += 3;
-            } else if i + 2 <= buf.len() && (&buf[i..i + 2] == b"gy" || &buf[i..i + 2] == b"jn") {
-                next.push(b'G');
+            } else if i + 2 <= buf.len()
+                && (buf[i..i + 2] == ['g', 'y'] || buf[i..i + 2] == ['j', 'n'])
+            {
+                next.push('G');
                 i += 2;
             } else {
                 next.push(buf[i]);
@@ -115,22 +117,22 @@ fn lskel_from_base(base: &[u8], mode: u32) -> Vec<u8> {
     }
     if mode & 2 != 0 {
         for i in 0..buf.len().saturating_sub(1) {
-            if buf[i] == b'g' && (buf[i + 1] == b'e' || buf[i + 1] == b'i') {
-                buf[i] = b'j';
+            if buf[i] == 'g' && (buf[i + 1] == 'e' || buf[i + 1] == 'i') {
+                buf[i] = 'j';
             }
         }
     }
     if mode & 4 != 0 {
         for i in 0..buf.len().saturating_sub(1) {
-            if buf[i] == b'm' && !is_vowel(buf[i + 1]) {
-                buf[i] = b'n';
+            if buf[i] == 'm' && !is_vowel_char(buf[i + 1]) {
+                buf[i] = 'n';
             }
         }
     }
     if mode & 16 != 0 {
-        for b in &mut buf {
-            if *b == b'b' {
-                *b = b'v';
+        for c in &mut buf {
+            if *c == 'b' {
+                *c = 'v';
             }
         }
     }
@@ -139,9 +141,9 @@ fn lskel_from_base(base: &[u8], mode: u32) -> Vec<u8> {
         for i in 0..buf.len() {
             let skip = i > 0
                 && i + 1 < buf.len()
-                && (buf[i] == b'v' || buf[i] == b'w')
-                && is_vowel(buf[i - 1])
-                && is_vowel(buf[i + 1]);
+                && (buf[i] == 'v' || buf[i] == 'w')
+                && is_vowel_char(buf[i - 1])
+                && is_vowel_char(buf[i + 1]);
             if !skip {
                 next.push(buf[i]);
             }
@@ -151,101 +153,109 @@ fn lskel_from_base(base: &[u8], mode: u32) -> Vec<u8> {
     if mode & 32 != 0 {
         let mut next = buf.clone();
         for i in 1..buf.len().saturating_sub(1) {
-            if buf[i] == b's' && is_vowel(buf[i - 1]) && is_vowel(buf[i + 1]) {
-                next[i] = b'j';
+            if buf[i] == 's' && is_vowel_char(buf[i - 1]) && is_vowel_char(buf[i + 1]) {
+                next[i] = 'j';
             }
         }
         buf = next;
     }
     if mode & 64 != 0 {
-        for b in &mut buf {
-            if *b == b'z' {
-                *b = b's';
+        for c in &mut buf {
+            if *c == 'z' {
+                *c = 's';
             }
         }
     }
     for &(pat, rep) in &[
-        (b"chh".as_slice(), b"C".as_slice()),
-        (b"sh", b"s"),
-        (b"ch", b"C"),
-        (b"th", b"t"),
-        (b"dh", b"d"),
-        (b"bh", b"b"),
-        (b"ph", b"p"),
-        (b"gh", b"g"),
-        (b"jh", b"j"),
-        (b"kh", b"k"),
-        (b"ck", b"k"),
-        (b"w", b"v"),
-        (b"z", b"j"),
-        (b"q", b"k"),
-        (b"f", b"p"),
-        (b"x", b"ks"),
+        (['c', 'h', 'h'].as_slice(), ['C'].as_slice()),
+        (&['s', 'h'], &['s']),
+        (&['c', 'h'], &['C']),
+        (&['t', 'h'], &['t']),
+        (&['d', 'h'], &['d']),
+        (&['b', 'h'], &['b']),
+        (&['p', 'h'], &['p']),
+        (&['g', 'h'], &['g']),
+        (&['j', 'h'], &['j']),
+        (&['k', 'h'], &['k']),
+        (&['c', 'k'], &['k']),
+        (&['w'], &['v']),
+        (&['z'], &['j']),
+        (&['q'], &['k']),
+        (&['f'], &['p']),
+        (&['x'], &['k', 's']),
     ] {
-        buf = replace_bytes(&buf, pat, rep);
+        buf = replace_chars(&buf, pat, rep);
     }
     for i in 0..buf.len().saturating_sub(1) {
-        if buf[i] == b'c' && matches!(buf[i + 1], b'e' | b'i' | b'y') {
-            buf[i] = b's';
+        if buf[i] == 'c' && matches!(buf[i + 1], 'e' | 'i' | 'y') {
+            buf[i] = 's';
         }
     }
     let mut out = Vec::with_capacity(buf.len());
-    let mut prev = 0u8;
-    for mut b in buf {
-        if b == b'c' {
-            b = b'k';
-        } else if b == b'C' {
-            b = b'c';
+    let mut prev = '\0';
+    for mut c in buf {
+        if c == 'c' {
+            c = 'k';
+        } else if c == 'C' {
+            c = 'c';
         }
-        if is_vowel(b) || b == b'h' || b == b'y' {
+        if is_vowel_char(c) || c == 'h' || c == 'y' {
             continue;
         }
-        if b != prev {
-            out.push(b);
-            prev = b;
+        if c != prev {
+            out.push(c);
+            prev = c;
         }
     }
     out
 }
 
-fn lskel_base(s: &str) -> Vec<u8> {
+fn lskel_base(s: &str) -> Vec<char> {
     let lower = s.to_lowercase();
-    let mut out = Vec::with_capacity(lower.len());
-    for c in lower.nfkd() {
-        if c.is_alphabetic() && c.is_ascii() {
-            out.push(c as u8);
-        }
-    }
-    out
+    lower.nfkd().filter(|c| c.is_alphabetic()).collect()
 }
 
-/// Exact Ratcliff-Obershelp similarity matching Python's `difflib.SequenceMatcher(None, a, b).ratio()`.
-fn seq_matcher_ratio(a: &[u8], b: &[u8]) -> f64 {
+/// Exact Ratcliff-Obershelp similarity matching Python's `difflib.SequenceMatcher(None, a, b).ratio()`,
+/// including the `b2j` index and `n >= 200` autojunk heuristic.
+fn seq_matcher_ratio(a: &[char], b: &[char]) -> f64 {
     let total = a.len() + b.len();
     if total == 0 {
         return 1.0;
     }
+    let mut b2j: FxHashMap<char, Vec<usize>> = FxHashMap::default();
+    for (j, &elt) in b.iter().enumerate() {
+        b2j.entry(elt).or_default().push(j);
+    }
+    if b.len() >= 200 {
+        let ntest = b.len() / 100 + 1;
+        b2j.retain(|_, idxs| idxs.len() <= ntest);
+    }
+
     let mut stack = vec![(0usize, a.len(), 0usize, b.len())];
     let mut matched = 0usize;
-    let mut j2len = vec![0usize; b.len() + 1];
-    let mut newj2len = vec![0usize; b.len() + 1];
 
     while let Some((alo, ahi, blo, bhi)) = stack.pop() {
         let mut best_i = alo;
         let mut best_j = blo;
         let mut best_size = 0usize;
 
-        for x in &mut j2len[blo..=bhi] {
-            *x = 0;
-        }
+        let mut j2len: FxHashMap<usize, usize> = FxHashMap::default();
         for i in alo..ahi {
-            for x in &mut newj2len[blo..=bhi] {
-                *x = 0;
-            }
-            for j in blo..bhi {
-                if a[i] == b[j] {
-                    let k = j2len[j] + 1;
-                    newj2len[j + 1] = k;
+            let mut newj2len: FxHashMap<usize, usize> = FxHashMap::default();
+            if let Some(indices) = b2j.get(&a[i]) {
+                for &j in indices {
+                    if j < blo {
+                        continue;
+                    }
+                    if j >= bhi {
+                        break;
+                    }
+                    let k = j
+                        .checked_sub(1)
+                        .and_then(|jm1| j2len.get(&jm1).copied())
+                        .unwrap_or(0)
+                        + 1;
+                    newj2len.insert(j, k);
                     if k > best_size {
                         best_i = i + 1 - k;
                         best_j = j + 1 - k;
@@ -253,7 +263,19 @@ fn seq_matcher_ratio(a: &[u8], b: &[u8]) -> f64 {
                     }
                 }
             }
-            std::mem::swap(&mut j2len, &mut newj2len);
+            j2len = newj2len;
+        }
+
+        while best_i > alo && best_j > blo && a[best_i - 1] == b[best_j - 1] {
+            best_i -= 1;
+            best_j -= 1;
+            best_size += 1;
+        }
+        while best_i + best_size < ahi
+            && best_j + best_size < bhi
+            && a[best_i + best_size] == b[best_j + best_size]
+        {
+            best_size += 1;
         }
 
         if best_size > 0 {
@@ -397,23 +419,23 @@ fn tsim_inner(d: &str, l: &str) -> f64 {
             let mut la = l.to_string();
             la.push('a');
             let lb = lskel_from_base(&lskel_base(&la), 0);
-            if !lb.is_empty() && k[0] == lb[0] {
+            if !lb.is_empty() && (k[0] as char) == lb[0] {
                 return 1.0;
             }
         }
         return 0.0;
     }
 
-    let a0 = tskel_inner(d, 0);
-    let a1 = tskel_inner(d, 1);
-    let a_variants: Vec<&[u8]> = if a0 == a1 {
+    let a0: Vec<char> = tskel_inner(d, 0).into_iter().map(|b| b as char).collect();
+    let a1: Vec<char> = tskel_inner(d, 1).into_iter().map(|b| b as char).collect();
+    let a_variants: Vec<&[char]> = if a0 == a1 {
         vec![a0.as_slice()]
     } else {
         vec![a0.as_slice(), a1.as_slice()]
     };
 
     let base = lskel_base(l);
-    let mut seen: FxHashSet<Vec<u8>> = FxHashSet::default();
+    let mut seen: FxHashSet<Vec<char>> = FxHashSet::default();
     let mut best = 0.0f64;
 
     for mode in 0..128u32 {
@@ -527,7 +549,7 @@ fn tskel_rs(s: &str, rm: i32) -> String {
 
 #[pyfunction]
 fn lskel_rs(s: &str, mode: u32) -> String {
-    String::from_utf8(lskel_from_base(&lskel_base(s), mode)).unwrap_or_default()
+    lskel_from_base(&lskel_base(s), mode).into_iter().collect()
 }
 
 #[pyfunction]

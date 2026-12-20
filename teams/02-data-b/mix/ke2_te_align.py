@@ -10,18 +10,24 @@ import unicodedata as ud
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-try:
-    import te_align_rs as _rs
-    if not (
-        callable(getattr(_rs, "tskel_rs", None))
-        and callable(getattr(_rs, "lskel_rs", None))
-        and callable(getattr(_rs, "tsim_rs", None))
-        and callable(getattr(_rs, "aligned_rs", None))
-        and callable(getattr(_rs, "aligned_batch_rs", None))
-    ):
-        _rs = None
-except ImportError:
-    _rs = None
+_REQUIRED_RS_FUNCS = (
+    "tskel_rs",
+    "lskel_rs",
+    "tsim_rs",
+    "aligned_rs",
+    "aligned_batch_rs",
+)
+
+
+def _rust_module():
+    """Return the te_align_rs module only when explicitly opted in via TE_ALIGN_USE_RUST."""
+    if os.environ.get("TE_ALIGN_USE_RUST", "").lower() not in ("1", "true", "yes"):
+        return None
+    import te_align_rs as rs
+    missing = [name for name in _REQUIRED_RS_FUNCS if not callable(getattr(rs, name, None))]
+    if missing:
+        raise ImportError(f"te_align_rs does not expose {', '.join(missing)}")
+    return rs
 
 # Telugu consonants -> Latin skeleton letters (aspiration and retroflex dropped, as in ke2_validate.py)
 TV = {'క': 'k', 'ఖ': 'k', 'గ': 'g', 'ఘ': 'g', 'ఙ': 'n', 'చ': 'c', 'ఛ': 'c', 'జ': 'j', 'ఝ': 'j', 'ఞ': 'n',
@@ -31,8 +37,9 @@ TV = {'క': 'k', 'ఖ': 'k', 'గ': 'g', 'ఘ': 'g', 'ఙ': 'n', 'చ': 'c', '�
 
 
 def tskel(s, rm=0):
-    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
-        return _rs.tskel_rs(s, int(rm))
+    rs = _rust_module()
+    if rs is not None:
+        return rs.tskel_rs(s, int(rm))
     s = ud.normalize('NFC', s).replace('క్ష', 'ks').replace('జ్ఞ', 'G')
     s = s.replace('ృ', 'ర').replace('ౄ', 'ర')            # vocalic r: కృష్ణ = Krishna
     s = re.sub(r'ం(?=$|[పఫబభమ])', 'మ', s)               # anusvara written m at a word end or before p/b/m (Puram, Palem)
@@ -45,8 +52,9 @@ def tskel(s, rm=0):
 
 
 def lskel(s, mode=0):
-    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
-        return _rs.lskel_rs(s, int(mode))
+    rs = _rust_module()
+    if rs is not None:
+        return rs.lskel_rs(s, int(mode))
     s = ud.normalize('NFKD', s.lower())
     s = ''.join(c for c in s if c.isalpha())
     s = s.replace('zh', 'l')  # Tamil names: Azhagam = అళగం
@@ -92,8 +100,9 @@ def split_initials(w):
 
 
 def tsim(d, l):
-    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
-        return _rs.tsim_rs(d, l)
+    rs = _rust_module()
+    if rs is not None:
+        return rs.tsim_rs(d, l)
     if len(l) == 1:  # a Latin initial must match a Telugu initial
         if d in LET.get(l.lower(), []):
             return 1.0
@@ -134,8 +143,9 @@ def tokens(te, latin):
 
 
 def aligned(te, latin, th=TH):
-    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
-        return _rs.aligned_rs(te, latin, float(th))
+    rs = _rust_module()
+    if rs is not None:
+        return rs.aligned_rs(te, latin, float(th))
     D, L = tokens(te, latin)
     n, m = len(D), len(L)
     if not n or not m:
@@ -163,6 +173,7 @@ def aligned(te, latin, th=TH):
 
 
 def aligned_batch(pairs, th=TH):
-    if _rs is not None and not os.environ.get("TE_ALIGN_NO_RUST"):
-        return _rs.aligned_batch_rs(list(pairs), float(th))
+    rs = _rust_module()
+    if rs is not None:
+        return rs.aligned_batch_rs(list(pairs), float(th))
     return [aligned(te, lat, th) for te, lat in pairs]
