@@ -234,9 +234,21 @@ def stage_files(work: Path, entries: list[dict]) -> list[Path]:
     return [parts_dir(work, e["set"]) / p["name"] for e in entries for p in e["parts"]]
 
 
-def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool) -> list[str]:
+def _set_ids_of(final: Path, shard_id) -> set | None:
+    """The `set_id` values of a shard's `.docs.parquet`, or None when they cannot be read (the caller reports it)."""
+    try:
+        import pyarrow.parquet as pq
+        return set(pq.read_table(final / f"{shard_id}.docs.parquet", columns=["set_id"]).column("set_id").to_pylist())
+    except Exception:  # noqa: BLE001  (an unreadable table is a reason to refuse the reuse, not a crash)
+        return None
+
+
+def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False) -> list[str]:
     """What a cut that already exists would have to say to be the cut this run asks for: the release's own description, set table and set mode, and for
-    every shard its release entry and its manifest on disk (Data A's review of #2330: a resumed cut was reused without looking at its description)."""
+    every shard its release entry and its manifest on disk (Data A's review of #2330: a resumed cut was reused without looking at its description).
+    The split of a shard is bound to the REQUESTED one (the set's row of the table, else the cut's `description`), not to what the release entry says; the
+    source set is bound everywhere it is written (the release's `sets`, the entry's `set` and `pack_id`, the manifest, and the `set_id` column of the shard);
+    `require_table` (--require-set-descriptions) holds on a resume as on a fresh cut."""
     out = []
     if have.get("description") != described:
         out.append("the release's description is not the one given")
@@ -244,20 +256,44 @@ def description_problems(final: Path, have: dict, described: dict, table: dict, 
         out.append(f"the release was cut with one_set_per_shard={have.get('one_set_per_shard')!r}")
     if have.get("set_descriptions") != table:
         out.append("the release's set descriptions are not the ones given")
-    for sh in have.get("shards", []):
-        mpath = final / f"{sh.get('shard_id')}.json"
+    shards = have.get("shards", [])
+    entry_sets = sorted({sh.get("set") for sh in shards if isinstance(sh, dict) and sh.get("set") is not None}, key=str)
+    if have.get("sets") != entry_sets:
+        out.append(f"the release's `sets` {have.get('sets')!r} are not the sets of its shards {entry_sets!r}")
+    if require_table:
+        unstated = sorted((x for x in entry_sets if isinstance(x, str) and x not in table))
+        if unstated:
+            out.append(f"--require-set-descriptions: the cut holds sets {unstated} that the set descriptions given do not state")
+    for sh in shards:
+        sid = sh.get("shard_id")
+        mpath = final / f"{sid}.json"
         try:
             on_disk = {k: json.loads(mpath.read_text(encoding="utf-8")).get(k, KeyError) for k in ps.DESCRIPTION_KEYS}
         except (OSError, ValueError):
-            out.append(f"{sh.get('shard_id')}: its manifest cannot be read")
+            out.append(f"{sid}: its manifest cannot be read")
             continue
-        want = {**table.get(sh.get("set"), described), "split": sh.get("split")}
+        want = dict(table.get(sh.get("set"), described))
         if by_set:
             want["pack_id"] = sh.get("set")
+        if want.get("split") is None:                         # no split requested for this set: the records' own label decided it, and the entry must still say what the manifest says
+            want["split"] = sh.get("split")
+        if by_set and not (isinstance(sh.get("set"), str) and sh["set"]):
+            out.append(f"{sid}: a one-set-per-shard cut whose entry names no source set")
+            continue
+        if sh.get("split") != want["split"]:
+            out.append(f"{sid}: the release entry's split {sh.get('split')!r} is not the {want['split']!r} this run asks for")
+        if sh.get("pack_id") != want["pack_id"]:
+            out.append(f"{sid}: the release entry's pack_id {sh.get('pack_id')!r} is not {want['pack_id']!r}" + (" (the source set)" if by_set else ""))
         if sh.get("description") != want:
-            out.append(f"{sh.get('shard_id')}: the release entry's description is not what this run states for set {sh.get('set')!r}")
+            out.append(f"{sid}: the release entry's description is not what this run states for set {sh.get('set')!r}")
         elif on_disk != want:
-            out.append(f"{sh.get('shard_id')}: the manifest on disk differs from the release entry in " + ", ".join(k for k in ps.DESCRIPTION_KEYS if on_disk[k] != want[k]))
+            out.append(f"{sid}: the manifest on disk differs from the release entry in " + ", ".join(k for k in ps.DESCRIPTION_KEYS if on_disk[k] != want[k]))
+        if by_set:
+            in_shard = _set_ids_of(final, sid)
+            if in_shard is None:
+                out.append(f"{sid}: its .docs.parquet cannot be read, so the source set of its documents is not checked")
+            elif in_shard != {sh["set"]}:
+                out.append(f"{sid}: the documents are of sets {sorted(map(str, in_shard))}, the release entry says {sh['set']!r}")
     return out
 
 
@@ -284,7 +320,7 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
             same = False
         if not same:
             raise PipelineError(f"{final} exists and does not hold exactly these inputs under these pins; move it away or give another --name (nothing was deleted)")
-        problems = description_problems(final, have, described, table, by_set)
+        problems = description_problems(final, have, described, table, by_set, require_table=getattr(a, "require_set_descriptions", False))
         if problems:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
