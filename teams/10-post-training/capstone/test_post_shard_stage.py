@@ -1143,7 +1143,7 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None):
         f = sub / "bucket" / "bkt" / "posttrain-v1" / rel_name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
-    plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry()]}
+    plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry(encoder_sha256=base.E)]}      # a production run states the encoder pin
     e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), **(env or {})}
     return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
 
