@@ -211,13 +211,23 @@ def test_write_shard_copies_tokens_and_mask_exactly_as_the_nested_generators_did
     assert got_mask.tolist() == want_mask.tolist()
 
 
-if __name__ == "__main__":      # python sft/test_post_shard_fast.py [documents]: check_document (reference and fast) and write_shard, on synthetic documents
+if __name__ == "__main__":      # python sft/test_post_shard_fast.py [documents]: check_document (reference and fast) and write_shard, on synthetic documents.
+    # The input is fixed by the document count and the seed below. To compare with the code before this PR, copy this file into sft/ of a checkout of
+    # the PR's base (the head of #2333) and run it there: it calls only check_document and write_shard, which exist at both commits.
     import shutil
     import tempfile
+    import platform
+    import subprocess
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 20000
-    gen = random.Random(5)
+    SEED = 5
+    gen = random.Random(SEED)
     docs = [make(gen, max(40, int(gen.lognormvariate(0, 0.6) * 800))) for _ in range(count)]
     tokens = sum(len(d["input_ids"]) for d in docs)
+    try:    # the checkout this run measures, so a number can be tied to a commit
+        commit = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = "not a git checkout"
+    print(f"commit {commit}; python {platform.python_version()}, numpy {np.__version__}; seed {SEED}")
     print(f"{count} documents, {tokens:,} tokens")
     for label, fn in (("check_document reference", _reference_check_document), ("check_document fast     ", ps.check_document)):
         t = time.perf_counter()
