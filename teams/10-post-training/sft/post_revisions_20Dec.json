@@ -1,0 +1,762 @@
+{
+ "datasets": {
+  "Agent-Ark/Toucan-1.5M": {
+   "sha": "0df3cf37f2abefb380370cfb02eabea2a35ae782"
+  },
+  "AlienKevin/SWE-ZERO-12M-trajectories": {
+   "gated": false,
+   "hub_last_modified": "2026-05-14T23:54:23.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "44e028077c55e7255c328516c8bd76080fbb3840"
+  },
+  "Anthropic/hh-rlhf": {
+   "sha": "09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa"
+  },
+  "BhabhaAI/orca-math-word-problems-200k-hindi-filtered": {
+   "gated": false,
+   "hub_last_modified": "2024-03-25T08:18:47.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "752a949162e2a8347343f0200699e278976d8ee9"
+  },
+  "Cognitive-Lab/Aya_Tamil": {
+   "gated": "auto",
+   "hub_last_modified": "2024-03-08T05:36:24.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "ed82fa8d9a1444b521a72e9d2f364fa53c7122f3"
+  },
+  "CohereLabs/aya_collection": {
+   "sha": "09069079fad96ad9c7f8781be8c1d70471dfa768"
+  },
+  "CohereLabs/aya_dataset": {
+   "sha": "f9ea04583f02a8f86404ff6c58bf75fe637df8a2"
+  },
+  "EleutherAI/hendrycks_math": {
+   "gated": false,
+   "hub_last_modified": "2025-01-12T19:39:12.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "21a5633873b6a120296cce3e2df9d5550074f4a3"
+  },
+  "GenVRadmin/Aryabhatta-Orca-Maths-Hindi": {
+   "gated": false,
+   "hub_last_modified": "2024-03-18T18:43:12.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "5e81c5af43bde5c647ccf070031bd5a9688c57c3"
+  },
+  "Hemanth-thunder/tamil-open-instruct-v1": {
+   "gated": false,
+   "hub_last_modified": "2024-04-07T11:47:32.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "c8d0c95f5864b8475b860279d7c84fed62588278"
+  },
+  "HuggingFaceTB/smoltalk2": {
+   "gated": false,
+   "hub_last_modified": "2025-10-31T13:49:55.000Z",
+   "hub_licence_tags": [],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "fc6cc2103c066455aade5d7fbb346039ae36ca5e"
+  },
+  "Intel/orca_dpo_pairs": {
+   "sha": "624952e3f420ae18d88b31977ee2ea436c833abb"
+  },
+  "Jackrong/GLM-5.1-Reasoning-1M-Cleaned": {
+   "gated": false,
+   "hub_last_modified": "2026-04-19T05:05:17.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "f6d6ccafe40359d5ec2515ee25e92aac8cae9c3d"
+  },
+  "LDJnr/Capybara": {
+   "gated": false,
+   "hub_last_modified": "2024-06-07T20:15:36.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "c2bc39ac72f24748f60f5fb55b77e08fb0660ba6"
+  },
+  "LDJnr/Puffin": {
+   "gated": false,
+   "hub_last_modified": "2024-06-07T20:15:15.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "0b3e46c7ade2aec3a6d750b48b3f3100e28f31ac"
+  },
+  "Lego-X/LegoFlow-SWE": {
+   "gated": false,
+   "hub_last_modified": "2026-11-21T09:51:02.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "dd2d1e26f0ded68424557b4db9cfe5b2f2c9cc2f"
+  },
+  "Magpie-Align/Magpie-Llama-3.3-Pro-1M-v0.1": {
+   "gated": false,
+   "hub_last_modified": "2025-01-02T06:26:52.000Z",
+   "hub_licence_tags": [
+    "llama3.3"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "e4ee04e41ff60e42b26f0cf082a0efde1573fd5a"
+  },
+  "Magpie-Align/Magpie-Qwen2.5-Pro-300K-Filtered": {
+   "gated": false,
+   "hub_last_modified": "2024-10-20T06:36:51.000Z",
+   "hub_licence_tags": [],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "405a631281cfa086f4e49fe1b98cfadd9e44768d"
+  },
+  "Nanbeige/ToolMind": {
+   "gated": false,
+   "hub_last_modified": "2026-01-09T02:23:42.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "8020ed1c03c367e4eb720ac3828ab4b0b95d8baf"
+  },
+  "NousResearch/hermes-function-calling-v1": {
+   "gated": false,
+   "hub_last_modified": "2026-01-03T13:32:47.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "dae3e1d28cfbcf4b915c04ea1e072030529b4bda"
+  },
+  "NovaSky-AI/Sky-T1_data_17k": {
+   "gated": false,
+   "hub_last_modified": "2025-01-14T10:36:09.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "3e260822dae5d833d9b040e34265d5f9a2b8a6a5"
+  },
+  "Open-Orca/FLAN": {
+   "gated": false,
+   "hub_last_modified": "2023-08-02T15:08:01.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "6845b1b3b53c6d5c5b1e49767ed759df3fc246cc"
+  },
+  "Open-Orca/OpenOrca": {
+   "gated": false,
+   "hub_last_modified": "2025-02-19T07:32:36.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "e9c87b4abb2609913751f9b26553fdb9c061796c"
+  },
+  "OpenAssistant/oasst2": {
+   "gated": false,
+   "hub_last_modified": "2024-01-11T06:09:29.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "179dd21fc55192153d94adb0e0ce8f69e222bf75"
+  },
+  "PersonalAILab/AFM-CodeAgent-SFT-Dataset": {
+   "sha": "9ef8d1f90e36fffbe2df15f979a08c00f1e72ab1"
+  },
+  "PersonalAILab/AFM-WebAgent-SFT-Dataset": {
+   "gated": false,
+   "hub_last_modified": "2025-08-20T04:37:34.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "48bd667e60cfc2ac2988caf11430dc4a2fa80b28"
+  },
+  "PrimeIntellect/SYNTHETIC-1": {
+   "gated": false,
+   "hub_last_modified": "2025-02-21T02:22:19.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "f08fe8ccdb5be7ea7d3645179aa0361a8ad0a37e"
+  },
+  "PrimeIntellect/SYNTHETIC-2-SFT-verified": {
+   "gated": false,
+   "hub_last_modified": "2025-07-10T21:31:25.000Z",
+   "hub_licence_tags": [],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "fce247fe48af8ff9624fb51d1de63aa1b2332cef"
+  },
+  "SWE-Gym/OpenHands-SFT-Trajectories": {
+   "sha": "4aaa5a4a4b5861f4799d2336908760c190ac3b17"
+  },
+  "SWE-bench/SWE-smith-trajectories": {
+   "sha": "08e109b4a59eaeebf80e4675cd125d42e7ac99a4"
+  },
+  "Salesforce/xlam-function-calling-60k": {
+   "sha": "26d14ebfe18b1f7b524bd39b404b50af5dc97866"
+  },
+  "Skywork/Skywork-Reward-Preference-80K-v0.2": {
+   "sha": "9757870d81894c90216e92536bad48f41475d5d0"
+  },
+  "SynthLabsAI/Big-Math-RL-Verified": {
+   "gated": "auto",
+   "hub_last_modified": "2025-03-25T15:33:48.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "c75d2f117cddfecb6bd08756e61e508e59732b21"
+  },
+  "Team-ACE/ToolACE": {
+   "gated": false,
+   "hub_last_modified": "2024-09-04T02:37:59.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "6bda777c88d21e5a204703c1ee45597a8fa4f734"
+  },
+  "WizardLMTeam/WizardLM_evol_instruct_V2_196k": {
+   "gated": false,
+   "hub_last_modified": "2024-03-10T01:06:00.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "8a7d15a83028b5c93915677704f492839e2675f6"
+  },
+  "ai4bharat/indic-align": {
+   "sha": "032b6a9070e7f85f1a38e0506419f4590a20455a"
+  },
+  "allenai/tulu-3-sft-mixture": {
+   "gated": false,
+   "hub_last_modified": "2024-12-02T19:48:33.000Z",
+   "hub_licence_tags": [
+    "odc-by"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "b14afda60f1bbebe55d5d2fa1e4df5042f97f8be"
+  },
+  "allenai/wildguardmix": {
+   "gated": "auto",
+   "hub_last_modified": "2024-06-29T06:29:47.000Z",
+   "hub_licence_tags": [
+    "odc-by"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "d29c47f41c8b51348b5c8e8c81c039b3132b66d1"
+  },
+  "allenai/wildjailbreak": {
+   "gated": "auto",
+   "hub_last_modified": "2024-08-08T05:39:06.000Z",
+   "hub_licence_tags": [
+    "odc-by"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "5ddc12a7894f842b0619b8e1c7ee496b198af009"
+  },
+  "arcee-ai/The-Tome": {
+   "gated": false,
+   "hub_last_modified": "2024-08-15T16:08:27.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "d08df4e0e1b104ca3cf4628892a0cefb451f4f85"
+  },
+  "argilla/apigen-function-calling": {
+   "gated": false,
+   "hub_last_modified": "2024-10-10T11:37:18.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "170a8a7e0832101f2495a00c9ad9ba1821d3a9b0"
+  },
+  "argilla/distilabel-math-preference-dpo": {
+   "sha": "440a59870da94a4c252c8f0031e7412cd1dfe3f2"
+  },
+  "argilla/ultrafeedback-binarized-preferences-cleaned": {
+   "sha": "770076f077c4c5e298498fa32f804857f46d5134"
+  },
+  "armand0e/claude-fable-5-claude-code": {
+   "gated": false,
+   "hub_last_modified": "2026-09-09T18:11:38.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "7388ef96f3179f23b6b3618b96572f1aa9b84510"
+  },
+  "berkeley-nest/Nectar": {
+   "sha": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06"
+  },
+  "bespokelabs/Bespoke-Stratos-17k": {
+   "gated": false,
+   "hub_last_modified": "2025-01-31T00:00:38.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "9e9adba943911a9fc44dffcb30aaa18dc96ae6df"
+  },
+  "bigcode/commitpackft": {
+   "sha": "fc56fe33c030c6daa414c2b112c932b8eed085e6"
+  },
+  "bigcode/self-oss-instruct-sc2-exec-filter-50k": {
+   "sha": "356bb069eee815daa6e23e9a282eeefe1490ad44"
+  },
+  "choucsan/mimo-claude-code-traces-1k": {
+   "gated": false,
+   "hub_last_modified": "2026-08-06T09:34:00.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "39cc3fc3ed608fff800220445bad9eb1738516f8"
+  },
+  "codeparrot/apps": {
+   "sha": "21e74ddf8de1a21436da12e3e653065c5213e9d1"
+  },
+  "databricks/databricks-dolly-15k": {
+   "sha": "bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a"
+  },
+  "glaiveai/glaive-function-calling-v2": {
+   "gated": false,
+   "hub_last_modified": "2023-09-27T18:04:08.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac"
+  },
+  "glaiveai/reasoning-v1-20m": {
+   "gated": false,
+   "hub_last_modified": "2025-03-19T13:21:37.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "da6bb3d0ff8fd8ea5abacee8519762ca6aaf367e"
+  },
+  "internlm/SWE-Fixer-Train-110K": {
+   "sha": "9e3f1366be2c9a1a230d243b4008354436685501"
+  },
+  "interstellarninja/hermes_reasoning_tool_use": {
+   "gated": false,
+   "hub_last_modified": "2025-12-26T13:54:04.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "c27e454925db6295b160d20ad8a756aa75bfdb77"
+  },
+  "ise-uiuc/Magicoder-OSS-Instruct-75K": {
+   "sha": "5f839b1f368a76b161028bb9edff055db34022b2"
+  },
+  "m-a-p/CodeFeedback-Filtered-Instruction": {
+   "sha": "a08c213a9748c66c15d0225814be80a2e77adf4a"
+  },
+  "microsoft/rStar-Coder": {
+   "sha": "3a7a0a0636ec96e3c1ec42ebe79ade467caa040d"
+  },
+  "nebius/SWE-agent-trajectories": {
+   "gated": false,
+   "hub_last_modified": "2024-12-23T12:42:05.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "68195a1450865274106246d0d0296a1d6807b88e"
+  },
+  "nebius/SWE-rebench": {
+   "sha": "89cdfbab4ab1bd8f5a658bb212d1b63624f4f881"
+  },
+  "nebius/SWE-rebench-V2": {
+   "sha": "d7608f017a29ab256400ad4b73d5248d97204966"
+  },
+  "nebius/SWE-rebench-openhands-trajectories": {
+   "sha": "35455389ab51bf5e2306bfd436ef72d0f98bf882"
+  },
+  "nvidia/Aegis-AI-Content-Safety-Dataset-1.0": {
+   "sha": "bd96d862068e47630197de64eb91f8d1481ff3e0"
+  },
+  "nvidia/HelpSteer2": {
+   "sha": "990b2711a36180dd19d9c94b8627844866f8982a"
+  },
+  "nvidia/HelpSteer3": {
+   "sha": "f6d145777bcbde96137596340fab89793acd1031"
+  },
+  "nvidia/Llama-Nemotron-Post-Training-Dataset": {
+   "gated": false,
+   "hub_last_modified": "2025-05-08T17:51:50.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "ab2a40d258a6a4d9d4c277d702aeea445081766c"
+  },
+  "nvidia/Nemotron-Agentic-v1": {
+   "sha": "ea36074628ef1a48692015d15980d3b9525d0b46"
+  },
+  "nvidia/Nemotron-Cascade-SFT-SWE": {
+   "sha": "b4ef73ff9bbcfc33d1ec7a48e53017f9ce7af7a3"
+  },
+  "nvidia/Nemotron-Instruction-Following-Chat-v1": {
+   "gated": false,
+   "hub_last_modified": "2025-12-15T05:27:15.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "83dcd3aded0d289b0bbc018d3f9af4c5dd4005df"
+  },
+  "nvidia/Nemotron-Math-Proofs-v1": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:53:51.000Z",
+   "hub_licence_tags": [
+    "cc-by-sa-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "3b328da00f8d4884d350fb13ef55750426e990d1"
+  },
+  "nvidia/Nemotron-Math-Proofs-v3-SFT": {
+   "gated": false,
+   "hub_last_modified": "2026-09-11T17:21:35.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "bdfde42d2d75c5f8fcc3e295bc150b15b42eaf17"
+  },
+  "nvidia/Nemotron-Math-v2": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:54:43.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0",
+    "cc-by-sa-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "4663e4d91f5e17e37fd0e2bee867716db8f63920"
+  },
+  "nvidia/Nemotron-Post-Training-Dataset-v1": {
+   "gated": false,
+   "hub_last_modified": "2025-08-25T20:03:33.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "74e23eb6f830fef4a9e96a92f6f6262214cbb9a8"
+  },
+  "nvidia/Nemotron-Post-Training-Dataset-v2": {
+   "gated": "auto",
+   "hub_last_modified": "2025-08-21T04:29:18.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "5c89e01dd720ae0f4058445ed49c5fb68a03c76e"
+  },
+  "nvidia/Nemotron-SFT-Agentic-v2": {
+   "sha": "7c804833427f633ccd53b582dbf02525fd680f78"
+  },
+  "nvidia/Nemotron-SFT-CUDA-v1": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:54:45.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "2cd2ec4a3c435e67f21ece37553015c4164cb206"
+  },
+  "nvidia/Nemotron-SFT-Competitive-Programming-v2": {
+   "gated": false,
+   "hub_last_modified": "2026-12-07T21:58:48.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0",
+    "odc-by",
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "ac78e380564369023cecdbdee77d54bdeb561f70"
+  },
+  "nvidia/Nemotron-SFT-Instruction-Following-Chat-v3": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:55:16.000Z",
+   "hub_licence_tags": [
+    "odc-by",
+    "cc-by-4.0",
+    "apache-2.0",
+    "other"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "e75cb65e447778d136d0a64ecc08f33b200e5b4c"
+  },
+  "nvidia/Nemotron-SFT-Instruction-Following-Chat-v4": {
+   "gated": false,
+   "hub_last_modified": "2026-11-26T04:00:17.000Z",
+   "hub_licence_tags": [
+    "openmdw-1.1"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "53cb67a8ecb33dc445f9f3a2d23460d02ec7c3c6"
+  },
+  "nvidia/Nemotron-SFT-Long-Context-Transduction-v1": {
+   "gated": false,
+   "hub_last_modified": "2026-10-14T20:02:18.000Z",
+   "hub_licence_tags": [
+    "openmdw-1.1"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "90fa9816dd6e9a6bdb123a73fc1a2ed6408783e0"
+  },
+  "nvidia/Nemotron-SFT-Math-v4": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:55:17.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0",
+    "cc-by-sa-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "6ff59db36a066c3382c1febb8d0b4a87d14320c6"
+  },
+  "nvidia/Nemotron-SFT-OpenCode-v1": {
+   "sha": "556d5237acff203f3e1a0be49428634c3606cda2"
+  },
+  "nvidia/Nemotron-SFT-SWE-v3": {
+   "sha": "baee4f13d369ce4d075ff32caca4c1f07df22c59"
+  },
+  "nvidia/Nemotron-SFT-Safety-v2": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:55:19.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0",
+    "apache-2.0",
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "460949b0fe6316e87ded24745313719d7b1da6fc"
+  },
+  "nvidia/Nemotron-SFT-Science-v2": {
+   "gated": false,
+   "hub_last_modified": "2026-12-08T20:54:41.000Z",
+   "hub_licence_tags": [
+    "cc-by-sa-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "4fc66ae8ebca85ae373c2cea343afa7108085e18"
+  },
+  "nvidia/Nemotron-Science-v1": {
+   "gated": false,
+   "hub_last_modified": "2026-12-07T21:58:47.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "8c656d058a5646c5a9af8c1902e645d0fc087eef"
+  },
+  "nvidia/Nemotron-Terminal-Corpus": {
+   "sha": "67a3e039a1b07079c04dcf9d0d03fc5798e24fd9"
+  },
+  "nvidia/OpenCodeInstruct": {
+   "sha": "8f3ba5bafe4d6e8db46082cf7ae6741bc370604d"
+  },
+  "nvidia/OpenCodeReasoning": {
+   "sha": "20a1ca19c0d050fe9057fc08339d6b370ec1c67a"
+  },
+  "nvidia/OpenCodeReasoning-2": {
+   "sha": "eadf535931451525f3e5621d0f960c240bc62fd9"
+  },
+  "nvidia/OpenMathInstruct-2": {
+   "gated": false,
+   "hub_last_modified": "2024-11-25T20:07:28.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "469216e3f46f4dacf476b382e192485ea51a143e"
+  },
+  "nvidia/OpenMathReasoning": {
+   "sha": "d3d08664755704f422af97d43a7ff0ded4bd95df"
+  },
+  "nvidia/SWE-Hero-openhands-trajectories": {
+   "sha": "150bc119e52c647216fce285fd801f16b6fd745b"
+  },
+  "nvidia/SWE-Zero-openhands-trajectories": {
+   "sha": "7b3cd106d00f60918e722d33a1d74bc67072a7ea"
+  },
+  "nvidia/When2Call": {
+   "gated": false,
+   "hub_last_modified": "2025-04-29T00:14:10.000Z",
+   "hub_licence_tags": [
+    "cc-by-4.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "0582f7749df63a96fdc3070932e83e72396ace53"
+  },
+  "nvidia/open-swe-traces": {
+   "sha": "ff9795fd83e47a856aacbbe8c3775ba5ec3100c8"
+  },
+  "open-r1/Mixture-of-Thoughts": {
+   "gated": false,
+   "hub_last_modified": "2025-05-26T15:25:56.000Z",
+   "hub_licence_tags": [],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "e55fa28006c0d0ec60fb3547520f775dd42d02cd"
+  },
+  "open-r1/OpenR1-Math-220k": {
+   "sha": "e4e141ec9dea9f8326f4d347be56105859b2bd68"
+  },
+  "open-r1/OpenR1-Math-Raw": {
+   "gated": false,
+   "hub_last_modified": "2025-02-24T15:22:26.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "8d393c2b3e26e522ba5a9f57ded43211a55e65c7"
+  },
+  "open-r1/codeforces-cots": {
+   "sha": "39ac85c150806230473c70ad72c31f6232fe3f41"
+  },
+  "open-thoughts/OpenThoughts-114k": {
+   "sha": "bd093c3994fd54d2390985b66988ddf282a55eb6"
+  },
+  "open-thoughts/OpenThoughts2-1M": {
+   "gated": false,
+   "hub_last_modified": "2025-06-05T16:27:27.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "94d0ccf8474ad34e4ab5b235403755ff12e62826"
+  },
+  "open-thoughts/OpenThoughts3-1.2M": {
+   "gated": false,
+   "hub_last_modified": "2025-06-09T16:14:06.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "61bcf9d4eb38b30295efc2021227a63cc5bb34c8"
+  },
+  "openbmb/UltraInteract_sft": {
+   "gated": false,
+   "hub_last_modified": "2024-04-05T14:29:52.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "2b102e45f52d1f28b69db810e0d2f48db456272e"
+  },
+  "oss-codes/Coding-Conversational-Dataset-Indic": {
+   "sha": "dac4e05595269055bfd63c6e8b3fa9fe96f3449d"
+  },
+  "oss-codes/Computer-Science-Conversational-Dataset-Indic": {
+   "sha": "323f1cbd80d9dbb534cd279d08e9e8b0b49cc465"
+  },
+  "project-numina/NuminaMath-1.5": {
+   "gated": false,
+   "hub_last_modified": "2026-01-29T11:00:49.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "1b05109f9e5c1ad06c0663519502416c30b300f8"
+  },
+  "project-numina/NuminaMath-CoT": {
+   "gated": false,
+   "hub_last_modified": "2024-11-25T05:31:43.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "9d8d210c9f6a36c8f3cd84045668c9b7800ef517"
+  },
+  "sarvamai/samvaad-hi-v1": {
+   "gated": false,
+   "hub_last_modified": "2024-07-16T06:35:20.000Z",
+   "hub_licence_tags": [
+    "apache-2.0"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "6439910cc9942885e90df1643a9137aecc54aeb5"
+  },
+  "simplescaling/s1K-1.1": {
+   "gated": false,
+   "hub_last_modified": "2025-02-27T18:09:26.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "96c411f1fe4c49d20f0e2a1565f61e1a28b0b84d"
+  },
+  "teknium/OpenHermes-2.5": {
+   "gated": false,
+   "hub_last_modified": "2024-04-15T08:18:12.000Z",
+   "hub_licence_tags": [],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "b82037821055c377bed0d495e72e46de3bc72e84"
+  },
+  "zwhe99/DeepMath-103K": {
+   "gated": false,
+   "hub_last_modified": "2025-05-29T03:37:07.000Z",
+   "hub_licence_tags": [
+    "mit"
+   ],
+   "pinned": "2026-12-20 Hub head (Team 10)",
+   "sha": "5cf055d1fe3d7a2eb19719ac020211469736ae44"
+  }
+ },
+ "not_pinned": {
+  "sft-chat-dolci-think-sft-no-wildchat": {
+   "reason": "the Hub API redirects this id to another repository",
+   "source": "allenai/Dolci-Think-SFT"
+  },
+  "sft-chat-nemotron-if-v2": {
+   "reason": "the Hub API answers 401 without a login (private or removed)",
+   "source": "nvidia/Nemotron-SFT-Instruction-Following-Chat-v2"
+  },
+  "sft-indic-gsm8k-tamil-all": {
+   "reason": "licence cell says excluded (benchmark); TSAI to confirm the 16 Dec use-all rule covers it",
+   "source": "Vishal0407/GSM8K_TAMIL"
+  },
+  "sft-indic-telugu-multitask-77k-all": {
+   "reason": "licence cell says excluded (benchmark); TSAI to confirm the 16 Dec use-all rule covers it",
+   "source": "narendarcodes/Telugu-MultiTask-Instruct-77K"
+  },
+  "sft-math-numinamath-tir-all": {
+   "reason": "the Hub API redirects this id to another repository",
+   "source": "AI-MO/NuminaMath-TIR"
+  },
+  "sft-reasoning-generalthought-430k-all": {
+   "reason": "the Hub API redirects this id to another repository",
+   "source": "GeneralReasoning/GeneralThought-430K"
+  }
+ },
+ "note": "SFT pins (ke2/sft_pins_all_16Dec.json) plus preference pins (pref_pins_15Dec.json), merged 18 Dec; 20 Dec: Team 10 pinned the SFT sources the 18 Dec plan excluded for no pin, at the Hub head commit read from the public Hub API on 2026-12-20 (hub_last_modified, hub_licence_tags and gated recorded per entry; TSAI to confirm or replace). Not pinned: `not_pinned`, with the reason."
+}
