@@ -31,6 +31,11 @@ except ImportError as exc:
 import post_shard as ps  # noqa: E402
 import post_shard_cut as cut  # noqa: E402
 
+def legacy_cut(records, out, **over):
+    """These tests state a pack_id of their own, which a one-set-per-shard cut refuses (test_post_shard_cut_sets.py): they cut with --mixed-sets."""
+    return base._cut(records, out, one_set_per_shard=False, **over)
+
+
 DESC = {"pack_id": "post-sft", "dataset_version": "post-v1", "language": "multi", "script": "multi", "domain": "chat",
         "capability_lane": "instruction", "split": "train", "programming_language": None, "translation_provenance": "native"}
 FLAGS = {"pack_id": "--pack-id", "dataset_version": "--dataset-version", "language": "--language", "script": "--script", "domain": "--domain",
@@ -44,7 +49,7 @@ def manifests(folder, rel):
 
 def test_every_shard_of_a_cut_and_the_release_carry_the_description(tmp_path, recs):
     d, rows = recs
-    rel = base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", max_tokens=300, description=DESC)
+    rel = legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", max_tokens=300, description=DESC)
     assert len(rel["shards"]) > 1                                                  # several shards: each one carries it
     for m in manifests(tmp_path / "out", rel):
         assert {k: m[k] for k in ps.DESCRIPTION_KEYS} == DESC and m["schema_version"] == "shard-v1"
@@ -54,30 +59,31 @@ def test_every_shard_of_a_cut_and_the_release_carry_the_description(tmp_path, re
 
 def test_without_a_description_every_field_is_null_and_nothing_is_guessed(tmp_path, recs):
     d, rows = recs
-    rel = base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out")
+    rel = legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out")
     assert rel["description"] == {k: None for k in ps.DESCRIPTION_KEYS}
     for m in manifests(tmp_path / "out", rel):
-        assert all(m[k] is None for k in ps.DESCRIPTION_KEYS)
+        assert all(m[k] is None for k in ps.DESCRIPTION_KEYS if k != "split")
+        assert m["split"] == "train"                                  # not guessed: the records carry that label themselves
 
 
 def test_a_partial_description_leaves_the_rest_null(tmp_path, recs):
     d, rows = recs
-    rel = base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", description={"pack_id": "x", "split": "validation"})
-    assert rel["description"]["pack_id"] == "x" and rel["description"]["split"] == "validation" and rel["description"]["language"] is None
+    rel = legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", description={"pack_id": "x", "split": "train"})
+    assert rel["description"]["pack_id"] == "x" and rel["description"]["split"] == "train" and rel["description"]["language"] is None
 
 
 @pytest.mark.parametrize("bad", [{"colour": "red"}, {"language": ""}, {"language": 3}, {"split": "test"}, {"translation_provenance": "machine"}])
 def test_a_malformed_description_stops_the_run_before_any_file_is_made(tmp_path, recs, bad):
     d, rows = recs
     with pytest.raises(cut.CutError):
-        base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", description=bad)
+        legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", description=bad)
     assert not (tmp_path / "out").exists() and not (tmp_path / "out.tmp").exists()
 
 
 def test_the_description_does_not_change_the_documents_or_the_token_counts(tmp_path, recs):
     d, rows = recs
-    a = base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "o1")
-    b = base._cut([base._write(tmp_path / "b.jsonl", rows)], tmp_path / "o2", description=DESC)
+    a = legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "o1")
+    b = legacy_cut([base._write(tmp_path / "b.jsonl", rows)], tmp_path / "o2", description=DESC)
     for key in ("records_in", "documents", "tokens", "trained_tokens"):
         assert a[key] == b[key]
     pins = dict(expect_dictionary_sha256=base.D, expect_encoder_sha256=base.E, expect_vocab_size=base.nat.VALID)
@@ -86,8 +92,8 @@ def test_the_description_does_not_change_the_documents_or_the_token_counts(tmp_p
 
 def test_the_same_cut_twice_gives_byte_identical_manifests(tmp_path, recs):
     d, rows = recs
-    ra = base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "o1", description=DESC)
-    base._cut([base._write(tmp_path / "b.jsonl", rows)], tmp_path / "o2", description=DESC)
+    ra = legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "o1", description=DESC)
+    legacy_cut([base._write(tmp_path / "b.jsonl", rows)], tmp_path / "o2", description=DESC)
     for s in ra["shards"]:
         assert (tmp_path / "o1" / f"{s['shard_id']}.json").read_bytes() == (tmp_path / "o2" / f"{s['shard_id']}.json").read_bytes()
 
@@ -99,7 +105,7 @@ def test_the_command_line_takes_one_flag_per_field(tmp_path, recs, capsys):
     for key, flag in FLAGS.items():
         if DESC[key] is not None:
             argv += [flag, DESC[key]]
-    assert cut.main(argv) == 0
+    assert cut.main(argv + ["--mixed-sets"]) == 0
     capsys.readouterr()
     rel = json.loads((tmp_path / "out" / "release.manifest").read_text(encoding="utf-8"))
     assert rel["description"] == DESC
@@ -134,7 +140,7 @@ def run_checks():
 
 def test_tsais_shard_checks_pass_on_a_whole_cut(tmp_path, recs, run_checks, monkeypatch):
     d, rows = recs
-    rel = base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", max_tokens=300, description=DESC)
+    rel = legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", max_tokens=300, description=DESC)
     monkeypatch.setattr(run_checks.ARGS, "shards", str(tmp_path / "out"))
     got = {c: run_checks.CHECKS[c]() for c in ("TOK-02", "TOK-03", "SHARD-01", "SHARD-03", "DATA-06")}
     assert {c: r[0] for c, r in got.items()} == {c: "PASS" for c in got}, got
@@ -143,6 +149,6 @@ def test_tsais_shard_checks_pass_on_a_whole_cut(tmp_path, recs, run_checks, monk
 
 def test_the_release_file_is_not_read_by_the_checks_as_a_shard_manifest(tmp_path, recs, run_checks, monkeypatch):
     d, rows = recs
-    base._cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", description=DESC)
+    legacy_cut([base._write(tmp_path / "a.jsonl", rows)], tmp_path / "out", description=DESC)
     monkeypatch.setattr(run_checks.ARGS, "shards", str(tmp_path / "out"))
     assert "1 shard manifests" in run_checks.CHECKS["SHARD-01"]()[1]
