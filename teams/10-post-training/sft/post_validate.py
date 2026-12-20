@@ -199,6 +199,13 @@ def dependencies(s, path):
         except (OSError, ValueError):
             return []
         return [sh["name"] for sh in (m.get("shards") or []) if sh.get("name")]
+    if s.get("stage") == "shard":                       # a cut is its release plus the five files of every shard it lists; the release goes last (the caller appends it)
+        try:
+            rel = json.loads(Path(path).read_text(encoding="utf-8"))
+            ids = [e["shard_id"] for e in rel["shards"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+        return [f"{i}.{ext}" for i in ids if isinstance(i, str) for ext in ("bin", "idx.npy", "docs.parquet", "mask", "json")]
     return []
 
 
