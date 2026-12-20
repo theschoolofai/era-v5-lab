@@ -259,3 +259,45 @@ def test_a_stage_that_leaves_a_file_unclosed_still_gets_it_written_and_its_atexi
             f"threading.Thread(target=lambda: (time.sleep(0.3), open({str(out) + '.thread'!r}, 'w').write('done'))).start()\n")
     rc, _ = run(warm, tmp_path, "unclosed.py", body)
     assert rc == 0 and out.read_text() == "line\n" and Path(str(out) + ".atexit").read_text() == "ran" and Path(str(out) + ".thread").read_text() == "done"
+
+
+PROBE = """import importlib.util, json, os, sys
+here, stage, out = sys.argv[1:4]
+assert here not in sys.path                                  # as in a worker started with python -I
+spec = importlib.util.spec_from_file_location("stream_v1", os.path.join(here, "stream_v1.py"))
+sv = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sv)
+os.environ["STAGE_WARM"] = "1"
+rc = sv.run_stage_process([sys.executable, "-I", stage], os.path.join(out, "st.log"), out, dict(os.environ), 20, 60)
+server = sv._WARM.proc.pid if sv._WARM is not None else None
+if sv._WARM is not None:
+    sv._WARM.stop()
+print(json.dumps({"rc": rc, "warm_off": sv._WARM_OFF, "server": server}))
+"""
+
+
+def test_rehearsal_7915bc99_a_worker_started_with_python_I_still_uses_the_warm_server(tmp_path):
+    """A worker runs as `python3 -I .../stream_v1.py` (start_workers.sh), so the pipeline folder is not on sys.path. On the 20 Dec rehearsal (#2360) the
+    import of stage_warm failed there and every stage ran the normal way without a word. Here stream_v1 is loaded the same way and its stage must be a child
+    of the warm server."""
+    import json
+    stage = script(tmp_path, "st.py", "import os\nprint('stage ran, parent', os.getppid())\n")
+    probe = script(tmp_path, "probe.py", PROBE)
+    out = tmp_path / "out"
+    out.mkdir()
+    r = subprocess.run([sys.executable, "-I", probe, str(HERE), stage, str(out)], capture_output=True, text=True, timeout=120, cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    res = json.loads(r.stdout.strip().splitlines()[-1])
+    assert res["rc"] == 0 and res["warm_off"] is False and res["server"], (res, r.stderr)
+    assert f"stage ran, parent {res['server']}" in (out / "st.log").read_text()
+
+
+def test_rehearsal_7915bc99_a_warm_server_that_cannot_start_is_said_in_the_log(tmp_path, monkeypatch, capsys):
+    sv = _sv(monkeypatch, tmp_path)
+
+    def no_start(self, timeout=30.0):
+        raise OSError("the warm stage server did not start")
+    monkeypatch.setattr(sw.Warm, "start", no_start)
+    s = script(tmp_path, "st.py", "print('x')\n")
+    assert sv._spawn_warm([sys.executable, "-I", s], tmp_path / "s.log", dict(os.environ)) is None and sv._WARM_OFF
+    assert "the warm stage server is off for this worker (OSError: the warm stage server did not start)" in capsys.readouterr().err
