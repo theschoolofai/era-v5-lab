@@ -196,6 +196,40 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   <run>/pipeline_manifest.json --tokenizer <tokenizer.json> --vocab-size N --eos-id ID --tokenizer-sha256 SHA [--special-start ID]` runs
   the same checks by hand (the production values are p1536's, below).
 
+## Post-training shards (`--role`)
+
+SFT, RL prompt-pool and DPO shards (Team 10, `teams/10-post-training/docs/post_training_shard_spec_v1.md`, #2088) are Team 1 shards
+plus a `<shard_id>.mask` (one bit per token, 1 = trained) and a manifest that names a `role`: `sft`, `rl_prompt`, `dpo_chosen` or
+`dpo_rejected`. A pretraining manifest has no `role`. Three checkers fault a chat row for the same reason (a special id inside a
+document), so each has one opt-in flag and they share one module, `audit/post_training_role.py`, instead of three copies that drift:
+
+| Checker | With `--role` it needs | Without it |
+|---|---|---|
+| `audit/check_shard.py` | `--specials-from <tokenizer.json>` (the p1536 or C3 file the allow-list is derived from) | a manifest that has a `role` gets one FAIL row that says to use `--role` (it used to stop with a `KeyError`) |
+| `audit/check_dictionary_shard.py` | `--dictionary <folder>` (its `tokenizer_p1536.json`) or `--specials-from` | the same one row |
+| `verify_shards.py` | `--tokenizer` (a dictionary shard goes to `check_dictionary_shard.py`); no `--manifest`, summary or pack table | the manifest is named as a post-training one, not as "lacking fields" |
+
+With the flag on, a manifest with no `role` is refused, and every pretraining check is as it was with the flag off: the default
+validation is unchanged. The flag-on checks (each a named row):
+
+- **The allow-list is derived, not read.** A special id may stand inside a document only if it is one of the eight chat markers
+  (`<|im_start|>`, `<|im_end|>`, `<|think|>`, `<|/think|>`, `<|tool_call|>`, `<|/tool_call|>`, `<|tool_result|>`, `<|/tool_result|>`,
+  fixed by string) or the EOS; the ids are resolved from the tokenizer given. The manifest's `allowed_special_ids` must equal that list,
+  so a manifest that lists one id more or fewer is refused. The EOS ends every document and occurs nowhere else.
+- **The mask is bound to its payload.** Header magic `20261026`, version 1, token count; slots 3-10 are the sha256 of the `.bin`'s
+  tokens, recomputed from the file, so a mask cannot be paired with other tokens; bits past the last token are zero; the first token of
+  every document is untrained; a prompt pool trains nothing, and every SFT or DPO document trains at least one token; the per-document
+  counts agree with `.docs.parquet` `n_trained` and the manifest's `trained_tokens`.
+- **The header pin stays two paths.** Slots 3-10 of the `.bin` hold the tokenizer's sha256 (the legacy p1536 path, `check_shard.py`) or the
+  dictionary's `dictionary_sha256` (`check_dictionary_shard.py`, the dictionary's own vocabulary and EOS). The caller names which.
+- **Every hash the manifest records** (`bin_sha256`, `payload_sha256`, `bin_payload_sha256`, `mask_sha256`, `index_sha256`, `idx_sha256`,
+  `docs_sha256`) is recomputed; `split` must be `train` or `validation` (test and benchmark data are never sharded).
+
+Not checked here: that a shard holds one source set, that a DPO pair's two documents are adjacent, and the `.docs.parquet` columns
+beyond `doc_id`, `n_tokens`, `n_trained` and `role`. The checks read the files and print ids, counts and hashes only, never text.
+Tests: `tests/audit/test_post_training_role.py` and `shards/tests/test_verify_shards_role.py`; the shards in them are made from the
+spec's layout, not by Team 10's writer.
+
 ## Leak check (train against validation)
 
 B4's third part: no validation document may also be in a train shard. Dedup's rule 0 already removes every train copy of a
