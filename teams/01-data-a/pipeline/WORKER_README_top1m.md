@@ -1,7 +1,7 @@
 # Top-1M worker bundle (KE2, 4 Dec 2026)
 
-What this folder tree is: the code a streaming worker runs for the top-1M tokenizer, a trimmed copy of the lab repository (teams/01-data-a, teams/02-data-b/pipeline, teams/06-performance/dataio, teams/09-evaluation/decontam and fingerprints v3.2) plus Team 1's run of record
-(`teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13/run_of_record`). Every command runs from the root of the unpacked tree (the folder that holds `teams/`).
+What this folder tree is: the code a streaming worker runs for the top-1M tokenizer. Since #2343 it is the release's code archive, the whole `teams` tree of one commit with `teams/BUNDLE_COMMIT` and no `.git` (`teams/02-data-b/pipeline/run/build_code_archive.sh`), so it holds Team 1's run of record
+(`teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record`, the `RUN_OF_RECORD` default of `start_workers.sh`). Every command runs from the root of the unpacked tree (the folder that holds `teams/`).
 
 ## Worker host
 - Linux x86-64, glibc 2.34 or newer (Ubuntu 22.04+, Amazon Linux 2023). The encoder binary does not run on macOS.
