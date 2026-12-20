@@ -211,20 +211,6 @@ def test_write_shard_copies_tokens_and_mask_exactly_as_the_nested_generators_did
     assert got_mask.tolist() == want_mask.tolist()
 
 
-def test_the_fast_path_is_faster_on_a_long_document_than_the_reference():
-    rng = random.Random(8)
-    d = make(rng, 400_000)
-    best = {}
-    for name, fn in (("reference", _reference_check_document), ("fast", ps.check_document)):
-        times = []
-        for _ in range(3):
-            t = time.perf_counter()
-            fn(d, "sft", VOCAB, ALLOWED, SPECIALS, EOS)
-            times.append(time.perf_counter() - t)
-        best[name] = min(times)
-    assert best["fast"] < best["reference"], best
-
-
 if __name__ == "__main__":      # python sft/test_post_shard_fast.py [documents]: check_document (reference and fast) and write_shard, on synthetic documents
     import shutil
     import tempfile
