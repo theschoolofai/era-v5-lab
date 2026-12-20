@@ -177,3 +177,42 @@ def test_the_command_line_refuses_a_pack_id_without_mixed_sets(tmp_path, recs):
     with pytest.raises(cut.CutError, match="source set"):
         cut.main(argv(tmp_path, of_set(rows[:3], "set-a"), "--pack-id", "post-sft"))
     assert not (tmp_path / "out").exists()
+
+
+# ---- per-set descriptions
+
+def test_set_descriptions_reach_the_shards_of_their_set_and_the_release(tmp_path, recs):
+    d, rows = recs
+    rel = cut_rows(tmp_path, of_set(rows[:3], "set-a") + of_set(rows[:3], "set-b"),
+                   set_descriptions={"set-a": {"language": "en", "domain": "chat"}, "set-b": {"language": "hi"}}, description={"dataset_version": "v1"})
+    by_set = {m["pack_id"]: m for m in manifests(tmp_path / "out", rel)}
+    assert (by_set["set-a"]["language"], by_set["set-a"]["domain"], by_set["set-b"]["language"], by_set["set-b"]["domain"]) == ("en", "chat", "hi", None)
+    assert by_set["set-a"]["dataset_version"] == by_set["set-b"]["dataset_version"] == "v1"
+    assert rel["set_descriptions"]["set-b"]["language"] == "hi"
+
+
+def test_a_set_description_needs_one_set_per_shard(tmp_path, recs):
+    d, rows = recs
+    with pytest.raises(cut.CutError, match="needs one set per shard"):
+        cut_rows(tmp_path, of_set(rows[:3], "set-a"), set_descriptions={"set-a": {"language": "en"}}, one_set_per_shard=False)
+
+
+def test_a_label_that_conflicts_with_the_sets_own_split_is_refused(tmp_path, recs):
+    d, rows = recs
+    with pytest.raises(cut.CutError, match="labelled split 'validation' but the cut is described as split 'train'"):
+        cut_rows(tmp_path, of_set(rows[:3], "set-a", "validation"), set_descriptions={"set-a": {"split": "train"}})
+    assert not list(tmp_path.glob("out*"))
+
+
+def test_the_command_line_takes_a_set_descriptions_file_and_the_require_flag(tmp_path, recs, capsys):
+    d, rows = recs
+    f = tmp_path / "descriptions.json"
+    f.write_text(json.dumps({"set-a": {"language": "en"}}), encoding="utf-8")
+    both = of_set(rows[:3], "set-a") + of_set(rows[:3], "set-b")
+    with pytest.raises(cut.CutError, match="does not state"):
+        cut.main(argv(tmp_path, both, "--set-descriptions", str(f), "--require-set-descriptions"))
+    assert not (tmp_path / "out").exists()
+    assert cut.main(argv(tmp_path, both, "--set-descriptions", str(f))) == 0
+    capsys.readouterr()
+    rel = json.loads((tmp_path / "out" / "release.manifest").read_text(encoding="utf-8"))
+    assert {s["pack_id"]: s["description"]["language"] for s in rel["shards"]} == {"set-a": "en", "set-b": None}
