@@ -290,7 +290,9 @@ It is COMPLETE only when all of this holds:
 
 `post_plan.py files --set <id>` lists what a remote reader needs for a cut: the five files of every listed shard (`.bin`, `.idx.npy`, `.docs.parquet`, `.mask`, `.json`), the release last. `reconcile --only <id>` still binds the cut to its SFT sets, because it finds them by id in `--out-dir`.
 
-What this does not do: `post_training_run.sh` does not run the cutter, so the cut stays a manual step, and its remote re-open (`reconcile --only` on a folder that holds only that set's files) cannot see the SFT sets. A production run that includes a shard set therefore ends INCOMPLETE until the script is changed; it fails closed and never reports DONE for a cut it could not tie to its inputs. The change belongs in Team 2's script and is not part of this stage.
+In a production run (`post_training_run.sh`) a shard set is published like a preference set: its shard files first, `release.manifest` last, each read back by content, then the cut is re-opened from the remote copy alone with `reconcile --only <id> --alone`. The other sets are not in that folder, so `--alone` skips only the tie of the cut to its SFT sets; every file was compared byte for byte with the local one that passed the tie, and the final `reconcile` that writes the receipt always binds the cut to its SFT sets. `--alone` is refused without `--only` and with `--receipt`. List the shard set after the SFT sets it is cut from: the script converts and publishes in plan order and checks the tie when it reaches the cut.
+
+What this does not do: the script does not run the cutter, so the cut stays a manual step done before the run (the script then publishes it and checks it). A cut made from other records than the published parts is refused before anything of it is uploaded.
 
 Tests: `capstone/test_post_shard_stage.py`.
 
