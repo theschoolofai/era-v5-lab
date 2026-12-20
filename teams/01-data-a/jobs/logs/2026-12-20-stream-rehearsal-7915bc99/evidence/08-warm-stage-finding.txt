@@ -1,0 +1,38 @@
+# Step 11C (extra): STAGE_WARM=1, the warm stage server is never used (finding)
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 11c-warm.txt
+region west pack ind-sa-fw2 workers 2 threads 4 store /home/ubuntu/rsnode/out/rs-7915bc99/store_west_warm/corpus/shared
+[supervisor] ind-sa-fw2 round 1: starting workers for 1 pending part(s)
+[supervisor] ind-sa-fw2 round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/warmsup_ind-sa-fw2/round-001
+[supervisor] ind-sa-fw2 round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	3m50.232s
+user	0m0.175s
+sys	0m0.053s
+
+===== 11c-warm-ps.txt   (ps during the run: no stage_warm.py serve process)
+(empty)
+
+===== 11c3-warm-not-used.txt   (the workers' environment had STAGE_WARM=1; Python of the workers)
+workers had STAGE_WARM=1; no stage_warm server during the run; 11C took the same time as step 7
+3.12.3 isolated 1 safe_path True
+
+===== 11c2-warm-compare.txt   (outputs against step 7)
+objects 10 10 same names True same bytes 9 of 10
+DIFF ('ind-sa-fw2--data__san_Deva__train__000_00000.parquet', 'shards_summary.json') ('06278268387532232ae4d24c7ca0265dfe53f6099fd1b2496b0f0948e93bc445', 1992) ('d0a848f4d95ac4363e6249a5c86fd1885e2b9cb5b89383f0e946250e901b20df', 1992)
+0
+
+===== during the run, on the VM (from the terminal on 20 Dec)
+workers with STAGE_WARM=1 in their environment: 1 (pid 10500)
+stage_warm processes: 0
+stage_warm.Warm(...).start() by hand with teams/02-data-b/pipeline on sys.path: server started, pid 10903
+
+===== reproduced on a laptop (Python 3.12.15, -I): stream_v1 loaded without its folder on sys.path, then _spawn_warm with STAGE_WARM=1
+pipeline folder on sys.path: False
+warm process: None | _WARM_OFF: True
+import stage_warm: ModuleNotFoundError No module named 'stage_warm'
+--- the same with the folder on sys.path:
+pipeline folder on sys.path: True
+warm process: None | _WARM_OFF: False   (the server started; the probe's 'python -c' stage is not a script, so it is not forked)
+import stage_warm: ok

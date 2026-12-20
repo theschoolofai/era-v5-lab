@@ -1,0 +1,58 @@
+# Step 8: finish, store-check links, release, finish steps, finish again
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 08b-finish-summary.txt   (THE INSTRUCTOR'S THREE RESULTS)
+FINISH_OK math-finemath (local_only)
+FINISH_SUMMARY region east class shared: ok 1 not ok 0
+FINISH_SUMMARY ok=1 failed=0 profile=rehearsal
+FINISH_OK ind-brx-indiccorp (local_only)
+FINISH_OK ind-sa-fw2 (local_only)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=rehearsal
+
+===== 08c-raw-links.txt   (store-check link per part)
+train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0000-0047.parquet PASS converter claim 
+train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0048-0096.parquet PASS converter claim 
+train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0097-0104.parquet PASS converter claim 
+train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0000-0047.parquet PASS converter claim 
+train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0048-0095.parquet PASS converter claim 
+train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0096-0104.parquet PASS converter claim 
+train/ind-brx-indiccorp/part-bd-p00000.parquet PASS stream piece claim 
+train/ind-sa-fw2/part-000_00000.parquet PASS converter claim 
+
+===== 08d-release.txt
+RELEASE_COMPLETE accepted 3 of 3
+
+===== 08e-finish-steps.txt   (each pack's finish steps (r2b and the reconcile steps are skipped: the run of record has minhash off))
+math-finemath complete {'store_check': 'passed', 'r2b': 'skipped', 'reconcile_check': 'skipped', 'reconcile_stamp': 'skipped', 'stamped_check': 'skipped', 'verify_shards': 'passed', 's3_readback': 'skipped'}
+ind-brx-indiccorp complete {'store_check': 'passed', 'r2b': 'skipped', 'reconcile_check': 'skipped', 'reconcile_stamp': 'skipped', 'stamped_check': 'skipped', 'verify_shards': 'passed', 's3_readback': 'skipped'}
+ind-sa-fw2 complete {'store_check': 'passed', 'r2b': 'skipped', 'reconcile_check': 'skipped', 'reconcile_stamp': 'skipped', 'stamped_check': 'skipped', 'verify_shards': 'passed', 's3_readback': 'skipped'}
+
+===== 08f-finish-again.txt   (a second finish into the same folders)
+FINISH_OK math-finemath (already accepted: local_only)
+FINISH_SUMMARY region east class shared: ok 1 not ok 0
+FINISH_SUMMARY ok=1 failed=0 profile=rehearsal
+FINISH_OK ind-brx-indiccorp (already accepted: local_only)
+FINISH_OK ind-sa-fw2 (already accepted: local_only)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=rehearsal
+
+===== 08-finish-east.txt
+FINISH_OK math-finemath (local_only)
+FINISH_SUMMARY region east class shared: ok 1 not ok 0
+FINISH_SUMMARY ok=1 failed=0 profile=rehearsal
+
+real	0m9.045s
+user	0m6.288s
+sys	0m1.005s
+
+===== 08-finish-west.txt
+FINISH_OK ind-brx-indiccorp (local_only)
+FINISH_OK ind-sa-fw2 (local_only)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=rehearsal
+
+real	0m10.118s
+user	0m10.601s
+sys	0m1.188s
+

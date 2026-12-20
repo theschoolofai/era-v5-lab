@@ -1,0 +1,383 @@
+{
+ "_about": "Stream-piece rehearsal on main 7915bc99, 20 Dec 2026: the release record, and the records of the IndicCorp stream part (ind-brx-indiccorp), which failed the finish on 19 Dec at 9e6c2f54.",
+ "release": {
+  "accepted": 3,
+  "complete": true,
+  "excluded": {},
+  "manifest_digest": "da02c8bd0558b0c0aed96574cc6a9dc7ac96f8d1c7455e03c763eb2a0c2f6416",
+  "pack_receipts": {
+   "ind-brx-indiccorp": "6652a544e7d6079b3f411d7bdb81424c442817096a3ffd296b06905a88c90160",
+   "ind-sa-fw2": "127322d1cc4611060349011a2a1482bb699417acbbe2e112637b3127d89f957a",
+   "math-finemath": "7b2214f7949162d963c16a15b1a8048271c5b759298fabe401e9b5fddadbb61e"
+  },
+  "packs": 3,
+  "problems": [],
+  "production": false,
+  "root": "985b0ac4fad2d7ee08c9fa6c13d45d68d2c8d9660427044fc505894e89cfd53c",
+  "run_id": "rs-7915bc99",
+  "scope": "pretraining",
+  "stage_roots": {
+   "pretraining": "1cc306b02d52f44c98850ab879519a5009e372a098c7fbc3fea36ccfd8699019"
+  }
+ },
+ "ind_brx_indiccorp": {
+  "store_check_report": {
+   "code_sha256": "70d9aa91b4294818794fa5ecf4e9bdcc41225ef722d3adb3ca0c0c77815b0164",
+   "ok": true,
+   "parts": {
+    "train/ind-brx-indiccorp/part-bd-p00000.parquet": {
+     "dropped": {},
+     "dropped_total": 0,
+     "excluded": {},
+     "excluded_total": 0,
+     "problems": [],
+     "raw_link": "stream piece claim",
+     "rows_in": 87074,
+     "status": "PASS",
+     "upload": "ind-brx-indiccorp--data__bd.txt--p00000",
+     "written_docs": 87074,
+     "written_tokens": 6321988
+    }
+   },
+   "problems": [],
+   "run": {
+    "drop_list_check": null,
+    "drop_list_sha256": null,
+    "expected_pins": {
+     "cleaner_config_sha256": "617e447d2502c91d7d4df8abffd2849b92577fd0481b648d8b604d7e2302f399",
+     "cleaner_sha256": "34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb",
+     "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+     "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44",
+     "script_commit": "7915bc992226757df8aeb199f3546704b5ce546f",
+     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+    },
+    "files_hashed": true,
+    "mode": "store",
+    "pins": {
+     "cleaner_config_sha256": "617e447d2502c91d7d4df8abffd2849b92577fd0481b648d8b604d7e2302f399",
+     "cleaner_sha256": "34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb",
+     "cleaning_pipeline_sha256": "752364b816cd10038342084b80f128b1a7b78aa9b9c19076e4416436d344f237",
+     "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+     "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44",
+     "f2": "not run by decision",
+     "f2_set_sha256": "",
+     "script_commit": "7915bc992226757df8aeb199f3546704b5ce546f",
+     "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+    },
+    "queue_parts": 1,
+    "queue_sha256": "e12a880e56ef4031774de425d2bda0a9b9ed200d96c3106ab899e835aaf9512f",
+    "uploads": 1
+   },
+   "tool": "part_invariants.py",
+   "totals": {
+    "dropped": {},
+    "excluded": {},
+    "parts": 1,
+    "parts_failed": 0,
+    "rows_in": 87074,
+    "rows_in_equals_written_plus_dropped_plus_excluded": true,
+    "shards": 1,
+    "written_docs": 87074,
+    "written_tokens": 6321988
+   }
+  },
+  "finish_receipt": {
+   "tool": "finish_data_a.py",
+   "code_sha256": "d46339782bf5cccb1bc1203a17d2f59016cd23bf84ab8e57035b1aa362d957d6",
+   "config": {
+    "store": "/home/ubuntu/v5bench/rs_fwork_west/ind-brx-indiccorp",
+    "queue": "/home/ubuntu/rsnode/out/stage_west/control/ind-brx-indiccorp/queue.jsonl",
+    "r2b_config": "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/r2b.json",
+    "run_of_record": "/home/ubuntu/rsnode/teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record",
+    "expect_pins": "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/expect_pins.json",
+    "pack_table": "/home/ubuntu/rsnode/teams/01-data-a/shards/pack_table.json",
+    "verify_sample": "/home/ubuntu/rsnode/out/stage_west/control/ind-brx-indiccorp/verify_sample.json",
+    "out": "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/finish",
+    "s3": null,
+    "shards": {
+     "tokenizer": null,
+     "dictionary": "/home/ubuntu/v5art/indic3_share/dictionary",
+     "encoder": "/home/ubuntu/v5art/indic3_share/supertok_enc_v2_linux_x86_64",
+     "threads": 2,
+     "byte_table": "/home/ubuntu/v5art/indic3_share/byte_table",
+     "byte_table_sha256": "5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb",
+     "tokenizer_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+     "vocab_size": 1287967,
+     "eos_id": 130822,
+     "special_start": 130725,
+     "special_end": 131072,
+     "forced_rows": 12,
+     "forced_start": 1131072,
+     "forced_placeholders": "/home/ubuntu/v5art/indic3_share/dictionary/MANIFEST.json"
+    }
+   },
+   "config_sha256": "fadc85bfefcc8d0b936f66e9b2cb19b1f08f2a0b94aff6ae071f2dc11adb81ca",
+   "scripts_sha256": {
+    "part_invariants": "70d9aa91b4294818794fa5ecf4e9bdcc41225ef722d3adb3ca0c0c77815b0164",
+    "r2b": "e971a3c42656e4cd893df820c03c699855068218d635ca4258f314602d635812",
+    "reconcile": "7df36f136649b731255262dbac23274da7260e4da90ba32b8b1f947da17c8718",
+    "verify_shards": "48898cdc445349ef5a5661f912c5e8d57ba2ff3f800d46ccf87c271c05f5828b",
+    "s3_readback": "9a929902b335364578aff0727822d5485c18c1a324f1d3f7fe0381445532b0c4"
+   },
+   "queue_parts": 1,
+   "verify_sample": {
+    "rule": "first part id of each pack, in sorted order; the pack is the part id before its first '--'",
+    "file_sha256": "2eed4eba0a632ed4d892b53090bc8d1cd6eb3c35bbde72eeffed40163e023332",
+    "parts": {
+     "ind-brx-indiccorp": "ind-brx-indiccorp--data__bd.txt--p00000"
+    }
+   },
+   "status": "complete",
+   "steps": {
+    "store_check": {
+     "commands": [
+      [
+       "/home/ubuntu/v5py/bin/python",
+       "-I",
+       "teams/01-data-a/pipeline/part_invariants.py",
+       "--store",
+       "/home/ubuntu/v5bench/rs_fwork_west/ind-brx-indiccorp",
+       "--queue",
+       "/home/ubuntu/rsnode/out/stage_west/control/ind-brx-indiccorp/queue.jsonl",
+       "--run-of-record",
+       "/home/ubuntu/rsnode/teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record",
+       "--expect-pins",
+       "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/expect_pins.json",
+       "--out",
+       "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/finish/store_check"
+      ]
+     ],
+     "exit": [
+      0
+     ],
+     "seconds": 1.7,
+     "log": "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/finish/logs/store_check.log",
+     "checked": {
+      "report_sha256": "97df2262cbba684eb43cb2b950cff5ba22aec9b6d24836041f42045888275f2e",
+      "parts": 1,
+      "shards": 1,
+      "written_docs": 87074,
+      "written_tokens": 6321988
+     },
+     "status": "passed"
+    },
+    "r2b": {
+     "status": "skipped",
+     "reason": "the run of record has minhash off: no signature files, no global dedup drop list"
+    },
+    "reconcile_check": {
+     "status": "skipped",
+     "reason": "the run of record has minhash off: no signature files, no global dedup drop list"
+    },
+    "reconcile_stamp": {
+     "status": "skipped",
+     "reason": "the run of record has minhash off: no signature files, no global dedup drop list"
+    },
+    "stamped_check": {
+     "status": "skipped",
+     "reason": "the run of record has minhash off: no signature files, no global dedup drop list"
+    },
+    "verify_shards": {
+     "commands": 1,
+     "exit": [
+      0
+     ],
+     "seconds": 2.0,
+     "log": "/home/ubuntu/v5bench/rs-7915bc99/finish_west/ind-brx-indiccorp/finish/logs/verify_shards.log",
+     "exit_by_part": {
+      "ind-brx-indiccorp--data__bd.txt--p00000": 0
+     },
+     "checked": {
+      "sampled_parts": 1
+     },
+     "status": "passed"
+    },
+    "s3_readback": {
+     "status": "skipped",
+     "reason": "s3 is null: the S3 read-back did not run"
+    }
+   },
+   "failed_step": null,
+   "reason": null,
+   "completion": "local_only"
+  },
+  "acceptance_record": {
+   "admission_digest": "1c3dbec2fef54dcb9c23a97f32776e5ab4740530d3702a253c50824706910f57",
+   "claims_read": 0,
+   "class": "shared",
+   "code_sha256": "d46339782bf5cccb1bc1203a17d2f59016cd23bf84ab8e57035b1aa362d957d6",
+   "completion": "local_only",
+   "d3_catalog": "d3_catalog.json",
+   "d3_catalog_sha256": "10d63e0ab9fe77e91fc51ead739d4c3a027929f8c45c4b5308a1dc3c2c1067cd",
+   "finish_config_sha256": "fadc85bfefcc8d0b936f66e9b2cb19b1f08f2a0b94aff6ae071f2dc11adb81ca",
+   "finish_identities": {},
+   "finish_receipt_sha256": "58953a47e1a696503ee11cfe6e46105c1c0c734a6d733ca27e93f214cafa3eda",
+   "manifest_digest": "da02c8bd0558b0c0aed96574cc6a9dc7ac96f8d1c7455e03c763eb2a0c2f6416",
+   "object_bytes": 47365324,
+   "objects": 10,
+   "oversized_rows": null,
+   "pack": "ind-brx-indiccorp",
+   "parts": 1,
+   "queue_sha256": "e12a880e56ef4031774de425d2bda0a9b9ed200d96c3106ab899e835aaf9512f",
+   "region": "west",
+   "run_id": "rs-7915bc99",
+   "schema": "era-pack-accepted/1",
+   "store": "/home/ubuntu/rsnode/out/rs-7915bc99/store_west/corpus/shared",
+   "winning_plan_sha256": "0f0d5e7c4668c409bc88b48658799e3987a4c2bc68ddb57110520900d355185f"
+  },
+  "part_manifest_from_the_store": {
+   "clean": {
+    "claim": {
+     "bytes": 21266371,
+     "part": "train/ind-brx-indiccorp/part-bd-p00000.parquet",
+     "piece_sha256": "59e67eff8c97a358f4070f7f6de0ff35f281327be180fd6cafb7f47a5b7778ef",
+     "rows": 87074,
+     "schema": "part-claim-v1",
+     "sha256": "22a4e8f19d84a1f6c6e2a0bd12cecdd440e1370d6739621aafcb40b7990da15c"
+    },
+    "clean_py_sha256": "34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb",
+    "cleaned_part_sha256": "7a79f6d49986ee9a81b1768c6f315f4172104517805b2f985102d1fcd1e54b56",
+    "config_sha256": "617e447d2502c91d7d4df8abffd2849b92577fd0481b648d8b604d7e2302f399",
+    "scope": "streaming (claim)",
+    "status": "cleaned",
+    "summary": {
+     "actions": {
+      "fix": 7,
+      "keep": 87067
+     },
+     "input_rows": 87074,
+     "output_rows": 87074,
+     "rule_drops": {},
+     "status": "cleaned"
+    }
+   },
+   "cleaning_pipeline_sha256": "752364b816cd10038342084b80f128b1a7b78aa9b9c19076e4416436d344f237",
+   "dedup": "minhash_disabled",
+   "deferred": {
+    "apply": "minhash_disabled",
+    "dedup": "minhash_disabled",
+    "overlap": "minhash_disabled"
+   },
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "drop_list": {
+    "sha256": "",
+    "status": "minhash_disabled"
+   },
+   "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44",
+   "f2": {
+    "dropped_by_f2": null,
+    "report_sha256": null,
+    "set_sha256": "",
+    "status": "not run by decision"
+   },
+   "final": {
+    "rows": 87074,
+    "sha256": "7a79f6d49986ee9a81b1768c6f315f4172104517805b2f985102d1fcd1e54b56"
+   },
+   "minhash": {
+    "files": {}
+   },
+   "mode": "streaming",
+   "part": {
+    "pack_id": "ind-brx-indiccorp",
+    "part": "ind-brx-indiccorp/part-bd-p00000.parquet",
+    "split": "train"
+   },
+   "raw_input": {
+    "part": "train/ind-brx-indiccorp/part-bd-p00000.parquet",
+    "sha256": "22a4e8f19d84a1f6c6e2a0bd12cecdd440e1370d6739621aafcb40b7990da15c"
+   },
+   "schema": "part-provenance-v1",
+   "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+  },
+  "done_marker_from_the_store": {
+   "at": "2026-12-20T05:41:03Z",
+   "attempt": "6a6090ba459c-001",
+   "attempt_token": null,
+   "counts": {
+    "docs": 87074,
+    "rows_clean": 87074,
+    "rows_raw": 87074,
+    "shards": 1,
+    "tokens": 6321988
+   },
+   "fence_generation": null,
+   "fingerprint": "5676e6850e52bf6c4708b360d078652f9a0da2b6ce933c224f9d2a0bd5940b4a",
+   "identity": {
+    "code": "55efa90eb9145e1a4de13e662a58fb958b953b1126a84ec084eebc98b3a3d73f",
+    "part": "ce9ccc17c5cba2ff1ec15fb03bceb20b686f4033b6ff2740e068d3e16d01f392",
+    "pins": "25e60a495b03a351685006edbb2c3c5c7a506056c0b815915271bdae062b3200",
+    "schema": "part-identity-v2",
+    "skip": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+    "stages": "db9843da1d1b49b99ec97129a7411275a2db9a91fe13b6f41cec24630507c033",
+    "upload": "79852511c4609f16f5024e3086ff79f6be25f3f4400d438354e57b9be80a8744"
+   },
+   "outputs": [
+    {
+     "bytes": 408,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/cleaning_pipeline.json",
+     "sha256": "752364b816cd10038342084b80f128b1a7b78aa9b9c19076e4416436d344f237"
+    },
+    {
+     "bytes": 17443247,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/final_sample/train/ind-brx-indiccorp/part-bd-p00000.parquet",
+     "sha256": "7a79f6d49986ee9a81b1768c6f315f4172104517805b2f985102d1fcd1e54b56"
+    },
+    {
+     "bytes": 25288976,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.bin",
+     "sha256": "9318a79af87e955f7f0f82a07288224ea601e9c7c462452610324d3365214538"
+    },
+    {
+     "bytes": 3925926,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.docs.parquet",
+     "sha256": "6fd922a4212484b281238309738b6e440422928e2056bf651d34046c30052678"
+    },
+    {
+     "bytes": 2396,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.dump.md",
+     "sha256": "8c80a8ac8c02bff4318003758dca1a8789b13a7e679cd107e2498947502995a0"
+    },
+    {
+     "bytes": 696728,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.idx.npy",
+     "sha256": "5932e16d8bdb9bb5b98ec05e75b383bdddf4b2f49b1e5ab82904ae348293d36b"
+    },
+    {
+     "bytes": 1930,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.json",
+     "sha256": "a06fe0e42d2511ebe2fea33fba08ba3c0acdc0195a860849ce0f5065a842c5ff"
+    },
+    {
+     "bytes": 1588,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.quality_report.json",
+     "sha256": "7abef0334379d3a11fb8eb72bb5fde47a1d4c93d27c4bc0aaa47019b65a62632"
+    },
+    {
+     "bytes": 2114,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/parts/train/ind-brx-indiccorp/part-bd-p00000.parquet.json",
+     "sha256": "05e4aa485d9c51ee0bdbc9d9216509c0c46824f24547af5a685df9aedc864093"
+    },
+    {
+     "bytes": 2011,
+     "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/shards_summary.json",
+     "sha256": "93b6c1d514ef1453e6a85d884606ef13ebc1c91cc92daeb54503016eaaaebfc0"
+    }
+   ],
+   "part": "ind-brx-indiccorp--data__bd.txt--p00000",
+   "piece_sha256": "59e67eff8c97a358f4070f7f6de0ff35f281327be180fd6cafb7f47a5b7778ef",
+   "pins": {
+    "cleaner_config_sha256": "617e447d2502c91d7d4df8abffd2849b92577fd0481b648d8b604d7e2302f399",
+    "cleaner_sha256": "34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb",
+    "cleaning_pipeline_sha256": "752364b816cd10038342084b80f128b1a7b78aa9b9c19076e4416436d344f237",
+    "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+    "encoder_sha256": "f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44",
+    "f2": "not run by decision",
+    "f2_set_sha256": "",
+    "script_commit": "7915bc992226757df8aeb199f3546704b5ce546f",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"
+   },
+   "worker": "west-w1"
+  }
+ }
+}
