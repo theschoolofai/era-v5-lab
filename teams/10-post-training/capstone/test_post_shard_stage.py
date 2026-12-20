@@ -304,7 +304,8 @@ def test_the_validator_alone_refuses_a_cut_that_it_cannot_tie_to_sft_sets(tmp_pa
 def test_other_stages_do_not_need_numpy_or_pyarrow_to_validate(tmp_path):
     # post_shard is imported only inside the shard validator, so a plan without a shard set validates as before
     src = (HERE.parent / "sft" / "post_validate.py").read_text(encoding="utf-8")
-    assert src.count("import post_shard") == 1 and src.index("import post_shard") > src.index("def shard_release")
+    assert src.count("import post_shard as ps") == 1 and src.index("import post_shard as ps") > src.index("def shard_release")
+    assert src.count("import post_shard_docs") == 1 and src.index("import post_shard_docs") > src.index("def shard_release")      # numpy and pyarrow too
 
 
 # ---- the folder holds exactly the listed shards (the trainer reads every manifest of the folder, not the release's list)
@@ -690,3 +691,97 @@ def test_a_shard_set_that_names_another_role_than_sft_stops_the_plan_and_the_val
 def test_a_whole_sft_cut_is_still_complete_with_the_role_named_in_the_plan(tmp_path, recs):
     cutdir(tmp_path, recs)
     assert verdict(tmp_path, entry(role="sft"))[0][0] == "COMPLETE"
+
+
+# ---- the document-level conditions of the SFT trainer (Data A's review of #2333 at 683250f0): three hash-consistent edits of the .docs.parquet that the stage
+# reported COMPLETE while `sft_g5` refuses the cut. Each edit also updates the shard manifest's docs_sha256 and the release's manifest_sha256, so only the content is wrong.
+
+def edit_docs(root, change, shard_index=0):
+    """Rewrite the `.docs.parquet` of one shard of the cut in `root` (change(table_dict)), and every hash that names it."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    rel_path = root / "cut" / "release.manifest"
+    rel = json.loads(rel_path.read_text(encoding="utf-8"))
+    entry_ = rel["shards"][shard_index]
+    docs_path = root / "cut" / f"{entry_['shard_id']}.docs.parquet"
+    table = pq.read_table(docs_path).to_pydict()
+    change(table)
+    pq.write_table(pa.table(table), docs_path)
+    man_path = root / "cut" / f"{entry_['shard_id']}.json"
+    m = json.loads(man_path.read_text(encoding="utf-8"))
+    m["docs_sha256"] = ps.sha256_file(docs_path)
+    man_path.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    entry_["manifest_sha256"] = ps.sha256_file(man_path)
+    rel_path.write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return entry_["shard_id"]
+
+
+def verdict_of_edit(tmp_path, recs, change, shard_index=0):
+    cutdir(tmp_path, recs)
+    root = clone(tmp_path, "docs")
+    sid = edit_docs(root, change, shard_index)
+    plan, _, _ = plan_of(root, entry())
+    return sid, pp.reconcile(plan, root, evidence={})[SID]
+
+
+def test_a_document_of_another_role_under_an_sft_shard_manifest_is_invalid(tmp_path, recs):
+    def change(t):
+        t["role"][0] = "rl_prompt"
+    sid, (status, why) = verdict_of_edit(tmp_path, recs, change)
+    assert status == "INVALID" and "is of role 'rl_prompt'; SFT trains on the `sft` role only" in why and sid in why and "would refuse this cut" in why
+
+
+def test_an_n_trained_that_does_not_match_the_loss_mask_is_invalid(tmp_path, recs):
+    def change(t):
+        t["n_trained"][0] += 1
+    sid, (status, why) = verdict_of_edit(tmp_path, recs, change)
+    assert status == "INVALID" and f"{sid}: document" in why and "mask bits set, .docs.parquet says" in why
+
+
+@pytest.mark.parametrize("value", [None, ""])
+def test_a_document_without_a_content_hash_is_invalid(tmp_path, recs, value):
+    def change(t):
+        t["content_sha256"][0] = value
+    sid, (status, why) = verdict_of_edit(tmp_path, recs, change)
+    assert status == "INVALID" and "has no content_sha256, so it cannot be checked against the other split" in why and sid in why
+
+
+def test_a_document_without_a_target_is_invalid_even_when_the_mask_says_so(tmp_path, recs):
+    """n_trained 0 is consistent with a mask of zeros only; the writer refuses such a document, so a cut that holds one was edited: both the count and the mask must agree first."""
+    def change(t):
+        t["n_trained"][0] = 0
+    sid, (status, why) = verdict_of_edit(tmp_path, recs, change)
+    assert status == "INVALID" and sid in why
+
+
+def test_a_document_id_that_appears_twice_in_the_cut_is_invalid(tmp_path, recs):
+    def change(t):
+        t["record_id"][1] = t["record_id"][0]
+    sid, (status, why) = verdict_of_edit(tmp_path, recs, change)
+    assert status == "INVALID" and "appears twice" in why and sid in why
+
+
+def test_a_docs_table_with_another_row_count_than_the_index_is_invalid(tmp_path, recs):
+    def change(t):
+        for key in t:
+            t[key] = t[key][:-1]
+    sid, (status, why) = verdict_of_edit(tmp_path, recs, change)
+    assert status == "INVALID" and "rows in .docs.parquet but" in why
+
+
+def test_an_unedited_cut_passes_the_document_checks(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
+
+
+def test_the_stage_and_the_trainer_refuse_the_same_documents_with_the_same_words(tmp_path, recs):
+    """One function, `post_shard_docs.row_problem`, serves both: what the stage reports is what `sft_g5` would say, minus its folder prefix."""
+    import post_shard_docs as pd_
+    seen = set()
+    assert pd_.row_problem({"id": "d1", "role": "dpo_chosen", "n_trained": 3, "content_sha256": "a" * 64}, seen) == "document d1 is of role 'dpo_chosen'; SFT trains on the `sft` role only"
+    assert pd_.row_problem({"id": "d1", "role": "sft", "n_trained": 0, "content_sha256": "a" * 64}, seen) == "document d1 has no supervised target"
+    assert "no content_sha256" in pd_.row_problem({"id": "d1", "role": "sft", "n_trained": 2, "content_sha256": None}, seen)
+    assert pd_.row_problem({"id": "d1", "role": "sft", "n_trained": 2, "content_sha256": "a" * 64}, seen) is None
+    assert pd_.row_problem({"id": "d1", "role": "sft", "n_trained": 2, "content_sha256": "a" * 64}, seen) == "document id 'd1' appears twice"
+
+

@@ -268,6 +268,9 @@ def shard_release(s, path, plan, sft_inputs=None):
         return "CORRUPT", f"the shard folder cannot be listed: {e}", None
     if on_disk - seen:
         return "INVALID", f"the folder holds shard(s) the release does not list, which the trainer would read: {sorted(on_disk - seen)}", None
+    import post_shard_docs as docs_check             # the document-level conditions of the SFT trainer (sft_g5 reads rows with the same function)
+    import pyarrow.parquet as pq
+    seen_ids: set = set()
     for entry in shards:
         sid = entry["shard_id"]
         mpath = folder / f"{sid}.json"
@@ -281,6 +284,13 @@ def shard_release(s, path, plan, sft_inputs=None):
         m = shard.manifest
         if m.get("schema_version") != ps.BASE_SCHEMA:
             return "INVALID", f"{sid}: the manifest has no shard-v1 base fields (schema_version {m.get('schema_version')!r})", None
+        try:
+            table = pq.read_table(folder / f"{sid}.docs.parquet").to_pydict()
+        except (OSError, ValueError, KeyError) as e:
+            return "CORRUPT", f"{sid}: .docs.parquet cannot be read: {e}", None
+        why = docs_check.shard_problem(shard, table, sid, seen_ids)
+        if why:
+            return "INVALID", f"{why}: the SFT trainer would refuse this cut", None
         if m.get("role") != want_role:
             return "INVALID", f"{sid}: role {m.get('role')!r} is not {want_role!r}: the SFT trainer cannot consume this shard", None
         if m.get("role") != rel.get("role"):
