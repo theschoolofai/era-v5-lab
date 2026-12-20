@@ -307,13 +307,84 @@
     "hub_id": "HuggingFaceFW/fineweb-2"
    }
   },
+  "ind-bn-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-gu-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-hi-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-kn-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-ml-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-mr-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-or-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-sa-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-ta-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
+  "ind-te-fw2": {
+   "lane": "indic",
+   "converter": "hub_to_part_v1",
+   "args": {
+    "hub_id": "HuggingFaceFW/fineweb-2"
+   }
+  },
   "ind-as-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "as"
-   }
+   },
+   "queue": "stream"
   },
   "ind-as-sangraha-s": {
    "lane": "indic",
@@ -410,11 +481,12 @@
   },
   "ind-brx-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "brx"
-   }
+   },
+   "queue": "stream"
   },
   "ind-brx-sangraha-v": {
    "lane": "indic",
@@ -447,11 +519,12 @@
   },
   "ind-doi-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "doi"
-   }
+   },
+   "queue": "stream"
   },
   "ind-doi-sangraha-v": {
    "lane": "indic",
@@ -484,10 +557,20 @@
   },
   "ind-gom-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "gom"
+   },
+   "queue": "stream"
+  },
+  "ind-hi-indiccorp": {
+   "lane": "indic",
+   "converter": "txt_to_part",
+   "queue": "stream",
+   "args": {
+    "hub_id": "ai4bharat/IndicCorpV2",
+    "lang": "hi"
    }
   },
   "ind-gom-sangraha-v": {
@@ -651,11 +734,12 @@
   },
   "ind-mai-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "mai"
-   }
+   },
+   "queue": "stream"
   },
   "ind-mai-sangraha-v": {
    "lane": "indic",
@@ -739,11 +823,12 @@
   },
   "ind-ne-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "ne"
-   }
+   },
+   "queue": "stream"
   },
   "ind-ne-sangraha-s": {
    "lane": "indic",
@@ -818,11 +903,12 @@
   },
   "ind-pa-indiccorp": {
    "lane": "indic",
-   "converter": "text_to_part_v1",
+   "converter": "txt_to_part",
    "args": {
     "hub_id": "ai4bharat/IndicCorpV2",
     "lang": "pa"
-   }
+   },
+   "queue": "stream"
   },
   "ind-pa-sangraha-s": {
    "lane": "indic",
@@ -1479,7 +1565,7 @@
    "evidence": {
     "file": "data/olmocr_science_pdfs-high_quality-science_tech-length_2e15/science_tech_p020_shard_00002809.jsonl.zst",
     "bytes": 4672704,
-    "files_in_pack": 59126,
+    "files_in_pack": 59125,
     "columns": [
      "id:str",
      "metadata:dict",

@@ -106,6 +106,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--report", type=Path)
     a = ap.parse_args(argv)
+    import acquired; ACQUIRED = acquired.inputs([a.input])  # POST-011: the input must be a file of the acquisition receipt
     tasks, report = math_rl_rows(a.source, read_rows(a.source, a.input))
     a.out.parent.mkdir(parents=True, exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:

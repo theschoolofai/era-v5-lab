@@ -248,3 +248,58 @@ def test_a_real_replace_rule_is_info_and_a_dropped_joiner_is_counted_apart(tmp_p
     chars["ൻ"], inv[chars["ൻ"]] = chars["ൻ"], "ൺ"
     bad = rec.merge_parts([rec.check_part_native(tmp_path / "p.jsonl", codec, block)])
     assert not bad["checks_ok"] and "decode_differs_from_text" in bad["checks_failed"]
+
+
+# ---- POST-003: a source target mask that trains only some assistant turns is valid; the checker follows the turn table ----
+SELECTIVE = [{"role": "user", "content": "weather in Pune?"},
+             {"role": "assistant", "content": "", "tool_calls": [{"type": "function", "id": "c1", "function": {"name": "get_weather", "arguments": {"city": "Pune"}}}], "train": False},
+             {"role": "tool", "tool_call_id": "c1", "content": "sunny"},
+             {"role": "assistant", "content": "It is sunny.", "train": True}]
+
+
+def _selective(tmp_path, monkeypatch, messages):
+    codec = stub_codec()
+    adapter, *tail = g10.ADAPTERS[SET]
+    monkeypatch.setitem(g10.ADAPTERS, SET, (lambda row: [dict(m) for m in messages], *tail))
+    return codec, write_part(tmp_path / "p.jsonl", 1, codec)
+
+
+def test_a_mask_that_trains_only_the_last_assistant_turn_passes_the_full_check(tmp_path, monkeypatch):
+    codec, rows = _selective(tmp_path, monkeypatch, SELECTIVE)
+    assert len(rows[0]["train_spans"]) == 1 and [t["train"] for t in rows[0]["turns"] if t["role"] == "assistant"] == [False, True]
+    res = check(tmp_path / "p.jsonl", codec)
+    assert res["checks_ok"], res["checks_failed"]     # the review: this valid record was rejected as spans_not_one_per_assistant_turn
+
+
+def test_the_all_assistant_target_record_still_passes(tmp_path, monkeypatch):
+    msgs = [dict(m, train=True) if m["role"] == "assistant" else m for m in SELECTIVE]
+    codec, rows = _selective(tmp_path, monkeypatch, msgs)
+    assert len(rows[0]["train_spans"]) == 2
+    assert check(tmp_path / "p.jsonl", codec)["checks_ok"]
+
+
+def test_a_nonzero_loss_token_in_an_untrained_assistant_turn_fails(tmp_path, monkeypatch):
+    codec, rows = _selective(tmp_path, monkeypatch, SELECTIVE)
+    r = rows[0]
+    first = next(t for t in r["turns"] if t["role"] == "assistant")      # the context-only turn (its tool call)
+    assert first["train"] is False
+    r["loss_mask"][first["body"] + 1] = 1
+    (tmp_path / "q.jsonl").write_text(json.dumps(r) + "\n", encoding="utf-8")
+    bad = check(tmp_path / "q.jsonl", codec)
+    assert not bad["checks_ok"] and "invalid_record" in bad["checks_failed"]
+
+
+def test_spans_that_are_not_the_trained_turns_fail(tmp_path, monkeypatch):
+    codec, rows = _selective(tmp_path, monkeypatch, SELECTIVE)
+    r = rows[0]
+    every = rec._assistant_spans(r["text"])
+    r["train_spans"] = [list(every[0])]                                    # trains the context-only turn instead of the source-trained one
+    (tmp_path / "q.jsonl").write_text(json.dumps(r) + "\n", encoding="utf-8")
+    bad = check(tmp_path / "q.jsonl", codec)
+    assert not bad["checks_ok"]
+
+
+def test_a_context_only_tool_call_is_not_counted_as_untrained_target(tmp_path, monkeypatch):
+    codec, rows = _selective(tmp_path, monkeypatch, SELECTIVE)
+    res = check(tmp_path / "p.jsonl", codec)
+    assert res["checks_ok"] and res["info"] == {} and res["checks_failed"] == {}
