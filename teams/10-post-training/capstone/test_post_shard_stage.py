@@ -269,3 +269,69 @@ def test_other_stages_do_not_need_numpy_or_pyarrow_to_validate(tmp_path):
     # post_shard is imported only inside the shard validator, so a plan without a shard set validates as before
     src = (HERE.parent / "sft" / "post_validate.py").read_text(encoding="utf-8")
     assert src.count("import post_shard") == 1 and src.index("import post_shard") > src.index("def shard_release")
+
+
+# ---- the folder holds exactly the listed shards (the trainer reads every manifest of the folder, not the release's list)
+
+def _second_cut_into(tmp_path, recs, name="extra"):
+    """A second cut, made apart and copied into the first cut's folder: the case of shards left over from an earlier cut or synced into the same prefix."""
+    cutdir(tmp_path, recs)
+    other = tmp_path / "second"
+    other.mkdir()
+    d, rows = recs
+    out2 = other / "cut2"
+    rel2 = base._cut([base._write(other / "cut2.jsonl", rows)], out2, max_tokens=300, name=name)   # its own shard prefix: new ids, not overwritten ones
+    copied = [f.name for f in out2.iterdir() if f.name != "release.manifest"]
+    for f in copied:
+        shutil.copy2(out2 / f, tmp_path / "cut" / f)
+    return rel2, copied
+
+
+def test_a_second_cut_copied_into_the_folder_is_refused_though_the_release_still_verifies(tmp_path, recs):
+    rel2, copied = _second_cut_into(tmp_path, recs)
+    ids = ps.list_shards(tmp_path / "cut")
+    assert len(ids) == 2 * len(rel2["shards"])                       # what the trainer would read: both cuts
+    (status, why), ev = verdict(tmp_path, entry())
+    assert status == "INVALID" and ev is None
+    assert "does not list" in why and all(s["shard_id"] in why for s in rel2["shards"])
+
+
+def test_removing_the_extra_shard_files_makes_the_same_folder_complete_again(tmp_path, recs):
+    rel2, copied = _second_cut_into(tmp_path, recs)
+    assert verdict(tmp_path, entry())[0][0] == "INVALID"
+    for name in copied:
+        (tmp_path / "cut" / name).unlink()
+    assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
+
+
+def test_one_stray_manifest_of_another_cut_is_enough_to_refuse(tmp_path, recs):
+    rel2, copied = _second_cut_into(tmp_path, recs)
+    keep = rel2["shards"][0]["shard_id"] + ".json"
+    for name in copied:
+        if name != keep:
+            (tmp_path / "cut" / name).unlink()
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INVALID" and rel2["shards"][0]["shard_id"] in why
+
+
+def test_a_json_file_that_is_no_shard_manifest_makes_the_folder_corrupt(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    (tmp_path / "cut" / "notes.json").write_text("{}")
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "CORRUPT" and "cannot be listed" in why
+
+
+def test_non_json_files_beside_the_shards_do_not_matter(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    (tmp_path / "cut" / "README.txt").write_text("notes")
+    assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
+
+
+# ---- a malformed release is INVALID, never an exception
+
+@pytest.mark.parametrize("pins", [[], "pins", 7, ["dictionary_sha256"]])
+def test_pins_that_are_not_an_object_are_invalid(tmp_path, recs, pins):
+    cutdir(tmp_path, recs)
+    edit_release(tmp_path, pins=pins)
+    (status, why), _ = verdict(tmp_path, entry())
+    assert status == "INVALID" and "pins" in why
