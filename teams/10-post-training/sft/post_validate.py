@@ -222,6 +222,13 @@ def shard_release(s, path, plan, sft_inputs=None):
         return "INVALID", "not a readable release manifest", None
     if not isinstance(rel, dict) or rel.get("release_version") != 1:
         return "INVALID", f"release_version is {rel.get('release_version') if isinstance(rel, dict) else None!r}, not 1", None
+    want_role = s.get("role", "sft")
+    if want_role != "sft":
+        return "INVALID", f"the plan's role {want_role!r}: this stage cuts the shards of the SFT trainer, which trains the `sft` role only", None
+    if rel.get("role") != want_role:
+        return "INVALID", f"the release's role is {rel.get('role')!r}, not {want_role!r}: the SFT trainer cannot consume this cut", None
+    if plan.get("mode") == "production" and s.get("encoder_sha256") is None:
+        return "INVALID", "a production reconcile needs the plan to state encoder_sha256 for the cut: without it the shards' encoder is not compared with the trainer's", None
     pins = rel.get("pins") if rel.get("pins") is not None else {}
     if not isinstance(pins, dict):
         return "INVALID", f"the release's pins are a {type(pins).__name__}, not an object", None
@@ -274,6 +281,8 @@ def shard_release(s, path, plan, sft_inputs=None):
         m = shard.manifest
         if m.get("schema_version") != ps.BASE_SCHEMA:
             return "INVALID", f"{sid}: the manifest has no shard-v1 base fields (schema_version {m.get('schema_version')!r})", None
+        if m.get("role") != want_role:
+            return "INVALID", f"{sid}: role {m.get('role')!r} is not {want_role!r}: the SFT trainer cannot consume this shard", None
         if m.get("role") != rel.get("role"):
             return "INVALID", f"{sid}: role {m.get('role')!r} is not the release's {rel.get('role')!r}", None
         if s.get("encoder_sha256") is not None and m.get("encoder_sha256") != s["encoder_sha256"]:

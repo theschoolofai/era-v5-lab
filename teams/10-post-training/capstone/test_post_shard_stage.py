@@ -600,3 +600,88 @@ def test_a_folder_that_holds_only_the_cut_cannot_vouch_for_it_alone_and_fails_cl
     assert pp.main(["reconcile", "--plan", str(path), "--out-dir", str(alone / "parts"), "--rl-dir", str(alone), "--only", SID]) == 1
     out = capsys.readouterr().out
     assert f"NOT_COMPLETE {SID}: INCOMPLETE" in out and tp.SET in out
+
+
+# ---- the encoder pin in production and the SFT role (Data A's review of #2333 at 0e40a3ef)
+
+def verdict_in_mode(tmp_path, s, mode, root=None):
+    root = tmp_path if root is None else root
+    plan, _, _ = plan_of(root, s)
+    return pp.reconcile(dict(plan, mode=mode), root, evidence={})[SID]
+
+
+def test_a_production_reconcile_needs_the_encoder_pin_and_a_rehearsal_does_not(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    status, why = verdict_in_mode(tmp_path, entry(), "production")
+    assert status == "INVALID" and "needs the plan to state encoder_sha256" in why
+    assert verdict_in_mode(tmp_path, entry(), "rehearsal")[0] == "COMPLETE"
+    assert verdict_in_mode(tmp_path, entry(encoder_sha256=base.E), "production")[0] == "COMPLETE"
+
+
+def test_a_production_reconcile_with_another_encoder_than_the_shards_is_invalid(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    status, why = verdict_in_mode(tmp_path, entry(encoder_sha256="0" * 64), "production")
+    assert status == "INVALID" and "encoder_sha256 is not the plan's" in why
+
+
+def test_a_production_check_must_find_the_encoder_pin_of_its_shard_set(tmp_path, capsys):
+    plan, path, rev = plan_of(tmp_path, entry())
+    with pytest.raises(pp.PlanRefused, match="a production check needs the 64-hex encoder_sha256"):
+        pp.check(plan, rev, mode="production")
+    code = pp.main(["check", "--plan", str(path), "--revisions", str(rev), "--mode", "production"])
+    assert code == 2 and "a production check needs the 64-hex encoder_sha256" in capsys.readouterr().err
+    assert pp.main(["check", "--plan", str(path), "--revisions", str(rev)]) == 0           # the default mode is a rehearsal
+    capsys.readouterr()
+    with_pin = dict(plan, sets=[plan["sets"][0], {**plan["sets"][1], "encoder_sha256": base.E}])
+    assert pp.check(with_pin, rev, mode="production") == [tp.SET, SID]
+    assert pp.check(plan, rev) == [tp.SET, SID] and pp.check(plan, rev, mode="rehearsal") == [tp.SET, SID]      # a rehearsal keeps the pin optional
+
+
+def make_other_role(tmp_path, role):
+    """The cut of `cutdir`, rewritten so the release and every shard manifest name `role` (what Data A reproduced with rl_prompt): the release's
+    manifest hashes follow the edit, so nothing but the role is wrong."""
+    root = clone(tmp_path, f"role-{role}")
+    rel = json.loads((root / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    for entry_ in rel["shards"]:
+        path = root / "cut" / f"{entry_['shard_id']}.json"
+        m = json.loads(path.read_text(encoding="utf-8"))
+        m["role"] = role
+        path.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        entry_["manifest_sha256"] = ps.sha256_file(path)
+    rel["role"] = role
+    (root / "cut" / "release.manifest").write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize("role", ["rl_prompt", "dpo_chosen", "dpo_rejected"])
+def test_a_cut_whose_release_and_shards_agree_on_a_role_the_sft_trainer_cannot_read_is_invalid(tmp_path, recs, role):
+    cutdir(tmp_path, recs)
+    root = make_other_role(tmp_path, role)
+    plan, _, _ = plan_of(root, entry())
+    status, why = pp.reconcile(plan, root, evidence={})[SID]
+    assert status == "INVALID" and f"the release's role is {role!r}, not 'sft'" in why and "SFT trainer cannot consume" in why
+
+
+def test_a_shard_of_another_role_than_sft_is_named_even_when_the_release_says_sft(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    root = make_other_role(tmp_path, "rl_prompt")
+    rel = json.loads((root / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    rel["role"] = "sft"
+    (root / "cut" / "release.manifest").write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    plan, _, _ = plan_of(root, entry())
+    status, why = pp.reconcile(plan, root, evidence={})[SID]
+    assert status == "INVALID" and "role 'rl_prompt' is not 'sft'" in why and "cannot consume this shard" in why
+
+
+def test_a_shard_set_that_names_another_role_than_sft_stops_the_plan_and_the_validator(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    plan, _, rev = plan_of(tmp_path, entry(role="rl_prompt"))
+    with pytest.raises(pp.PlanRefused, match="the shard stage cuts SFT trainer shards"):
+        pp.check(plan, rev)
+    status, why, ev = pv.validate(plan["sets"][1], tmp_path / "cut" / "release.manifest", plan, sft_inputs=pp.shard_inputs(plan["sets"][1], tmp_path)[0])
+    assert status == "INVALID" and "trains the `sft` role only" in why and ev is None
+
+
+def test_a_whole_sft_cut_is_still_complete_with_the_role_named_in_the_plan(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    assert verdict(tmp_path, entry(role="sft"))[0][0] == "COMPLETE"

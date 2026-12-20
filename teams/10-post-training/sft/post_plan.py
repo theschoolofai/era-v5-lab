@@ -53,8 +53,8 @@ def load(path):
     return plan
 
 
-def check(plan, revisions_path, convert=None):
-    """Raise PlanRefused with every problem; return the selected set ids in plan order."""
+def check(plan, revisions_path, convert=None, mode=None):
+    """Raise PlanRefused with every problem; return the selected set ids in plan order. `mode="production"` also requires the encoder pin of every shard set."""
     if convert is None:
         import convert as convert
     ids = [s.get("id") for s in plan["sets"]]
@@ -113,6 +113,10 @@ def check(plan, revisions_path, convert=None):
                 problems.append(f"{sid}: a shard set needs the 64-hex dictionary_sha256 its shards must carry")
             if stage == "shard" and s.get("encoder_sha256") is not None and not re.fullmatch(r"[0-9a-f]{64}", s["encoder_sha256"]):
                 problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
+            if stage == "shard" and mode == "production" and s.get("encoder_sha256") is None:
+                problems.append(f"{sid}: a production check needs the 64-hex encoder_sha256 of the shard set (the trainer's encoder pin), else the shards' encoder is not compared")
+            if stage == "shard" and s.get("role", "sft") != "sft":
+                problems.append(f"{sid}: the shard stage cuts SFT trainer shards, so its role is `sft` (not {s.get('role')!r})")
             if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("tokenizer_sha256") or ""):
                 problems.append(f"{sid}: a shard set needs the 64-hex tokenizer_sha256 its shards must carry (the sha256 of the dictionary's tokenizer_p1536.json)")
             if stage == "shard":
@@ -235,6 +239,7 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--plan", required=True)
     c.add_argument("--revisions", required=True)
+    c.add_argument("--mode", choices=["production", "rehearsal"], default="rehearsal", help="production also requires the encoder_sha256 of every shard set")
     r = sub.add_parser("reconcile")
     r.add_argument("--plan", required=True)
     r.add_argument("--out-dir", required=True)
@@ -270,7 +275,7 @@ def main(argv=None):
                 print(name)
             return 0
         if a.cmd == "check":
-            for i in check(plan, a.revisions):
+            for i in check(plan, a.revisions, mode=a.mode):
                 print(i)
             return 0
         ev = {}
