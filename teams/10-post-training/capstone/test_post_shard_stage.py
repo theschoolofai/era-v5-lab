@@ -551,3 +551,40 @@ def test_only_a_shard_set_still_binds_the_cut_to_the_sft_sets(tmp_path, recs, ca
 def test_a_release_that_is_not_there_is_missing_even_when_the_sft_set_is_not_complete(tmp_path, recs):
     publish_parts(tmp_path, tp.SET, [base._write(tmp_path / "x.jsonl", recs[1])], complete=False)
     assert verdict(tmp_path, entry())[0][0] == "MISSING"
+
+
+# ---- what a remote reader needs: `post_plan.py files` lists every file of the cut, the release last
+
+SHARD_EXT = ("bin", "idx.npy", "docs.parquet", "mask", "json")
+
+
+def test_files_lists_the_five_files_of_every_listed_shard_and_the_release_last(tmp_path, recs, capsys):
+    rel, out = cutdir(tmp_path, recs)
+    plan, path, _ = plan_of(tmp_path, entry())
+    assert pp.main(["files", "--plan", str(path), "--rl-dir", str(tmp_path), "--set", SID]) == 0
+    names = capsys.readouterr().out.split()
+    assert names[-1] == "release.manifest"
+    assert names[:-1] == [f"{s['shard_id']}.{e}" for s in rel["shards"] for e in SHARD_EXT]
+    assert all((out / n).is_file() for n in names)                 # every named file is really in the cut folder
+
+
+def test_files_of_a_cut_are_exactly_what_the_folder_holds(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    plan, _, _ = plan_of(tmp_path, entry())
+    shard_set = plan["sets"][1]
+    names = pv.dependencies(shard_set, tmp_path / "cut" / "release.manifest") + ["release.manifest"]
+    assert sorted(names) == sorted(f.name for f in (tmp_path / "cut").iterdir())
+
+
+@pytest.mark.parametrize("text", ["not json", "[]", '{"shards": 3}', '{"shards": [5]}', '{}'])
+def test_a_release_that_cannot_be_read_lists_no_shard_file(tmp_path, recs, text):
+    cutdir(tmp_path, recs)
+    (tmp_path / "cut" / "release.manifest").write_text(text)
+    assert pv.dependencies(entry(), tmp_path / "cut" / "release.manifest") == []
+
+
+def test_a_shard_entry_that_is_not_a_name_is_left_out_of_the_list(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    edit_release(tmp_path, shards=lambda sh: sh + [{"shard_id": 7}])
+    names = pv.dependencies(entry(), tmp_path / "cut" / "release.manifest")
+    assert names and all(isinstance(n, str) and n.rsplit(".", 1)[0].startswith("post") for n in names)
