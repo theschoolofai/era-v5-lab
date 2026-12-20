@@ -172,3 +172,118 @@ def test_a_sets_own_split_in_the_table_is_its_shards_split(tmp_path, conv, monke
     assert code == 0
     rel, _ = shard_manifests(man)
     assert {s["split"] for s in rel["shards"]} == {"validation"}
+
+
+# ---- the resume path (Data A's review of #2330 at 9c669540): a rerun reuses a cut only when it holds what THIS run asks for
+
+def edit_cut(man, entry_change=None, manifest_change=None, release_change=None):
+    """Rewrite a finished cut so that it stays consistent with itself (entries and manifests agree) while differing from the request."""
+    folder = Path(man["release"]["folder"])
+    rel = json.loads((folder / "release.manifest").read_text(encoding="utf-8"))
+    for entry in rel["shards"]:
+        if entry_change:
+            entry_change(entry)
+        if manifest_change:
+            path = folder / f"{entry['shard_id']}.json"
+            data = json.loads(path.read_text(encoding="utf-8"))
+            manifest_change(data)
+            path.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+            entry["manifest_sha256"] = ps.sha256_file(path)
+    if release_change:
+        release_change(rel)
+    (folder / "release.manifest").write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def relabel_split(to):
+    def entry(e):
+        e["split"] = to
+        e["description"]["split"] = to
+
+    def manifest(m):
+        m["split"] = to
+    return entry, manifest
+
+
+def test_a_cut_consistently_relabelled_to_another_split_is_not_reused_for_the_requested_one(tmp_path, conv, monkeypatch):
+    _, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    entry, manifest = relabel_split("validation")
+    edit_cut(man, entry, manifest)                                   # entries, manifests and the hashes agree: only the request disagrees
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "the release entry's split 'validation' is not the 'train' this run asks for" in again["result"]
+    assert "nothing was deleted" in again["result"]
+
+
+def test_the_same_cut_is_reused_for_the_split_it_was_made_for(tmp_path, conv, monkeypatch):
+    _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and again["release"]["reused"] is True
+
+
+def test_a_sets_own_split_in_the_table_is_what_a_rerun_binds_that_set_to(tmp_path, conv, monkeypatch):
+    own = {**SETS, "set-b": {**SETS["set-b"], "split": "validation"}}
+    _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, own), split="train")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, own), split="train")
+    assert code == 0 and again["release"]["reused"] is True
+    rel, manifests = shard_manifests(again)
+    assert {e["set"]: e["split"] for e in rel["shards"]} == {"set-a": "train", "set-b": "validation"}
+
+
+@pytest.mark.parametrize("field, value, why", [
+    ("pack_id", "set-b", "the release entry's pack_id 'set-b' is not 'set-a' (the source set)"),
+    ("pack_id", "elsewhere", "the release entry's pack_id 'elsewhere' is not"),
+    ("set", "set-b", "the release entry's pack_id 'set-a' is not 'set-b' (the source set)"),
+])
+def test_a_release_entry_whose_source_set_attribution_contradicts_the_shard_is_not_reused(tmp_path, conv, monkeypatch, field, value, why):
+    _, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    rel = json.loads((Path(man["release"]["folder"]) / "release.manifest").read_text(encoding="utf-8"))
+    first = next(e["shard_id"] for e in rel["shards"] if e["set"] == "set-a")
+
+    def one(e):
+        if e["shard_id"] == first:
+            e[field] = value
+    edit_cut(man, one)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "this description" in again["result"] and why in again["result"], again["result"]
+
+
+def test_a_release_whose_sets_list_is_not_the_sets_of_its_shards_is_not_reused(tmp_path, conv, monkeypatch):
+    _, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    edit_cut(man, release_change=lambda r: r.update(sets=["set-a"]))
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "the release's `sets`" in again["result"]
+
+
+def test_require_set_descriptions_holds_on_a_rerun_of_a_cut_made_without_the_flag(tmp_path, conv, monkeypatch):
+    only_a = table(tmp_path, {"set-a": SETS["set-a"]})
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a)             # made without the flag: set-b is described by nulls
+    assert code == 0
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True)
+    assert code == 1 and "--require-set-descriptions" in again["result"] and "set-b" in again["result"], again["result"]
+    assert "nothing was deleted" in again["result"]
+    code, plain = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a)           # without the flag the same cut is still reused
+    assert code == 0 and plain["release"]["reused"] is True
+
+
+def test_require_set_descriptions_accepts_a_rerun_whose_table_states_every_set(tmp_path, conv, monkeypatch):
+    _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), require_set_descriptions=True)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), require_set_descriptions=True)
+    assert code == 0 and again["release"]["reused"] is True
+
+
+def test_a_shard_relabelled_to_another_source_set_everywhere_but_in_its_documents_is_not_reused(tmp_path, conv, monkeypatch):
+    """Entry set, entry pack_id, both descriptions and the manifest all say set-b and the hashes agree; only the set_id column of the shard's own documents says set-a."""
+    _, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, {"set-a": SETS["set-a"], "set-b": SETS["set-a"]}), split="train")
+    folder = Path(man["release"]["folder"])
+    rel = json.loads((folder / "release.manifest").read_text(encoding="utf-8"))
+    first = next(e["shard_id"] for e in rel["shards"] if e["set"] == "set-a")
+
+    def entry(e):
+        if e["shard_id"] == first:
+            e["set"] = e["pack_id"] = e["description"]["pack_id"] = "set-b"
+
+    def manifest(m):
+        if m["shard_id"] == first:
+            m["pack_id"] = "set-b"
+    edit_cut(man, entry, manifest, release_change=lambda r: r.update(sets=sorted({e["set"] for e in r["shards"]})))
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, {"set-a": SETS["set-a"], "set-b": SETS["set-a"]}), split="train")
+    assert code == 1 and f"{first}: the documents are of sets ['set-a'], the release entry says 'set-b'" in again["result"], again["result"]
