@@ -234,6 +234,33 @@ def stage_files(work: Path, entries: list[dict]) -> list[Path]:
     return [parts_dir(work, e["set"]) / p["name"] for e in entries for p in e["parts"]]
 
 
+def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool) -> list[str]:
+    """What a cut that already exists would have to say to be the cut this run asks for: the release's own description, set table and set mode, and for
+    every shard its release entry and its manifest on disk (Data A's review of #2330: a resumed cut was reused without looking at its description)."""
+    out = []
+    if have.get("description") != described:
+        out.append("the release's description is not the one given")
+    if have.get("one_set_per_shard") != by_set:
+        out.append(f"the release was cut with one_set_per_shard={have.get('one_set_per_shard')!r}")
+    if have.get("set_descriptions") != table:
+        out.append("the release's set descriptions are not the ones given")
+    for sh in have.get("shards", []):
+        mpath = final / f"{sh.get('shard_id')}.json"
+        try:
+            on_disk = {k: json.loads(mpath.read_text(encoding="utf-8")).get(k, KeyError) for k in ps.DESCRIPTION_KEYS}
+        except (OSError, ValueError):
+            out.append(f"{sh.get('shard_id')}: its manifest cannot be read")
+            continue
+        want = {**table.get(sh.get("set"), described), "split": sh.get("split")}
+        if by_set:
+            want["pack_id"] = sh.get("set")
+        if sh.get("description") != want:
+            out.append(f"{sh.get('shard_id')}: the release entry's description is not what this run states for set {sh.get('set')!r}")
+        elif on_disk != want:
+            out.append(f"{sh.get('shard_id')}: the manifest on disk differs from the release entry in " + ", ".join(k for k in ps.DESCRIPTION_KEYS if on_disk[k] != want[k]))
+    return out
+
+
 def cut_release(entries: list[dict], a, work: Path) -> dict:
     """Stage 2. Returns the release summary for the manifest. `cut_records` stages the cut in `<final>.tmp` and renames it, so an interrupted cut leaves no half folder."""
     tokenizers = {e["tokenizer_sha256"] for e in entries}
@@ -245,6 +272,10 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
     pins = {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha, "tokenizer_sha256": tokenizer}
     wanted = [{"file": f.name, "sha256": ps.sha256_file(f)} for f in files]
     release_file = final / cut.RELEASE_FILE
+    described = ps.shard_description({"split": getattr(a, "split", None)} if getattr(a, "split", None) else None)
+    raw_table = cut.load_set_descriptions(getattr(a, "set_descriptions", None))
+    table = cut.set_description_table(described, raw_table)
+    by_set = not getattr(a, "mixed_sets", False)
     if final.exists():
         try:
             have = json.loads(release_file.read_text(encoding="utf-8"))
@@ -253,11 +284,17 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
             same = False
         if not same:
             raise PipelineError(f"{final} exists and does not hold exactly these inputs under these pins; move it away or give another --name (nothing was deleted)")
+        problems = description_problems(final, have, described, table, by_set)
+        if problems:
+            raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
+                                + "); move it away or give another --name (nothing was deleted)")
         release, reused = have, True
     else:
         final.parent.mkdir(parents=True, exist_ok=True)
         release = cut.cut_records(files, final, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha,
-                                  encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens, dictionary_dir=a.dictionary_dir)
+                                  encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens, dictionary_dir=a.dictionary_dir,
+                                  description={"split": a.split} if getattr(a, "split", None) else None, one_set_per_shard=by_set,
+                                  set_descriptions=raw_table, require_set_descriptions=getattr(a, "require_set_descriptions", False))
         reused = False
     expected = sum(e["rows_out"] for e in entries)
     if release["records_in"] != expected:
@@ -315,6 +352,11 @@ def main(argv=None) -> int:
     ap.add_argument("--adopt-records", action="store_true", help="reuse a record that has no pipeline note (made by hand with sft_v1_records.py full) as a full conversion; its row limit is unknown")
     ap.add_argument("--max-tokens", type=int, default=cut.DEFAULT_MAX_TOKENS, help="tokens per shard (default %(default)s)")
     ap.add_argument("--name", default="post", help="shard folder and shard name prefix (default %(default)s)")
+    ap.add_argument("--split", choices=ps.SPLITS, help="the split of the cut (a record's own split label must agree); not given: each shard takes its records' label, or null")
+    ap.add_argument("--set-descriptions", type=Path, metavar="JSON", help='{"<set>": {"language": ..., "domain": ...}}: the descriptive fields of each set\'s shards '
+                    "(post_shard_cut.py --set-descriptions). A cut that already exists is reused only if it holds this description.")
+    ap.add_argument("--require-set-descriptions", action="store_true", help="refuse a cut whose sets are not all stated in --set-descriptions (a production cut)")
+    ap.add_argument("--mixed-sets", action="store_true", help="let a shard hold several sets (post_shard_cut.py --mixed-sets); not for a published cut")
     return run(ap.parse_args(argv))
 
 

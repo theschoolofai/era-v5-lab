@@ -63,6 +63,7 @@ class FakeConverter:
         rows = nat.records(self.codec, self.n, set_id)           # ids "<set>/<i>": unique across sets
         for r in rows:
             r.pop("split", None)                                    # the helper labels a row with its argument; a converter's native record has no split of its own
+            r["set"] = set_id                                        # the real converter writes the set id of the run into every record
         out_dir.mkdir(parents=True, exist_ok=True)
         rec_dir.mkdir(parents=True, exist_ok=True)
         parts, per = [], -(-len(rows) // self.parts)
