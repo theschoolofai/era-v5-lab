@@ -212,6 +212,50 @@ def dependencies(s, path):
     return []
 
 
+def attribution_problem(s, rel, shards, folder, production, ps):
+    """Source-set and split attribution of a cut (Data A's decisions on #2101, #2328 and #2330): one source set and one split per production shard, the set is the
+    shard's pack_id, and the release, the entry, the manifest and the documents say the same. What the cutter writes is not trusted: each shard's manifest and
+    `set_id` column are read here. A rehearsal accepts a mixed-sets cut, an unstated split and a source set that is not one of the plan's (the cut is tied to the
+    plan's SFT sets by the hashes of its inputs, whatever the records call their set); a production reconcile accepts none of these, and needs the release to state
+    every source set in `set_descriptions` (a null value passes the key-presence checks of the lab but does not make a shard ready, see the spec)."""
+    import pyarrow.parquet as pq
+    plan_sets = set(s.get("from_sets") or [])
+    by_set = rel.get("one_set_per_shard")
+    if production and by_set is not True:
+        return "a production cut is one source set and one split per shard: the release was cut with --mixed-sets (one_set_per_shard is not true)"
+    table = rel.get("set_descriptions") if isinstance(rel.get("set_descriptions"), dict) else {}
+    cut_sets = set()
+    for entry in shards:
+        sid = entry["shard_id"]
+        m = json.loads((folder / f"{sid}.json").read_text(encoding="utf-8"))
+        try:
+            in_docs = set(pq.read_table(folder / f"{sid}.docs.parquet", columns=["set_id"]).column("set_id").to_pylist())
+        except (OSError, ValueError, KeyError) as e:
+            return f"{sid}: .docs.parquet has no readable set_id column: {e}"
+        if by_set is True:
+            if len(in_docs) != 1 or None in in_docs:
+                return f"{sid}: a one-set-per-shard cut whose documents are of sets {sorted(map(str, in_docs))}"
+            only = next(iter(in_docs))
+            if entry.get("set") != only:
+                return f"{sid}: the release entry says set {entry.get('set')!r}, the documents are of set {only!r}"
+            if m.get("pack_id") != only or entry.get("pack_id") != only:
+                return f"{sid}: the shard's pack_id (manifest {m.get('pack_id')!r}, release {entry.get('pack_id')!r}) is not its source set {only!r}"
+            if production and only not in plan_sets:
+                return f"{sid}: its source set {only!r} is not one of the SFT sets the plan cuts from ({sorted(plan_sets)})"
+            cut_sets.add(only)
+        if entry.get("split") != m.get("split"):
+            return f"{sid}: the release entry's split {entry.get('split')!r} is not the manifest's {m.get('split')!r}"
+        if production and m.get("split") not in ("train", "validation"):
+            return f"{sid}: a production shard states its split (train or validation), the manifest says {m.get('split')!r}"
+    if by_set is True and rel.get("sets") != sorted(cut_sets):
+        return f"the release's sets {rel.get('sets')!r} are not the sets of its shards {sorted(cut_sets)!r}"
+    if production and by_set is True:
+        unstated = sorted(cut_sets - set(table))
+        if unstated:
+            return f"a production release states the descriptive fields of every source set (set_descriptions); not stated: {unstated}"
+    return None
+
+
 def shard_release(s, path, plan, sft_inputs=None):
     """The `shard` stage: a cut of trainer shards is COMPLETE only when the release and every shard it lists verify (see the module docstring).
     `sft_inputs` is the set of sha256 of every published part of the plan's SFT sets the cut is made from; the release's `inputs` must be exactly those files.
@@ -301,6 +345,9 @@ def shard_release(s, path, plan, sft_inputs=None):
             return "INVALID", f"{sid}: the release says {entry.get('documents')} documents and {entry.get('token_count')} tokens, the shard has {m['documents']} and {m['token_count']}", None
         docs, tokens = docs + m["documents"], tokens + m["token_count"]
         digests.append(entry["manifest_sha256"])
+    bad = attribution_problem(s, rel, shards, folder, plan.get("mode") == "production", ps)
+    if bad:
+        return "INVALID", bad, None
     if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
         return "INVALID", f"the shards hold {docs} documents and {tokens} tokens, the release says {rel.get('documents')} and {rel.get('tokens')}", None
     if docs + len(rel.get("left_out") or []) != rel.get("records_in"):
