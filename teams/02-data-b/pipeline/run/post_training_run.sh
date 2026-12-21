@@ -80,7 +80,11 @@ if extra or missing:
         if [ "$prc" = 0 ]; then
           $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
         fi
-        [ "$prc" = 0 ] && printf '%s\t%s\t1\n' "$set" "$rdst" >> "$PUB"
+        # the ledger names the bytes that were read back: every file above was compared by content with the local one, so the sha256 of the local artifact is the sha256 of the remote one
+        if [ "$prc" = 0 ]; then
+          asha=$($PY -I -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/$outp") || prc=1
+          [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$rdst" "$asha" >> "$PUB"
+        fi
         rm -rf "$rb"
       fi
       [ "$prc" = 0 ] || { bad=$((bad+1)); echo "FAILED $set (stage $stage: the artifact is absent or its publication did not read back)"; }
