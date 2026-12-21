@@ -216,3 +216,20 @@ def test_the_command_line_takes_a_set_descriptions_file_and_the_require_flag(tmp
     capsys.readouterr()
     rel = json.loads((tmp_path / "out" / "release.manifest").read_text(encoding="utf-8"))
     assert {s["pack_id"]: s["description"]["language"] for s in rel["shards"]} == {"set-a": "en", "set-b": None}
+
+
+# ---- a null split in a set row (Data A's re-review of #2330 at ed4abc6f): it must not clear the split the cut was asked for
+
+@pytest.mark.parametrize("asked, row, refused", [
+    ("train", {"split": None}, True), ("validation", {"split": None}, True),
+    (None, {"split": None}, False),                    # the cut asks for no split: null is what it already is
+    ("train", {}, False), ("train", {"split": "validation"}, False), ("train", {"split": "train"}, False),
+])
+def test_set_description_table_refuses_a_null_split_only_where_it_would_clear_a_requested_one(asked, row, refused):
+    described = cut.ps.shard_description({"split": asked} if asked else None)
+    if refused:
+        with pytest.raises(cut.CutError, match=rf"set_descriptions\['s'\]: split is null but the cut is described as split '{asked}'"):
+            cut.set_description_table(described, {"s": row})
+    else:
+        table = cut.set_description_table(described, {"s": row})
+        assert table["s"]["split"] == (row["split"] if "split" in row else asked)

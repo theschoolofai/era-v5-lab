@@ -287,3 +287,74 @@ def test_a_shard_relabelled_to_another_source_set_everywhere_but_in_its_document
     edit_cut(man, entry, manifest, release_change=lambda r: r.update(sets=sorted({e["set"] for e in r["shards"]})))
     code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, {"set-a": SETS["set-a"], "set-b": SETS["set-a"]}), split="train")
     assert code == 1 and f"{first}: the documents are of sets ['set-a'], the release entry says 'set-b'" in again["result"], again["result"]
+
+
+# ---- Data A's re-review of #2330 at ed4abc6f (21 Dec): a null split in a set row, and --require-set-descriptions on a resume
+
+import test_post_pipeline as tpp  # noqa: E402
+
+
+def test_a_null_split_in_a_set_row_does_not_clear_the_split_the_cut_asks_for(tmp_path, conv, monkeypatch):
+    data = {"set-a": SETS["set-a"], "set-b": {**SETS["set-b"], "split": None}}
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, data), split="train")
+    assert code == 1 and "set-b" in man["result"] and "split is null" in man["result"] and "'train'" in man["result"], man["result"]
+    assert not (tmp_path / "w" / "shards" / "post").exists(), "no file may be written"
+
+
+def test_a_null_split_in_a_set_row_is_fine_when_the_cut_asks_for_no_split(tmp_path, conv, monkeypatch):
+    data = {"set-a": SETS["set-a"], "set-b": {**SETS["set-b"], "split": None}}
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, data))
+    assert code == 0 and man["result"] == "cut"
+
+
+def test_a_set_row_that_states_its_own_split_still_sets_it(tmp_path, conv, monkeypatch):
+    data = {"set-a": {**SETS["set-a"], "split": "validation"}, "set-b": SETS["set-b"]}
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path, data), split="train")
+    assert code == 0
+    rel, _ = shard_manifests(man)
+    assert {s["set"]: s["split"] for s in rel["shards"]} == {"set-a": "validation", "set-b": "train"}
+
+
+def _drop_all_of_set_b(monkeypatch):
+    """Set-b's records get the ids of set-a: the cut keeps the first copy and leaves every record of set-b out (duplicate_id)."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = original(codec, n, set_id, *args, **kwargs)
+        if set_id == "set-b":
+            for r in rows:
+                r["id"] = r["id"].replace("set-b/", "set-a/")
+        return rows
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+def test_a_planned_set_whose_records_were_all_left_out_must_be_stated_on_a_rerun_as_on_a_fresh_cut(tmp_path, conv, monkeypatch):
+    _drop_all_of_set_b(monkeypatch)
+    only_a = table(tmp_path, {"set-a": SETS["set-a"]})
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a)             # made without the flag
+    assert code == 0 and made["release"]["left_out_by_reason"] == {"duplicate_id": 6}
+    rel, _ = shard_manifests(made)
+    assert {s["set"] for s in rel["shards"]} == {"set-a"}, "set-b has no shard"
+    code, fresh = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True, name="other")
+    assert code == 1 and "set-b" in fresh["result"] and "does not state" in fresh["result"], fresh["result"]      # a fresh cut refuses it
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True)
+    assert code == 1 and "--require-set-descriptions" in again["result"] and "set-b" in again["result"], again["result"]   # and so does the rerun
+    assert "nothing was deleted" in again["result"]
+
+
+def test_a_rerun_with_every_planned_set_stated_reuses_a_cut_in_which_one_set_was_left_out(tmp_path, conv, monkeypatch):
+    _drop_all_of_set_b(monkeypatch)
+    _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), require_set_descriptions=True)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), require_set_descriptions=True)
+    assert code == 0 and again["release"]["reused"] is True
+
+
+def test_a_mixed_sets_cut_does_not_pass_the_flag_on_a_rerun_either(tmp_path, conv, monkeypatch):
+    code, made = _run(tmp_path, conv, monkeypatch, mixed_sets=True)                      # made without the flag
+    assert code == 0
+    code, fresh = _run(tmp_path, conv, monkeypatch, mixed_sets=True, require_set_descriptions=True, name="other")
+    assert code == 1 and "--require-set-descriptions" in fresh["result"], fresh["result"]                     # a fresh cut refuses it
+    code, again = _run(tmp_path, conv, monkeypatch, mixed_sets=True, require_set_descriptions=True)
+    assert code == 1 and "--require-set-descriptions" in again["result"] and "mixed-sets" in again["result"], again["result"]
+    code, plain = _run(tmp_path, conv, monkeypatch, mixed_sets=True)                      # without the flag the same cut is still reused
+    assert code == 0 and plain["release"]["reused"] is True
