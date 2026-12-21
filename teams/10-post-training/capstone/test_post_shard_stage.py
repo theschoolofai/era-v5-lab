@@ -1130,13 +1130,15 @@ st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.jso
 '''
 
 
-def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, encoder_pin=True):
+def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, encoder_pin=True, cut_over=None, earlier_receipts=False):
     """The SFT set is 'converted' by a fake command that publishes the cut's input file as its one part; the cut was made by hand beforehand, as it is today."""
     sys.path.insert(0, str(RUN_DIR))
     import test_post_training_run as tr
     sub = tmp_path / "run"
     (sub / "out").mkdir(parents=True)
-    rel, out = prod_cut(sub / "out", recs, publish=False)                                  # a production run: the plan's own SFT set, split train, the set stated
+    rel, out = prod_cut(sub / "out", recs, publish=False, **(cut_over or {}))               # a production run: the plan's own SFT set, split train, the set stated
+    for name in (("POST_RECEIPT.json", "POST_RECEIPT.provisional.json", "POST_RECEIPT.rehearsal.json") if earlier_receipts else ()):
+        (sub / "out" / name).write_text('{"complete": true, "from": "an earlier run"}')           # what an earlier run left
     records = sub / "out" / "cut.jsonl"
     (sub / "my_sft.py").write_text(FAKE_SFT_PARTS)
     for rel_name, data in (seed or {}).items():               # files already in the fake bucket before the run (an earlier run under the same prefix)
@@ -1257,3 +1259,76 @@ def test_a_production_run_with_a_plan_that_lacks_the_encoder_pin_is_refused_befo
     sub, _, r = _script_run(tmp_path, recs, encoder_pin=False)
     assert r.returncode == 2 and "POST_TRAINING_REFUSED: the plan is not runnable" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
     assert not (sub / "aws.log").exists()
+
+
+# ---- Data A's re-review of #2354 at cc05e14e (21 Dec): the checks before and after the upload run in production, an attempted run leaves no earlier receipt, the ledger names the bytes read back
+
+def test_a_cut_only_a_rehearsal_accepts_is_refused_before_anything_is_published(tmp_path, recs):
+    """The check before the upload used to default to a rehearsal, which accepts a mixed-sets cut; only the last reconcile (production) refused it, after the files were in the bucket."""
+    sub, _, r = _script_run(tmp_path, recs, cut_over={"one_set_per_shard": False, "set_descriptions": None})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout, r.stdout
+    assert "one source set and one split per shard" in (sub / "out" / f"{SID}.validate.log").read_text()
+    up = [ln for ln in (sub / "aws.log").read_text().splitlines() if ln.startswith("s3 cp") and "/shard/" in ln] if (sub / "aws.log").exists() else []
+    assert up == [], "no file of the cut may be uploaded"
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_the_pre_upload_and_the_remote_checks_are_run_in_production_mode(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs)
+    assert r.returncode == 0, r.stdout
+    text = (RUN_DIR / "post_training_run.sh").read_text()
+    only_calls = [ln for ln in text.splitlines() if "post_plan.py" in ln and "reconcile" in ln and "--only" in ln]
+    assert len(only_calls) == 2 and all("--mode production" in ln for ln in only_calls), only_calls
+
+
+@pytest.mark.parametrize("env, code", [({"POST_REMOTE_INVENTORY": "off"}, 2), ({"POST_REMOTE_INVENTORY": "shrad"}, 2), ({}, 0)])
+def test_an_attempted_run_leaves_no_earlier_receipt_even_when_it_is_refused(tmp_path, recs, env, code):
+    sub, _, r = _script_run(tmp_path, recs, env=env, earlier_receipts=True)
+    assert r.returncode == code, r.stdout
+    left = sorted(p.name for p in (sub / "out").glob("POST_RECEIPT*"))
+    if code == 0:
+        assert left == ["POST_RECEIPT.json"] and json.loads((sub / "out/POST_RECEIPT.json").read_text())["schema"] == "era-post-receipt/1"      # this run's own receipt
+    else:
+        assert left == [], left
+
+
+def test_the_ledger_names_the_digest_of_the_release_that_was_read_back(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs)
+    assert r.returncode == 0, r.stdout
+    ledger = {ln.split("\t")[0]: ln.split("\t") for ln in (sub / "out/PUBLISHED.tsv").read_text().splitlines()}
+    assert len(ledger[SID]) == 4 and ledger[SID][2] == "1"
+    receipt = json.loads((sub / "out/POST_RECEIPT.json").read_text())
+    assert ledger[SID][3] == receipt["sets"][SID]["evidence"]["release_sha256"] == receipt["sets"][SID]["publication"]["artifact_sha256"]
+    assert ledger[SID][3] == ps.sha256_file(sub / "out" / "cut" / "release.manifest")
+    assert len(ledger[tp.SET]) == 3                                   # an SFT set keeps its three columns
+
+
+def _reconcile_with_ledger(tmp_path, recs, digest):
+    """digest: "release" (the sha256 of the release of the cut), another 64-hex string, or None (a ledger row of three columns)."""
+    prod_cut(tmp_path, recs)
+    if digest == "release":
+        digest = ps.sha256_file(tmp_path / "cut" / "release.manifest")
+    _, path, _ = plan_of(tmp_path, entry(encoder_sha256=base.E))
+    pub = tmp_path / "PUBLISHED.tsv"
+    pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\n{SID}\ts3://b/shard/{SID}\t1" + (f"\t{digest}" if digest is not None else "") + "\n")
+    receipt = tmp_path / "RECEIPT.json"
+    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
+    return code, json.loads(receipt.read_text(encoding="utf-8")), digest
+
+
+def test_a_ledger_digest_that_is_not_the_reconciled_release_is_a_receipt_gap(tmp_path, recs, capsys):
+    code, body, _ = _reconcile_with_ledger(tmp_path, recs, "0" * 64)
+    out = capsys.readouterr().out
+    assert code == 1 and body["complete"] is False and "RECEIPT_GAP" in out and "not the release reconciled" in out
+    assert any(SID in g and "0" * 64 in g for g in body["gaps"])
+
+
+def test_a_ledger_row_without_a_digest_is_not_bound_in_production(tmp_path, recs, capsys):
+    code, body, _ = _reconcile_with_ledger(tmp_path, recs, None)
+    assert code == 1 and body["complete"] is False and any("not bound to a digest" in g for g in body["gaps"]), body["gaps"]
+
+
+def test_a_ledger_digest_that_is_the_reconciled_release_completes_the_receipt(tmp_path, recs, capsys):
+    code, body, digest = _reconcile_with_ledger(tmp_path, recs, "release")
+    assert code == 0 and body["complete"] is True and body["gaps"] == []
+    assert body["sets"][SID]["publication"]["artifact_sha256"] == digest == body["sets"][SID]["evidence"]["release_sha256"]
