@@ -213,18 +213,22 @@ def dependencies(s, path):
 
 
 def attribution_problem(s, rel, shards, folder, production, ps):
-    """Source-set and split attribution of a cut (Data A's decisions on #2101, #2328 and #2330): one source set and one split per production shard, the set is the
-    shard's pack_id, and the release, the entry, the manifest and the documents say the same. What the cutter writes is not trusted: each shard's manifest and
-    `set_id` column are read here. A rehearsal accepts a mixed-sets cut, an unstated split and a source set that is not one of the plan's (the cut is tied to the
-    plan's SFT sets by the hashes of its inputs, whatever the records call their set); a production reconcile accepts none of these, and needs the release to state
-    every source set in `set_descriptions` (a null value passes the key-presence checks of the lab but does not make a shard ready, see the spec)."""
+    """Source-set and split attribution of a cut (Data A's decisions on #2101, #2328 and #2330, and the re-review of #2333 at 1425fa12): one source set and one split per
+    production shard, the set is the shard's pack_id, and the release, the entry, the manifest and the documents say the same. What the cutter writes is not trusted:
+    each shard's manifest and `set_id` column are read here. A folder is one split (the trainer reads a folder as one role, train or eval, and refuses a shard of the
+    other split), and in production it is the split the plan states for the cut. A rehearsal accepts a mixed-sets cut, an unstated split and a source set that is not one
+    of the plan's (the cut is tied to the plan's SFT sets by the hashes of its inputs, whatever the records call their set); a production reconcile accepts none of these,
+    needs the release to state every planned source set in `set_descriptions` as an object of the nine fields (a null or missing row is not a description; a null
+    VALUE passes the key-presence checks of the lab but does not make a shard ready, see the spec), and needs each shard's entry and manifest to say what that row says."""
     import pyarrow.parquet as pq
     plan_sets = set(s.get("from_sets") or [])
     by_set = rel.get("one_set_per_shard")
     if production and by_set is not True:
         return "a production cut is one source set and one split per shard: the release was cut with --mixed-sets (one_set_per_shard is not true)"
+    if production and s.get("split") not in ("train", "validation"):
+        return f"a production cut is bound to the split the plan states for it (train or validation); the plan states {s.get('split')!r}"
     table = rel.get("set_descriptions") if isinstance(rel.get("set_descriptions"), dict) else {}
-    cut_sets = set()
+    cut_sets, splits = set(), set()
     for entry in shards:
         sid = entry["shard_id"]
         m = json.loads((folder / f"{sid}.json").read_text(encoding="utf-8"))
@@ -247,13 +251,47 @@ def attribution_problem(s, rel, shards, folder, production, ps):
             return f"{sid}: the release entry's split {entry.get('split')!r} is not the manifest's {m.get('split')!r}"
         if production and m.get("split") not in ("train", "validation"):
             return f"{sid}: a production shard states its split (train or validation), the manifest says {m.get('split')!r}"
+        if m.get("split") is not None:                  # a shard that states no split passes the trainer's read (unless it asks for the label); a production cut is refused above
+            splits.add(m["split"])
+        if production and by_set is True:
+            row = table.get(only)
+            if row is None:
+                return f"a production release states the descriptive fields of every planned source set (set_descriptions); not stated: {[only]}"
+            if not isinstance(row, dict) or not set(ps.DESCRIPTION_KEYS) <= set(row):
+                return f"{sid}: the release's set_descriptions row for its source set {only!r} is not an object with the nine descriptive fields (it is {row!r})"
+            want = dict(row, pack_id=only)
+            if want.get("split") is None:
+                want["split"] = m.get("split")
+            if {k: m.get(k, KeyError) for k in ps.DESCRIPTION_KEYS} != {k: want[k] for k in ps.DESCRIPTION_KEYS}:
+                diff = [k for k in ps.DESCRIPTION_KEYS if m.get(k, KeyError) != want[k]]
+                return f"{sid}: the manifest differs from the release's description of set {only!r} in {', '.join(diff)}"
+            if entry.get("description") != {k: want[k] for k in ps.DESCRIPTION_KEYS}:
+                return f"{sid}: the release entry's description is not the release's description of set {only!r}"
+    if len(splits) > 1:
+        return (f"the folder holds shards of more than one split ({sorted(splits)}): the trainer reads a folder as one role, train or eval, and refuses a shard of "
+                "the other split; cut each split into its own folder")
+    if production and splits and splits != {s.get("split")}:
+        return f"the cut's shards are split {sorted(splits)}, the plan states {s.get('split')!r} for it"
     if by_set is True and rel.get("sets") != sorted(cut_sets):
         return f"the release's sets {rel.get('sets')!r} are not the sets of its shards {sorted(cut_sets)!r}"
     if production and by_set is True:
-        unstated = sorted(cut_sets - set(table))
+        unstated = sorted((plan_sets | cut_sets) - set(table))
         if unstated:
-            return f"a production release states the descriptive fields of every source set (set_descriptions); not stated: {unstated}"
+            return f"a production release states the descriptive fields of every planned source set (set_descriptions); not stated: {unstated}"
     return None
+
+
+def cut_documents(path) -> tuple[set, set]:
+    """(document ids, source content hashes) of a cut that verified, read from the `.docs.parquet` of the shards its release lists. Only the two columns are read."""
+    import pyarrow.parquet as pq
+    folder = Path(path).parent
+    rel = json.loads(Path(path).read_text(encoding="utf-8"))
+    ids, hashes = set(), set()
+    for entry in rel["shards"]:
+        table = pq.read_table(folder / f"{entry['shard_id']}.docs.parquet", columns=["record_id", "content_sha256"])
+        ids.update(table.column("record_id").to_pylist())
+        hashes.update(h for h in table.column("content_sha256").to_pylist() if h)
+    return ids, hashes
 
 
 def shard_release(s, path, plan, sft_inputs=None):
