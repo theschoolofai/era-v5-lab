@@ -20,7 +20,7 @@ word-splitting eval.
 | `build_sa_wordsplit.py` | Builds `sa_wordsplit_v0.jsonl` from the source; `--check` rebuilds and compares |
 | `sa_wordsplit_v0.jsonl` | 105 rows: 103 test items + 2 fixed few-shot examples (`role: shot`) |
 | `score_sa_wordsplit.py` | `prompts` (one few-shot prompt per test item), `score <predictions.jsonl>`, `baseline` |
-| `test_sa_wordsplit.py` | 12 tests: file = build, join rules, normalisation, scorer limits, first-line scoring, UTF-8 output |
+| `test_sa_wordsplit.py` | 14 tests: file = build, join rules, normalisation, scorer limits, first-line scoring, UTF-8 output, baselines |
 
 Each row: `id`, `anuvaka`, `input` (the joined text the model sees), `gold_words` (the edition's words),
 `n_words`, `n_input_tokens`, `role`, `source`.
@@ -61,15 +61,18 @@ v0 does not test those; a model that splits them loses precision.
 
 Counts (test items only): 103 items, 893 gold words, 168 hidden words (words that the input does not show
 on their own), 58 items with at least one join; the other 45 test that the model does not split what is
-already split. Longest item 23 words.
+already split. Long chains are cut at 16 words before a namas word; one chain with no namas word to cut
+before stays whole, so the longest item (`sa-ws-4.5.11-13`) has 23 words.
 
 ## Scoring
 
 Only the first non-empty line of a model output is scored, without a leading `Words:` label: a base model
 goes on to write the next `Text:` line, which would otherwise count as extra words. Words are aligned in
 order (difflib) after normalising word-final sounds, so the edition form and the pause
-form count the same: `नमस्`=`नमः`, `वधीर्`=`वधीः`, `पतिम्`=`पतिं`, `तद्`=`तत्`, `ऽसि…`=`असि…`. Visible
-forms are not merged (`नमो` ≠ `नमः`).
+form count the same: `नमस्`=`नमः`, `वधीर्`=`वधीः`, `पतिम्`=`पतिं`, `तद्`=`तत्`, `ऽसि…`=`असि…`. A final
+`-ो` before a word starting with `ऽ` or `अ` also counts as `-ः` (`नमो ऽस्यद्भ्यो` = `नमः अस्यद्भ्यो`; 5 hidden
+words), applied the same way to gold, input and output. Elsewhere visible forms are not merged
+(`नमो नमः` ≠ `नमः नमः`).
 
 | Metric | Meaning |
 |---|---|
@@ -77,21 +80,24 @@ forms are not merged (`नमो` ≠ `नमः`).
 | `word_precision` / `word_recall` / `word_f1` | over all words, micro-averaged |
 | `exact_match` | share of items whose word list equals the gold |
 
-Reference points, measured with `score_sa_wordsplit.py` on 20 Dec 2026:
+Reference points, measured with `score_sa_wordsplit.py` (copy and gold on 20 Dec, regex on 21 Dec 2026):
 
 | Output | hidden_word_recall | word_f1 | exact_match |
 |---|---:|---:|---:|
 | copy the input (`baseline`) | 0.0 | 0.855 | 0.437 |
+| regex: a space after every virama before a consonant (`baseline --regex`) | 0.417 | 0.502 | 0.0 |
 | gold words | 1.0 | 1.0 | 1.0 |
 
-No model has been scored yet. Prompts are 2-shot (`prompts`), with the shots taken from 4.5.3 and never
+The regex baseline uses no Sanskrit knowledge (suggested by Keshava, Team 2). A model shows real splitting
+only if it beats both baselines: hidden recall above 0.417 and word F1 above 0.855. No model has been
+scored yet. Prompts are 2-shot (`prompts`), with the shots taken from 4.5.3 and never
 scored.
 
 ```bash
 python score_sa_wordsplit.py prompts > prompts.jsonl
 # run the model on each prompt, write {"id": ..., "output": ...} per line
 python score_sa_wordsplit.py score predictions.jsonl
-python -m pytest teams/09-evaluation/sa_wordsplit -q     # 12 passed
+python -m pytest teams/09-evaluation/sa_wordsplit -q     # 14 passed
 ```
 
 ## Not in v0
