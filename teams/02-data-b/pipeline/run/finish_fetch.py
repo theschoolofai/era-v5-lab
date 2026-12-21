@@ -554,9 +554,12 @@ def release(manifest, results, out, production=True, d3=None, d3_root=None, post
             spec.loader.exec_module(pmod)
             try:
                 pr = json.loads(Path(post).read_text())
-            except (OSError, ValueError):
+            except (OSError, ValueError, RecursionError):
                 pr = {}
-            if pr.get("schema") != "era-post-receipt/1" or pr.get("complete") is not True or not HEX64.fullmatch(pr.get("digest") or "") or pr.get("gaps"):
+            pr = pr if isinstance(pr, dict) else {}                      # valid JSON that is not an object is not a receipt
+            sets = pr.get("sets")
+            shaped = sets is None or (isinstance(sets, dict) and all(isinstance(v, dict) and isinstance(v.get("publication") or {}, dict) for v in sets.values()))
+            if pr.get("schema") != "era-post-receipt/1" or pr.get("complete") is not True or not (isinstance(pr.get("digest"), str) and HEX64.fullmatch(pr["digest"])) or pr.get("gaps") or not shaped:
                 problems.append("post-training: the receipt is not a complete era-post-receipt/1")
             elif pmod.receipt_digest(pr) != pr["digest"] or set(pr) - {"schema", "mode", "run_id", "plan_sha256", "sets", "gaps", "complete", "digest"}:
                 problems.append("post-training: the receipt digest does not match its content")
