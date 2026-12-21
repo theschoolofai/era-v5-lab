@@ -377,9 +377,9 @@ def test_data_a_review_a_replacement_in_the_same_second_is_seen_through_the_obje
     assert ns.snapshot(store, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 0
 
 
-def killed_on(store, clock, pid, worker="w1"):
+def killed_on(store, clock, pid, worker="w1", host=stream_v1.HOST):
     """What a worker killed on a part (out of memory, SIGKILL) leaves: its claim, still 'claimed', and a 'downloaded' state; no failed record."""
-    store.put_json(f"claims/{pid}.json", {"part": pid, "worker": worker, "status": "claimed", "expires": clock() + 240})
+    store.put_json(f"claims/{pid}.json", {"part": pid, "worker": worker, "host": host, "status": "claimed", "expires": clock() + 240})
     store.put_json(f"state/{pid}.json", {"part": pid, "status": "downloaded"})
 
 
@@ -461,3 +461,36 @@ def test_a_failed_part_whose_claim_was_not_released_uses_one_attempt_not_two(tmp
     assert s.run() == ns.FAILED and calls["n"] == 2
     st = status(tmp_path)
     assert st["attempts"] == {ids[1]: 2} and st["failed"][ids[1]] == "stage clean exited 1"
+
+
+def test_a_claim_of_the_same_worker_id_on_another_node_uses_no_attempt(tmp_path):
+    """Review on #2380: ids are $PREFIX-w<i> with PREFIX the short hostname by default, so two nodes can both have w1. Only this node's claims count."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        if n == 1:
+            killed_on(store, clock, ids[1], host="another-node")
+        else:
+            done(store, ids[1])
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker)
+    assert s.run() == ns.COMPLETE and status(tmp_path)["attempts"] == {}
+
+
+def test_a_killed_worker_with_a_prefetched_part_uses_one_attempt_of_each(tmp_path):
+    """Review on #2380, pins the known limit: stream_v1 claims and downloads part i+1 while it processes part i, and the claim does not say which part
+    was running. A worker killed every round therefore uses an attempt of both, and the FAILED status names both with the same reason."""
+    qp, store, clock, ids = make(tmp_path, names=("a.parquet", "b.parquet", "c.parquet"))
+
+    def worker(n):
+        done(store, ids[0])
+        killed_on(store, clock, ids[1])   # running when the worker was killed
+        killed_on(store, clock, ids[2])   # prefetched, not started
+        clock.t += 300
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=3)
+    assert s.run() == ns.FAILED and calls["n"] == 3
+    st = status(tmp_path)
+    assert st["attempts"] == {ids[1]: 3, ids[2]: 3} and st["terminal_failed"] == sorted(ids[1:])
+    assert all("exited without a result" in st["failed"][p] for p in ids[1:])

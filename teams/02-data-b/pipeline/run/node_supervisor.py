@@ -102,7 +102,7 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
             except (OSError, ValueError):
                 claim = None
             if claim and claim.get("status") == "claimed":   # not released, live or expired: whose it was (a killed worker's stays claimed)
-                owner[pid] = claim.get("worker")
+                owner[pid] = {"worker": claim.get("worker"), "host": claim.get("host")}
             if claim and claim.get("status") == "claimed" and float(claim.get("expires", 0)) > wall():
                 held[pid] = {"worker": claim.get("worker"), "expires": float(claim["expires"])}
         if pid in stated:
@@ -269,7 +269,8 @@ class Supervisor:
             # A worker killed on a part (out of memory, SIGKILL) writes no failed state but leaves its claim: once every worker of the round has
             # exited on its own, a pending part still claimed by one of them was being worked on when it died, and that is one attempt too.
             # shortcut: the part the worker prefetched (claimed, downloaded, not started) is counted with it; the claim does not say which was running.
-            killed = {p for p, w in snap["claimed_by"].items() if w in mine} if exited else set()
+            # this node only: worker ids are $PREFIX-w<i> and PREFIX defaults to the short hostname, so two nodes can share an id; the claim names its host
+            killed = {p for p, c in snap["claimed_by"].items() if c["worker"] in mine and c["host"] == stream_v1.HOST} if exited else set()
             for p in snap["pending"]:
                 if p in before and (p in snap["failed"] or p in killed):   # tried in this round and failed or killed: one attempt used, never two
                     if p in killed and p not in snap["failed"]:
