@@ -213,7 +213,7 @@ the three checkers are not run on post-training shards. The writer's header pin 
 
 ## 8. Acceptance
 
-A release of post-training shards is accepted when: the three checkers of section 7 pass with the role flag and refuse the same shards without it; `read_shards_strict.py` reads a folder of them (the `.mask` name does not end in `.bin`); the parity check of section 6 passes on every document; token and mask
+A release of post-training shards is accepted when: the checkers of section 7 that apply to the shards' type pass with the role flag and refuse the same shards without it (a legacy tokenizer shard, a manifest with no `dictionary_sha256`: `verify_shards.py --role` with `--tokenizer`, `check_shard.py --role` and `check_dictionary_shard.py --role`; a dictionary shard, a manifest with a `dictionary_sha256`: `check_dictionary_shard.py --role` with `--dictionary`, because `verify_shards.py --role` takes `--tokenizer` and refuses `--dictionary`, so it is not a gate for these shards); `read_shards_strict.py` reads a folder of them (the `.mask` name does not end in `.bin`); the parity check of section 6 passes on every document; token and mask
 counts reconcile with the records; a negative test shows that a mask paired with the wrong `.bin` is refused and that the pretraining loader refuses a
 post-training manifest; and a bench-trainer smoke reads the shards and gives the same loss as it gives from the records.
 
