@@ -375,3 +375,71 @@ def test_data_a_review_a_replacement_in_the_same_second_is_seen_through_the_obje
     store.put_json(key, {"part": ids[0], "attempt": "a2"})                            # invalid replacement ...
     _os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))                                  # ... with exactly the same modification time
     assert ns.snapshot(store, stream_v1.read_queue(qp), COMMIT, cache=cache)["done"] == 0
+
+
+def killed_on(store, clock, pid, worker="w1"):
+    """What a worker killed on a part (out of memory, SIGKILL) leaves: its claim, still 'claimed', and a 'downloaded' state; no failed record."""
+    store.put_json(f"claims/{pid}.json", {"part": pid, "worker": worker, "status": "claimed", "expires": clock() + 240})
+    store.put_json(f"state/{pid}.json", {"part": pid, "status": "downloaded"})
+
+
+def test_a_part_that_kills_its_worker_every_round_ends_failed_after_its_attempts(tmp_path):
+    """Before: no failed state, so no attempt was counted; the pack ran all 20 rounds to a resumable INCOMPLETE, and again on every rerun."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        killed_on(store, clock, ids[1])
+        clock.t += 300   # the claim has expired by the time the round ends
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=3)
+    assert s.run() == ns.FAILED and calls["n"] == 3
+    st = status(tmp_path)
+    assert st["terminal_failed"] == [ids[1]] and st["attempts"] == {ids[1]: 3}
+
+
+def test_a_worker_killed_once_uses_one_attempt_and_the_next_round_finishes(tmp_path):
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        if n == 1:
+            killed_on(store, clock, ids[1])   # the claim is still live: the restarted worker has the same id and takes it back
+        else:
+            done(store, ids[1])
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker)
+    assert s.run() == ns.COMPLETE and calls["n"] == 2 and status(tmp_path)["attempts"] == {ids[1]: 1}
+
+
+@pytest.mark.parametrize("stop", ["drain", "deadline"])
+def test_a_round_stopped_for_a_drain_or_the_deadline_uses_no_attempt(tmp_path, stop):
+    """stop_workers kills the workers then: their claims stay, but the part did not fail."""
+    qp, store, clock, ids = make(tmp_path)
+    drain = tmp_path / "DRAIN"
+
+    def worker(n):
+        killed_on(store, clock, ids[1])
+        if stop == "drain":
+            drain.write_text("budget")
+        else:
+            clock.t += 5000
+        return 0
+    s, _ = sup(tmp_path, qp, store, clock, worker, drain_file=drain, deadline=clock() + 3000)
+    s.is_alive = lambda p: True   # the workers are still running when the drain or the deadline comes
+    assert s.run() == ns.BUDGET_STOP and status(tmp_path)["attempts"] == {}
+
+
+def test_a_claim_of_a_worker_not_started_by_this_round_uses_no_attempt(tmp_path):
+    """Another node's worker (not in this round's pid files) holding a part is a wait, not a try."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        if n == 1:
+            killed_on(store, clock, ids[1], worker="other-node-w1")
+        else:
+            done(store, ids[1])
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker)
+    assert s.run() == ns.COMPLETE and status(tmp_path)["attempts"] == {}
