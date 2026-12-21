@@ -304,6 +304,8 @@ Tests: `capstone/test_post_shard_stage.py`, and `capstone/test_post_shard_stage_
 
 The validators of the other stages (preference pairs, RL tasks, graded RL rows, SWE environments) read files another team's program wrote, and a value of the wrong type used to raise out of `post_validate.validate` and stop the `reconcile` of every other set (an unhashable task `id`, a `shards` that is a number, a graded file that is a list, a SWE `id` that is a number among strings, a deeply nested array). `validate` now returns `INVALID` with the error named for any malformed artifact, and `sft/test_post_validate_robust.py` holds every stage to it: 790 damages (every key at every depth to nine wrong values and a deletion, the whole file to a list, a string, a number, null and not-JSON, and files that are not text), and one malformed set does not change the verdict of the others.
 
+The frozen plan is a file a person edits, and every command reads it. `post_plan.py` now refuses a plan of the wrong shape by name (not an object, `limits` or `excluded` of the wrong type, a set that is not an object or has no text `id` and `stage`, a limit that is `true`, NaN or infinite, JSON nested too deeply) and gives a verdict for a set with no `output`; `sft/test_post_plan_robust.py` runs `check`, `limits`, `files` and `reconcile` (with `--only` and with a production receipt) on about 5,900 command runs on damaged plans and holds them to an exit code or a refusal message.
+
 `sft/post_pipeline.py` runs the whole post-training data chain for a list of sets in one command and can be run again after a stop:
 
 ```
