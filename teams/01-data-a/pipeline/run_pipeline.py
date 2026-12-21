@@ -129,7 +129,7 @@ CHECKS (any failure stops the run; exit code 1)
             survivors F2 dropped, in total and per pack = survivor_loss_summary.json's
   shards    no part failed or was skipped; run_shards.py exited 0; at least one shard written; counts.shards is in the
             summary and is the number of shards its written parts list (the manifest's shards_written; a resume past this
-            stage needs it in the recorded counts); the summary is this run's;
+            stage needs it in the recorded counts, equal to what its digest-checked summary lists); the summary is this run's;
             the shards on disk verify (verify_shards.py, independent of the summary and of the shard script): files and
             sha256, .bin header and size, index, special ids, metadata, pack table row, tokenizer, F2 set, and the first and
             last document of every shard against the final part. This is the one verification of a pipeline run: the default
@@ -1317,6 +1317,22 @@ class Run:
                 "code_sha256": sha256(path(script)), "output": spec.get("out") or "shards", "cleaning_pipeline_sha256": record_sha,
                 "counts": {**counts, "parts": len(s["parts"])}}
 
+    @staticmethod
+    def check_resumed_shard_count(out, record):
+        """A resume past the shard stage reuses its recorded counts.shards as the manifest's shards_written: it must be the
+        number of shards the stage's shards_summary.json lists (out's digest was checked against the record just before),
+        so a missing count, one that is not a whole number (2.0, true) or any other number (0, -1, 3) stops the resume instead
+        of publishing a wrong total."""
+        counts = record.get("counts") if isinstance(record.get("counts"), dict) else {}
+        if "shards" not in counts:
+            raise Stop("shards: the manifest's shard record has no counts.shards (the shard files written); rerun from shards")
+        summary = out / "shards_summary.json"
+        listed = listed_shards(load_json(summary)) if summary.is_file() else 0
+        n = counts["shards"]
+        if type(n) is not int or n != listed:
+            raise Stop(f"shards: the manifest's shard record has counts.shards {json.dumps(n)}, but its shards_summary.json "
+                       f"lists {listed} shard(s); rerun from shards")
+
     def stage_reconcile(self):
         """reconcile_shards.py: every kept document of the ledger is in exactly one shard, or left out for a stated reason."""
         import reconcile_shards
@@ -1388,9 +1404,8 @@ class Run:
                     raise Stop(f"\"from\": {start}: stage {stage} has no record in {self.manifest_path}; run it first")
                 if not out.exists() or digest(out, self.cache)[0] != old[stage]["digest"]:
                     raise Stop(f"{stage}: {out} changed after the manifest recorded it; rerun from {stage}")
-                if stage == "shards" and type(old[stage].get("counts", {}).get("shards")) is not int:
-                    raise Stop("shards: the manifest's shard record has no counts.shards (the shard files written); "
-                               "rerun from shards")
+                if stage == "shards":
+                    self.check_resumed_shard_count(out, old[stage])
                 if stage == "dedup":
                     self.check_resumed_h3_remove(out)
                 self.done[stage] = old[stage]

@@ -1,0 +1,75 @@
+# This PR with this commit, one laptop, CPU, from the repository root
+
+## 1. test_run_pipeline.py
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_run_pipeline.py -rf
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+..................................................................s..... [ 70%]
+..........s............................................................. [ 93%]
+....................                                                     [100%]
+306 passed, 2 skipped in 204.92s (0:03:24)
+real 205.49
+user 154.43
+sys 49.01
+exit 0
+
+## 2. the pipeline and dedup suites (test_finish_data_a.py and the leak tests left out: #1990 is on hold)
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests teams/01-data-a/dedup/tests --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py -k "not leak" -rf
+........................................................................ [  4%]
+........................................................................ [  8%]
+........................................................................ [ 12%]
+........................................................................ [ 17%]
+........................................................................ [ 21%]
+........................................................................ [ 25%]
+........................................................................ [ 30%]
+........................................................................ [ 34%]
+........................................................................ [ 38%]
+........................................................................ [ 43%]
+........................................................................ [ 47%]
+........................................................................ [ 51%]
+............................s...............s........................... [ 56%]
+........................................................................ [ 60%]
+.......................................................sssssss.......... [ 64%]
+........................................................................ [ 69%]
+........................................................................ [ 73%]
+........................................................................ [ 77%]
+........................................................................ [ 82%]
+........................................................................ [ 86%]
+........................................................................ [ 90%]
+........................................................................ [ 95%]
+........................................................................ [ 99%]
+........                                                                 [100%]
+=============================== warnings summary ===============================
+teams/01-data-a/pipeline/tests/test_clean_job.py: 10 warnings
+  /Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/multiprocessing/popen_fork.py:66: DeprecationWarning: This process (pid=30637) is multi-threaded, use of fork() may lead to deadlocks in the child.
+    self.pid = os.fork()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1655 passed, 9 skipped, 9 deselected, 10 warnings in 573.78s (0:09:33)
+real 574.76
+user 445.53
+sys 133.23
+exit 0
+
+## 3. test_run_pipeline.py on main ef53ff1e (the four commits since, up to 11cf1c2f, change no file it reads or imports) with #2143 and #2168 merged, each with its latest commit (the two merge without a conflict)
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_run_pipeline.py -rf
+...................................                                      [100%]
+321 passed, 2 skipped in 207.08s (0:03:27)
+real 207.65
+user 156.65
+sys 51.97
+exit 0
+
+## 4. the shard tests that run run_pipeline.py (test_leak_check.py left out: #1990 is on hold)
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/shards/tests/test_pipeline_shards.py teams/01-data-a/shards/tests/test_shard_provenance.py teams/01-data-a/shards/tests/test_streaming_provenance.py teams/01-data-a/shards/tests/test_shard_writer.py -rf
+with this commit:
+210 passed in 183.13s (0:03:03)
+real 183.98
+user 134.51
+sys 42.77
+
+ec64f11b:
+210 passed in 183.02s (0:03:03)
+real 183.78
+user 134.38
+sys 41.06

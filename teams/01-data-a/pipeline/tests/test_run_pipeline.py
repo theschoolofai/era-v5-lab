@@ -2873,3 +2873,28 @@ def test_a_resume_after_a_shard_record_without_its_shard_count_stops(tmp_path, s
     with pytest.raises(rp.Stop, match=r"^shards: the manifest's shard record has no counts\.shards \(the shard files written\); "
                                       r"rerun from shards$"):
         rp.run(shard_config, start="reconcile")
+
+
+@pytest.mark.parametrize("recorded", [0, -1, 3, 2.0, True], ids=["zero", "negative", "another-number", "float-equal", "bool"])
+def test_a_resume_after_a_shard_record_whose_count_is_not_the_shard_summarys_stops(tmp_path, shard_config, monkeypatch, recorded):
+    """#2168, Data A review of ec64f11b: a resume past the shard stage reuses the recorded counts.shards for shards_written.
+    It must be the number of shards the stage's shards_summary.json lists (its folder's digest is checked just before), so a
+    recorded 0, a negative number, another number, 2.0 (equal to 2, but not a whole number) or a bool stops the resume
+    instead of publishing a wrong total."""
+    import reconcile_shards
+
+    def made_up_reconcile(ledger, shards, out, packs):
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "reconcile_summary.json").write_text(json.dumps({"ok": True}), encoding="utf-8")
+        return {"checks": [], "code_sha256": None, "kept": 9, "in_shards": 2, "totals": {}}
+    monkeypatch.setattr(reconcile_shards, "reconcile", made_up_reconcile)
+    edit_stages(shard_config, lambda stages: stages.update(reconcile={}))
+    assert rp.run(shard_config)["totals"]["shards_written"] == 2
+    assert rp.run(shard_config, start="reconcile")["totals"]["shards_written"] == 2   # the recorded count as written resumes
+    file = tmp_path / "runs" / "test-run" / "pipeline_manifest.json"
+    m = json.loads(file.read_text(encoding="utf-8"))
+    stage_record(m, "shards")["counts"]["shards"] = recorded
+    file.write_text(json.dumps(m), encoding="utf-8")
+    with pytest.raises(rp.Stop, match=rf"^shards: the manifest's shard record has counts\.shards {json.dumps(recorded)}, but its "
+                                      rf"shards_summary\.json lists 2 shard\(s\); rerun from shards$"):
+        rp.run(shard_config, start="reconcile")
