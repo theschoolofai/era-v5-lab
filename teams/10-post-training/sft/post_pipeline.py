@@ -243,12 +243,13 @@ def _set_ids_of(final: Path, shard_id) -> set | None:
         return None
 
 
-def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False) -> list[str]:
+def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False, planned_sets=()) -> list[str]:
     """What a cut that already exists would have to say to be the cut this run asks for: the release's own description, set table and set mode, and for
     every shard its release entry and its manifest on disk (Data A's review of #2330: a resumed cut was reused without looking at its description).
     The split of a shard is bound to the REQUESTED one (the set's row of the table, else the cut's `description`), not to what the release entry says; the
     source set is bound everywhere it is written (the release's `sets`, the entry's `set` and `pack_id`, the manifest, and the `set_id` column of the shard);
-    `require_table` (--require-set-descriptions) holds on a resume as on a fresh cut."""
+    `require_table` (--require-set-descriptions) holds on a resume as on a fresh cut: every PLANNED set (`planned_sets`, also one whose records were all left out,
+    so it has no shard) must be stated, and a mixed-sets cut is refused, as a fresh cut refuses both."""
     out = []
     if have.get("description") != described:
         out.append("the release's description is not the one given")
@@ -261,9 +262,11 @@ def description_problems(final: Path, have: dict, described: dict, table: dict, 
     if have.get("sets") != entry_sets:
         out.append(f"the release's `sets` {have.get('sets')!r} are not the sets of its shards {entry_sets!r}")
     if require_table:
-        unstated = sorted((x for x in entry_sets if isinstance(x, str) and x not in table))
+        if not by_set:
+            out.append("--require-set-descriptions: a mixed-sets cut has no source set to describe (a fresh cut with the flag refuses it too)")
+        unstated = sorted({x for x in (*entry_sets, *planned_sets) if isinstance(x, str) and x not in table})
         if unstated:
-            out.append(f"--require-set-descriptions: the cut holds sets {unstated} that the set descriptions given do not state")
+            out.append(f"--require-set-descriptions: the sets {unstated} are not stated by the set descriptions given")
     for sh in shards:
         sid = sh.get("shard_id")
         mpath = final / f"{sid}.json"
@@ -320,7 +323,8 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
             same = False
         if not same:
             raise PipelineError(f"{final} exists and does not hold exactly these inputs under these pins; move it away or give another --name (nothing was deleted)")
-        problems = description_problems(final, have, described, table, by_set, require_table=getattr(a, "require_set_descriptions", False))
+        problems = description_problems(final, have, described, table, by_set, require_table=getattr(a, "require_set_descriptions", False),
+                                       planned_sets=[e["set"] for e in entries])
         if problems:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
