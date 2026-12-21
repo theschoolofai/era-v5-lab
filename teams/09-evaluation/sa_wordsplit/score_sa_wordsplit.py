@@ -4,6 +4,7 @@
   python score_sa_wordsplit.py prompts > prompts.jsonl        # one few-shot prompt per test item
   python score_sa_wordsplit.py score predictions.jsonl         # score a model's outputs
   python score_sa_wordsplit.py baseline                        # score the copy-the-input baseline
+  python score_sa_wordsplit.py baseline --regex                # score the virama-split regex baseline
 
 predictions.jsonl: one JSON object per line, {"id": "...", "output": "<the model's words>"}.
 A test item with no prediction counts as an empty output. Only the first non-empty line of an output is
@@ -11,7 +12,7 @@ scored (a leading "Words:" label is dropped), because a base model goes on to wr
 
 Scoring compares the model's words with the gold words, in order (difflib alignment), after a light
 normalisation of word-final sounds (normalise() below), so a correct split scores the same whether the model
-writes the edition's form (नमस्, वधीर्) or the pause form (नमः, वधीः).
+writes the edition's form (नमस्, वधीर्, नमो before ऽ/अ) or the pause form (नमः, वधीः).
 
 Reported, micro-averaged over the test items:
   word P / R / F1   P = matched / predicted words, R = matched / gold words
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 import difflib
 import json
+import re
 import sys
 import unicodedata
 from pathlib import Path
@@ -60,6 +62,28 @@ def normalise(word: str) -> str:
     return w
 
 
+O_SIGN = "\u094b"
+
+
+def normalise_words(tokens):
+    """normalise() each word; also a final -ो before a word starting with ऽ or अ counts as -ः.
+
+    -अः before अ- is written -ो (with avagraha in this edition: नमो ऽस्यद्भ्यो, or with अ kept: नमो अश्वेभ्यो),
+    so नमो there and its pause form नमः are the same word. Applied the same way to gold, input and output.
+    """
+    out = [normalise(t) for t in tokens]
+    out = [w for w in out if w]
+    for i in range(len(out) - 1):
+        if out[i].endswith(O_SIGN) and out[i + 1].startswith("अ"):  # ऽ is already अ after normalise()
+            out[i] = out[i][:-1] + VISARGA
+    return out
+
+
+def regex_split(text: str) -> str:
+    """No-knowledge baseline: a space after every virama that is followed by a consonant."""
+    return re.sub("(" + VIRAMA + ")(?=[\u0915-\u0939\u0958-\u095f])", r"\1 ", text)
+
+
 def first_line(text: str) -> str:
     """The first non-empty line of a model output, without a leading "Words:" label."""
     for line in (text or "").splitlines():
@@ -72,7 +96,7 @@ def first_line(text: str) -> str:
 
 
 def words(text: str):
-    return [n for n in (normalise(t) for t in text.split()) if n]
+    return normalise_words(text.split())
 
 
 def load(path=DATA):
@@ -94,7 +118,7 @@ def score(rows, preds):
     for r in rows:
         if r["role"] != "test":
             continue
-        gold = [normalise(w) for w in r["gold_words"]]
+        gold = normalise_words(r["gold_words"])
         visible = matched_gold_indices(gold, words(r["input"]))
         hidden = set(range(len(gold))) - visible
         if r["id"] not in preds:
@@ -139,7 +163,8 @@ def main():
     s = sub.add_parser("score")
     s.add_argument("predictions")
     s.add_argument("--per-item", action="store_true")
-    sub.add_parser("baseline")
+    b = sub.add_parser("baseline")
+    b.add_argument("--regex", action="store_true", help="split after every virama before a consonant")
     a = ap.parse_args()
     rows = load()
     if a.cmd == "prompts":
@@ -149,13 +174,15 @@ def main():
                 print(json.dumps({"id": r["id"], "prompt": prompt_for(r, shots)}, ensure_ascii=False))
         return
     if a.cmd == "baseline":
-        preds = {r["id"]: r["input"] for r in rows}
+        preds = {r["id"]: regex_split(r["input"]) if a.regex else r["input"] for r in rows}
         per = False
     else:
         preds = {}
-        for line in Path(a.predictions).read_text(encoding="utf-8").splitlines():
+        for n, line in enumerate(Path(a.predictions).read_text(encoding="utf-8").splitlines(), 1):
             if line.strip():
                 o = json.loads(line)
+                if not isinstance(o, dict) or "id" not in o:
+                    sys.exit(f"{a.predictions}:{n}: each line needs an \"id\" (and an \"output\")")
                 preds[o["id"]] = o.get("output") or ""
         per = a.per_item
     summary, items = score(rows, preds)
