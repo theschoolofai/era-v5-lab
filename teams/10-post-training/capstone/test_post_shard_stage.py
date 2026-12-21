@@ -1595,3 +1595,48 @@ def test_a_listing_that_is_not_json_uploads_nothing(tmp_path, recs):
 def test_a_listing_with_a_key_outside_the_prefix_is_refused_before_the_upload(tmp_path, recs):
     sub, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/post-000000.json ": b"x"})
     assert r.returncode == 1 and "nothing was uploaded" in r.stdout and "'post-000000.json '" in r.stdout
+
+
+# ---- a release that is already published: the same bytes (a rerun) goes through, other bytes would overwrite files a reader may be using (the Data B review point on #2343, "publish in place")
+
+def _published_cut(tmp_path, recs):
+    """A clean run; returns its shard prefix of the fake bucket as a seed (keys relative to posttrain-v1/) and the key of the release."""
+    sub, _, r = _script_run(tmp_path / "first", recs)
+    assert r.returncode == 0, r.stdout
+    files = _bucket_files(sub)
+    seed = {k[len("bkt/posttrain-v1/"):]: v for k, v in files.items()}
+    release = [k for k in seed if k.endswith("release.manifest")]
+    assert len(release) == 1, sorted(seed)
+    return seed, release[0]
+
+
+def test_a_rerun_over_the_same_published_cut_is_accepted(tmp_path, recs):
+    seed, _ = _published_cut(tmp_path, recs)
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=seed)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("jobs", ["1", "4"])
+def test_other_bytes_over_a_published_release_are_refused_with_the_remote_untouched(tmp_path, recs, jobs):
+    seed, release = _published_cut(tmp_path, recs)
+    live = dict(seed)
+    live[release] = seed[release] + b" "                                   # a different release at the same destination
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=live, env={"POST_UPLOAD_JOBS": jobs})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+    assert "already published with other content" in r.stdout and "nothing was deleted and nothing was uploaded" in r.stdout, r.stdout
+    assert _bucket_files(sub) == _seeded(live), "the remote must be exactly what was there"
+    assert _shard_uploads(sub) == []
+
+
+def test_a_release_that_cannot_be_read_back_for_the_comparison_is_not_overwritten(tmp_path, recs):
+    seed, release = _published_cut(tmp_path, recs)
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=seed, env={"AWS_FAIL": f"s3://bkt/posttrain-v1/{release} "})
+    assert r.returncode == 1 and "could not be read to compare" in r.stdout, r.stdout
+    assert _shard_uploads(sub) == [] and _bucket_files(sub) == _seeded(seed)
+
+
+def test_a_leftover_without_a_release_is_still_allowed(tmp_path, recs):
+    seed, release = _published_cut(tmp_path, recs)
+    partial = {k: v for k, v in seed.items() if k != release}               # an earlier run died before the release went up
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=partial)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
