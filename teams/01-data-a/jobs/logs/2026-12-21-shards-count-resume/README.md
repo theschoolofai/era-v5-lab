@@ -42,6 +42,25 @@ python3 -I teams/01-data-a/jobs/logs/2026-12-21-shards-count-resume/scripts/chec
 Each folder matches its recorded digest, and each recorded count equals what its summary lists: 48 shards in 11 runs of
 the 1% sample, 86 in one.
 
+## Real resumes of a recorded run (`real_resume_runs.txt`)
+
+`scripts/real_resume_runs.zsh` runs `run_pipeline.py` from `"from": "reconcile"` on three copies of the recorded 1% sample run
+`f2-v3-1pct` (2 Dec). Its own config is used, with the three tokenizer values today's runner requires (`vocab_size` and
+`tokenizer_sha256` from the run's `tokenizer.json`, `eos_id` from its shard manifests). The stages before reconcile are only
+checked against their recorded digests, so no shard is written: each copy's shard folder has the same fingerprint (every
+file's path, size and modification time) before and after, and after the runs its 290 files still hash to the digest
+the run recorded on 2 Dec. The copies have new inodes, so the runner's hash cache missed and every digest check hashed
+the files.
+
+| Copy | Code | Recorded `counts.shards` | Result |
+|---|---|---|---|
+| as recorded | this commit | 48 | resumes, reruns reconcile, `totals.shards_written` 48 (1.6 s) |
+| edited | this commit | 3 | stops (exit 1): "has counts.shards 3, but its shards_summary.json lists 48 shard(s); rerun from shards" |
+| edited | `ec64f11b` | 3 | resumes and publishes `totals.shards_written` 3 |
+
+The stopped run leaves its manifest as it was. In the two that resume, only the reconcile record is made again (today's
+`reconcile_shards.py`; its counts add up to the 14,089 kept documents).
+
 ## Speed
 
 - Hardware: one laptop, CPU.
@@ -70,5 +89,5 @@ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests teams/01
 
 ## Not done
 
-- No run reaches the shard stage for this commit. The unit tests cover a resume with the stand-in shard writer, and the
-  12 real recorded runs above pass the new check.
+- No run writes shards for this commit (TSAI's hold on shard runs). The resumes above run past the shard stage of a real
+  recorded run; the shard stage itself is covered by the unit tests, with the stand-in shard writer.

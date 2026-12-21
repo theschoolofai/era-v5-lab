@@ -1,0 +1,48 @@
+# Three real resumes from "reconcile" of the recorded 1% sample run f2-v3-1pct (one laptop, CPU; no shard stage runs)
+$ zsh teams/01-data-a/jobs/logs/2026-12-21-shards-count-resume/scripts/real_resume_runs.zsh <folder of the three copies>
+
+=== new (this commit, dab89a9b)
+exit 0
+stdout (totals): {"raw": 14450, "dropped_by_clean": 344, "cleaned": 14106, "removed_by_dedup": 0, "dropped_by_f2": 17, "final": 14089, "shards_written": 48}
+last lines of stderr:
+math-megamath        heldout       2       0        2       0    0       2
+sci-finepdfs         train        60       3       57       0    0      57
+sci-finepdfs         heldout       1       0        1       0    0       1
+total                         14,450     344   14,106       0   17  14,089
+real 1.62
+shards folder fingerprint before c65b017be8ab2462 after c65b017be8ab2462: unchanged, no shard written
+manifest now: totals.shards_written 48 | stages ['clean', 'overlap', 'dedup', 'apply', 'f2', 'survivor_loss', 'ledger', 'shards', 'reconcile']
+
+=== new_bad (this commit, dab89a9b)
+exit 1
+stdout (totals): 
+last lines of stderr:
+run_pipeline: shards: the manifest's shard record has counts.shards 3, but its shards_summary.json lists 48 shard(s); rerun from shards
+real 0.48
+shards folder fingerprint before e76ca60d151887e7 after e76ca60d151887e7: unchanged, no shard written
+manifest now: totals.shards_written 48 | stages ['clean', 'overlap', 'dedup', 'apply', 'f2', 'survivor_loss', 'ledger', 'shards', 'reconcile']
+
+=== old_bad (ec64f11b)
+exit 0
+stdout (totals): {"raw": 14450, "dropped_by_clean": 344, "cleaned": 14106, "removed_by_dedup": 0, "dropped_by_f2": 17, "final": 14089, "shards_written": 3}
+last lines of stderr:
+math-megamath        heldout       2       0        2       0    0       2
+sci-finepdfs         train        60       3       57       0    0      57
+sci-finepdfs         heldout       1       0        1       0    0       1
+total                         14,450     344   14,106       0   17  14,089
+real 1.42
+shards folder fingerprint before d18d8f8ad70bde25 after d18d8f8ad70bde25: unchanged, no shard written
+manifest now: totals.shards_written 3 | stages ['clean', 'overlap', 'dedup', 'apply', 'f2', 'survivor_loss', 'ledger', 'shards', 'reconcile']
+
+
+# After the three runs: each copy's shards/ hashed again, with the hash cache off, against the digest the run recorded on 2 Dec
+new      shards/ digest 95525f148ee5164c (290 files) = recorded 95525f148ee5164c (290 files): True
+new_bad  shards/ digest 95525f148ee5164c (290 files) = recorded 95525f148ee5164c (290 files): True
+old_bad  shards/ digest 95525f148ee5164c (290 files) = recorded 95525f148ee5164c (290 files): True
+
+# Each copy's manifest against the recorded one
+new      the config's "from" and three tokenizer values (added for the run); code_sha256; git_commit null (the copy has no .git);
+         the reconcile record (made again by today's reconcile_shards.py: kept 14089 = in_shards 13910 + left_out:secret 35 +
+         not_sharded 144). totals.shards_written 48, as recorded.
+new_bad  only the edited counts.shards (3): the resume stopped before writing the manifest.
+old_bad  as new, and totals.shards_written 48 -> 3.
