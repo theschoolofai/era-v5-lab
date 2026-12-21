@@ -74,7 +74,16 @@ and one split. The source set is the shard's `pack_id`: the cutter (`sft/post_sh
 changes, leaves out a record that has no `set` (reason `bad_set`), refuses a `pack_id` the caller states for a by-set cut (the set is the pack), and refuses a record `split` label that disagrees with the cut's
 (`eval` is read as `validation`). The release manifest says which set each shard came from: besides the totals it carries `one_set_per_shard`, the table `set_descriptions`, `sets`, and
 for every shard its `set`, `split`, `pack_id` and `description`, so a reader can attribute a shard to its source without opening it. A mixed-sets cut (`--mixed-sets`) is a choice
-the caller makes explicitly, not the default.
+the caller makes explicitly, not the default, and it is for a rehearsal only: a production reconcile (`post_plan.py reconcile --mode production`) refuses it (`one_set_per_shard` is not true), and
+`--require-set-descriptions` refuses it on a rerun as on a fresh cut (#2330).
+
+**What a production cut is held to (decided on #2330 and #2333).** The production rules are checked by `post_validate.shard_release` and the cutter, and a rehearsal keeps the old reading.
+(1) A folder is one split: the trainer reads a folder as one role, train or eval, and refuses a shard of the other split, so a folder with both is INVALID in every mode. The plan states the split of
+its shard set (`train` or `validation`; a production check refuses a plan without it) and every shard carries it. (2) A `train` cut and a `validation` cut of one plan must not share a document id or a
+source `content_sha256`; both are INVALID when they do (the trainer's `check_shards_disjoint` would refuse them at training time). (3) The release's `set_descriptions` states every planned source set
+as an object of the nine fields, also a set whose records were all left out and so has no shard (`--require-set-descriptions` holds for a fresh cut and for a rerun of an existing one); a null or partial
+row is not a description, and each shard's manifest and release entry must say what its set's row says. A set row may state its own `split`, but a `null` there is refused when the cut asks for a split:
+it would clear the request. (4) The `.docs.parquet` has every column the trainer reads (`record_id`, `set_id`, `role`, `pair_id`, `n_trained`, `content_sha256`, `effort`).
 
 **Roles are not capability lanes.** `role` says how the trainer uses a document (SFT target, RL prompt, DPO side). `capability_lane`, `domain`, `language`, `script`,
 `programming_language`, `dataset_version` and `translation_provenance` describe the data and come from what the caller states about that source set (`--set-descriptions`);
