@@ -6,7 +6,8 @@
   python score_sa_wordsplit.py baseline                        # score the copy-the-input baseline
 
 predictions.jsonl: one JSON object per line, {"id": "...", "output": "<the model's words>"}.
-A test item with no prediction counts as an empty output.
+A test item with no prediction counts as an empty output. Only the first non-empty line of an output is
+scored (a leading "Words:" label is dropped), because a base model goes on to write the next "Text:" line.
 
 Scoring compares the model's words with the gold words, in order (difflib alignment), after a light
 normalisation of word-final sounds (normalise() below), so a correct split scores the same whether the model
@@ -59,6 +60,17 @@ def normalise(word: str) -> str:
     return w
 
 
+def first_line(text: str) -> str:
+    """The first non-empty line of a model output, without a leading "Words:" label."""
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if line.startswith("Words:"):
+            line = line[len("Words:"):].strip()
+        if line:
+            return line
+    return ""
+
+
 def words(text: str):
     return [n for n in (normalise(t) for t in text.split()) if n]
 
@@ -87,7 +99,7 @@ def score(rows, preds):
         hidden = set(range(len(gold))) - visible
         if r["id"] not in preds:
             tot["missing"] += 1
-        pred = words(preds.get(r["id"], ""))
+        pred = words(first_line(preds.get(r["id"], "")))
         hit = matched_gold_indices(gold, pred)
         tot["items"] += 1
         tot["gold"] += len(gold)
@@ -120,6 +132,7 @@ def prompt_for(row, shots):
 
 
 def main():
+    sys.stdout.reconfigure(encoding="utf-8")  # Devanagari output on Windows consoles and pipes
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("prompts")
