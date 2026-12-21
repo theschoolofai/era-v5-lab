@@ -96,12 +96,27 @@ have = {k[len(prefix):] for k in keys}
 extra, missing = sorted(have - want), sorted(want - have)
 if mode == 'before':
     missing = []
+    if not extra and len(sys.argv) > 3 and sys.argv[-1] in have:
+        sys.exit(3)                      # the artifact of this cut is already there: the shell compares it with the local one
 if extra or missing:
     print(('remote inventory before the upload of ' if mode == 'before' else 'remote inventory of ') + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted' + ('' if mode != 'before' else ' and nothing was uploaded') + ')')
     sys.exit(1)
 " "$1" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"}
         }
-        [ "$prc" != 0 ] || [ "$inv_on" = 0 ] || inv_check before || prc=1
+        # a release already published at this destination: the same bytes (a rerun) is fine, other bytes would overwrite files a reader may be using
+        live_same() {
+          local lc; lc=$(mktemp -d) || return 1
+          if ! $AWSB s3 cp "$rdst/$last" "$lc/artifact" --only-show-errors; then
+            echo "the release $rdst/$last is already published and could not be read to compare it with this one (nothing was deleted and nothing was uploaded)"; rm -rf "$lc"; return 1
+          fi
+          if cmp -s "$adir/$last" "$lc/artifact"; then rm -rf "$lc"; return 0; fi
+          rm -rf "$lc"
+          echo "the release $rdst/$last is already published with other content; publishing over it would overwrite files a reader may be using (publish under another S3_OUT; nothing was deleted and nothing was uploaded)"; return 1
+        }
+        if [ "$prc" = 0 ] && [ "$inv_on" = 1 ]; then
+          inv_check before; irc=$?
+          case "$irc" in 0) ;; 3) live_same || prc=1;; *) prc=1;; esac
+        fi
         [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
         # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
         [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
