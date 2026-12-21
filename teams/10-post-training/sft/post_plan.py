@@ -281,7 +281,7 @@ def main(argv=None):
                    "a shard set is not tied to its SFT sets here. The receipt always is, so this is refused without --only and with --receipt")
     r.add_argument("--receipt")
     r.add_argument("--mode", choices=["production", "rehearsal"], default="rehearsal", help="production only with a verified remote publication of every SFT set (--publication)")
-    r.add_argument("--publication", help="TSV from the wrapper: set<TAB>remote prefix<TAB>verified (1 or 0)")
+    r.add_argument("--publication", help="TSV from the wrapper: set<TAB>remote prefix<TAB>verified (1 or 0)[<TAB>sha256 of the artifact read back]")
     fl = sub.add_parser("files", help="print the files to publish for one set, one relative name per line: referenced payloads first, the artifact itself LAST")
     fl.add_argument("--plan", required=True)
     fl.add_argument("--rl-dir", required=True)
@@ -331,13 +331,18 @@ def main(argv=None):
             pub = {}
             if a.publication and Path(a.publication).is_file():
                 for line in Path(a.publication).read_text().splitlines():
-                    f = (line.split("\t") + ["", ""])[:3]
+                    f = (line.split("\t") + ["", "", ""])[:4]
                     if f[0]:
-                        pub[f[0]] = {"remote": f[1], "verified": f[2] == "1"}
+                        pub[f[0]] = {"remote": f[1], "verified": f[2] == "1", "artifact_sha256": f[3] or None}
             pub_ids = [s["id"] for s in plan["sets"] if s["stage"] != "d3"]       # every selected stage is published; D3 is verified at the global release
             gaps = [k for k in res if res[k][0] == "COMPLETE" and not ev.get(k)]                                   # a complete set must carry evidence
             if a.mode == "production":
                 gaps += [f"{k}: not published and read back" for k in pub_ids if not (pub.get(k) or {}).get("verified")]
+                for k in pub_ids:                  # a shard set's verified remote copy must be the release this reconcile validated (the wrapper writes the sha256 it read back)
+                    if next(x["stage"] for x in plan["sets"] if x["id"] == k) == "shard" and (ev.get(k) or {}).get("release_sha256") and (pub.get(k) or {}).get("verified"):
+                        have = pub[k].get("artifact_sha256")
+                        if have != ev[k]["release_sha256"]:
+                            gaps.append(f"{k}: the published copy read back is {have or 'not bound to a digest'}, not the release reconciled ({ev[k]['release_sha256']})")
             body = {"schema": "era-post-receipt/1", "mode": a.mode, "run_id": plan.get("run_id"), "plan_sha256": hashlib.sha256(Path(a.plan).read_bytes()).hexdigest(),
                     "sets": {k: {"status": v[0], "stage": next(x["stage"] for x in plan["sets"] if x["id"] == k), "evidence": ev.get(k), "publication": pub.get(k)} for k, v in sorted(res.items())}, "gaps": gaps, "complete": not bad and not gaps}
             body["digest"] = receipt_digest(body)
