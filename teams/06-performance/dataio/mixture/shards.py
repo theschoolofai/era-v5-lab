@@ -11,6 +11,9 @@ teams/01-data-a/shards/shard_format_v1.md). A shard made with another dictionary
 same base tokenizer (p1536). The manifest's `encoder_sha256` (the encoder binary that made the ids) must be there,
 and every shard of a run must name the same one.
 
+Post-training shards are refused: a manifest that names `role`, `mask_uri` or `mask_sha256` is not a pretraining shard (the check runs
+right after the schema check, before the pins, so it does not depend on the .bin header).
+
 The shard list is one `<payload_sha256>  <shard_id>` line per shard, sorted by shard_id; its sha256 is the loader
 state's `manifest` (shard format "Dataset level"; ADR 0001 section 7), so a resume on another shard set is refused.
 """
@@ -33,6 +36,9 @@ SHARD_NAME = re.compile(r"^(?P<pack>.+)-(?P<split>train|validation)-(?P<num>\d{6
 HEADER_SHA_SLOTS = slice(3, 11)      # header slots 3-10: the dictionary's sha256 (32 bytes, little-endian int32 slots)
 SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 VERIFY = ("size", "full")            # size: header, sizes and index checks; full: also the sha256 of every .bin
+# A post-training shard (teams/10-post-training/sft/post_shard.py) has the same shard-v1 layout and the same pins, but its tokens are a chat
+# document with a loss mask, not pretraining text. Its manifest names a role and a mask sidecar; a pretraining shard names none of the three.
+POST_TRAINING_KEYS = ("role", "mask_uri", "mask_sha256")
 
 
 @dataclass(frozen=True)
@@ -201,6 +207,10 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
 
     if m.get("schema_version") != SCHEMA:
         raise bad(f"schema_version {m.get('schema_version')!r}, expected {SCHEMA!r}")
+    named = [k for k in POST_TRAINING_KEYS if k in m]
+    if named:                                   # by what the manifest says, not by a pin: a post-training shard passes every pin below
+        raise bad(f"a post-training shard (the manifest names {', '.join(named)}), not a pretraining shard; the mixture loader does not train on a "
+                  f"role or a loss mask (role {m.get('role')!r})")
     if m.get("dictionary_sha256") != dictionary_sha256:
         raise bad(f"made with dictionary {m.get('dictionary_sha256')!r} (manifest dictionary_sha256), "
                   f"expected {dictionary_sha256}")
