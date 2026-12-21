@@ -396,6 +396,8 @@ def test_a_part_that_kills_its_worker_every_round_ends_failed_after_its_attempts
     assert s.run() == ns.FAILED and calls["n"] == 3
     st = status(tmp_path)
     assert st["terminal_failed"] == [ids[1]] and st["attempts"] == {ids[1]: 3}
+    assert "exited without a result" in st["failed"][ids[1]]
+    assert st["status"] == "FAILED" and f"{ids[1]}: the worker exited without a result" in st["reason"]
 
 
 def test_a_worker_killed_once_uses_one_attempt_and_the_next_round_finishes(tmp_path):
@@ -443,3 +445,19 @@ def test_a_claim_of_a_worker_not_started_by_this_round_uses_no_attempt(tmp_path)
         return 0
     s, calls = sup(tmp_path, qp, store, clock, worker)
     assert s.run() == ns.COMPLETE and status(tmp_path)["attempts"] == {}
+
+
+def test_a_failed_part_whose_claim_was_not_released_uses_one_attempt_not_two(tmp_path):
+    """Data B review: the failed state and the kill rule must not both count. The release of a failed part's claim can fail (a store error), so both can show."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        killed_on(store, clock, ids[1])
+        store.put_json(f"state/{ids[1]}.json", {"status": "failed", "error": "stage clean exited 1"})
+        clock.t += 300
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=2)
+    assert s.run() == ns.FAILED and calls["n"] == 2
+    st = status(tmp_path)
+    assert st["attempts"] == {ids[1]: 2} and st["failed"][ids[1]] == "stage clean exited 1"

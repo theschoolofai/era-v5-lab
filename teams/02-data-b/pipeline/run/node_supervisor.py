@@ -154,6 +154,7 @@ class Supervisor:
         self.run_cmd = run_cmd or self._run
         self.attempts, self.events, self.round = {}, [], 0
         self.cache = {}
+        self.no_result = {}   # part -> why it used an attempt with no failed state (its worker was killed); in this process only, the count is in attempts_file
         self.attempts_file = self.status_file.with_name(self.status_file.stem + ".attempts.json")    # attempts survive a supervisor restart (they were process-local)
         try:
             self.attempts = {k: int(v) for k, v in json.loads(self.attempts_file.read_text()).items()}
@@ -178,9 +179,15 @@ class Supervisor:
     def write(self, status, snap, reason=""):
         atomic_write(self.status_file, {
             "pack": self.pack, "status": status, "reason": reason, "round": self.round, "expected": snap["expected"], "done": snap["done"],
-            "pending": snap["pending"], "held": snap["held"], "failed": snap["failed"], "attempts": self.attempts,
+            "pending": snap["pending"], "held": snap["held"], "failed": self.failures(snap), "attempts": self.attempts,
             "terminal_failed": sorted(p for p, n in self.attempts.items() if n >= self.max_attempts and p in snap["pending"]),
             "resumable": status in (BUDGET_STOP, INCOMPLETE), "updated": self.wall(), "events": self.events[-50:]})
+
+    def failures(self, snap):
+        """Each pending part's last failure: the worker's failed state, else the kill this supervisor counted."""
+        out = {p: self.no_result[p] for p in snap["pending"] if p in self.no_result}
+        out.update(snap["failed"])
+        return out
 
     def draining(self):
         return bool(self.drain_file and Path(self.drain_file).exists())
@@ -213,7 +220,9 @@ class Supervisor:
                 return self.finish(BUDGET_STOP, snap, "the time budget of the node is used")
             live_failed = [p for p in snap["pending"] if self.attempts.get(p, 0) < self.max_attempts]
             if not live_failed:
-                return self.finish(FAILED, snap, f"{len(snap['pending'])} part(s) used {self.max_attempts} attempts")
+                why = self.failures(snap)
+                return self.finish(FAILED, snap, f"{len(snap['pending'])} part(s) used {self.max_attempts} attempts: "
+                                   + "; ".join(f"{p}: {why.get(p, 'no failure recorded')}" for p in snap["pending"][:5]))
             if self.round >= self.max_rounds:
                 return self.finish(INCOMPLETE, snap, f"the round limit {self.max_rounds} is reached")
             only_held = all(p in snap["held"] for p in snap["pending"])
@@ -262,7 +271,11 @@ class Supervisor:
             # shortcut: the part the worker prefetched (claimed, downloaded, not started) is counted with it; the claim does not say which was running.
             killed = {p for p, w in snap["claimed_by"].items() if w in mine} if exited else set()
             for p in snap["pending"]:
-                if p in before and (p in snap["failed"] or p in killed):   # tried in this round and failed or killed: one attempt used
+                if p in before and (p in snap["failed"] or p in killed):   # tried in this round and failed or killed: one attempt used, never two
+                    if p in killed and p not in snap["failed"]:
+                        self.no_result[p] = "the worker exited without a result while the part was claimed (killed: out of memory or SIGKILL)"
+                    else:
+                        self.no_result.pop(p, None)
                     self.attempts[p] = self.attempts.get(p, 0) + 1
             atomic_write(self.attempts_file, self.attempts)
             self.write(INCOMPLETE, snap, "round ended")
