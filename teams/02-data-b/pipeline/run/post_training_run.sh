@@ -7,12 +7,13 @@
 # and published. Exit 0 only then. Test hooks: SFT_CMD (replaces the sft_v1_records.py command), AWS_BIN.
 set -uo pipefail
 : "${PY:?}" "${PLAN:?}" "${REVISIONS:?}" "${OUT:?}" "${RECORDS:?}"; TEAM=${TEAM:-teams/10-post-training/sft}; AWSB=${AWS_BIN:-aws}
+# every attempted run, also one that is refused below, leaves no earlier success behind (Data A's re-review of #2354: a refused rerun used to keep the previous receipt)
+rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"
 [ -n "${S3_OUT:-}" ] || [ "${POST_LOCAL_ONLY:-0}" = 1 ] || { echo "POST_TRAINING_REFUSED: S3_OUT is required (a local-only run is a rehearsal: POST_LOCAL_ONLY=1)"; exit 2; }
 # the exact remote inventory of a published shard cut is mandatory; the variable only widens it (`all`: every published stage). Any other value, `off` included, is refused before anything is published.
 INV=${POST_REMOTE_INVENTORY:-shard}
 case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=$INV is not shard or all (the exact remote inventory of a published cut cannot be turned off)"; exit 2;; esac
 mkdir -p "$OUT" "$RECORDS"; LEDGER=$OUT/LEDGER.tsv; : > "$LEDGER"; PUB=$OUT/PUBLISHED.tsv; : > "$PUB"
-rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"   # a failed rerun leaves no earlier success behind
 if [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then
   "$PY" -I -c 'import sys,json
 p=json.load(open(sys.argv[1]))
@@ -34,7 +35,7 @@ while IFS= read -r set || [ -n "$set" ]; do
     if [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] && [ "$stage" != d3 ]; then
       outp=$($PY -I -c "import json,sys;print(next(s.get('output','') for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set"); prc=1
       # the artifact is validated BEFORE anything is published; its referenced payloads are published FIRST and the artifact itself LAST; the whole set is then re-opened from the remote alone
-      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" > "$OUT/$set.validate.log" 2>&1; then
+      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
         names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
         adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
         for f in $names; do
@@ -77,7 +78,7 @@ if extra or missing:
         # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
         # and the final reconcile that writes the receipt binds every set to the others.
         if [ "$prc" = 0 ]; then
-          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
+          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
         fi
         [ "$prc" = 0 ] && printf '%s\t%s\t1\n' "$set" "$rdst" >> "$PUB"
         rm -rf "$rb"
