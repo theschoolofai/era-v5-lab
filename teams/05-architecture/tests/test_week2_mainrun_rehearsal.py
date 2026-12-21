@@ -22,6 +22,8 @@ The tests: a stopped run and a killed run each resume from their newest commit a
 final weights as the run that was not stopped; a resume with a changed stage config is held (exit 78) before any step;
 and the manifest records every input. Team 7's restore falls back to an older commit when a restored state fails its
 checks, so the resume tests also check which step was restored and which steps trained.
+Every attempt runs in a fresh process, as the launcher starts the trainer. An earlier test in the same pytest process
+must not change the weights of a later attempt.
 
 What stays a stand-in: the dictionary itself (Team 4's, not #1510's), the shards (written here in shard-v1, not by
 Team 1's pipeline), the model sizes, CPU and fp32 with --smoke (a quality run needs a GPU with bf16 and TSAI's
@@ -30,10 +32,8 @@ Not covered: Team 6's always-on Indic share, more than one GPU, and bf16.
 
     python -m pytest teams/05-architecture/tests/test_week2_mainrun_rehearsal.py -q
 """
-import contextlib
 import hashlib
 import importlib.util
-import io
 import itertools
 import json
 import os
@@ -341,6 +341,27 @@ def train(attempt, kill_at_batch=None):
     return out
 
 
+def run_attempt(attempt, kill_at_batch=0):
+    """Run one attempt in a fresh process. kill_at_batch 0 means do not kill. Returns the child and its log path."""
+    out = Path(attempt["out"])
+    plan_path = out.parent / f"{out.name}.json"
+    log_path = out.parent / f"{out.name}.log"
+    plan_path.write_text(json.dumps(attempt))
+    with log_path.open("w") as log:
+        child = subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).resolve()), str(plan_path), str(kill_at_batch)],
+            cwd=Path(__file__).resolve().parent, stdout=log, stderr=subprocess.STDOUT, timeout=600)
+    return child, log_path
+
+
+def train_fresh(attempt):
+    """A successful attempt in a fresh process. A non-zero exit is a failed rehearsal, with the log tail."""
+    child, log_path = run_attempt(attempt)
+    if child.returncode != 0:
+        raise AssertionError(f"attempt exited {child.returncode}: {log_path.read_text()[-3000:]}")
+    return Path(attempt["out"])
+
+
 def training_rows(out):
     """The trainer's step rows of the last attempt in out (a resumed run also restores the earlier rows)."""
     rows = [json.loads(line) for line in (out / "metrics.jsonl").read_text().splitlines() if line.strip()]
@@ -369,8 +390,8 @@ class MainRunRehearsalTests(unittest.TestCase):
         cls.temp = TemporaryDirectory()
         cls.root = Path(cls.temp.name)
         cls.inputs = Rehearsal(cls.root / "inputs")
-        cls.straight = train(plan(cls.inputs, cls.root / "straight", cls.root / "store-straight",
-                                  "--checkpoint-at-start"))
+        cls.straight = train_fresh(plan(cls.inputs, cls.root / "straight", cls.root / "store-straight",
+                                        "--checkpoint-at-start"))
 
     @classmethod
     def tearDownClass(cls):
@@ -395,39 +416,33 @@ class MainRunRehearsalTests(unittest.TestCase):
 
     def test_a_stopped_run_resumes_from_its_commit_and_matches_the_run_that_was_not_stopped(self):
         store = self.root / "store-stopped"
-        train(plan(self.inputs, self.root / "stopped", store, "--checkpoint-at-start", "--stop-after", str(STOP)))
+        train_fresh(plan(self.inputs, self.root / "stopped", store, "--checkpoint-at-start", "--stop-after", str(STOP)))
         self.assertEqual(committed_steps(store), [0, 2, STOP])
-        resumed = train(plan(self.inputs, self.root / "stopped-resumed", store, "--resume-committed"))
+        resumed = train_fresh(plan(self.inputs, self.root / "stopped-resumed", store, "--resume-committed"))
         self.assert_continues_the_straight_run(resumed, list(range(STOP + 1, STEPS + 1)))
 
     def test_a_killed_run_resumes_from_its_last_commit_and_matches_the_run_that_was_not_stopped(self):
         # Killed when it asks the loader for batch 6 (one batch per step): step 5 is trained but not committed (the
         # clock commits steps 0, 2, 4 and 6), so the resumed attempt restores step 4 and trains steps 5 and 6 again.
         store = self.root / "store-killed"
-        attempt = self.root / "killed.json"
-        attempt.write_text(json.dumps(plan(self.inputs, self.root / "killed", store, "--checkpoint-at-start")))
-        with (self.root / "killed.log").open("w") as log:
-            child = subprocess.run([sys.executable, "-B", __file__, str(attempt), "6"], cwd=Path(__file__).parent,
-                                   stdout=log, stderr=subprocess.STDOUT, timeout=600)
-        self.assertEqual(child.returncode, -signal.SIGKILL, (self.root / "killed.log").read_text()[-3000:])
+        child, log_path = run_attempt(plan(self.inputs, self.root / "killed", store, "--checkpoint-at-start"), 6)
+        self.assertEqual(child.returncode, -signal.SIGKILL, log_path.read_text()[-3000:])
         self.assertEqual(committed_steps(store), [0, 2, 4])
         self.assertFalse((self.root / "killed" / "summary.json").exists())
-        resumed = train(plan(self.inputs, self.root / "killed-resumed", store, "--resume-committed"))
+        resumed = train_fresh(plan(self.inputs, self.root / "killed-resumed", store, "--resume-committed"))
         self.assert_continues_the_straight_run(resumed, [5, 6])
 
     def test_a_resume_with_another_stage_config_is_held_before_any_step(self):
         store = self.root / "store-changed"
-        train(plan(self.inputs, self.root / "changed-first", store, "--checkpoint-at-start", "--stop-after", str(STOP)))
+        train_fresh(plan(self.inputs, self.root / "changed-first", store, "--checkpoint-at-start", "--stop-after", str(STOP)))
         changed = self.root / "mixture-changed.yaml"
         changed.write_text(self.inputs.mixture.read_text(encoding="utf8").replace("seed: 7\n", "seed: 8\n", 1),
                            encoding="utf8")
         attempt = plan(self.inputs, self.root / "changed-resumed", store, "--resume-committed")
         attempt["argv"][attempt["argv"].index(str(self.inputs.mixture))] = str(changed)
-        err = io.StringIO()
-        with self.assertRaises(SystemExit) as stop, contextlib.redirect_stderr(err):
-            train(attempt)
-        self.assertEqual(stop.exception.code, 78)                      # held, not crashed: a person must look
-        self.assertIn("the saved run's config differs from this loader's: seed: 7 -> 8", err.getvalue())
+        child, log_path = run_attempt(attempt)
+        self.assertEqual(child.returncode, 78, log_path.read_text()[-3000:])  # held, not crashed: a person must look
+        self.assertIn("the saved run's config differs from this loader's: seed: 7 -> 8", log_path.read_text())
         self.assertEqual(committed_steps(store), [0, 2, STOP])
         self.assertFalse((self.root / "changed-resumed" / "summary.json").exists())
 
@@ -454,5 +469,6 @@ class MainRunRehearsalTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    # A child attempt for the kill test: <attempt.json> <batch to be killed at>.
-    train(json.loads(Path(sys.argv[1]).read_text()), kill_at_batch=int(sys.argv[2]))
+    # A child attempt: <attempt.json> <batch to be killed at, or 0 for no kill>.
+    kill_at = int(sys.argv[2])
+    train(json.loads(Path(sys.argv[1]).read_text()), kill_at_batch=kill_at or None)
