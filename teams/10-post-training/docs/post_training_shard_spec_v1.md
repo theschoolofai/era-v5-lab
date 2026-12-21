@@ -59,6 +59,18 @@ format note says so; the readers named there were checked by Team 1, not by me).
 
 ### Manifest additions
 
+The manifest is Team 1's manifest (`shards/shard_format_v1.md`) plus the fields below. The writer writes both: `schema_version` `shard-v1`, `format`,
+`token_dtype`, `payload_uri`, `payload_sha256` and `payload_bytes` (the whole `.bin`, header included, 1,024 bytes plus 4 per token), `index_uri`,
+`index_sha256`, `doc_count` and `eos_token_id`, computed from the files; and the nine descriptive fields `pack_id`, `dataset_version`, `language`,
+`script`, `domain`, `capability_lane`, `split`, `programming_language` and `translation_provenance`, which the caller states (`write_shard(...,
+description={...})`) and which are `null` when it states nothing: the writer does not guess what a mixed set's language or lane is. TSAI's
+`adapters/run_checks.py` SHARD-01, SHARD-03 and DATA-06 read these fields; they test that the keys are present, so `null` passes. What the nine mean for
+a post-training shard is asked on #2101 and is not decided here. Team 1's `audit/check_shard.py` also needs the cleaning and decontamination fields of a
+pretraining shard, so it is not run on these. The reader refuses a manifest that has `schema_version` but disagrees with itself or the files, and reads one
+without it as before. Code and tests: #2328.
+
+The fields of this module:
+
 `role` (`sft`, `rl_prompts`, `dpo_pairs`), `record_schema` (`sft-record-v1`), `dictionary_sha256` and `encoder_sha256` (from the record's
 provenance), `mask_sha256`, `allowed_special_ids` (the chat markers and the EOS, as ids, taken from the dictionary; a verifier checks this list against the dictionary, it does not trust it, section 7), and the release
 manifest of the plan above.
