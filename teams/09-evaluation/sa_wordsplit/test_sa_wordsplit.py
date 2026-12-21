@@ -5,6 +5,7 @@ Run:  python -m pytest teams/09-evaluation/sa_wordsplit -q
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import unicodedata
@@ -79,6 +80,27 @@ def test_over_splitting_is_penalised():
         cut[r["id"]] = " ".join(out)
     s, _ = sc.score(ROWS, cut)
     assert s["word_precision"] < 0.5
+
+
+def test_only_the_first_output_line_is_scored():
+    """A base model writes the next "Text:"/"Words:" lines after its answer; only the first line counts."""
+    run_on = {}
+    for i, r in enumerate(ROWS):
+        nxt = ROWS[(i + 1) % len(ROWS)]
+        run_on[r["id"]] = ("\n" + " ".join(r["gold_words"]) + "\n\nText: " + nxt["input"]
+                           + "\nWords: " + " ".join(nxt["gold_words"]))
+    s, _ = sc.score(ROWS, run_on)
+    assert s["word_f1"] == 1.0 and s["exact_match"] == 1.0
+    assert sc.first_line("Words: नमस् ते\nText: x") == "नमस् ते"
+    assert sc.first_line("\n  \n") == ""
+
+
+def test_prompts_command_writes_utf8():
+    r = subprocess.run([sys.executable, str(HERE / "score_sa_wordsplit.py"), "prompts"],
+                       capture_output=True, env={**os.environ, "PYTHONIOENCODING": "ascii"})
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")
+    first = json.loads(r.stdout.decode("utf-8").splitlines()[0])
+    assert first["prompt"].rstrip().endswith("Words:")
 
 
 def test_missing_prediction_counts_as_empty():
