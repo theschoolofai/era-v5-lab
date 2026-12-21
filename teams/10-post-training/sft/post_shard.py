@@ -325,6 +325,13 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
     if not mpath.is_file():
         raise ShardError(f"{shard_id}: no manifest (a shard without one is not a shard)")
     manifest = json.loads(mpath.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise ShardError(f"{shard_id}: the manifest is a {type(manifest).__name__}, not an object")
+    for key in ("documents", "token_count", "trained_tokens"):         # the counts the reader, the trainer's shard identity and the plan's stage add up
+        if not isinstance(manifest.get(key), int) or isinstance(manifest.get(key), bool) or manifest[key] < 0:
+            raise ShardError(f"{shard_id}: manifest {key} is {manifest.get(key, 'missing')!r}, not a count")
+    if not isinstance(manifest.get("left_out"), list):
+        raise ShardError(f"{shard_id}: manifest left_out is {manifest.get('left_out', 'missing')!r}, not a list")
     for key, want in (("tokenizer_sha256", expect_tokenizer_sha256), ("dictionary_sha256", expect_dictionary_sha256),
                       ("encoder_sha256", expect_encoder_sha256), ("vocab_size", expect_vocab_size)):
         if want is not None and manifest.get(key) != want:
