@@ -64,7 +64,7 @@ The manifest is Team 1's manifest (`shards/shard_format_v1.md`) plus the fields 
 `index_sha256`, `doc_count` and `eos_token_id`, computed from the files; and the nine descriptive fields `pack_id`, `dataset_version`, `language`,
 `script`, `domain`, `capability_lane`, `split`, `programming_language` and `translation_provenance`, which the caller states (`write_shard(...,
 description={...})`) and which are `null` when it states nothing: the writer does not guess what a mixed set's language or lane is. TSAI's
-`adapters/run_checks.py` SHARD-01, SHARD-03 and DATA-06 read these fields; they test that the keys are present, so `null` passes. What the nine mean for
+`adapters/run_checks.py` SHARD-03 and DATA-06 read these fields; they test only that the keys are present, so `null` passes (SHARD-01 reads the file hashes and the payload size, not these fields). What the nine mean for
 a post-training shard was settled on #2101, #2328 and #2330 (below). Team 1's `audit/check_shard.py` also needs the cleaning and decontamination fields of a
 pretraining shard, so it is not run on these. The reader refuses a manifest that has `schema_version` but disagrees with itself or the files, and reads one
 without it as before. Code and tests: #2328.
