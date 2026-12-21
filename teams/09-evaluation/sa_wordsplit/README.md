@@ -20,7 +20,7 @@ word-splitting eval.
 | `build_sa_wordsplit.py` | Builds `sa_wordsplit_v0.jsonl` from the source; `--check` rebuilds and compares |
 | `sa_wordsplit_v0.jsonl` | 105 rows: 103 test items + 2 fixed few-shot examples (`role: shot`) |
 | `score_sa_wordsplit.py` | `prompts` (one few-shot prompt per test item), `score <predictions.jsonl>`, `baseline` |
-| `test_sa_wordsplit.py` | 10 tests: file = build, join rules, normalisation, scorer limits |
+| `test_sa_wordsplit.py` | 12 tests: file = build, join rules, normalisation, scorer limits, first-line scoring, UTF-8 output |
 
 Each row: `id`, `anuvaka`, `input` (the joined text the model sees), `gold_words` (the edition's words),
 `n_words`, `n_input_tokens`, `role`, `source`.
@@ -65,7 +65,9 @@ already split. Longest item 23 words.
 
 ## Scoring
 
-Words are aligned in order (difflib) after normalising word-final sounds, so the edition form and the pause
+Only the first non-empty line of a model output is scored, without a leading `Words:` label: a base model
+goes on to write the next `Text:` line, which would otherwise count as extra words. Words are aligned in
+order (difflib) after normalising word-final sounds, so the edition form and the pause
 form count the same: `नमस्`=`नमः`, `वधीर्`=`वधीः`, `पतिम्`=`पतिं`, `तद्`=`तत्`, `ऽसि…`=`असि…`. Visible
 forms are not merged (`नमो` ≠ `नमः`).
 
@@ -89,7 +91,7 @@ scored.
 python score_sa_wordsplit.py prompts > prompts.jsonl
 # run the model on each prompt, write {"id": ..., "output": ...} per line
 python score_sa_wordsplit.py score predictions.jsonl
-python -m pytest teams/09-evaluation/sa_wordsplit -q     # 10 passed
+python -m pytest teams/09-evaluation/sa_wordsplit -q     # 12 passed
 ```
 
 ## Not in v0
@@ -99,3 +101,10 @@ python -m pytest teams/09-evaluation/sa_wordsplit -q     # 10 passed
   `चिदग्नि`, `चर्तुबाहू` for `चतुर्बाहु`). It can't serve as gold as it stands. A v1 could take compound
   members from Bhāskararāya's commentary (also on Wikisource) with a Sanskrit reader checking each item.
 - Compound and vowel-join splitting (see Limit above).
+
+## Other limits
+
+- The gold text itself, the word-divided Wikisource page, is public on the web, so a model may have seen
+  the split text and not only the joined text. A high score can partly be recall.
+- This is a standalone eval: it is not in `benchmarks_v1.md` or the harness, so it is not part of the
+  release scores unless TSAI adds it.
