@@ -51,10 +51,12 @@ A .bin in the folder without its three other shard files counts as an incomplete
 only shards in the folder. Decoded text in <work>/text from an earlier or stopped run is deleted at the start, and at
 the end unless --keep-text is given (--keep-text keeps it until the next run on the folder).
 
-Results go to <work>/results/<shard_id>.json, one file per shard, written only when all steps finish. A second run
-skips a shard that already has a result for the same tokenizer, dictionary and byte table, fingerprint set
-(set_sha256), check code (code_sha256: the scripts and the tokenizers version) and shard payload (resume after a
-stop). One run at a time can use a --work folder: a second run stops with an error. Use a local --work folder: the lock is not reliable on a network drive. Use
+Results go to <work>/results/<shard_id>.json, one file per shard, written only when all steps finish. Each result
+records the sha256 of the shard's manifest (manifest_sha256) and of its three data files (payload_sha256, index_sha256,
+sample_metadata_sha256). A second run skips a shard that already has a result for the same tokenizer, dictionary and
+byte table, fingerprint set (set_sha256) and check code (code_sha256: the scripts and the tokenizers version), and
+only when the manifest and the three files on disk still hash to the result's four values (resume after a stop; a
+changed file of the same size is checked again, so a resume reads each .bin once). One run at a time can use a --work folder: a second run stops with an error. Use a local --work folder: the lock is not reliable on a network drive. Use
 --force to check again. The decoded text is deleted after the checks unless --keep-text is given.
 
 At the end it prints a markdown table in the format of results/decontam_shards.md, plus the fingerprint set_sha256
@@ -226,6 +228,16 @@ def sha256_file(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+# The files of a shard a result is bound to, and the result field that holds each one's sha256.
+HASHED_FILES = ((".json", "manifest_sha256"), (".bin", "payload_sha256"), (".idx.npy", "index_sha256"),
+                (".docs.parquet", "sample_metadata_sha256"))
+
+
+def shard_hashes(folder, shard_id):
+    """{field: sha256} of the shard's manifest and its three data files, as they are on disk now."""
+    return {field: sha256_file(Path(folder) / f"{shard_id}{ext}") for ext, field in HASHED_FILES}
 
 
 def run(cmd):
@@ -582,22 +594,42 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
 
     def task(shard_id, pool):
         rp = a.work / "results" / f"{shard_id}.json"
+        folder = a.shard_dirs[shard_id]
         if rp.exists() and not a.force:
             old = json.loads(rp.read_text())
-            manifest = json.loads((a.shard_dirs[shard_id] / f"{shard_id}.json").read_text())
             if (old.get("tokenizer_sha256") == tok_sha and old.get("set_sha256") == set_sha
                     and old.get("dictionary_sha256") == a.dictionary_sha256
                     and old.get("byte_table_sha256") == a.byte_table_sha256
                     and old.get("code_sha256") == code_sha
-                    and old.get("payload_sha256") == manifest.get("payload_sha256")):
-                if old.get("store_key") != a.store_keys.get(shard_id):  # the same payload, read from another place
-                    old["store_key"] = a.store_keys.get(shard_id)
-                    write_result(rp, old)
+                    and all(old.get(field) for _, field in HASHED_FILES)):
+                # Kept only when the manifest and its three files on disk are the bytes the result was made from: a
+                # changed file of the same size (or a result without these hashes) is checked again.
+                try:
+                    now = shard_hashes(folder, shard_id)
+                except OSError:
+                    now = {}
+                if all(old[field] == now.get(field) for _, field in HASHED_FILES):
+                    if old.get("store_key") != a.store_keys.get(shard_id):  # the same files, read from another place
+                        old["store_key"] = a.store_keys.get(shard_id)
+                        write_result(rp, old)
+                    with lock:
+                        print(f"{shard_id}: result kept from an earlier run (use --force to check again)",
+                              file=sys.stderr)
+                    return old
                 with lock:
-                    print(f"{shard_id}: result kept from an earlier run (use --force to check again)", file=sys.stderr)
-                return old
+                    print(f"{shard_id}: a shard file is not the one the earlier result checked: checking again",
+                          file=sys.stderr)
         try:
+            # decode_shard.py hashes the .bin, .idx.npy and .docs.parquet against this manifest. The manifest's own
+            # sha256 binds the result to it; a manifest that changes during the check fails the shard.
+            raw = (folder / f"{shard_id}.json").read_bytes()
+            manifest, manifest_sha = json.loads(raw), hashlib.sha256(raw).hexdigest()
             r = check_one(shard_id, a, tok_sha, pool)
+            if sha256_file(folder / f"{shard_id}.json") != manifest_sha:
+                raise CheckError(f"{shard_id}.json changed during the check")
+            r["manifest_sha256"] = manifest_sha
+            r["index_sha256"] = manifest.get("index_sha256")
+            r["sample_metadata_sha256"] = manifest.get("sample_metadata_sha256")
             r["code_sha256"] = code_sha
             r["store_key"] = a.store_keys.get(shard_id)
         except Exception as e:  # one bad shard must not stop the others

@@ -32,7 +32,7 @@ import canary_scan  # noqa: E402
 import check_shards as cs  # noqa: E402
 import decode_shard as ds  # noqa: E402
 from decontam_check import read_docs  # noqa: E402
-from test_check_shards import make_shards, result, run_main  # noqa: E402
+from test_check_shards import make_shards, payload_of, result, run_main  # noqa: E402
 from test_decode_shard import EOS, SPECIAL, _sha, _toy  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
@@ -431,7 +431,7 @@ def test_check_shards_resume_checks_again_for_another_dictionary_or_table(tmp_pa
 
     def fake(shard_id, a, tok_sha, pool):
         calls.append((a.dictionary_sha256, a.byte_table_sha256))
-        r = result(shard_id)
+        r = result(shard_id, sha=payload_of(a, shard_id))
         r.update(tokenizer_sha256=tok_sha, dictionary_sha256=a.dictionary_sha256, byte_table_sha256=a.byte_table_sha256)
         return r
 

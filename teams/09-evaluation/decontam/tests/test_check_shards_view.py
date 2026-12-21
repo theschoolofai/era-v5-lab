@@ -274,6 +274,23 @@ def test_only_and_resume_in_a_store(tmp_path, tok, seen, capsys):
     assert "differs from the sha256 in the done marker" in refused(tmp_path, s, tok, capsys)
 
 
+def test_resume_in_a_store_checks_again_a_bin_changed_at_the_same_size(tmp_path, store, tok, seen, capsys):
+    """The listing checks sizes, not the .bin's bytes: a resume hashes the committed files, so a flipped byte in a
+    committed .bin (marker and manifest unchanged) is not kept from the earlier result."""
+    assert run_view(tmp_path, store, tok) == 0
+    seen.clear()
+    assert run_view(tmp_path, store, tok) == 0 and seen == {}  # nothing changed: every result kept
+    b = store / "out" / "pk-b--p0" / al.ATTEMPT / "pk-b-train-000128.bin"
+    data = bytearray(b.read_bytes())
+    data[-1] ^= 1
+    b.write_bytes(bytes(data))
+    capsys.readouterr()
+    run_view(tmp_path, store, tok)
+    assert list(seen) == ["pk-b-train-000128"]                 # only the changed shard, read from the same key
+    assert "not the one the earlier result checked" in capsys.readouterr().err
+    assert result_of(tmp_path, "pk-b-train-000128")["store_key"] == f"out/pk-b--p0/{al.ATTEMPT}/pk-b-train-000128.bin"
+
+
 # ---- usage ----
 def test_a_folder_or_a_view_not_both_and_not_neither(tmp_path, store, tok):
     fp = ["--fingerprints", str(tcs.fake_set(tmp_path))]

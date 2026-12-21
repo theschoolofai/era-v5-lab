@@ -62,17 +62,30 @@ def test_table_marks_mismatch():
 
 
 def make_shards(tmp_path, sizes):
-    """Fake shard files: {shard_id: .bin size}. The manifest holds the payload sha256 of the result stub."""
+    """Fake shard files: {shard_id: .bin size}. The manifest holds the sha256 of each of the three files, as a real
+    one does (a resume hashes them); a stub that is resumed returns its payload_sha256 (payload_of)."""
     folder = tmp_path / "in"
     folder.mkdir()
     for shard_id, size in sizes.items():
         (folder / f"{shard_id}.bin").write_bytes(b"x" * size)
         for ext in (".idx.npy", ".docs.parquet"):
             (folder / f"{shard_id}{ext}").write_bytes(b"x")
-        (folder / f"{shard_id}.json").write_text(json.dumps({"payload_sha256": SHA_A}))
+        write_manifest(folder, shard_id)
     tok = tmp_path / "tokenizer.json"
     tok.write_text("{}")
     return folder, tok
+
+
+def write_manifest(folder, shard_id):
+    sha = {ext: hashlib.sha256((folder / f"{shard_id}{ext}").read_bytes()).hexdigest()
+           for ext in (".bin", ".idx.npy", ".docs.parquet")}
+    (folder / f"{shard_id}.json").write_text(json.dumps({
+        "payload_sha256": sha[".bin"], "index_sha256": sha[".idx.npy"], "sample_metadata_sha256": sha[".docs.parquet"]}))
+
+
+def payload_of(a, shard_id):
+    """The payload_sha256 the shard's manifest names (what decode_shard.py reports for it)."""
+    return json.loads((a.shard_dirs[shard_id] / f"{shard_id}.json").read_text())["payload_sha256"]
 
 
 def test_find_shards_puts_the_biggest_first_and_lists_incomplete(tmp_path):
@@ -121,7 +134,7 @@ def test_resume_skips_done_shard_and_force_reruns(tmp_path, monkeypatch):
 
     def fake(shard_id, a, tok_sha, pool):
         calls.append(shard_id)
-        r = result(shard_id)
+        r = result(shard_id, sha=payload_of(a, shard_id))
         r["tokenizer_sha256"] = tok_sha
         return r
 
@@ -138,6 +151,57 @@ def test_resume_skips_done_shard_and_force_reruns(tmp_path, monkeypatch):
     calls.clear()
     run_main(tmp_path, folder, tok, "w")
     assert calls == ["a-train-000000"]
+
+
+def test_resume_hashes_the_manifest_and_the_three_files(tmp_path, monkeypatch, capsys):
+    """A result is kept only for the bytes it was made from: a file changed at the same size, or a result without
+    the four hashes (written before they were recorded), is checked again."""
+    folder, tok = make_shards(tmp_path, {"a-train-000000": 4})
+    calls = []
+
+    def fake(shard_id, a, tok_sha, pool):
+        calls.append(shard_id)
+        r = result(shard_id, sha=payload_of(a, shard_id))
+        r["tokenizer_sha256"] = tok_sha
+        return r
+
+    monkeypatch.setattr(cs, "check_one", fake)
+    assert run_main(tmp_path, folder, tok, "w") == 0
+    rp = tmp_path / "w" / "results" / "a-train-000000.json"
+    saved = json.loads(rp.read_text())
+    assert {k: saved[k] for k in ("manifest_sha256", "payload_sha256", "index_sha256", "sample_metadata_sha256")} \
+        == cs.shard_hashes(folder, "a-train-000000")
+    for ext in (".bin", ".idx.npy", ".docs.parquet"):
+        f = folder / f"a-train-000000{ext}"
+        size = f.stat().st_size
+        f.write_bytes(b"y" * size)                             # other bytes, same size, manifest unchanged
+        calls.clear()
+        capsys.readouterr()
+        run_main(tmp_path, folder, tok, "w")
+        assert calls == ["a-train-000000"], ext
+        assert "not the one the earlier result checked" in capsys.readouterr().err
+        f.write_bytes(b"x" * size)
+    calls.clear()
+    assert run_main(tmp_path, folder, tok, "w") == 0 and calls == []   # the same bytes again: kept
+    old = json.loads(rp.read_text())
+    del old["index_sha256"]                                    # as written before the hashes were recorded
+    rp.write_text(json.dumps(old))
+    assert run_main(tmp_path, folder, tok, "w") == 0 and calls == ["a-train-000000"]
+    assert "index_sha256" in json.loads(rp.read_text())
+
+
+def test_a_manifest_that_changes_during_the_check_fails_the_shard(tmp_path, monkeypatch, capsys):
+    folder, tok = make_shards(tmp_path, {"a-train-000000": 1})
+
+    def fake(shard_id, a, tok_sha, pool):
+        manifest = a.shard_dirs[shard_id] / f"{shard_id}.json"
+        manifest.write_text(manifest.read_text() + " ")
+        return result(shard_id)
+
+    monkeypatch.setattr(cs, "check_one", fake)
+    assert run_main(tmp_path, folder, tok, "w") == 1
+    assert "a-train-000000.json changed during the check" in capsys.readouterr().err
+    assert not (tmp_path / "w" / "results" / "a-train-000000.json").exists()
 
 
 def test_exit_code_1_on_hit_failure_mismatch_or_missing_file(tmp_path, monkeypatch):
@@ -284,7 +348,7 @@ def test_resume_checks_again_when_the_fingerprint_set_changes(tmp_path, monkeypa
 
     def fake(shard_id, a, tok_sha, pool):
         calls.append(shard_id)
-        r = result(shard_id)
+        r = result(shard_id, sha=payload_of(a, shard_id))
         r["tokenizer_sha256"] = tok_sha
         r["set_sha256"] = json.loads((a.fingerprints / "MANIFEST.json").read_text())["set_sha256"]
         return r
@@ -393,7 +457,7 @@ def test_resume_checks_again_when_the_check_code_changes(tmp_path, monkeypatch):
 
     def fake(shard_id, a, tok_sha, pool):
         calls.append(shard_id)
-        r = result(shard_id)
+        r = result(shard_id, sha=payload_of(a, shard_id))
         r["tokenizer_sha256"] = tok_sha
         return r
 
