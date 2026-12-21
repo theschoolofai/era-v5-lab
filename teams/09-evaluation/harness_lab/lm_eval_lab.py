@@ -506,10 +506,10 @@ def atomic_write(path: Path, raw: bytes) -> None:
     from minibench_lab).
 
     The bytes are fsynced before the replace and the folder after it, so a machine crash also leaves the old file or
-    the whole new one, under the result's name. The file gets the mode a plain write gives (0666 less the umask), not the temporary file's 0600, which only the writer
-    can read. A failed write or replace keeps the old file and leaves no temporary file. Unlike Path.write_bytes, a
-    rewrite gives the file that mode and the writer's owner (not the old file's), and on Windows the replace can fail
-    (PermissionError) while another process has the old file open."""
+    the whole new one, under the result's name. The file gets the mode a plain write gives (0666 less the umask), not
+    the temporary file's 0600, which only the writer can read. A failed write or replace keeps the old file and leaves
+    no temporary file. Unlike Path.write_bytes, a rewrite gives the file that mode and the writer's owner (not the old
+    file's), and on Windows the replace can fail (PermissionError) while another process has the old file open."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     tmp = Path(name)
