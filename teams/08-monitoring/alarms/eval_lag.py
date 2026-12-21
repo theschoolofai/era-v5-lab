@@ -7,6 +7,9 @@ a step more than 2 checkpoint intervals of training older than the run's newest 
 Tier A on the shared eval slot (about 159 s + 207 s, `eval_schedule.md` section 3), then the load: about 1,000 s.
 So the alarm pages when one Tier A score lands more than about 600 s after its commit, or when the watcher stops.
 If Tier A runs on every k-th commit only, pass `--intervals k+1`.
+A run at the final dictionary's vocabulary (1,287,967 ids) gets no Tier A rows: the benchmark scorer refuses a
+vocabulary above p1536 (#1945). Its only watcher is the bits-per-byte one (`--scorer val_bpb_lab:team5`, #2094), so
+pass that watcher's label, for example `--label bpb`; with the default the alarm pages "no tier-a score yet".
 
 Usage (dry run 2; the kill drill restarts the trainer with a fresh --out, so `watch_jsonl.py` may load the resumed
 segments under their folder names; each one is mapped to the run the eval watcher scores):
