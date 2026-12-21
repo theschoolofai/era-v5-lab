@@ -1487,3 +1487,42 @@ def test_pmap_leaves_no_temporary_folder_behind(tmp_path):
     import subprocess
     r = subprocess.run(["bash", "-c", f'export TMPDIR={tmp_path}\nJOBS=3\n{_pmap_source()}\nfn() {{ [ "$1" != bad ]; }}\npmap fn a bad c d; echo "rc=$?"; pmap fn a b c; echo "rc=$?"'], capture_output=True, text=True, timeout=60)
     assert r.stdout.split() == ["rc=1", "rc=0"] and list(tmp_path.iterdir()) == []
+
+
+# ---- bash versions: one at a time (the default) must run on bash 3.2, the /bin/bash of a stock Mac; several at a time needs `wait -n` (bash 4.3)
+
+@pytest.mark.parametrize("version,jobs,refused", [
+    ("3 2", "1", False), ("3 2", "2", True), ("3 2", "64", True),
+    ("4 2", "1", False), ("4 2", "4", True),
+    ("4 3", "4", False), ("4 4", "4", False), ("5 2", "8", False), ("10 0", "8", False),
+])
+def test_only_several_at_a_time_needs_bash_4_3(tmp_path, recs, version, jobs, refused):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_TEST_BASH_VERSION": version, "POST_UPLOAD_JOBS": jobs})
+    if refused:
+        major, minor = version.split()
+        assert r.returncode == 2 and f"POST_UPLOAD_JOBS={jobs} needs bash 4.3 or newer (this is {major}.{minor})" in r.stdout, r.stdout
+        assert not (sub / "aws.log").exists(), "the refusal must come before the first aws call"
+    else:
+        assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+def test_the_script_uses_no_bash_4_construct_outside_the_parallel_branch():
+    """A shell with no bash 4 cannot be run here, so the constructs bash 3.2 lacks are kept out of the file: mapfile, readarray, an
+    array slice, associative arrays, `|&`, `&>>`, case-changing expansions and `;&`. `wait -n` is allowed only in pmap's parallel branch."""
+    import re
+    text = (RUN_DIR / "post_training_run.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    for pattern in (r"\bmapfile\b", r"\breadarray\b", r"\$\{[A-Za-z_]+\[[@*]\]:", r"\bdeclare\s+-[A-Za-z]*A", r"\|&", r"&>>", r"\$\{[A-Za-z_]+(\^\^|,,)", r";&"):
+        assert not re.search(pattern, code), pattern
+    waits = [ln for ln in code.splitlines() if "wait -n" in ln]
+    assert len(waits) == 1
+    start = code.index("pmap() {")
+    assert code.index("wait -n") > start and "$JOBS\" -le 1" in code[start:code.index("wait -n")], "wait -n must come after pmap's one-at-a-time return"
+
+
+def test_an_empty_list_of_other_files_does_not_trip_set_u(tmp_path):
+    """A set of one file: the list of the other files is empty, and `${a[@]+...}` keeps `set -u` quiet where a bare `${a[@]}` is an error before bash 4.4."""
+    import subprocess
+    r = subprocess.run(["bash", "-c", 'set -uo pipefail\nothers=(); last=only\nf() { echo "n=$#"; }\nf ${others[@]+"${others[@]}"} ${last:+"$last"}\nothers=(a "b c"); f ${others[@]+"${others[@]}"} ${last:+"$last"}'],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and r.stdout.split() == ["n=1", "n=3"], r.stdout + r.stderr
