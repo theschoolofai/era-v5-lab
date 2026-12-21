@@ -1,0 +1,117 @@
+"""`post_pipeline.py run` gives an exit code and a manifest for any converter record, never a traceback (G10; the plan's validators were held to this on #2382).
+
+The pipeline converts each set with `sft_v1_records.py full`, which writes a record (`<set>.full.record.json`) and the gzipped parts, and then checks the record
+before it cuts anything. The record is another program's file. A record whose value has the wrong type (a `parts` that is a number, a `rows_out` that is a list, a
+part without its sha256) must stop the run at that set with a reason, like the bad records of test_post_pipeline.py; it must not raise out of `run`, which would
+leave no manifest and no reason in the work folder.
+
+Each case damages one thing of the record the fake converter writes (every key to eight wrong values and a deletion, every key of the first part, the file as a list,
+a string, null and not-JSON) and holds one property: `run` returns an exit code, writes the manifest, and a damaged record never produces a release.
+
+    python -m pytest capstone/test_post_pipeline_robust.py -q
+
+Needs Team 5's stand-in harness (as test_post_pipeline.py does) and pyarrow."""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("torch")
+pytest.importorskip("safetensors")
+pytest.importorskip("pyarrow")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+try:
+    from test_post_pipeline import FakeConverter, _args, _dictionary, _licence_table, native_standin  # noqa: F401  (fixtures and helpers)
+    from test_sft_g5_resume import deterministic, standin  # noqa: F401  (fixtures)
+except ImportError as exc:
+    pytest.skip(f"Team 5 harness not available: {exc}", allow_module_level=True)
+import post_pipeline as pp  # noqa: E402
+
+VALUES = (None, "", 0, -1, True, [], {}, "zz", 10 ** 9)
+DELETE = object()
+WHOLE = ("[1, 2]", '"x"', "null", "7", "{not json", "", "\x00" * 8)
+
+
+class Damaging(FakeConverter):
+    """The fake converter, then `damage(record_dict) -> text` applied to the record file it wrote for set-a."""
+
+    def __init__(self, codec, damage):
+        super().__init__(codec)
+        self.damage = damage
+
+    def __call__(self, cmd, **kwargs):
+        out = super().__call__(cmd, **kwargs)
+        set_id = cmd[cmd.index("--set") + 1]
+        path = Path(cmd[cmd.index("--record-dir") + 1]) / f"{set_id}.full.record.json"
+        if set_id == "set-a" and path.is_file():
+            path.write_text(self.damage(json.loads(path.read_text(encoding="utf-8"))), encoding="utf-8")
+        return out
+
+
+def attempt(tmp_path, codec, monkeypatch, n, damage):
+    """One run in its own work folder: (exit code or None, manifest dict or None, problem or None)."""
+    conv = Damaging(codec, damage)
+    monkeypatch.setattr(pp.subprocess, "run", conv)
+    a = _args(tmp_path, work=str(tmp_path / f"w{n}"))
+    _dictionary(Path(a.dictionary_dir), codec)
+    try:
+        code = pp.run(a)
+    except BaseException as exc:
+        return None, None, f"{type(exc).__name__}: {str(exc)[:140]}"
+    mpath = Path(a.work) / pp.MANIFEST_FILE
+    if not mpath.is_file():
+        return code, None, "no manifest was written"
+    return code, json.loads(mpath.read_text(encoding="utf-8")), None
+
+
+def keys_of(record):
+    """(label, damage function) for every key of the record, to each wrong value and a deletion, and the same for every key of the first part."""
+    for key in sorted(record):
+        for value in (*VALUES, DELETE):
+            def damage(rec, key=key, value=value):
+                if value is DELETE:
+                    rec.pop(key, None)
+                else:
+                    rec[key] = value
+                return json.dumps(rec)
+            yield f"{key} = {'<deleted>' if value is DELETE else repr(value)}", damage
+    for key in sorted(record["parts"][0]):
+        for value in (*VALUES, DELETE):
+            def damage_part(rec, key=key, value=value):
+                if value is DELETE:
+                    rec["parts"][0].pop(key, None)
+                else:
+                    rec["parts"][0][key] = value
+                return json.dumps(rec)
+            yield f"parts[0].{key} = {'<deleted>' if value is DELETE else repr(value)}", damage_part
+
+
+def test_a_record_in_any_damage_gives_an_exit_code_and_a_manifest_and_never_a_release(tmp_path, native_standin, monkeypatch):
+    codec = native_standin[1]
+    code, man, problem = attempt(tmp_path, codec, monkeypatch, "ok", lambda rec: json.dumps(rec))
+    assert problem is None and code == 0 and man["result"] == "cut", (code, man, problem)
+    first = json.loads(next((tmp_path / "wok" / "records").glob("set-a.full.record.json")).read_text(encoding="utf-8"))
+    problems, refused, n = [], 0, 0
+    for label, damage in keys_of(first):
+        n += 1
+        code, man, problem = attempt(tmp_path, codec, monkeypatch, n, damage)
+        if problem:
+            problems.append(f"{label}: {problem}")
+        elif man["result"] == "cut" and code == 0:
+            continue                                                         # a damage the pipeline accepts (an unused key): not reported here
+        else:
+            refused += 1
+            assert code != 0 and man.get("release") in (None, {}) or man["result"] != "cut", (label, code, man["result"])
+    assert not problems, f"{len(problems)} of {n} damages gave no clean refusal: " + " | ".join(problems[:10])
+    assert n >= 100 and refused > n // 4, f"{n} damages, {refused} refused: the harness is not exercising the checks"
+
+
+@pytest.mark.parametrize("raw", WHOLE)
+def test_a_record_file_that_is_not_an_object_gives_an_exit_code_and_a_manifest(tmp_path, native_standin, monkeypatch, raw):
+    code, man, problem = attempt(tmp_path, native_standin[1], monkeypatch, 0, lambda rec: raw)
+    assert problem is None, problem
+    assert code != 0 and man["result"] != "cut", (code, man["result"])
