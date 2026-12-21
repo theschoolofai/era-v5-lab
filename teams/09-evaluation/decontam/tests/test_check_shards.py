@@ -229,6 +229,18 @@ def test_exit_code_1_on_hit_failure_mismatch_or_missing_file(tmp_path, monkeypat
     assert run_main(tmp_path, folder, tok, "w6") == 1
 
 
+def test_only_in_a_folder_says_it_is_a_partial_check(tmp_path, monkeypatch, capsys):
+    folder, tok = make_shards(tmp_path, {"a-train-000000": 1, "b-train-000000": 1})
+    monkeypatch.setattr(cs, "check_one", lambda s, a, t, p: result(s))
+    assert run_main(tmp_path, folder, tok, "w", "--only", "b-train-000000") == 0
+    out = capsys.readouterr()
+    assert "Partial check (--only): 1 of 2 shards in the folder, not a release-wide check." in out.out
+    assert "checked 1 of 1 selected shard(s) (--only; 2 in the folder)" in out.err
+    assert run_main(tmp_path, folder, tok, "w2") == 0
+    out = capsys.readouterr()
+    assert "Partial check" not in out.out + out.err and "checked 2 of 2 shard(s) in" in out.err
+
+
 def test_unknown_only_id_is_usage_error(tmp_path):
     folder, tok = make_shards(tmp_path, {"a-train-000000": 1})
     with pytest.raises(SystemExit) as e:

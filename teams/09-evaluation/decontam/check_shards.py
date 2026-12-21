@@ -61,8 +61,10 @@ changed file of the same size is checked again, so a resume reads each .bin once
 --force to check again. The decoded text is deleted after the checks unless --keep-text is given.
 
 At the end it prints a markdown table in the format of results/decontam_shards.md, plus the fingerprint set_sha256
-and the canary count. Exit code: 0 when every shard passed with 0 flagged and 0 canary hits and matched --compare;
-1 when a shard failed a step, has a hit or does not match; 2 for a usage error. It never prints document text.
+and the canary count. With --only the summary says it is a partial check (N of M shards in the folder or store, not
+a release-wide check), and labels the store catalog and loader pins as the store's, not as checked. Exit code: 0
+when every shard passed with 0 flagged and 0 canary hits and matched --compare; 1 when a shard failed a step, has a
+hit or does not match; 2 for a usage error. It never prints document text.
 """
 
 import argparse
@@ -586,6 +588,7 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     else:
         ids, incomplete = find_shards(a.shards)
         a.shard_dirs = {shard_id: a.shards for shard_id in ids}
+    total, where = len(ids) + len(incomplete), ("committed in the store" if a.view is not None else "in the folder")
     if a.only:
         missing = sorted(set(a.only) - set(ids) - set(incomplete))
         if missing:
@@ -659,6 +662,12 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     failed = sorted([i for i, r in zip(ids, out) if r is None] + incomplete)
 
     print(table(results, ref))
+    selected = len(ids) + len(incomplete)
+    # With --only the run checks some shards, not the store or folder: say so, and label the store-wide values.
+    partial = (f"Partial check (--only): {selected} of {total} shards {where}, not a release-wide check."
+               if a.only else None)
+    if partial:
+        print(f"\n{partial}")
     sets = sorted({(r["fingerprints_version"], r["set_sha256"], r["scope"]) for r in results})
     for version, sha, scope in sets:
         print(f"\nFingerprint set: {version}, set_sha256 `{sha}`, scope `{scope}`")
@@ -668,19 +677,25 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     print(f"Tokenizer sha256: `{tok_sha}`")
     if a.view_info:
         v = a.view_info
+        scope = f" (the store as listed: only the {selected} shard(s) above were checked)" if partial else ""
         print(f"Store: `{v['view']}`, {v['parts']} parts, store catalog sha256 `{v['store_catalog_sha256']}`"
-              + (f", frozen at {v['frozen_at']}" if v["frozen_at"] else " (a live store, not a frozen view)"))
+              + (f", frozen at {v['frozen_at']}" if v["frozen_at"] else " (a live store, not a frozen view)") + scope)
         if v["loader_pins"]:
             pins = v["loader_pins"]
             print(f"Loader pins of the view ({pins.get('split')}): shard_list_sha256 `{pins.get('shard_list_sha256')}`, "
-                  f"catalog_sha256 `{pins.get('catalog_sha256')}`")
+                  f"catalog_sha256 `{pins.get('catalog_sha256')}`" + scope)
     if a.byte_table is not None:
         print(f"Dictionary sha256: `{a.dictionary_sha256}`, byte table sha256: `{a.byte_table_sha256}`")
-    print(f"Total: {len(results)} shards, {sum(r['docs'] for r in results):,} docs, "
+    print(("Total of the selected shards" if partial else "Total") + f": {len(results)} shards, "
+          f"{sum(r['docs'] for r in results):,} docs, "
           f"{sum(r['tokens'] for r in results):,} tokens, {sum(r['flagged'] for r in results)} flagged, "
           f"{sum(r['canary_hits'] for r in results)} canary hits")
-    print(f"checked {len(results)} of {len(ids) + len(incomplete)} shard(s) in {time.time() - t0:.0f} s with "
-          f"--jobs {a.jobs}" + (f"; FAILED: {' '.join(failed)}" if failed else ""), file=sys.stderr)
+    print(f"checked {len(results)} of {selected} " + (f"selected shard(s) (--only; {total} {where})" if partial
+                                                      else "shard(s)")
+          + f" in {time.time() - t0:.0f} s with --jobs {a.jobs}" + (f"; FAILED: {' '.join(failed)}" if failed else ""),
+          file=sys.stderr)
+    if partial:
+        print(partial, file=sys.stderr)
 
     other_set = sorted(r["shard_id"] for r in results if r["set_sha256"] != set_sha)
     if other_set:

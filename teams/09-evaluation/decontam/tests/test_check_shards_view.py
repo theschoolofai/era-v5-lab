@@ -294,6 +294,26 @@ def test_only_and_resume_in_a_store(tmp_path, tok, seen, capsys):
     assert "differs from the sha256 in the done marker" in refused(tmp_path, s, tok, capsys)
 
 
+def test_only_in_a_store_says_it_is_a_partial_check(tmp_path, store, tok, seen, freeze, capsys):
+    """--only checks some shards, not the store: the summary says so, and the store catalog and loader pins are
+    labelled as the store's. A full run prints no such line."""
+    assert run_view(tmp_path, store, tok, "w", "--only", "pk-b-train-000128") == 0
+    out = capsys.readouterr()
+    partial = "Partial check (--only): 1 of 3 shards committed in the store, not a release-wide check."
+    assert partial in out.out and partial in out.err
+    assert "store catalog sha256" in out.out and "(the store as listed: only the 1 shard(s) above were checked)" in out.out
+    assert "Total of the selected shards: 1 shards" in out.out
+    assert "checked 1 of 1 selected shard(s) (--only; 3 committed in the store)" in out.err
+    record = freeze(store, tmp_path / "view")
+    assert run_view(tmp_path, tmp_path / "view", tok, "wv", "--only", "pk-b-train-000128") == 0
+    out = capsys.readouterr().out
+    assert f"frozen at {record['frozen_at']} (the store as listed: only the 1 shard(s) above were checked)" in out
+    assert run_view(tmp_path, store, tok, "w-all") == 0
+    out = capsys.readouterr()
+    assert "Partial check" not in out.out + out.err and "the store as listed" not in out.out
+    assert "Total: 3 shards" in out.out and "checked 3 of 3 shard(s) in" in out.err
+
+
 def test_resume_in_a_store_checks_again_a_bin_changed_at_the_same_size(tmp_path, store, tok, seen, capsys):
     """The listing checks sizes, not the .bin's bytes: a resume hashes the committed files, so a flipped byte in a
     committed .bin (marker and manifest unchanged) is not kept from the earlier result."""
