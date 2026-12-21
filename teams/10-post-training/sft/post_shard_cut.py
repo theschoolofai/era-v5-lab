@@ -129,6 +129,9 @@ def set_description_table(described: dict, set_descriptions: dict | None) -> dic
     for set_id, fields in (set_descriptions or {}).items():
         if not isinstance(set_id, str) or not set_id.strip() or not isinstance(fields, dict):
             raise CutError(f"set_descriptions: {set_id!r} must map a set id to an object of descriptive fields")
+        if "split" in fields and fields["split"] is None and described.get("split") is not None:
+            # an explicit null would clear the split the cut was asked for, and a record labelled validation could then be written into a cut asked to be train
+            raise CutError(f"set_descriptions[{set_id!r}]: split is null but the cut is described as split {described['split']!r}; leave `split` out of the set to inherit it")
         try:
             table[set_id] = ps.shard_description({**{k: v for k, v in described.items() if v is not None}, **fields})
         except ps.ShardError as exc:
