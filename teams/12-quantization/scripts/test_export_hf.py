@@ -153,6 +153,32 @@ class ExportTests(unittest.TestCase):
     def test_refuses_unknown_tensor(self):
         self.refused(spec(), 'unknown tensors', edit=lambda s: s.update({'extra.weight': torch.zeros(1)}))
 
+    def test_generation_config_writes_both_stop_ids(self):
+        m = spec()
+        run = save_run(self.dir / 'run', m, random_model(m))
+        tok = self.dir / 'tokenizer.json'
+        tok.write_text(json.dumps({
+            'model': {'type': 'BPE', 'vocab': {f't{i}': i for i in range(290)}, 'merges': []},
+            'added_tokens': [
+                {'id': 296, 'content': '<|im_end|>'},
+                {'id': 297, 'content': '<|begin_of_text|>'},
+                {'id': 298, 'content': '<|endoftext|>'},
+                {'id': 299, 'content': '<|pad|>'},
+            ],
+        }), encoding='utf-8')
+        quiet_export(run, self.dir / 'hf', tokenizer=tok, dtype='fp32')
+        gen = json.loads((self.dir / 'hf/generation_config.json').read_text(encoding='utf-8'))
+        self.assertEqual(gen['eos_token_id'], [296, 298])
+        self.assertEqual((gen['bos_token_id'], gen['pad_token_id']), (297, 299))
+        cfg = json.loads((self.dir / 'hf/config.json').read_text(encoding='utf-8'))
+        self.assertEqual((cfg['bos_token_id'], cfg['eos_token_id'], cfg['pad_token_id']), (297, 298, 299))
+        tok_cfg = json.loads((self.dir / 'hf/tokenizer_config.json').read_text(encoding='utf-8'))
+        self.assertEqual(tok_cfg['eos_token'], '<|endoftext|>')
+        # Explicit --eos <|im_end|> must not duplicate the stop id
+        quiet_export(run, self.dir / 'hf_same', tokenizer=tok, eos='<|im_end|>', dtype='fp32')
+        gen_same = json.loads((self.dir / 'hf_same/generation_config.json').read_text(encoding='utf-8'))
+        self.assertEqual(gen_same['eos_token_id'], 296)
+
 
 class RouterBiasTests(unittest.TestCase):
     """G5 #748: a router_bias buffer picks the experts when moe.bias_gamma is not 0; Granite has no such bias."""
