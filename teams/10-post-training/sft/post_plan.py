@@ -25,6 +25,7 @@ A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists t
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -40,17 +41,41 @@ class PlanRefused(ValueError):
     pass
 
 
+SET_TEXT = ("id", "stage", "output", "shard_root")        # a set's fields that are used as names or paths: present means text
+
+
+def _is_hex(value, n):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{%d}" % n, value) is not None
+
+
 def load(path):
-    plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        plan = json.loads(Path(path).read_text(encoding="utf-8"))
+    except RecursionError:
+        raise PlanRefused("the plan is not JSON (nested too deeply)") from None
+    if not isinstance(plan, dict):
+        raise PlanRefused(f"the plan is not a JSON object (it is {type(plan).__name__})")
     if plan.get("schema") != "era-post-plan/1":
         raise PlanRefused("not an era-post-plan/1")
-    lim = plan.get("limits") or {}
-    missing = [k for k in LIMITS if not isinstance(lim.get(k), (int, float)) or lim[k] <= 0]
+    lim = plan.get("limits")
+    lim = lim if isinstance(lim, dict) else {}
+    missing = [k for k in LIMITS if isinstance(lim.get(k), bool) or not isinstance(lim.get(k), (int, float)) or not math.isfinite(lim[k]) or lim[k] <= 0]
     if missing:
         raise PlanRefused(f"limits missing or not positive: {missing} (the run's limits come from the plan, not from small-run defaults)")
     sets = plan.get("sets")
     if not isinstance(sets, list) or not sets:
         raise PlanRefused("the plan selects no set (an empty selection is not a run)")
+    for i, st in enumerate(sets):
+        if not isinstance(st, dict):
+            raise PlanRefused(f"set {i} of the plan is not an object (it is {type(st).__name__})")
+        for key in SET_TEXT:
+            if st.get(key) is not None and not isinstance(st[key], str):
+                raise PlanRefused(f"set {i} of the plan: {key} is {st[key]!r}, not text")
+        for key in ("id", "stage"):                         # every command reads these two of every set (an id names the set's folder and its receipt row)
+            if not st.get(key):
+                raise PlanRefused(f"set {i} of the plan has no {key}")
+    if plan.get("excluded") is not None and not isinstance(plan["excluded"], dict):
+        raise PlanRefused("`excluded` of the plan is not an object of set id to reason")
     return plan
 
 
@@ -63,7 +88,14 @@ def check(plan, revisions_path, convert=None, mode=None):
     dup = sorted({i for i in ids if ids.count(i) > 1})
     if dup:
         problems.append(f"set ids repeated: {dup}")
-    pins = json.loads(Path(revisions_path).read_text(encoding="utf-8")).get("datasets", {})
+    try:
+        pin_file = json.loads(Path(revisions_path).read_text(encoding="utf-8"))
+    except RecursionError:
+        raise PlanRefused("the revisions file is not JSON (nested too deeply)") from None
+    pins = pin_file.get("datasets") if isinstance(pin_file, dict) else None
+    if not isinstance(pins, dict):
+        problems.append(f"{Path(revisions_path).name} is not an object with a `datasets` object of pins")
+        pins = {}
     want_rev = plan.get("revisions_sha256")
     got_rev = hashlib.sha256(Path(revisions_path).read_bytes()).hexdigest()
     if not (isinstance(want_rev, str) and len(want_rev) == 64):
@@ -91,8 +123,9 @@ def check(plan, revisions_path, convert=None, mode=None):
             except (SystemExit, KeyError, ValueError) as e:
                 problems.append(f"{sid}: the licence gate refuses it ({e})")
                 continue
-            sha = (pins.get(row["source"]) or {}).get("sha", "")
-            if not HEX40.fullmatch(sha or ""):
+            pin = pins.get(row["source"])
+            sha = pin.get("sha") if isinstance(pin, dict) else None
+            if not (isinstance(sha, str) and HEX40.fullmatch(sha)):
                 problems.append(f"{sid}: source {row['source']} has no 40-hex pin in {Path(revisions_path).name}")
         elif stage == "d3" and not (s.get("output") and s.get("shard_root")):
             problems.append(f"{sid}: a d3 set must name its selection folder (output) and the fetched shard_root")
@@ -108,21 +141,21 @@ def check(plan, revisions_path, convert=None, mode=None):
                         problems.append(f"{sid}: no preference converter is registered for this id")
                 except ImportError:
                     pass
-                if not HEX40.fullmatch(s.get("revision") or "") or not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
+                if not (isinstance(s.get("revision"), str) and HEX40.fullmatch(s["revision"])) or not _is_hex(s.get("dictionary_sha256"), 64):
                     problems.append(f"{sid}: a preference set needs a 40-hex revision and the 64-hex dictionary_sha256")
-            if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
+            if stage == "shard" and not _is_hex(s.get("dictionary_sha256"), 64):
                 problems.append(f"{sid}: a shard set needs the 64-hex dictionary_sha256 its shards must carry")
-            if stage == "shard" and s.get("encoder_sha256") is not None and not re.fullmatch(r"[0-9a-f]{64}", s["encoder_sha256"]):
+            if stage == "shard" and s.get("encoder_sha256") is not None and not _is_hex(s["encoder_sha256"], 64):
                 problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
             if stage == "shard" and mode == "production" and s.get("encoder_sha256") is None:
                 problems.append(f"{sid}: a production check needs the 64-hex encoder_sha256 of the shard set (the trainer's encoder pin), else the shards' encoder is not compared")
-            if stage == "shard" and s.get("split") is not None and s["split"] not in ("train", "validation"):
+            if stage == "shard" and s.get("split") is not None and (not isinstance(s["split"], str) or s["split"] not in ("train", "validation")):
                 problems.append(f"{sid}: the split of a shard set is `train` or `validation` when stated (not {s['split']!r})")
             if stage == "shard" and mode == "production" and s.get("split") not in ("train", "validation"):
                 problems.append(f"{sid}: a production check needs the split of the shard set (`train` or `validation`): the trainer reads a folder as one role and the cut is bound to it")
             if stage == "shard" and s.get("role", "sft") != "sft":
                 problems.append(f"{sid}: the shard stage cuts SFT trainer shards, so its role is `sft` (not {s.get('role')!r})")
-            if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("tokenizer_sha256") or ""):
+            if stage == "shard" and not _is_hex(s.get("tokenizer_sha256"), 64):
                 problems.append(f"{sid}: a shard set needs the 64-hex tokenizer_sha256 its shards must carry (the sha256 of the dictionary's tokenizer_p1536.json)")
             if stage == "shard":
                 src = s.get("from_sets")
@@ -203,7 +236,8 @@ def shard_inputs(s, out_dir):
     """(sha256 set, None) of every published part of the SFT sets a shard set is cut from, or (None, (status, why)) when one of those sets is not COMPLETE.
     The sets are read from out_dir by id, so `reconcile --only <shard set>` still binds the cut to them."""
     shas, ev = set(), {}
-    for sid in s.get("from_sets") or []:
+    src = s.get("from_sets")
+    for sid in [x for x in src if isinstance(x, str)] if isinstance(src, list) else []:     # a malformed list is the plan check's finding; here it names no input
         status, why = sft_result(out_dir, sid, ev)
         if status != "COMPLETE":
             return None, ("INCOMPLETE", f"the SFT set {sid} that this cut is made from is {status}: {why}")
@@ -214,6 +248,9 @@ def shard_inputs(s, out_dir):
 def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False):
     res = {}
     for s in plan["sets"]:
+        if s["stage"] != "sft" and not s.get("output"):          # the plan check says it too; a reconcile that is run without it still gives a verdict
+            res[s["id"]] = ("INVALID", f"the plan names no output file for this {s['stage']} set")
+            continue
         if s["stage"] == "sft":
             res[s["id"]] = sft_result(out_dir, s["id"], evidence)
         elif s["stage"] == "shard":
@@ -303,6 +340,8 @@ def main(argv=None):
             st = next((x for x in plan["sets"] if x["id"] == a.set), None)
             if st is None:
                 raise SystemExit(f"POST_TRAINING_REFUSED: {a.set!r} is not a set of the plan")
+            if not st.get("output"):
+                raise SystemExit(f"POST_TRAINING_REFUSED: the plan names no output file for {a.set!r}")
             art = Path(a.rl_dir) / st["output"]
             for name in post_validate.dependencies(st, art) + [art.name]:
                 print(name)
