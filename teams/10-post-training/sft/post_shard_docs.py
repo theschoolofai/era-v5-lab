@@ -10,6 +10,8 @@ Pure functions over what `post_shard.open_shard` and `.docs.parquet` give; nothi
 from __future__ import annotations
 
 SFT_ROLE = "sft"
+# every column `post_shard.read_rows` reads from `.docs.parquet` (the trainer takes a KeyError on a missing one, so a cut without one is not complete)
+DOC_COLUMNS = ("record_id", "set_id", "role", "pair_id", "n_trained", "content_sha256", "effort")
 
 
 def row_problem(row: dict, seen: set) -> str | None:
@@ -32,11 +34,14 @@ def shard_problem(shard, table: dict, shard_id: str, seen: set) -> str | None:
     """The first document-level problem of an opened shard (`post_shard.Shard`) and its `.docs.parquet` read as a dict of columns, or None.
     Streams the documents one at a time: the mask of each is summed, never the whole shard held as lists."""
     n = len(shard)
-    for key in ("record_id", "role", "n_trained", "content_sha256"):
+    for key in DOC_COLUMNS:
         if key not in table:
             return f"{shard_id}: .docs.parquet has no column {key!r}"
     if len(table["record_id"]) != n:
         return f"{shard_id}: {len(table['record_id'])} rows in .docs.parquet but {n} documents in the index"
+    for key in DOC_COLUMNS:
+        if len(table[key]) != n:
+            return f"{shard_id}: .docs.parquet column {key!r} has {len(table[key])} values for {n} documents"
     for i in range(n):
         _, bits = shard.doc(i)
         if int(bits.sum()) != table["n_trained"][i]:
