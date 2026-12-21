@@ -19,6 +19,7 @@ A `shard` set is a cut of trainer shards: `output` is the cutter's `release.mani
 optionally `encoder_sha256`) the pins its shards must carry: the release's own pins are checked against these, never trusted for the check. `from_sets` names the SFT sets
 the cut is made from: the release's `inputs` must be exactly the published parts of those sets (by sha256), and each of those sets must itself be COMPLETE. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
 binding, ids inside the vocabulary) under those pins and the counts reconcile (post_validate.shard_release).
+A shard set may state `split` (`train` or `validation`; a production check requires it): every shard of the cut must carry it, and `reconcile` marks a train cut and a validation cut that share a document id or a source content hash INVALID (split_overlaps).
 A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
 """
 import argparse
@@ -115,6 +116,10 @@ def check(plan, revisions_path, convert=None, mode=None):
                 problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
             if stage == "shard" and mode == "production" and s.get("encoder_sha256") is None:
                 problems.append(f"{sid}: a production check needs the 64-hex encoder_sha256 of the shard set (the trainer's encoder pin), else the shards' encoder is not compared")
+            if stage == "shard" and s.get("split") is not None and s["split"] not in ("train", "validation"):
+                problems.append(f"{sid}: the split of a shard set is `train` or `validation` when stated (not {s['split']!r})")
+            if stage == "shard" and mode == "production" and s.get("split") not in ("train", "validation"):
+                problems.append(f"{sid}: a production check needs the split of the shard set (`train` or `validation`): the trainer reads a folder as one role and the cut is bound to it")
             if stage == "shard" and s.get("role", "sft") != "sft":
                 problems.append(f"{sid}: the shard stage cuts SFT trainer shards, so its role is `sft` (not {s.get('role')!r})")
             if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("tokenizer_sha256") or ""):
@@ -230,7 +235,33 @@ def reconcile(plan, out_dir, other_dir=None, evidence=None):
             res[s["id"]] = (status, why)
             if evidence is not None and ev:
                 evidence[s["id"]] = ev
+    for sid, why in split_overlaps(plan, res, other_dir or out_dir).items():          # a train cut and a validation cut must not share a document (sft_g5 check_shards_disjoint)
+        res[sid] = ("INVALID", why)
     return res
+
+
+def split_overlaps(plan, res, base) -> dict:
+    """{shard set id: reason} for every shard set whose documents (by id or by source content hash) are also in a shard set of the other split. The trainer refuses
+    that overlap between the training and the evaluation shards, so neither cut is complete. Only cuts that verified (COMPLETE or INCOMPLETE) are read; a set that
+    states no split is not compared (a rehearsal may leave it out; a production check requires it)."""
+    import post_validate
+    seen = {}
+    for s in plan["sets"]:
+        if s["stage"] != "shard" or s.get("split") not in ("train", "validation") or res.get(s["id"], ("",))[0] not in ("COMPLETE", "INCOMPLETE"):
+            continue
+        seen[s["id"]] = (s["split"], *post_validate.cut_documents(Path(base) / s["output"]))
+    out = {}
+    for a in seen:
+        for b in seen:
+            if a < b and seen[a][0] != seen[b][0]:
+                ids, hashes = seen[a][1] & seen[b][1], seen[a][2] & seen[b][2]
+                if ids or hashes:
+                    def why(other, osplit, ids=ids, hashes=hashes):
+                        return (f"{len(ids)} document id(s) and {len(hashes)} source content hash(es) are also in {other}, the {osplit} cut (the trainer refuses "
+                                "an overlap between the training and the evaluation shards)")
+                    out.setdefault(a, why(b, seen[b][0]))
+                    out.setdefault(b, why(a, seen[a][0]))
+    return out
 
 
 def main(argv=None):
