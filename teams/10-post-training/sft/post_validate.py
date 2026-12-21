@@ -201,7 +201,8 @@ def dependencies(s, path):
             m = json.loads(Path(path).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return []
-        return [sh["name"] for sh in (m.get("shards") or []) if sh.get("name")]
+        shards = m.get("shards") if isinstance(m, dict) else None
+        return [sh["name"] for sh in shards if isinstance(sh, dict) and isinstance(sh.get("name"), str) and sh["name"]] if isinstance(shards, list) else []
     if s.get("stage") == "shard":                       # a cut is its release plus the five files of every shard it lists; the release goes last (the caller appends it)
         try:
             rel = json.loads(Path(path).read_text(encoding="utf-8"))
