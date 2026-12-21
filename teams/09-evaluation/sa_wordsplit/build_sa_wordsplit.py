@@ -37,7 +37,8 @@ AVAGRAHA = "\u093d"
 VOWEL_SIGN = {"अ": "", "आ": "ा", "इ": "ि", "ई": "ी", "उ": "ु", "ऊ": "ू", "ऋ": "ृ",
               "ए": "े", "ऐ": "ै", "ओ": "ो", "औ": "ौ"}
 NAMAS = {"नमः", "नमो", "नम", "नमस्"}
-MAX_WORDS = 16  # long chains (anuvakas 5-9 have no danda inside) are cut before a namas word
+MAX_WORDS = 16  # long chains (anuvakas 5-9 have no danda inside) are cut before a namas word;
+#               a chain with no namas word to cut before stays whole (sa-ws-4.5.11-13, 23 words)
 SHOT_IDS = ("sa-ws-4.5.3-07", "sa-ws-4.5.3-15")  # fixed few-shot examples, never scored
 
 
