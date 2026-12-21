@@ -82,6 +82,33 @@ def test_over_splitting_is_penalised():
     assert s["word_precision"] < 0.5
 
 
+def test_o_before_avagraha_scores_the_same_in_pause_form():
+    """-ो before a word in ऽ/अ is -अः joined on: writing it -ः must not lose points (Keshava, Team 2)."""
+    pause, changed = {}, 0
+    for r in ROWS:
+        g = list(r["gold_words"])
+        for i in range(len(g) - 1):
+            if g[i].endswith("ो") and g[i + 1].startswith("ऽ"):
+                g[i] = g[i][:-1] + "ः"
+                changed += r["role"] == "test"
+        pause[r["id"]] = " ".join(g)
+    assert changed == 5
+    s, _ = sc.score(ROWS, pause)
+    assert s["word_f1"] == 1.0 and s["exact_match"] == 1.0 and s["hidden_word_recall"] == 1.0
+    assert sc.words("नमो ऽस्यद्भ्यो") == sc.words("नमः अस्यद्भ्यो")
+    assert sc.words("नमो नमः") != sc.words("नमः नमः")  # before a consonant -ो stays -ो
+
+
+def test_regex_baseline_and_bad_prediction_line(tmp_path):
+    s, _ = sc.score(ROWS, {r["id"]: sc.regex_split(r["input"]) for r in ROWS})
+    assert (s["hidden_word_recall"], s["word_f1"], s["exact_match"]) == (0.4167, 0.5023, 0.0)
+    bad = tmp_path / "p.jsonl"
+    bad.write_text('{"output": "x"}\n', encoding="utf-8")
+    r = subprocess.run([sys.executable, str(HERE / "score_sa_wordsplit.py"), "score", str(bad)],
+                       capture_output=True, text=True)
+    assert r.returncode != 0 and "p.jsonl:1" in r.stderr and "Traceback" not in r.stderr
+
+
 def test_only_the_first_output_line_is_scored():
     """A base model writes the next "Text:"/"Words:" lines after its answer; only the first line counts."""
     run_on = {}
