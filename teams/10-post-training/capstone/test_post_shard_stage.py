@@ -1526,3 +1526,72 @@ def test_an_empty_list_of_other_files_does_not_trip_set_u(tmp_path):
     r = subprocess.run(["bash", "-c", 'set -uo pipefail\nothers=(); last=only\nf() { echo "n=$#"; }\nf ${others[@]+"${others[@]}"} ${last:+"$last"}\nothers=(a "b c"); f ${others[@]+"${others[@]}"} ${last:+"$last"}'],
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and r.stdout.split() == ["n=1", "n=3"], r.stdout + r.stderr
+
+
+# ---- the inventory also runs BEFORE the first upload (the Data B lead's review of #2354): a stale shard is refused while the remote is still as it was
+
+def _bucket_files(sub, under="bkt/posttrain-v1/shard/"):
+    """The files of the bucket under one prefix (the run publishes the SFT sets first, so the whole bucket is not what the shard set sees)."""
+    root = sub / "bucket"
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file() and str(p.relative_to(root)).startswith(under)}
+
+
+def _seeded(seed):
+    return {f"bkt/posttrain-v1/{k}": v for k, v in seed.items()}
+
+
+def _shard_uploads(sub):
+    """`s3 cp <local> s3://.../shard/...` calls of the run."""
+    calls = [ln.split() for ln in (sub / "aws.log").read_text().splitlines() if ln.startswith("s3 cp")]
+    return [c for c in calls if c[3].startswith("s3://") and not c[2].startswith("s3://") and "/shard/" in c[3]]
+
+
+def test_a_stale_shard_is_refused_before_anything_is_uploaded(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE)
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+    assert "remote inventory before the upload of" in r.stdout and "post-999999" in r.stdout and "nothing was deleted and nothing was uploaded" in r.stdout, r.stdout
+    assert _bucket_files(sub) == _seeded(STALE), "the remote must hold exactly what was there before the run"
+    assert _shard_uploads(sub) == [], "no upload of the shard set may have started"
+
+
+@pytest.mark.parametrize("jobs", ["1", "4"])
+def test_the_refusal_before_the_upload_is_the_same_with_jobs(tmp_path, recs, jobs):
+    sub, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/notes.txt": b"x"}, env={"POST_UPLOAD_JOBS": jobs})
+    assert r.returncode == 1 and "notes.txt" in r.stdout and "nothing was uploaded" in r.stdout
+    assert _bucket_files(sub) == _seeded({f"shard/{SID}/notes.txt": b"x"})
+
+
+def test_files_of_this_cut_left_by_an_earlier_failed_run_do_not_stop_the_next_one(tmp_path, recs):
+    left = {f"shard/{SID}/post-000000.mask": b"half written", f"shard/{SID}/post-000000.json": b"old"}
+    sub, _, r = _script_run(tmp_path, recs, seed=left)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+    assert (sub / "bucket/bkt/posttrain-v1" / f"shard/{SID}/post-000000.mask").read_bytes() != b"half written"        # uploaded again
+
+
+def test_the_remote_is_listed_before_the_first_upload_and_again_after_the_read_back(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs)
+    assert r.returncode == 0, r.stdout
+    lines = (sub / "aws.log").read_text().splitlines()
+    listing = f"s3api list-objects-v2 --bucket bkt --prefix posttrain-v1/shard/{SID}/ --output json"
+    at = [i for i, ln in enumerate(lines) if ln == listing]
+    ups = [i for i, ln in enumerate(lines) if ln.startswith("s3 cp") and "s3://bkt/posttrain-v1/shard/" in ln.split()[3] and not ln.split()[2].startswith("s3://")]
+    reads = [i for i, ln in enumerate(lines) if ln.startswith("s3 cp") and ln.split()[2].startswith("s3://bkt/posttrain-v1/shard/")]
+    assert len(at) == 2 and ups and reads
+    assert at[0] < min(ups) and max(ups) < min(reads) <= max(reads) < at[1], (at, ups, reads)
+
+
+def test_a_remote_that_cannot_be_listed_uploads_nothing(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_FAIL": "list-objects-v2"})
+    assert r.returncode == 1 and "cannot list" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+    assert _shard_uploads(sub) == [] and _bucket_files(sub) == {}
+
+
+def test_a_listing_that_is_not_json_uploads_nothing(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_LIST_GARBAGE": "1"})
+    assert r.returncode == 1 and "is not the JSON of s3api list-objects-v2" in r.stdout
+    assert _bucket_files(sub) == {}
+
+
+def test_a_listing_with_a_key_outside_the_prefix_is_refused_before_the_upload(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/post-000000.json ": b"x"})
+    assert r.returncode == 1 and "nothing was uploaded" in r.stdout and "'post-000000.json '" in r.stdout
