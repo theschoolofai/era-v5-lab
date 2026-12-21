@@ -336,6 +336,8 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
     shards = rel.get("shards")
     if not isinstance(shards, list) or not shards:
         return "INVALID", "the release lists no shard", None
+    if rel.get("left_out") is not None and not isinstance(rel["left_out"], list):
+        return "INVALID", f"the release's left_out is a {type(rel['left_out']).__name__}, not a list", None
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import post_shard as ps                         # numpy and pyarrow are needed only by this stage
