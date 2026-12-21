@@ -1,0 +1,231 @@
+"""`post_plan.py` gives an exit code and a reason for any plan file, never a traceback (G10; the validators were held to this on #2382, the shard stage on #2381).
+
+The frozen plan is a JSON file a person edits (`production_ready`, the sets, their pins and limits). Every command of the run reads it first: `check` before any work, `limits`
+for each budget, `files` to know what to publish, `reconcile` at the end and for the receipt. A damaged plan (a hand edit, a merge, a truncated write) must stop a command
+with a refusal that names the problem. A traceback names a line of Python, leaves the run script with an exit code it does not read, and in `reconcile` leaves no receipt.
+
+The test writes one valid plan (an SFT set, a SWE set, an RL tasks set, a shard set) with its artifacts, damages one thing at a time (every key at every depth to eleven
+wrong values and a deletion; the whole file to a list, a string, a number, null, an empty object, empty, NULs and not JSON) and runs every command on each damaged plan.
+The property: the command returns an exit code or exits with a message (SystemExit, the refusals of the run script), and nothing else is raised.
+
+    python -m pytest sft/test_post_plan_robust.py -q"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "rl-data"))
+sys.path.insert(0, str(HERE.parent / "adapters"))
+import post_plan as pp  # noqa: E402
+from test_post_plan import LIM, SET, published, write as write_plan  # noqa: E402
+from test_post_validate_robust import WHOLE, mutations  # noqa: E402
+
+PINS = {"dictionary_sha256": "d" * 64, "tokenizer_sha256": "ab" * 32}
+SETS = [
+    {"id": SET, "stage": "sft"},
+    {"id": "swe-1", "stage": "swe", "expected": 2, "output": "j.jsonl"},
+    {"id": "rl-x", "stage": "rl", "artifact": "tasks", "expected": 3, "output": "t.jsonl"},
+    {"id": "shards-1", "stage": "shard", "expected": 2, "output": "cut/release.manifest", "dictionary_sha256": PINS["dictionary_sha256"], "tokenizer_sha256": PINS["tokenizer_sha256"],
+     "vocab_size": 1000, "from_sets": [SET], "split": "train", "encoder_sha256": "e" * 64},
+]
+RAW = (b"", b"\x00" * 16, b"\xff\xfe{", b"{not json", b"[" * 5000)
+
+
+class Plan:
+    """A valid plan file, its pin file and its artifacts under `out`; `damage()` writes a damaged plan, `run()` runs every command on it."""
+
+    def __init__(self, tmp_path):
+        self.out = tmp_path / "out"
+        self.out.mkdir()
+        published(self.out, SET)
+        (self.out / "j.jsonl").write_text('{"id": "a", "status": "approved"}\n{"id": "b", "status": "approved"}\n')
+        (self.out / "t.jsonl").write_text("".join(json.dumps({"id": f"t{i}", "kind": "math", "problem": f"p{i}", "answer": str(i)}) + "\n" for i in range(3)))
+        (self.out / "cut").mkdir()
+        (self.out / "cut" / "release.manifest").write_text(json.dumps({"release_version": 1, "shards": [{"shard_id": "post-000000"}]}))
+        self.path, self.rev = write_plan(tmp_path, SETS)
+        self.doc = json.loads(self.path.read_text(encoding="utf-8"))
+        self.tmp = tmp_path
+        self.pub = tmp_path / "PUBLISHED.tsv"
+        self.pub.write_text(f"{SET}\ts3://b/sft/{SET}\t1\nswe-1\ts3://b/swe/swe-1\t1\nshards-1\ts3://b/shard/x\t1\tzz\n")
+
+    def damage(self, doc):
+        self.path.write_text(doc if isinstance(doc, str) else json.dumps(doc), encoding="utf-8")
+
+    def damage_bytes(self, raw):
+        self.path.write_bytes(raw)
+
+    def commands(self):
+        p, o = str(self.path), str(self.out)
+        yield "check", ["check", "--plan", p, "--revisions", str(self.rev)]
+        yield "check production", ["check", "--plan", p, "--revisions", str(self.rev), "--mode", "production"]
+        for key in pp.LIMITS:
+            yield f"limits {key}", ["limits", "--plan", p, "--key", key]
+        yield "files swe", ["files", "--plan", p, "--rl-dir", o, "--set", "swe-1"]
+        yield "files shard", ["files", "--plan", p, "--rl-dir", o, "--set", "shards-1"]
+        yield "reconcile", ["reconcile", "--plan", p, "--out-dir", o]
+        yield "reconcile only", ["reconcile", "--plan", p, "--out-dir", o, "--only", "swe-1"]
+        yield "reconcile production receipt", ["reconcile", "--plan", p, "--out-dir", o, "--mode", "production", "--receipt", str(self.tmp / "rc.json"), "--publication", str(self.pub),
+                                               "--out", str(self.tmp / "res.json")]
+
+    def run(self, seen, label):
+        for name, argv in self.commands():
+            try:
+                code = pp.main(argv)
+            except SystemExit as exc:                                         # a refusal with a message (or an exit code): the run script reads it
+                code = exc.code if isinstance(exc.code, int) else 2
+            except BaseException as exc:
+                seen.problems.append(f"{label} / {name}: {type(exc).__name__}: {str(exc)[:110]}")
+                continue
+            seen.n += 1
+            seen.refused += 1 if code else 0
+
+
+class Seen:
+    def __init__(self):
+        self.n, self.refused, self.problems = 0, 0, []
+
+    def done(self, floor, refused_share=0.2):
+        distinct = sorted({p.split(": ", 1)[1][:60] if ": " in p else p for p in self.problems})
+        assert not self.problems, f"{len(self.problems)} of {self.n} commands raised ({len(distinct)} kinds): " + " | ".join(self.problems[:14])
+        assert self.n >= floor and self.refused >= self.n * refused_share, f"{self.n} commands, {self.refused} refused: the harness is not exercising the commands"
+
+
+@pytest.fixture
+def plan(tmp_path):
+    return Plan(tmp_path)
+
+
+def test_the_undamaged_plan_passes_every_command(plan, capsys):
+    for name, argv in plan.commands():
+        try:
+            code = pp.main(argv)
+        except SystemExit as exc:
+            code = exc.code
+        capsys.readouterr()
+        assert code in (0, 1, None) or isinstance(code, str), (name, code)                 # reconcile may say 1 (an artifact that is not complete here); it must not crash
+    assert pp.main(["check", "--plan", str(plan.path), "--revisions", str(plan.rev)]) == 0
+
+
+def test_a_plan_with_any_key_damaged_gets_an_exit_code_from_every_command(plan, capsys):
+    seen = Seen()
+    for label, doc in mutations(plan.doc, depth=3, max_index=4):
+        plan.damage(doc)
+        plan.run(seen, label)
+    capsys.readouterr()
+    seen.done(2000)
+
+
+@pytest.mark.parametrize("label, doc", WHOLE)
+def test_a_plan_that_is_not_an_object_gets_an_exit_code_from_every_command(plan, capsys, label, doc):
+    seen = Seen()
+    plan.damage(doc)
+    plan.run(seen, f"plan as {label}")
+    capsys.readouterr()
+    seen.done(10, refused_share=0.5)
+
+
+@pytest.mark.parametrize("raw", RAW)
+def test_a_plan_file_that_is_not_text_gets_an_exit_code_from_every_command(plan, capsys, raw):
+    seen = Seen()
+    plan.damage_bytes(raw)
+    plan.run(seen, f"plan bytes {raw[:6]!r}")
+    capsys.readouterr()
+    seen.done(10, refused_share=0.5)
+
+
+def test_a_missing_plan_and_a_missing_pin_file_get_an_exit_code(plan, capsys):
+    seen = Seen()
+    plan.path.unlink()
+    plan.run(seen, "no plan file")
+    plan.damage(plan.doc)
+    plan.rev.unlink()
+    plan.run(seen, "no pin file")
+    capsys.readouterr()
+    seen.done(10, refused_share=0.2)
+
+
+@pytest.mark.parametrize("what", ["preference", "shard"])
+def test_files_gives_an_exit_code_for_any_artifact_it_lists_from(tmp_path, capsys, what):
+    """`files` reads the artifact itself (a preference manifest names its shards, a shard release its shard ids) to say what to publish."""
+    seen = Seen()
+    sets = [{"id": SET, "stage": "sft"}, {"id": "pref-1", "stage": "preference", "expected": 1, "output": "m.json", "revision": "a" * 40, "dictionary_sha256": "d" * 64},
+            SETS[3]]
+    p, rev = write_plan(tmp_path, sets)
+    out = tmp_path / "out"
+    (out / "cut").mkdir(parents=True)
+    docs = {"preference": ("pref-1", out / "m.json", {"shards": [{"name": "s0.jsonl"}, {"name": "s1.jsonl"}]}),
+            "shard": ("shards-1", out / "cut" / "release.manifest", {"release_version": 1, "shards": [{"shard_id": "post-000000"}, {"shard_id": "post-000001"}]})}
+    set_id, path, doc = docs[what]
+    for label, damaged in [*mutations(doc, depth=3, max_index=2), *WHOLE]:
+        path.write_text(damaged if isinstance(damaged, str) else json.dumps(damaged), encoding="utf-8")
+        try:
+            pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id])
+        except SystemExit:
+            pass
+        except BaseException as exc:
+            seen.problems.append(f"{what} artifact {label}: {type(exc).__name__}: {str(exc)[:110]}")
+        seen.n += 1
+    path.write_bytes(b"\xff\x00{")
+    try:
+        pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id])
+    except SystemExit:
+        pass
+    except BaseException as exc:
+        seen.problems.append(f"{what} artifact not text: {type(exc).__name__}: {str(exc)[:110]}")
+    capsys.readouterr()
+    seen.done(10, refused_share=0)
+    del rev
+
+
+def test_every_limit_key_is_read_or_refused_never_a_traceback(plan, capsys):
+    for key in pp.LIMITS:
+        for value in (None, "", 0, -1, True, [], {}, "zz", 10 ** 30, float("inf"), float("nan")):
+            doc = json.loads(json.dumps(plan.doc))
+            doc["limits"][key] = value if value == value else 0                         # json has no nan
+            plan.damage(doc)
+            try:
+                pp.main(["limits", "--plan", str(plan.path), "--key", key])
+            except SystemExit:
+                pass
+    capsys.readouterr()
+    assert LIM and pp.LIMITS
+
+
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity", "true", "1e999"])
+def test_a_limit_that_is_not_a_finite_number_is_refused_by_name(plan, literal):
+    """json.loads accepts NaN and Infinity (and 1e999 is inf): `nan <= 0` is False, so these used to pass as a budget."""
+    text = plan.path.read_text(encoding="utf-8").replace('"threads": 4', f'"threads": {literal}')
+    plan.damage(text)
+    with pytest.raises(pp.PlanRefused, match="limits missing or not positive: \\['threads'\\]"):
+        pp.load(plan.path)
+
+
+@pytest.mark.parametrize("revisions", ["[1]", "null", '{"datasets": 3}', '{"datasets": {"x": 4}}', "[" * 5000, "\x00", ""])
+def test_a_damaged_pin_file_is_a_finding_of_check_not_a_traceback(plan, revisions):
+    plan.rev.write_text(revisions)
+    with pytest.raises((pp.PlanRefused, ValueError)) as info:                   # ValueError: the file is not JSON, as before; what must not happen is a TypeError or an AttributeError
+        pp.check(pp.load(plan.path), plan.rev)
+    assert not isinstance(info.value, (TypeError, AttributeError))
+
+
+def test_reconcile_gives_a_verdict_to_a_set_without_an_output_and_the_others_are_unchanged(plan):
+    sets = [dict(x) for x in SETS]
+    del sets[1]["output"]
+    path, _ = write_plan(plan.tmp, sets)
+    res = pp.reconcile(pp.load(path), plan.out, evidence={})
+    assert res["swe-1"][0] == "INVALID" and "names no output file" in res["swe-1"][1], res["swe-1"]
+    assert res["rl-x"][0] == "COMPLETE", res["rl-x"]
+
+
+@pytest.mark.parametrize("bad, why", [(None, "has no id"), ("", "has no id"), (3, "not text"), ([], "not text")])
+def test_a_set_id_that_is_not_text_is_refused_by_load_with_its_position(plan, bad, why):
+    doc = json.loads(json.dumps(plan.doc))
+    doc["sets"][2]["id"] = bad
+    plan.damage(doc)
+    with pytest.raises(pp.PlanRefused, match=f"set 2 of the plan.*{why}"):
+        pp.load(plan.path)
