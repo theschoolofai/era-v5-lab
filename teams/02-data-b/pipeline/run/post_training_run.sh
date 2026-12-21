@@ -71,20 +71,18 @@ while IFS= read -r set || [ -n "$set" ]; do
         while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
         up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
         rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
-        [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
-        # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
-        [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
-        # exact membership (POST_REMOTE_INVENTORY=shard|all, default shard; there is no way to turn it off): the read-back above fetched only the files the artifact lists, so a file
-        # of an earlier run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix as structured output (s3api, JSON: the keys
-        # are exact, a trailing space is a different key) and require exactly the listed names.
-        if [ "$prc" = 0 ] && { [ "$INV" = all ] || [ "$INV" = "$stage" ]; }; then
-          rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}
-          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; prc=1; }
-          if [ "$prc" = 0 ]; then
-            printf '%s' "$listing" | $PY -I -c "
+        # exact membership (POST_REMOTE_INVENTORY=shard|all, default shard; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
+        # exact, a trailing space is a different key). BEFORE the first upload: no key outside the names of this cut, so a stale shard of an earlier run (one the trainer would read)
+        # is refused while the remote is still as it was (a file of this cut left by an earlier failed run is fine, it is uploaded again). AFTER the read-back: exactly the names.
+        rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}; inv_on=0
+        { [ "$INV" = all ] || [ "$INV" = "$stage" ]; } && inv_on=1
+        inv_check() {   # inv_check before|after
+          local listing
+          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; return 1; }
+          printf '%s' "$listing" | $PY -I -c "
 import json, sys
-prefix = sys.argv[1]
-want = set(sys.argv[2:])
+mode, prefix = sys.argv[1], sys.argv[2]
+want = set(sys.argv[3:])
 try:
     doc = json.loads(sys.stdin.read() or '{}') or {}
     keys = [c['Key'] for c in (doc.get('Contents') or [])]
@@ -96,12 +94,18 @@ if any(not k.startswith(prefix) for k in keys):
     sys.exit(1)
 have = {k[len(prefix):] for k in keys}
 extra, missing = sorted(have - want), sorted(want - have)
+if mode == 'before':
+    missing = []
 if extra or missing:
-    print('remote inventory of ' + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted)')
+    print(('remote inventory before the upload of ' if mode == 'before' else 'remote inventory of ') + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted' + ('' if mode != 'before' else ' and nothing was uploaded') + ')')
     sys.exit(1)
-" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
-          fi
-        fi
+" "$1" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"}
+        }
+        [ "$prc" != 0 ] || [ "$inv_on" = 0 ] || inv_check before || prc=1
+        [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
+        # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
+        [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
+        [ "$prc" != 0 ] || [ "$inv_on" = 0 ] || inv_check after || prc=1
         # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.
         # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
         # and the final reconcile that writes the receipt binds every set to the others.
