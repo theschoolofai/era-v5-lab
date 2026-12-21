@@ -300,7 +300,7 @@ Three more rules (Data A's re-review of #2354 at `cc05e14e`). The two `reconcile
 
 What this does not do: the script does not run the cutter, so the cut stays a manual step done before the run (the script then publishes it and checks it). A cut made from other records than the published parts is refused before anything of it is uploaded.
 
-Tests: `capstone/test_post_shard_stage.py`.
+Tests: `capstone/test_post_shard_stage.py`, and `capstone/test_post_shard_stage_differential.py`, which holds the stage to the property that matters: a cut the stage calls COMPLETE is a cut the trainer's own reader (`sft_g5.read_shard_rows`) accepts, and the stage always gives a verdict, never a traceback. It damages one thing at a time in a production-shaped cut (every key of a shard manifest, of the release and of a release entry, every column and every row of the `.docs.parquet`, every file of a shard, the shards of the folder) and asks both sides. On its first run it found three gaps, fixed here: a non-integer `token_count` crashed `open_shard` (a TypeError, so the stage and the trainer died with a traceback), a manifest without `trained_tokens` was COMPLETE and then crashed the trainer's shard identity, and a release whose `left_out` is not a list crashed the stage.
 
 `sft/post_pipeline.py` runs the whole post-training data chain for a list of sets in one command and can be run again after a stop:
 
