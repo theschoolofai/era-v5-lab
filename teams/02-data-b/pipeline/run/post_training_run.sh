@@ -18,6 +18,11 @@ case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTO
 JOBS=${POST_UPLOAD_JOBS:-1}
 case "$JOBS" in ''|*[!0-9]*|0?*) JOBS=bad;; esac
 { [ "$JOBS" != bad ] && [ "$JOBS" -ge 1 ] && [ "$JOBS" -le 64 ]; } || { echo "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=${POST_UPLOAD_JOBS:-} is not a whole number from 1 to 64"; exit 2; }
+# several at a time needs `wait -n` (bash 4.3); one at a time (the default) uses nothing newer than bash 3.2, the /bin/bash of a stock Mac. POST_TEST_BASH_VERSION="3 2" is a test hook.
+BV=(${POST_TEST_BASH_VERSION:-${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}})
+if [ "$JOBS" -gt 1 ] && ! { [ "${BV[0]}" -gt 4 ] || { [ "${BV[0]}" -eq 4 ] && [ "${BV[1]}" -ge 3 ]; }; }; then
+  echo "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=$JOBS needs bash 4.3 or newer (this is ${BV[0]}.${BV[1]}); leave it at 1 to run on this shell"; exit 2
+fi
 # pmap fn file...: run `fn file` for each file, at most $JOBS at a time (one at a time, in the order given, when JOBS is 1); after a failure no new one is started and the running ones finish;
 # returns 1 if any failed. A job writes its own failure marker, so the result does not depend on how `wait` reports a job that has already finished.
 pmap() {
@@ -61,17 +66,19 @@ while IFS= read -r set || [ -n "$set" ]; do
         names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
         adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
         # POST_UPLOAD_JOBS files at a time (default 1); the artifact is the last name of the list and goes up only after every other file of the set has finished
-        mapfile -t files <<< "$names"; last=${files[${#files[@]}-1]}; rest=("${files[@]:0:${#files[@]}-1}")
+        # (a loop and the ${a[@]+"${a[@]}"} form, not mapfile or a slice: they run on bash 3.2 too; the list is read by line)
+        others=(); last=
+        while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
         up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
         rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
-        [ "$prc" != 0 ] || { pmap up_one "${rest[@]}" && up_one "$last"; } || prc=1
+        [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
         # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
-        [ "$prc" != 0 ] || pmap rb_one "${files[@]}" || prc=1
+        [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
         # exact membership (POST_REMOTE_INVENTORY=shard|all, default shard; there is no way to turn it off): the read-back above fetched only the files the artifact lists, so a file
         # of an earlier run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix as structured output (s3api, JSON: the keys
         # are exact, a trailing space is a different key) and require exactly the listed names.
         if [ "$prc" = 0 ] && { [ "$INV" = all ] || [ "$INV" = "$stage" ]; }; then
-          rest=${rdst#s3://}; bkt=${rest%%/*}; pfx=${rest#*/}
+          rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}
           listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; prc=1; }
           if [ "$prc" = 0 ]; then
             printf '%s' "$listing" | $PY -I -c "
@@ -92,7 +99,7 @@ extra, missing = sorted(have - want), sorted(want - have)
 if extra or missing:
     print('remote inventory of ' + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted)')
     sys.exit(1)
-" "$pfx/" $names || prc=1
+" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
           fi
         fi
         # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.
