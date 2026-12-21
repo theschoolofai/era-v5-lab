@@ -462,6 +462,17 @@ def summary(manifest, region, cls, results, out, receipts=None, production=True)
     return res
 
 
+def _plan_sets(path):
+    """The sets of the frozen post plan as a list of objects that have a text id and stage, or None when the file is not such a plan."""
+    try:
+        sets = json.loads(Path(path).read_text()).get("sets")
+    except (OSError, ValueError, RecursionError, AttributeError):
+        return None
+    if not isinstance(sets, list) or not all(isinstance(x, dict) and isinstance(x.get("id"), str) and isinstance(x.get("stage"), str) for x in sets):
+        return None
+    return sets
+
+
 def release(manifest, results, out, production=True, d3=None, d3_root=None, post=None, scope="all", trusted_sha256=None, dictionary_sha256=None, post_plan=None, trusted_post_plan_sha256=None):
     """The release receipt. Pretraining: the pack ids of the manifest equal the accepted pack ids (no extras, no repeats), every store result is ok and made for this manifest, and every pack's
     acceptance record is re-read and checked. scope=all (the default) ALSO needs the selected D3 (a verified selection manifest) and the post-training receipt, and joins everything into one
@@ -571,9 +582,11 @@ def release(manifest, results, out, production=True, d3=None, d3_root=None, post
                 problems.append("post-training: a production release needs the frozen post plan (--post-plan) the receipt must be for")
             elif production and not (trusted_post_plan_sha256 and HEX64.fullmatch(trusted_post_plan_sha256) and _sha(post_plan) == trusted_post_plan_sha256):
                 problems.append("post-training: the frozen post plan is not the trusted one (--trusted-post-plan-sha256, from the release record)")
-            elif post_plan and (_sha(post_plan) != pr.get("plan_sha256") or set(pr.get("sets") or {}) != {x["id"] for x in json.loads(Path(post_plan).read_text())["sets"]}):
+            elif post_plan and _plan_sets(post_plan) is None:
+                problems.append("post-training: the frozen post plan is not a plan (an object with a list of sets that have an id and a stage)")
+            elif post_plan and (_sha(post_plan) != pr.get("plan_sha256") or set(pr.get("sets") or {}) != {x["id"] for x in _plan_sets(post_plan)}):
                 problems.append("post-training: the receipt is not for the frozen post plan, or its sets are not exactly the plan's sets")
-            elif post_plan and any(pr["sets"][s["id"]].get("stage") != s["stage"] for s in json.loads(Path(post_plan).read_text())["sets"]):
+            elif post_plan and any(pr["sets"][s["id"]].get("stage") != s["stage"] for s in _plan_sets(post_plan)):
                 problems.append("post-training: receipt stage differs from frozen plan")
             elif not pr.get("sets") or any(v.get("status") != "COMPLETE" or (production and v.get("stage") != "d3" and not (v.get("publication") or {}).get("verified")) for v in pr["sets"].values()):
                 problems.append("post-training: the receipt has no sets or a set is not COMPLETE")
