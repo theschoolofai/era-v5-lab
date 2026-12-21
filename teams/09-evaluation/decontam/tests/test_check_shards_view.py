@@ -241,6 +241,26 @@ def test_a_docs_file_that_is_not_the_manifests_is_refused(tmp_path, tok, seen, c
     assert "the done marker's sha256 is not the manifest's sample_metadata_sha256" in err and not seen
 
 
+def test_a_part_that_commits_while_the_store_is_listed_is_refused(tmp_path, store, tok, seen, capsys, monkeypatch):
+    """A part that commits between store_layout's reads would be in the printed catalog and not checked: the
+    catalog is read before and after the listing, and the run stops."""
+    real = sl.committed_manifests
+
+    def committing(view, is_manifest):
+        found = real(view, is_manifest)
+        if not (Path(view) / "done" / "pk-c--p0.json").exists():
+            commit(view, "pk-c--p0", C, tok, attempt=al.ATTEMPT)   # the writer finishes a part right now
+        return found
+
+    monkeypatch.setattr(sl, "committed_manifests", committing)
+    err = refused(tmp_path, store, tok, capsys)
+    assert "the store changed while it was listed" in err and not seen
+    monkeypatch.setattr(sl, "committed_manifests", real)
+    assert run_view(tmp_path, store, tok) == 0                 # a quiet store: all three parts, one catalog
+    assert sorted(seen) == sorted([*A, *B, *C])
+    assert f"3 parts, store catalog sha256 `{sl.committed_catalog_sha256(store)}`" in capsys.readouterr().out
+
+
 def test_a_shard_id_in_two_parts_is_refused(tmp_path, tok, seen, capsys):
     s = tmp_path / "s"
     commit(s, "pk-b--p0", B, tok)

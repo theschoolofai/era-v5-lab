@@ -27,7 +27,8 @@ with FROZEN.json and the parts of one moment.
 The shards are read the way the trainer's loader reads them, with Data A's own code (pipeline/store_layout.py, loaded by
 path): only the shard manifests the done markers list, in the folder each marker names, so an orphan or a losing attempt
 is never read. A frozen view must still check (frozen_store_view.check: its markers and store catalog as frozen); a live
-store is read as it is now, and parts that commit later are not in the run. Before any shard is decoded, every listed
+store is read as it is now, and parts that commit later are not in the run (its store catalog sha256 is read before and
+after the listing, and a store that changed in between stops the run, exit 2). Before any shard is decoded, every listed
 file must be in the store at its listed size, and the sha256 of each manifest and of its .bin, .idx.npy and .docs.parquet
 must be the ones the done marker lists. decode_shard.py then hashes the three data files against the manifest, so every
 file is checked against the done marker without hashing it twice. A shard_id in two parts, or a view that does not
@@ -450,12 +451,19 @@ def find_view_shards(view):
         frozen = json.loads((view / "FROZEN.json").read_text(encoding="utf-8"))
     else:
         notes.append(f"{view} is a live store, not a frozen view: parts that commit after this listing are not checked")
+    # store_layout reads the done markers once per call. A part that commits between the calls would be in the catalog
+    # without being checked, so the catalog is read before and after, and a change stops the run.
     try:
-        manifests = sl.committed_manifests(view, sl.is_shard_manifest)
-        listed = {k: (b, h) for _, k, b, h in sl.committed_objects(view)}
         catalog = sl.committed_catalog_sha256(view)
+        manifests = sl.committed_manifests(view, sl.is_shard_manifest)
+        objects = sl.committed_objects(view)
+        after = sl.committed_catalog_sha256(view)
     except sl.StoreLayoutError as e:
         raise CheckError(f"{view}: {e}") from None
+    if after != catalog:
+        raise CheckError(f"{view}: the store changed while it was listed (a part committed or a done marker changed; "
+                         f"catalog sha256 {catalog[:12]}... then {after[:12]}...): run again, or check a frozen view")
+    listed = {k: (b, h) for _, k, b, h in objects}
     dirs, keys, sizes, problems = {}, {}, {}, []
     for path in map(Path, manifests):
         key = path.relative_to(view).as_posix()
@@ -480,7 +488,7 @@ def find_view_shards(view):
     if problems:
         raise CheckError(f"{view}: " + "; ".join(problems[:5])
                          + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))
-    info = {"view": str(view), "parts": len(list((view / "done").glob("*.json"))), "store_catalog_sha256": catalog,
+    info = {"view": str(view), "parts": len({part for part, *_ in objects}), "store_catalog_sha256": catalog,
             "frozen_at": frozen.get("frozen_at") if frozen else None,
             "loader_pins": frozen.get("loader_pins") if frozen else None, "notes": notes}
     ids = sorted(dirs, key=lambda s: (-sizes[s], s))
