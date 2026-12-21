@@ -1183,7 +1183,7 @@ def test_a_cut_shard_file_corrupted_on_the_way_to_the_remote_is_not_a_production
 
 
 # ---- exact remote membership (Data A's review of #2354 at 126845c8): the read-back fetches only the listed files, so a stale shard of an earlier run under the
-# same destination was never looked at. POST_REMOTE_INVENTORY=shard (default) | all | off.
+# same destination was never looked at. POST_REMOTE_INVENTORY=all (default) | shard | off (refused).
 
 STALE = {f"shard/{SID}/post-999999.{e}": b"stale" for e in ("bin", "idx.npy", "docs.parquet", "mask", "json")}
 
@@ -1204,7 +1204,7 @@ def test_one_stale_file_is_enough(tmp_path, recs):
 @pytest.mark.parametrize("value", ["off", "shrad", "", "Shard", "shard "])
 def test_the_inventory_cannot_be_turned_off_or_misspelled_and_nothing_is_published(tmp_path, recs, value):
     sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_REMOTE_INVENTORY": value} if value else {"POST_REMOTE_INVENTORY": ""})
-    if value == "":                                                  # an empty value is the default (shard): the stale shard is found
+    if value == "":                                                  # an empty value is the default (all): the stale shard is found
         assert r.returncode == 1 and "remote inventory" in r.stdout
         return
     assert r.returncode == 2 and "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=" in r.stdout and "cannot be turned off" in r.stdout, r.stdout
@@ -1212,7 +1212,7 @@ def test_the_inventory_cannot_be_turned_off_or_misspelled_and_nothing_is_publish
     assert not (sub / "aws.log").exists()                           # refused before the first upload
 
 
-def test_a_stale_file_beside_another_stage_is_not_this_stages_concern_in_the_default_mode(tmp_path, recs):
+def test_a_stale_file_beside_another_set_is_not_this_sets_concern_in_the_default_mode(tmp_path, recs):
     other = {"shard/other-set/x.bin": b"x", "sft/other/y": b"y"}
     _, _, r = _script_run(tmp_path, recs, seed=other)
     assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
