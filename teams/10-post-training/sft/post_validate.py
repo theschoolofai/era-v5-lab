@@ -403,6 +403,9 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
 VALIDATORS = {"preference": preference, "rl": None, "swe": swe, "shard": shard_release}
 
 
+MALFORMED = (TypeError, AttributeError, KeyError, ValueError, IndexError, OverflowError, RecursionError)     # what a wrong type, a missing key or a pathological file raises
+
+
 def validate(s, path, plan, sft_inputs=None, bind_inputs=True):
     """(status, why, evidence) of one non-SFT set. `sft_inputs` is, for a shard set, the sha256 of every published part of the SFT sets it is cut from."""
     f = Path(path)
@@ -411,8 +414,11 @@ def validate(s, path, plan, sft_inputs=None, bind_inputs=True):
     old = _fresh(f, plan)
     if old:
         return "STALE", old, None
-    if s["stage"] == "rl":
-        return (rl_graded if s.get("artifact") == "graded" else rl_tasks)(s, f, plan)
-    if s["stage"] == "shard":
-        return shard_release(s, f, plan, sft_inputs, bind_inputs)
-    return VALIDATORS[s["stage"]](s, f, plan)
+    try:
+        if s["stage"] == "rl":
+            return (rl_graded if s.get("artifact") == "graded" else rl_tasks)(s, f, plan)
+        if s["stage"] == "shard":
+            return shard_release(s, f, plan, sft_inputs, bind_inputs)
+        return VALIDATORS[s["stage"]](s, f, plan)
+    except MALFORMED as e:       # the artifact is another program's file: a value of the wrong type is a finding about the file, and must not stop the reconcile of every other set
+        return "INVALID", f"the {s['stage']} artifact is not what its validator reads ({type(e).__name__}: {str(e)[:120]})", None
