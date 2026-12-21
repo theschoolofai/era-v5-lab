@@ -65,7 +65,7 @@ def cutdir(tmp_path, recs, name="cut", publish=True, **over):
 
 def entry(**over):
     return {"id": SID, "stage": "shard", "output": "cut/release.manifest", "expected": 8, "dictionary_sha256": base.D,
-            "tokenizer_sha256": base.TOK, "vocab_size": base.nat.VALID, "from_sets": [tp.SET], **over}
+            "tokenizer_sha256": base.TOK, "vocab_size": base.nat.VALID, "from_sets": [tp.SET], "split": "train", **over}
 
 
 def plan_of(tmp_path, s):
@@ -847,7 +847,7 @@ def test_a_production_release_must_state_every_source_set(tmp_path, recs):
     root = edit_cut_files(tmp_path, recs, set_descriptions=None)
     assert verdict_at(root, "rehearsal")[0] == "COMPLETE"
     status, why = verdict_at(root, "production")
-    assert status == "INVALID" and "states the descriptive fields of every source set" in why and tp.SET in why
+    assert status == "INVALID" and "states the descriptive fields of every planned source set" in why and tp.SET in why
 
 
 def test_a_source_set_that_is_not_one_of_the_plans_is_refused_in_production_only(tmp_path, recs):
@@ -878,3 +878,169 @@ def test_a_by_set_shard_whose_documents_are_of_two_sets_is_invalid(tmp_path, rec
     root = edit_cut_files(tmp_path, recs, docs=docs)
     status, why = verdict_at(root, "rehearsal")
     assert status == "INVALID" and "a one-set-per-shard cut whose documents are of sets" in why
+
+
+# ---- Data A's re-review of #2333 at 1425fa12 (21 Dec): the document columns, the description of every planned set, one split per folder
+
+
+@pytest.mark.parametrize("column", ["record_id", "set_id", "role", "pair_id", "n_trained", "content_sha256", "effort"])
+@pytest.mark.parametrize("mode", ["rehearsal", "production"])
+def test_a_cut_without_a_column_the_trainer_reads_is_never_complete(tmp_path, recs, column, mode):
+    root = edit_cut_files(tmp_path, recs, docs=lambda t: t.pop(column))              # a hash-consistent edit: the manifest and the release follow the file
+    status, why = verdict_at(root, mode)
+    assert status != "COMPLETE" and (column in why or "set_id" in why), (status, why)
+    if column != "set_id":                                                              # the set_id column is also the attribution's own input
+        assert status == "INVALID" and f".docs.parquet has no column '{column}'" in why and "SFT trainer would refuse" in why
+
+
+def test_a_column_with_too_few_values_is_refused_by_the_document_check():
+    """pyarrow does not write a ragged table, so no file can hold this; the check is for a caller that passes a dict of lists."""
+    import post_shard_docs as pd_
+    table = {k: ["x", "y", "z"] for k in pd_.DOC_COLUMNS}
+    table["effort"] = ["x", "y"]
+
+    class Three:
+        def __len__(self):
+            return 3
+    why = pd_.shard_problem(Three(), table, "post-000000", set())
+    assert why == "post-000000: .docs.parquet column 'effort' has 2 values for 3 documents"
+
+
+def test_the_trainers_own_reader_agrees_with_the_stage_on_the_columns(tmp_path, recs):
+    """The stage and `read_rows` read the same columns: the list the stage checks (DOC_COLUMNS) is exactly what a read of a full cut gives."""
+    import post_shard_docs as pd_
+    cutdir(tmp_path, recs)
+    row = next(iter(ps.read_rows(tmp_path / "cut", expect_dictionary_sha256=base.D, expect_encoder_sha256=base.E, expect_vocab_size=base.nat.VALID)))
+    needed = {"id": "record_id", "set": "set_id", "role": "role", "pair_id": "pair_id", "n_trained": "n_trained", "content_sha256": "content_sha256", "effort": "effort"}
+    assert set(needed) <= set(row) and sorted(needed.values()) == sorted(pd_.DOC_COLUMNS)
+
+
+@pytest.mark.parametrize("bad", [None, {"language": "en"}, "en"])
+def test_a_set_row_that_is_null_or_incomplete_is_not_a_description_in_production(tmp_path, recs, bad):
+    root = edit_cut_files(tmp_path, recs, release=lambda r: r["set_descriptions"].update({tp.SET: bad}))
+    assert verdict_at(root, "rehearsal")[0] == "COMPLETE"
+    status, why = verdict_at(root, "production")
+    assert status == "INVALID" and ("every planned source set" in why or "nine descriptive fields" in why), why
+
+
+def test_the_manifest_must_say_what_the_release_says_of_the_set_in_production(tmp_path, recs):
+    root = edit_cut_files(tmp_path, recs, manifest=lambda m: m.update(language="fr"))
+    assert verdict_at(root, "rehearsal")[0] == "COMPLETE"                                   # a rehearsal does not hold the description
+    status, why = verdict_at(root, "production")
+    assert status == "INVALID" and "differs from the release's description of set" in why and "language" in why
+
+
+def test_the_release_entry_must_say_what_the_release_says_of_the_set_in_production(tmp_path, recs):
+    root = edit_cut_files(tmp_path, recs, release=lambda r: r["shards"][0]["description"].update(language="fr"))
+    assert verdict_at(root, "rehearsal")[0] == "COMPLETE"
+    status, why = verdict_at(root, "production")
+    assert status == "INVALID" and "release entry's description" in why
+
+
+def test_a_set_row_that_leaves_the_split_to_the_cut_is_read_with_the_shards_split(tmp_path, recs):
+    root = edit_cut_files(tmp_path, recs, release=lambda r: r["set_descriptions"][tp.SET].update(split=None))
+    assert verdict_at(root, "production")[0] == "COMPLETE"
+
+
+def test_a_planned_set_that_has_no_shard_must_be_stated_in_production(tmp_path, recs):
+    """A planned SFT set whose records were all left out has no shard; its description is still the release's to state."""
+    cutdir(tmp_path, recs)
+    root = clone(tmp_path, "planned")
+    plan, _, _ = plan_of(root, entry(encoder_sha256=base.E, from_sets=[tp.SET, "sft-second"]))
+    assert "sft-second" in plan["sets"][1]["from_sets"]
+    status, why = pp.reconcile(dict(plan, mode="production"), root, evidence={})[SID]
+    assert status != "COMPLETE"                                                       # that SFT set is not even published here: the cut is not tied to it
+
+
+def _two_cuts(tmp_path, recs, share_ids=False, share_content=False):
+    """A train cut and a validation cut, each of its own published SFT set (set-a, set-b), as two shard sets of one plan. The train cut holds the first three
+    records, the validation cut the other three, unless a flag makes the validation cut a copy of the train records (same ids, same source content) or
+    of their content under other ids."""
+    rows = [{k: v for k, v in r.items() if k != "split"} for r in recs[1]]
+    half = len(rows) // 2
+    mine = {"a": rows[:half], "b": [dict(r) for r in (rows[:half] if (share_ids or share_content) else rows[half:])]}
+    if share_content and not share_ids:
+        for r in mine["b"]:
+            r["id"] = "v-" + r["id"]
+    if not (share_ids or share_content):                       # the stand-in records repeat their content: make every validation record its own text
+        for k, r in enumerate(mine["b"]):
+            r["input_ids"] = list(r["input_ids"])
+            r["input_ids"][r["turns"][1]["start"] + 2] = 130 + k
+            r["content_sha256"] = base.nat.g10._native().content_hash(r)
+    for name, split in (("a", "train"), ("b", "validation")):
+        src = base._write(tmp_path / f"{name}.jsonl", [dict(r, set=f"set-{name}") for r in mine[name]])
+        base._cut([src], tmp_path / f"cut{name}", max_tokens=300, description={"split": split}, set_descriptions={f"set-{name}": {"language": "en"}})
+        publish_parts(tmp_path, f"set-{name}", [src])
+    path, rev = tp.write(tmp_path, [{"id": "set-a", "stage": "sft"}, {"id": "set-b", "stage": "sft"},
+                                    entry(id="shards-train", output="cuta/release.manifest", split="train", from_sets=["set-a"], expected=1, encoder_sha256=base.E),
+                                    entry(id="shards-val", output="cutb/release.manifest", split="validation", from_sets=["set-b"], expected=1, encoder_sha256=base.E)])
+    return pp.reconcile(dict(pp.load(path), mode="production"), tmp_path, evidence={})
+
+
+def test_a_train_cut_and_a_validation_cut_of_other_documents_are_both_complete(tmp_path, recs):
+    res = _two_cuts(tmp_path, recs)
+    assert res["shards-train"][0] == "COMPLETE" and res["shards-val"][0] == "COMPLETE", res
+
+
+def test_a_validation_cut_that_shares_document_ids_with_the_train_cut_is_not_complete(tmp_path, recs):
+    res = _two_cuts(tmp_path, recs, share_ids=True)
+    assert res["shards-train"][0] == "INVALID" and res["shards-val"][0] == "INVALID", res
+    assert "also in shards-val, the validation cut" in res["shards-train"][1] and "also in shards-train, the train cut" in res["shards-val"][1]
+    half = len(recs[1]) // 2
+    assert f"{half} document id(s)" in res["shards-train"][1] and "source content hash(es)" in res["shards-train"][1]
+
+
+def test_a_validation_cut_that_shares_source_content_with_the_train_cut_is_not_complete(tmp_path, recs):
+    res = _two_cuts(tmp_path, recs, share_content=True)
+    assert res["shards-train"][0] == "INVALID" and "0 document id(s) and" in res["shards-train"][1] and "source content hash(es)" in res["shards-train"][1], res
+
+
+def test_only_a_train_cut_and_a_validation_cut_are_held_apart(tmp_path, monkeypatch):
+    """Two cuts of one split are not compared; a cut that did not verify is not read; a set that states no split is not compared."""
+    import post_plan
+    monkeypatch.setattr(pv, "cut_documents", lambda path: ({"d1"}, {"h1"}))            # every cut holds the same one document
+    def sets(*splits):
+        return {"sets": [{"id": f"s{i}", "stage": "shard", "split": sp, "output": f"o{i}"} for i, sp in enumerate(splits)]}
+
+    def ok(n):
+        return {f"s{i}": ("COMPLETE", "") for i in range(n)}
+    assert post_plan.split_overlaps(sets("train", "train"), ok(2), tmp_path) == {}
+    assert post_plan.split_overlaps(sets("validation", "validation"), ok(2), tmp_path) == {}
+    assert post_plan.split_overlaps(sets("train", None), ok(2), tmp_path) == {}
+    assert post_plan.split_overlaps(sets("train", "validation"), {"s0": ("COMPLETE", ""), "s1": ("INVALID", "x")}, tmp_path) == {}
+    assert post_plan.split_overlaps(sets("train", "validation"), {"s0": ("INCOMPLETE", ""), "s1": ("COMPLETE", "")}, tmp_path).keys() == {"s0", "s1"}
+    both = post_plan.split_overlaps(sets("train", "validation", "train"), ok(3), tmp_path)
+    assert both.keys() == {"s0", "s1", "s2"} and "also in s1, the validation cut" in both["s0"]
+
+
+def test_a_production_plan_states_the_split_of_each_shard_set(tmp_path, recs):
+    cutdir(tmp_path, recs)
+    root = clone(tmp_path, "nosplit")
+    plan, path, rev = plan_of(root, {k: v for k, v in entry(encoder_sha256=base.E).items() if k != "split"})
+    with pytest.raises(pp.PlanRefused, match="a production check needs the split of the shard set"):
+        pp.check(plan, rev, mode="production")
+    assert pp.check(plan, rev) == [tp.SET, SID]                                           # a rehearsal does not need it
+    status, why = pp.reconcile(dict(plan, mode="production"), root, evidence={})[SID]
+    assert status == "INVALID" and "bound to the split the plan states" in why
+    bad, _, bad_rev = plan_of(root, entry(split="test"))
+    with pytest.raises(pp.PlanRefused, match="`train` or `validation` when stated"):
+        pp.check(bad, bad_rev)
+
+
+def test_a_cut_of_the_other_split_than_the_plans_is_refused_in_production(tmp_path, recs):
+    root = edit_cut_files(tmp_path, recs)
+    plan, _, _ = plan_of(root, entry(encoder_sha256=base.E, split="validation"))
+    status, why = pp.reconcile(dict(plan, mode="production"), root, evidence={})[SID]
+    assert status == "INVALID" and "the plan states 'validation'" in why
+    plan, _, _ = plan_of(root, entry(encoder_sha256=base.E, split="validation"))
+    assert pp.reconcile(dict(plan, mode="rehearsal"), root, evidence={})[SID][0] == "COMPLETE"      # a rehearsal keeps the old reading
+
+
+def test_one_folder_holding_both_splits_is_refused_in_both_modes(tmp_path, recs):
+    root = edit_cut_files(tmp_path, recs, release=lambda r: r["shards"][0].update(split="validation"),
+                          manifest=lambda m: m.update(split="validation"))
+    for mode in ("rehearsal", "production"):
+        status, why = verdict_at(root, mode)
+        assert status == "INVALID", (mode, why)
+        if mode == "rehearsal":
+            assert "more than one split" in why or "validation" in why
