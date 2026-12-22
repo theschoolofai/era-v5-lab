@@ -29,6 +29,7 @@ for pack in $PACKS; do
   $PY -I "$HERE/run_manifest.py" queue-ok --manifest "$MANIFEST" --pack "$pack" --queue "$q" --sample "$CONTROL/$pack/verify_sample.json" || { fail "the queue is not the manifest's queue (or the verify sample is not its sample)"; continue; }
   # a retry never redoes an accepted pack: its ACCEPTED.json must still pass check_accepted against THIS manifest (and its finish receipt must still be there)
   if prev=$($PY -I "$HERE/finish_fetch.py" check-accepted --manifest "$MANIFEST" --pack "$pack" --file "$RECEIPTS/$pack/ACCEPTED.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) 2>/dev/null); then
+    rm -rf "${WORK:?}/${pack:?}"       # killed after ACCEPTED.json and before the scratch delete below: the copy of an accepted pack is never needed again
     printf '%s\tOK\t%s\n' "$pack" "$prev" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack (already accepted: $(echo "$prev" | cut -f1))"; continue
   fi
   L=$WORK/$pack; mkdir -p "$L"

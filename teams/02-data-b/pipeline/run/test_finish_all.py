@@ -146,6 +146,21 @@ def test_data_b_review_a_retry_does_not_redo_an_accepted_pack(tmp_path):
     assert "already accepted" not in r3.stdout.split("pack-b")[0]
 
 
+def test_riteshverma_review_an_accepted_pack_whose_scratch_copy_survived_a_kill_is_cleaned_on_the_retry(tmp_path):
+    """The script killed after ACCEPTED.json was written and before `rm -rf "$L"`: the retry takes the already-accepted path and used to leave `$WORK/<pack>` behind (#2343 read, point 2)."""
+    env, _ = setup(tmp_path, packs=("pack-a",), finish_body=receipt("s3_verified"))
+    r1 = run(env)
+    assert r1.returncode == 0 and "FINISH_OK pack-a (s3_verified)" in r1.stdout, r1.stdout + r1.stderr
+    left, other = tmp_path / "work/pack-a", tmp_path / "work/pack-other"
+    for folder in (left, other):
+        (folder / "out").mkdir(parents=True)
+        (folder / "out/obj.bin").write_bytes(b"x" * 64)
+    r2 = run(env)
+    assert r2.returncode == 0 and "FINISH_OK pack-a (already accepted: s3_verified)" in r2.stdout, r2.stdout + r2.stderr
+    assert not left.exists(), "the accepted pack's scratch copy is removed on the retry"
+    assert (other / "out/obj.bin").is_file(), "only this pack's folder is removed, not the rest of WORK"
+
+
 def test_data_b_review_a_managed_finish_runs_plan_with_the_fleet_spec_and_refuses_a_winner_with_no_known_attempt(tmp_path):
     env, _ = setup(tmp_path, finish_body=receipt("s3_verified"))
     env.pop("UNMANAGED_RUN")
