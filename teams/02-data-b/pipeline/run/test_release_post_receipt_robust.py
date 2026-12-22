@@ -11,6 +11,7 @@ and not JSON) or of the frozen plan, and holds one property: `release` returns a
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -65,7 +66,7 @@ class Gate:
         self.doc = json.loads(self.post.read_text(encoding="utf-8"))
         self.plan_doc = json.loads(self.plan.read_text(encoding="utf-8"))
 
-    def ask(self, receipt=None, plan=None, label=""):
+    def ask(self, receipt=None, plan=None, label="", damaged=True):
         """(problem or None, result): a problem is an exception, or a result that is complete or has no post-training finding when the receipt was damaged."""
         for path, content in ((self.post, receipt), (self.plan, plan)):
             if content is not None:
@@ -80,6 +81,8 @@ class Gate:
             return f"{label}: the release is complete", res
         if not out.is_file():
             return f"{label}: no result file was written", res
+        if damaged and (not any(p.startswith("post-training:") for p in res["problems"]) or "post" in res["stage_roots"]):
+            return f"{label}: accepted at the post-training stage (no post-training finding, or a post stage root)", res          # D3 is not given, so `complete` alone proves nothing
         return None, res
 
 
@@ -89,8 +92,9 @@ def gate(tmp_path):
 
 
 def test_the_undamaged_receipt_and_plan_give_no_post_training_finding(gate):
-    problem, res = gate.ask(gate.doc, gate.plan_doc)
+    problem, res = gate.ask(gate.doc, gate.plan_doc, damaged=False)
     assert problem is None and not any(p.startswith("post-training:") for p in res["problems"]), (problem, res["problems"])
+    assert res["stage_roots"].get("post") == gate.doc["digest"], res["stage_roots"]                 # the positive control: an accepted receipt puts its digest in the release
 
 
 def redigested(doc):
@@ -102,9 +106,11 @@ def redigested(doc):
 def test_a_receipt_in_any_damage_gets_a_result_with_a_problem(gate):
     problems, n = [], 0
     for label, doc in [*mutations(gate.doc, depth=4, max_index=2), *WHOLE]:
+        if doc == gate.doc or re.match(r"sets/[^/]+/(evidence(/| = \{'a')|publication/remote = 'zz')", label):
+            continue                      # the same value written back is no damage; the content of an evidence object is read by the plan's validators, the release needs it to be a non-empty object; any other text is a remote
         gate.ask(gate.doc, gate.plan_doc)                                       # a valid plan again (its hash is trusted by the release)
         for how, damaged in (("", doc), (" (digest recomputed)", redigested(doc) if not label.startswith("digest") else doc)):
-            problem, res = gate.ask(damaged, None, f"receipt {label}{how}")
+            problem, res = gate.ask("null" if damaged is None else damaged, None, f"receipt {label}{how}")          # None would mean "leave the file as it is"
             n += 1
             if problem:
                 problems.append(problem)
@@ -128,7 +134,83 @@ def test_a_frozen_plan_in_any_damage_gets_a_result_with_a_problem(gate):
         receipt = redigested(dict(gate.doc, plan_sha256=hashlib.sha256(raw).hexdigest()))
         problem, res = gate.ask(receipt, raw, f"plan {label}")
         n += 1
-        if problem and "the release is complete" not in problem:
+        if problem:
             problems.append(problem)
     assert not problems, f"{len(problems)} of {n} damages: " + " | ".join(problems[:12])
     assert n >= 20
+
+
+# ---- Data A's review of #2385 at 71af9e7b: a receipt that only looks verified, a plan that is not a set of distinct ids, and one read of the plan ----
+
+LOOK_ALIKES = [("publication/verified", "false"), ("publication/verified", 1), ("publication/verified", "yes"), ("publication/verified", [1]), ("publication/verified", {"a": 1}),
+               ("publication/verified", None), ("publication/remote", ""), ("publication/remote", None), ("publication/remote", 5), ("publication", {}), ("publication", []),
+               ("evidence", None), ("evidence", {}), ("evidence", []), ("evidence", "x"), ("evidence", 5), ("evidence", [1]),
+               ("status", None), ("stage", ""), ("stage", None)]
+
+
+@pytest.mark.parametrize("field, value", LOOK_ALIKES)
+def test_a_receipt_whose_set_only_looks_verified_or_evidenced_is_not_a_production_release(gate, field, value):
+    """The re-digested receipt of a set whose publication or evidence is a truthy look-alike: a complete production release came out of it."""
+    doc = json.loads(json.dumps(gate.doc))
+    node = doc["sets"]["s1"]
+    parts = field.split("/")
+    for step in parts[:-1]:
+        node = node[step] if isinstance(node.get(step), dict) else node.setdefault(step, {})
+    node[parts[-1]] = value
+    if field == "stage":
+        gate.plan_doc["sets"][0]["stage"] = value                                 # the plan and the receipt agree on the damaged stage, so only the shape can refuse it
+    problem, res = gate.ask(redigested(doc), gate.plan_doc if field == "stage" else None, f"{field} = {value!r}")
+    assert problem is None, problem
+    assert "post" not in res["stage_roots"]
+
+
+@pytest.mark.parametrize("gaps", ["a gap", 1, {"s1": "x"}, None, [""], ["s1: not published and read back"], "DELETE"])
+def test_a_receipt_whose_gaps_is_not_an_empty_list_is_not_a_complete_release(gate, gaps):
+    doc = json.loads(json.dumps(gate.doc))
+    if gaps == "DELETE":
+        del doc["gaps"]
+    else:
+        doc["gaps"] = gaps
+    problem, res = gate.ask(redigested(doc), None, f"gaps = {gaps!r}")
+    assert problem is None, problem
+    assert any("gaps" in p for p in res["problems"] if p.startswith("post-training:")), res["problems"]
+
+
+def test_the_same_receipt_with_the_real_shapes_is_accepted_at_the_post_stage(gate):
+    """The positive control of the cases above: the same set with evidence an object, verified True and a remote is accepted, so the refusals are the look-alikes' alone."""
+    problem, res = gate.ask(redigested(json.loads(json.dumps(gate.doc))), None, "control", damaged=False)
+    assert problem is None, problem
+    assert res["stage_roots"].get("post") == gate.doc["digest"], res["problems"]
+
+
+@pytest.mark.parametrize("sets", [[], [{"id": "s1", "stage": "sft"}, {"id": "s1", "stage": "sft"}], [{"id": "", "stage": "sft"}], [{"id": "s1", "stage": ""}]])
+def test_a_plan_with_no_sets_a_repeated_or_empty_id_or_an_empty_stage_is_not_a_plan(gate, sets):
+    import hashlib
+    raw = json.dumps({"sets": sets}).encode()
+    receipt = redigested(dict(gate.doc, plan_sha256=hashlib.sha256(raw).hexdigest()))
+    problem, res = gate.ask(receipt, raw, f"plan sets {sets!r}")
+    assert problem is None, problem
+    assert any("is not a plan" in p for p in res["problems"]), res["problems"]
+
+
+def test_a_missing_frozen_plan_is_a_recorded_problem_not_a_traceback(gate):
+    gone = gate.tmp / "no-such-plan.json"
+    res = ff.release(gate.mp, gate.results, gate.tmp / "r.json", post=str(gate.post), post_plan=str(gone), trusted_post_plan_sha256="1" * 64, trusted_sha256=ff._sha(gate.mp))
+    assert not res["complete"] and any("cannot be read" in p for p in res["problems"]), res["problems"]
+
+
+def test_the_plan_is_read_once_so_a_replacement_after_the_read_changes_nothing(gate, monkeypatch):
+    """The plan's digest and its sets come from one read: a plan swapped in after that read (with other sets, or not a plan at all) is not looked at."""
+    real, calls = ff._plan_snapshot, []
+
+    def read_then_replace(path):
+        calls.append(path)
+        snapshot = real(path)
+        Path(path).write_text("not a plan at all")                                    # the swap that the second read of the old code tripped over
+        return snapshot
+    monkeypatch.setattr(ff, "_plan_snapshot", read_then_replace)
+    trusted = ff._sha(gate.plan)
+    res = ff.release(gate.mp, gate.results, gate.tmp / "r.json", post=str(gate.post), post_plan=str(gate.plan), trusted_post_plan_sha256=trusted, trusted_sha256=ff._sha(gate.mp))
+    assert len(calls) == 1
+    assert not any(p.startswith("post-training:") for p in res["problems"]), res["problems"]
+    assert res["stage_roots"].get("post") == gate.doc["digest"]
