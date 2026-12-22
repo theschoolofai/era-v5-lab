@@ -43,6 +43,8 @@ def shard_problem(shard, table: dict, shard_id: str, seen: set) -> str | None:
         if len(table[key]) != n:
             return f"{shard_id}: .docs.parquet column {key!r} has {len(table[key])} values for {n} documents"
     for i in range(n):
+        if not isinstance(table["record_id"][i], str):          # a list or a number is not an id (hashing it into `seen` raised TypeError)
+            return f"{shard_id}: document {i} has a record_id that is not text ({table['record_id'][i]!r})"
         _, bits = shard.doc(i)
         if int(bits.sum()) != table["n_trained"][i]:
             return f"{shard_id}: document {table['record_id'][i]} has {int(bits.sum())} mask bits set, .docs.parquet says {table['n_trained'][i]}"
