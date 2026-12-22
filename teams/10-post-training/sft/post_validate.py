@@ -204,11 +204,12 @@ def swe(s, path, plan):
 
 
 def dependencies(s, path):
-    """Relative names (to the artifact's folder) of every file the artifact REFERENCES and a remote reader needs, payloads first. A preference manifest names its shards; the others are one file."""
+    """Relative names (to the artifact's folder) of every file the artifact REFERENCES and a remote reader needs, payloads first. A preference manifest names its shards; the others are one file.
+    A manifest that cannot be read lists no shard file (the `files` command refuses such a set, see post_plan.py)."""
     if s.get("stage") == "preference":
         try:
             m = json.loads(Path(path).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return []
         shards = m.get("shards") if isinstance(m, dict) else None
         return [sh["name"] for sh in shards if isinstance(sh, dict) and isinstance(sh.get("name"), str) and sh["name"]] if isinstance(shards, list) else []
@@ -216,7 +217,7 @@ def dependencies(s, path):
         try:
             rel = json.loads(Path(path).read_text(encoding="utf-8"))
             ids = [e["shard_id"] for e in rel["shards"]]
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
             return []
         return [f"{i}.{ext}" for i in ids if isinstance(i, str) for ext in ("bin", "idx.npy", "docs.parquet", "mask", "json")]
     return []

@@ -48,6 +48,17 @@ def _is_hex(value, n):
     return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{%d}" % n, value) is not None
 
 
+def _positive_finite(value) -> bool:
+    """A budget: a number (not a bool) that is finite and above zero. An integer too large for a float (10**400) is not finite for this purpose: `math.isfinite`
+    raises OverflowError on it, which stopped every command (Data A's review of #2384); it is refused like infinity."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value) and value > 0
+    except OverflowError:
+        return False
+
+
 def load(path):
     try:
         plan = json.loads(Path(path).read_text(encoding="utf-8"))
@@ -59,7 +70,7 @@ def load(path):
         raise PlanRefused("not an era-post-plan/1")
     lim = plan.get("limits")
     lim = lim if isinstance(lim, dict) else {}
-    missing = [k for k in LIMITS if isinstance(lim.get(k), bool) or not isinstance(lim.get(k), (int, float)) or not math.isfinite(lim[k]) or lim[k] <= 0]
+    missing = [k for k in LIMITS if not _positive_finite(lim.get(k))]
     if missing:
         raise PlanRefused(f"limits missing or not positive: {missing} (the run's limits come from the plan, not from small-run defaults)")
     sets = plan.get("sets")
@@ -343,7 +354,11 @@ def main(argv=None):
             if not st.get("output"):
                 raise SystemExit(f"POST_TRAINING_REFUSED: the plan names no output file for {a.set!r}")
             art = Path(a.rl_dir) / st["output"]
-            for name in post_validate.dependencies(st, art) + [art.name]:
+            deps = post_validate.dependencies(st, art)
+            if st.get("stage") in ("preference", "shard") and not deps:
+                # an unreadable manifest lists no shard file, and a manifest that names no shard is not one a reader can use: published alone it would leave a release without its shards
+                raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} names no shard files (it cannot be read as a {st['stage']} manifest, or lists none), so it is not published alone")
+            for name in deps + [art.name]:
                 print(name)
             return 0
         if a.cmd == "check":

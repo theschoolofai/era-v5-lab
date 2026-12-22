@@ -196,9 +196,10 @@ def test_every_limit_key_is_read_or_refused_never_a_traceback(plan, capsys):
     assert LIM and pp.LIMITS
 
 
-@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity", "true", "1e999"])
+@pytest.mark.parametrize("literal", ["NaN", "Infinity", "-Infinity", "true", "1e999", "1" + "0" * 400])
 def test_a_limit_that_is_not_a_finite_number_is_refused_by_name(plan, literal):
-    """json.loads accepts NaN and Infinity (and 1e999 is inf): `nan <= 0` is False, so these used to pass as a budget."""
+    """json.loads accepts NaN and Infinity (and 1e999 is inf): `nan <= 0` is False, so these used to pass as a budget. An integer of 10**400 made math.isfinite raise
+    OverflowError in every command (Data A's review of #2384): a budget no float can hold is refused like infinity."""
     text = plan.path.read_text(encoding="utf-8").replace('"threads": 4', f'"threads": {literal}')
     plan.damage(text)
     with pytest.raises(pp.PlanRefused, match="limits missing or not positive: \\['threads'\\]"):
@@ -229,3 +230,18 @@ def test_a_set_id_that_is_not_text_is_refused_by_load_with_its_position(plan, ba
     plan.damage(doc)
     with pytest.raises(pp.PlanRefused, match=f"set 2 of the plan.*{why}"):
         pp.load(plan.path)
+
+
+@pytest.mark.parametrize("what", ["preference", "shard"])
+def test_files_refuses_a_manifest_nested_deeper_than_json_can_read_without_a_traceback(tmp_path, capsys, what):
+    """Data A's review of #2384: a balanced, deeply nested manifest made json.loads raise RecursionError out of `files`."""
+    sets = [{"id": SET, "stage": "sft"}, {"id": "pref-1", "stage": "preference", "expected": 1, "output": "m.json", "revision": "a" * 40, "dictionary_sha256": "d" * 64}, SETS[3]]
+    p, _ = write_plan(tmp_path, sets)
+    out = tmp_path / "out"
+    (out / "cut").mkdir(parents=True)
+    path, set_id = (out / "m.json", "pref-1") if what == "preference" else (out / "cut" / "release.manifest", "shards-1")
+    deep = "[" * 100000 + "]" * 100000
+    path.write_text('{"shards": ' + deep + "}", encoding="utf-8")
+    with pytest.raises(SystemExit, match="POST_TRAINING_REFUSED: .* names no shard files"):
+        pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id])      # a refusal that names the file, not a list of only the manifest and not a RecursionError
+    assert capsys.readouterr().out == "", "nothing is printed for the caller to publish"
