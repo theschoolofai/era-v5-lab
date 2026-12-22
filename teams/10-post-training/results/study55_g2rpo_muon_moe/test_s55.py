@@ -88,8 +88,8 @@ def test_minilm_no_fallback():
     ("there is no solution: 5", None), ("", None),
     ("The answer is <<8=8>>8.\n#### 8", 8),
     ("The answer is therefore 3.\n#### 3", 3),
-    ("Thus, Chad will save \\boxed{460} dollars.", 460),
-    ("Thus, the total is \\(\\boxed{68000}\\) pounds.", 68000),
+    ("Thus, the buyer saves \\boxed{460} dollars.", 460),
+    ("Thus, the total is \\(\\boxed{68000}\\) units.", 68000),
     ("Amount saved = 460\n\n####\n\n460", 460),
     ("\\boxed{4} or \\boxed{5}", None),
 ])
@@ -200,6 +200,7 @@ def test_tiny_olmoe_end_to_end(tmp_path, monkeypatch):
     assert need_old.old_logp[need_old.response].isfinite().all()
     gate = preflight(model, tok, cohort, embedder, shape, tmp_path, device)
     assert gate["passed"] and gate["active_g2_frac"] == 1.0
+    assert "failure_examples" not in gate
     base = {n: p.detach().clone() for n, p in model.named_parameters() if p.requires_grad}
     passages = ["A fully synthetic passage.", "A separate synthetic passage."]
     import time
@@ -207,6 +208,7 @@ def test_tiny_olmoe_end_to_end(tmp_path, monkeypatch):
                                   expected_router=router, before=router, ref=None, history=[],
                                   displacement=0.0, started=time.monotonic())
     assert base_eval["general"]["k3"] == 0.0
+    assert "failure_examples" not in base_eval
     for mode in ("grpo", "zero_emb", "matched_random", "minilm"):
         reset_weights(model, base)
         update = Update(model, 5555)

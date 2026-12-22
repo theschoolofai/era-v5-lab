@@ -281,9 +281,8 @@ def metrics_for_group(texts, correct, embedder, eps, minilm_eps=NEURAL_EPS):
             for name, radius in (("zero_emb", eps), ("minilm", minilm_eps))}
 
 
-def summarize_failures(rollouts, cohort, n, limit=4):
-    counts, examples = Counter(), {}
-    lengths = rollouts.response.sum(1).tolist()
+def summarize_failures(rollouts, cohort, n):
+    counts = Counter()
     for i, got in enumerate(rollouts.parsed):
         p = cohort[i // n]
         if got == p.gold:
@@ -295,11 +294,7 @@ def summarize_failures(rollouts, cohort, n, limit=4):
         else:
             reason = "wrong_answer"
         counts[reason] += 1
-        if reason != "correct" and len(examples.get(reason, [])) < limit:
-            examples.setdefault(reason, []).append(
-                {"id": p.id, "draw": i % n, "expected": str(p.gold), "extracted": str(got) if got is not None else None,
-                 "tokens": lengths[i], "completion_tail": rollouts.texts[i][-400:]})
-    return counts, examples
+    return counts
 
 
 def preflight(model, tok, train, embedder, shape, output, device, limit=GATE_RUNTIME):
@@ -307,7 +302,7 @@ def preflight(model, tok, train, embedder, shape, output, device, limit=GATE_RUN
     zero = {eps: [] for eps in EPS_GRID}
     mini_by_eps = {eps: [] for eps in MINILM_EPS_GRID}
     totals, seconds = [], []
-    failures, examples = Counter(), {}
+    failures = Counter()
     for start in range(0, shape.preflight, shape.prompts):
         cohort = train[start:start + shape.prompts]
         seeded(SEED + start)
@@ -325,11 +320,7 @@ def preflight(model, tok, train, embedder, shape, output, device, limit=GATE_RUN
             for meps in MINILM_EPS_GRID:
                 mini_by_eps[meps].append(cluster_metrics(mdist, correct, meps)["K_good"])
         totals.extend(r.rewards.sum(1).int().tolist())
-        batch_failures, batch_examples = summarize_failures(r, cohort, shape.group)
-        failures.update(batch_failures)
-        for key, rows in batch_examples.items():
-            examples.setdefault(key, [])
-            examples[key] = (examples[key] + rows)[:4]
+        failures.update(summarize_failures(r, cohort, shape.group))
         log(f"preflight {len(totals)}/{shape.preflight} generated in {seconds[-1]:.2f}s")
         if seconds[-1] > STEP_CEILING or time.monotonic() - started > limit:
             break
@@ -353,7 +344,7 @@ def preflight(model, tok, train, embedder, shape, output, device, limit=GATE_RUN
         "active_median_minilm_by_eps": {str(k): v for k, v in mini_medians.items()},
         "active_median_minilm": mini_median, "calibration_within_20_pct": bool(mini_median and
             abs(medians[eps] - mini_median) <= 0.2 * mini_median),
-        "failure_counts": failures, "failure_examples": examples, "generation_batch_seconds": seconds,
+        "failure_counts": failures, "generation_batch_seconds": seconds,
         "wall_seconds": time.monotonic() - started,
     }
     if max(seconds) > STEP_CEILING:
@@ -551,7 +542,7 @@ def general_eval(model, tok, texts, shape, device, reference=None):
 
 @torch.no_grad()
 def evaluate(model, tok, cohort, embedder, shape, eps, device, microbatch, minilm_eps=NEURAL_EPS):
-    rows, failures, samples = [], Counter(), {}
+    rows, failures = [], Counter()
     n = shape.draws
     eval_prompts = max(1, min(32, 256 // max(1, n))) if device.type == "cuda" else 2 * shape.prompts
     for start in range(0, len(cohort), eval_prompts):
@@ -559,10 +550,7 @@ def evaluate(model, tok, cohort, embedder, shape, eps, device, microbatch, minil
         seeded(SEED + 100_000 + start)
         r = sample(model, tok, batch, n, 0.7, shape.new_tokens, device)
         entropies, lengths = token_entropy(model, r, microbatch)
-        counts, examples = summarize_failures(r, batch, n)
-        failures.update(counts)
-        for key, rr in examples.items():
-            samples[key] = (samples.get(key, []) + rr)[:4]
+        failures.update(summarize_failures(r, batch, n))
         for j, p in enumerate(batch):
             idx = slice(j*n, (j+1)*n)
             hits = r.rewards[j].int().tolist()
@@ -578,7 +566,7 @@ def evaluate(model, tok, cohort, embedder, shape, eps, device, microbatch, minil
         for field in ("K_good", "L_y", "K_eff"):
             vals = [r[clusterer][field] for r in rows if r[clusterer][field] is not None]
             summary[f"{clusterer}_{field}"] = statistics.mean(vals) if vals else None
-    return {"math": summary, "math_rows": rows, "failure_counts": failures, "failure_examples": samples}
+    return {"math": summary, "math_rows": rows, "failure_counts": failures}
 
 
 def weight_displacement(model, frozen_base):
