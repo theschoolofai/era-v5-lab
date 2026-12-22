@@ -312,15 +312,21 @@ def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
     prompt_text = bundle.completion_bytes(prompt_ids).decode("utf-8", errors="replace")
     if not prompt_text.endswith(head):
         raise RuntimeError("prompt does not end with the assistant header")
-    n_prompt = len(render.parse(prompt_text[: -len(head)] + render.T["endoftext"])["messages"])
+    marker_ids = {bundle.artifacts.tokenizer.token_to_id(render.T[n]): n for n in MARKER_NAMES}
     stop = next((i for i, t in enumerate(gen_ids) if t in (im_end, eos)), None)
     closed = stop is not None and gen_ids[stop] == im_end
     body = gen_ids[: stop + 1] if stop is not None else gen_ids
-    marker_ids = {bundle.artifacts.tokenizer.token_to_id(render.T[n]): n for n in MARKER_NAMES}
     rec = {"gen_tokens": len(body), "closed_im_end": closed, "stopped_eos_first": stop is not None and gen_ids[stop] == eos,
            "hit_budget": stop is None, "markers_emitted": sorted({marker_ids[t] for t in body if t in marker_ids}),
            "valid": False, "has_think": False, "content": None, "tool_calls": 0, "tool_call_valid": None, "visible_response": False}
     gen_text = bundle.completion_bytes(body).decode("utf-8", errors="replace")
+    try:
+        n_prompt = len(render.parse(prompt_text[: -len(head)] + render.T["endoftext"])["messages"])
+    except render.RenderError as exc:
+        rec["reason"] = "prompt_parse_error: " + str(exc).split(" at offset")[0][:60]
+        rec["text"] = gen_text
+        rec["rep_loop"] = gen_diag.tail_repetition_loop(gen_text)["is_loop"]
+        return rec
     if not closed:
         rec["reason"] = "no_im_end" if stop is None else "eos_before_im_end"
     else:
@@ -356,27 +362,60 @@ def judge(bundle, prompt_ids: list[int], gen_ids: list[int]) -> dict:
 
 def generate_and_judge(bundle, rows: list[dict], max_new: int, limit: int,
                        seconds: float = 0.0) -> tuple[dict, list[dict]]:
-    """Greedy, one prompt at a time, through the G10 KV-cached decoder (Team 5's model itself has no cache).
-    `seconds` > 0: no new prompt is started after that long; `per_row` keeps flags only (no text), in row-id order."""
+    """Greedy decoding through the G10 KV-cached decoder (batched via sample_many when available).
+    `seconds` > 0: no new batch/prompt is started after that long; `per_row` keeps flags only (no text), in row-id order."""
     prompts = sorted(rows, key=lambda r: r["id"])[:limit]
-    recs, t0, gen_tokens, stopped = [], time.perf_counter(), 0, False
+    recs, t0, stopped = [], time.perf_counter(), False
     kv = bundle.kv_cache
     bundle.kv_cache = True  # rl-loop/g5_decode.py: same tokens as the re-forward path (test_team5_adapter parity test)
-    for r in prompts:
-        if seconds and time.perf_counter() - t0 > seconds:
-            stopped = True
-            break
-        prompt = r["input_ids"][: r["prompt_len"]]
-        mn = min(max_new, bundle.spec["block_size"] - len(prompt))
-        if mn <= 0:
-            continue
-        seq, cmask, _ = bundle.sample(prompt, 1, mn, 0.0, None)
-        gen = seq[0, len(prompt):][cmask[0]].tolist()
-        rec = judge(bundle, prompt, gen)
-        rec["row_id"] = r["id"]
-        gen_tokens += rec["gen_tokens"]
-        recs.append(rec)
-    bundle.kv_cache = kv
+    try:
+        use_batch = hasattr(bundle, "sample_many")
+        block_size = bundle.spec["block_size"]
+        eligible = []
+        for r in prompts:
+            prompt = r["input_ids"][: r["prompt_len"]]
+            mn = min(max_new, block_size - len(prompt))
+            if mn > 0:
+                eligible.append((r, prompt, mn))
+        if use_batch:
+            batch_items = [(r, p) for r, p, mn in eligible if mn == max_new]
+            short_items = [(r, p, mn) for r, p, mn in eligible if mn < max_new]
+            chunk_sz = 16
+            by_id: dict[int, dict] = {}
+            for i in range(0, len(batch_items), chunk_sz):
+                if seconds and time.perf_counter() - t0 > seconds:
+                    stopped = True
+                    break
+                chunk = batch_items[i:i + chunk_sz]
+                outs = bundle.sample_many([p for _, p in chunk], 1, max_new, 0.0, None)
+                for (r, prompt), (seq, cmask, _) in zip(chunk, outs):
+                    gen = seq[0, len(prompt):][cmask[0]].tolist()
+                    rec = judge(bundle, prompt, gen)
+                    rec["row_id"] = r["id"]
+                    by_id[r["id"]] = rec
+            if not stopped:
+                for r, prompt, mn in short_items:
+                    if seconds and time.perf_counter() - t0 > seconds:
+                        stopped = True
+                        break
+                    seq, cmask, _ = bundle.sample(prompt, 1, mn, 0.0, None)
+                    gen = seq[0, len(prompt):][cmask[0]].tolist()
+                    rec = judge(bundle, prompt, gen)
+                    rec["row_id"] = r["id"]
+                    by_id[r["id"]] = rec
+            recs = [by_id[r["id"]] for r, _, _ in eligible if r["id"] in by_id]
+        else:
+            for r, prompt, mn in eligible:
+                if seconds and time.perf_counter() - t0 > seconds:
+                    stopped = True
+                    break
+                seq, cmask, _ = bundle.sample(prompt, 1, mn, 0.0, None)
+                gen = seq[0, len(prompt):][cmask[0]].tolist()
+                rec = judge(bundle, prompt, gen)
+                rec["row_id"] = r["id"]
+                recs.append(rec)
+    finally:
+        bundle.kv_cache = kv
     return summarize_judgements(recs, max_new, time.perf_counter() - t0, seconds, stopped), recs
 
 
@@ -407,11 +446,13 @@ def summarize_judgements(recs: list[dict], max_new: int, secs: float, seconds: f
 def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: int) -> dict:
     """Teacher-forced masked NLL per supervised token on rows (the training loss, no gradient)."""
     total, count = 0.0, 0
+    nb = str(device).startswith("cuda")
     with torch.no_grad():
         for g in bench.plan_microbatches(rows, micro_tokens):
             b = bench.collate(g, 0)
-            b = probe.Batch(*(t.to(device) for t in (b.input_ids, b.attention_mask, b.labels, b.kinds)))
-            s, n = bench.target_nll_sum(wrapper, b)
+            b = probe.Batch(*(t.to(device, non_blocking=nb) for t in (b.input_ids, b.attention_mask, b.labels, b.kinds)))
+            with bench.autocast_ctx(device):
+                s, n = bench.target_nll_sum(wrapper, b)
             total += float(s)
             count += n
     return {"nll_per_target": total / max(count, 1), "targets": count, "rows": len(rows)}
@@ -469,56 +510,65 @@ def forgetting_bpb(bundle, heldout: Path, sources: Path | None, device: str, max
 MASK_CHECK_POSITIONS = 64
 
 
-def mask_checks(wrapper: G5ForBench, rows: list[dict], device: str, bundle) -> dict:
+def mask_checks(wrapper: G5ForBench, rows: list[dict], device: str, bundle,
+                micro_tokens: int | None = None) -> dict:
     """On real rows: (1) every unsupervised shifted position has label IGNORE and every supervised one the next id;
     (2) the training loss equals the sum of per-position NLL over loss_mask==1 targets;
     (3) the loss is invariant to the logits at masked positions (noise there leaves it bit-identical), and perturbing the supervised logits
     does change it (the control that shows the check can fail).
     The head is applied to MASK_CHECK_POSITIONS positions at a time on the hidden states, so no [rows, positions, vocabulary] tensor exists."""
     out = {"rows": len(rows)}
-    b = bench.collate(rows, 0)
-    lab, ids, m = b.labels, b.input_ids, b.attention_mask
-    want = torch.full_like(lab, probe.IGNORE)
-    for i, r in enumerate(rows):
-        n = len(r["input_ids"])
-        for t in range(n - 1):
-            if r["loss_mask"][t + 1] == 1:
-                want[i, t] = r["input_ids"][t + 1]
-    out["labels_match_mask"] = bool(torch.equal(lab, want))
-    db = probe.Batch(*(t.to(device) for t in (b.input_ids, b.attention_mask, b.labels, b.kinds)))
+    groups = bench.plan_microbatches(rows, micro_tokens) if micro_tokens else [rows]
     cap = int(MASK_CHECK_POSITIONS)
     gen = torch.Generator(device=device).manual_seed(0)      # not the global generator: the diagnostic must not move the training stream
+    nb = str(device).startswith("cuda")
+    im_end = bundle.special["tokens"]["end_of_turn"]["id"]
+    labels_match = True
     train_nll = manual = clean = noisy_sum = pert_sum = 0.0
-    n_sup = 0
-    with torch.no_grad():
-        hidden = wrapper.model(db.input_ids, db.attention_mask).last_hidden_state[:, :-1, :]
-        valid = db.attention_mask[:, 1:] == 1
-        flat_h, flat_t, flat_l = hidden[valid], db.input_ids[:, 1:][valid], db.labels[valid]
-        for a in range(0, flat_h.shape[0], cap):
-            logits = wrapper.lm_head(flat_h[a:a + cap]).float()
-            tgt, lbl = flat_t[a:a + cap], flat_l[a:a + cap]
-            sup = lbl != probe.IGNORE
-            s_c, n_c = probe.masked_nll_sum(logits[None], lbl[None])
-            per = torch.nn.functional.cross_entropy(logits, tgt, reduction="none")
-            train_nll += float(s_c)
-            n_sup += n_c
-            manual += float(per[sup].sum())
-            clean += float(s_c)
-            noisy = logits.clone()
-            noisy[~sup] += torch.randn(int((~sup).sum()), logits.shape[-1], generator=gen, device=logits.device) * 10
-            noisy_sum += float(probe.masked_nll_sum(noisy[None], lbl[None])[0])
-            noisy = logits.clone()
-            noisy[sup] += torch.randn(int(sup.sum()), logits.shape[-1], generator=gen, device=logits.device) * 10
-            pert_sum += float(probe.masked_nll_sum(noisy[None], lbl[None])[0])
-            del logits, per, noisy
+    n_sup = context_pos = im_end_sup = 0
+    for g in groups:
+        b = bench.collate(g, 0)
+        lab, m = b.labels, b.attention_mask
+        want = torch.full_like(lab, probe.IGNORE)
+        for i, r in enumerate(g):
+            n = len(r["input_ids"])
+            for t in range(n - 1):
+                if r["loss_mask"][t + 1] == 1:
+                    want[i, t] = r["input_ids"][t + 1]
+        labels_match = labels_match and bool(torch.equal(lab, want))
+        context_pos += int(((m[:, 1:] == 1) & (lab == probe.IGNORE)).sum())
+        im_end_sup += int((lab == im_end).sum())
+        db = probe.Batch(*(t.to(device, non_blocking=nb) for t in (b.input_ids, b.attention_mask, b.labels, b.kinds)))
+        with torch.no_grad():
+            hidden = wrapper.model(db.input_ids, db.attention_mask).last_hidden_state[:, :-1, :]
+            valid = db.attention_mask[:, 1:] == 1
+            flat_h, flat_t, flat_l = hidden[valid], db.input_ids[:, 1:][valid], db.labels[valid]
+            for a in range(0, flat_h.shape[0], cap):
+                logits = wrapper.lm_head(flat_h[a:a + cap]).float()
+                tgt, lbl = flat_t[a:a + cap], flat_l[a:a + cap]
+                sup = lbl != probe.IGNORE
+                s_c, n_c = probe.masked_nll_sum(logits[None], lbl[None])
+                per = torch.nn.functional.cross_entropy(logits, tgt, reduction="none")
+                train_nll += float(s_c)
+                n_sup += n_c
+                manual += float(per[sup].sum())
+                clean += float(s_c)
+                noisy = logits.clone()
+                noisy[~sup] += torch.randn(int((~sup).sum()), logits.shape[-1], generator=gen, device=logits.device) * 10
+                noisy_sum += float(probe.masked_nll_sum(noisy[None], lbl[None])[0])
+                noisy = logits.clone()
+                noisy[sup] += torch.randn(int(sup.sum()), logits.shape[-1], generator=gen, device=logits.device) * 10
+                pert_sum += float(probe.masked_nll_sum(noisy[None], lbl[None])[0])
+                del logits, per, noisy
+        del db, hidden, flat_h, flat_t, flat_l
+    out["labels_match_mask"] = labels_match
     out["loss_equals_manual_masked_sum"] = abs(train_nll - manual) <= 1e-3 * max(1.0, abs(manual))
     out["loss_invariant_to_masked_logits"] = noisy_sum == clean
     out["supervised_perturbation_changes_loss"] = bool(n_sup) and pert_sum != clean
     out["logits_positions_per_chunk"] = cap
-    out["supervised_targets"], out["context_positions"] = int(n_sup), int(((m[:, 1:] == 1) & (lab == probe.IGNORE)).sum())
-    im_end = bundle.special["tokens"]["end_of_turn"]["id"]
-    out["im_end_targets_supervised"] = int(((lab == im_end)).sum())
-    out["assistant_header_supervised"] = any(r["loss_mask"][r["prompt_len"] - 1] == 1 for r in rows)
+    out["supervised_targets"], out["context_positions"] = int(n_sup), context_pos
+    out["im_end_targets_supervised"] = im_end_sup
+    out["assistant_header_supervised"] = any(r["prompt_len"] > 0 and r["loss_mask"][r["prompt_len"] - 1] == 1 for r in rows)
     return out
 
 
@@ -769,12 +819,13 @@ def routing_probe(lm: nn.Module, rows: list[dict], device: str, micro_tokens: in
     was = lm.training
     lm.eval()
     masks = []
+    nb = str(device).startswith("cuda")
     try:
         with torch.no_grad(), routing.record(lm) as store:
             for g in bench.plan_microbatches(rows, micro_tokens):
                 b = bench.collate(g, 0)
-                valid = b.attention_mask.to(device).bool()
-                lm(b.input_ids.to(device), valid)
+                valid = b.attention_mask.to(device, non_blocking=nb).bool()
+                lm(b.input_ids.to(device, non_blocking=nb), valid)
                 masks.append(valid.reshape(-1).cpu())
     finally:
         lm.train(was)
@@ -802,7 +853,7 @@ def save_state(lm: nn.Module, path: Path, meta: dict) -> str:
     sd = {k: v.detach().cpu().contiguous() for k, v in lm.state_dict().items()}
     save_file(sd, str(path), metadata={k: str(v) for k, v in meta.items()})
     sort_header_metadata(path)  # same tensors and metadata -> same sha256, e.g. a resumed and an unbroken run
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return stream_sha256(path)
 
 
 # arguments that only say where outputs go or how often to log and save: they may differ between a run and its resume
@@ -821,6 +872,7 @@ _RESUME_DEFAULT_OMIT = {
     "full_targets": None,
     "freeze_shared_experts": False,
     "shared_muon_lr": None,
+    "autocast": "none",
 }
 
 
@@ -858,6 +910,14 @@ _EXPOSURE = None   # the run's ExposureGuard (--exposure-budget, V3-PK-005); Non
 def run(args) -> dict:
     global _EXPOSURE
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
+    prev_autocast = bench.AUTOCAST["dtype"]
+    autocast_mode = getattr(args, "autocast", "none")
+    if autocast_mode == "bf16":
+        if not str(args.device).startswith(bench.AUTOCAST["device"]):
+            raise SystemExit("--autocast bf16 is for CUDA only (MPS/CPU train in FP32)")
+        bench.AUTOCAST["dtype"] = torch.bfloat16
+    else:
+        bench.AUTOCAST["dtype"] = None
     block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
     _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name, paid_launch=getattr(args, "paid_launch", False))
     try:
@@ -868,6 +928,7 @@ def run(args) -> dict:
         raise
     finally:  # a Team 7 run may name its tokenizer in the environment: leave the caller's as it was
         _EXPOSURE = None
+        bench.AUTOCAST["dtype"] = prev_autocast
         if tokenizer_sha is None:
             os.environ.pop("TOKENIZER_SHA", None)
         else:
@@ -938,7 +999,8 @@ def _train(args) -> dict:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     lm.eval()
-    report["mask_checks"] = mask_checks(wrapper, sorted(train_rows, key=lambda r: r["id"])[:4], device, bundle)
+    report["mask_checks"] = mask_checks(wrapper, sorted(train_rows, key=lambda r: r["id"])[:4], device, bundle,
+                                        micro_tokens=args.micro_tokens)
     pre, pre_recs = None, []
     if not args.no_before:  # --no-before: another arm of the same job already measured this base model
         pre = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
@@ -1100,7 +1162,11 @@ def _train(args) -> dict:
         torch.set_rng_state(st["torch_rng"])
         if on_cuda:
             torch.cuda.set_rng_state(st["cuda_rng"], device)
-        resumed = st
+        start_step_val = int(st["step"])
+        prior_s_val = float(st["elapsed_s"])
+        prior_peak_val = int(st["peak_bytes"])
+        del st
+        resumed = {"step": start_step_val, "elapsed_s": prior_s_val, "peak_bytes": prior_peak_val}
     if resumed is None and _EXPOSURE is not None:
         _EXPOSURE.restore(None)    # V6-PK-007: no saved state: the model is the origin; work completed but never saved leaves the accepted lineage
     if resumed is not None:
@@ -1108,9 +1174,8 @@ def _train(args) -> dict:
         report["resumed_from_step"] = start_step
         print(json.dumps({"resumed_from_step": start_step}), flush=True)
     t0 = time.perf_counter() - prior_s  # elapsed time counts the earlier sessions' training
-    # --max-train-seconds counts the earlier sessions too. Under Team 7's supervisor it is the limit of one session:
-    # exit 75 starts the same command again, which would otherwise stop after one update every time.
-    cap_t0 = time.perf_counter() if team7 is not None else t0
+    # --max-train-seconds caps the current session's wall-clock budget (both local resume and Team 7 exit 75)
+    cap_t0 = time.perf_counter()
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
         longest = max((len(r["input_ids"]) for r in train_rows), default=0)
@@ -1122,7 +1187,7 @@ def _train(args) -> dict:
                     report["stopped_early"] = {"exposure_refused": str(exc), "after_step": step}
                     print(json.dumps({"stopped_early": report["stopped_early"]}), flush=True)
                     break
-            if len(order) < args.batch:
+            while len(order) < args.batch:
                 perm = list(range(len(train_rows)))
                 rng.shuffle(perm)
                 order += perm
@@ -1146,11 +1211,16 @@ def _train(args) -> dict:
             sel = (lambda t: t[marker_ids]) if args.method == "markers" else (lambda t: t)
             if step == 0:
                 p0, g0 = sel(watch.detach()).clone(), sel(watch.grad.detach()).clone()
-            opt.step(sync_fn=lambda: bench.sync(device))
+            need_sync = (step + 1) % args.log_every == 0 or step == 0 or step + 1 == args.steps \
+                or (save_every and (step + 1) % save_every == 0)
+            opt.step(sync_fn=(lambda: bench.sync(device)) if need_sync else None)
             if args.method == "dt":
                 dtmask.step_all(lm)
             if step == 0 and opt_kind == "adamw":
-                wlr = lr * args.marker_lr / args.lr if args.method == "markers" else lr
+                if args.method == "markers":
+                    wlr = args.marker_lr * (lr / args.lr) if args.lr > 0 else args.marker_lr
+                else:
+                    wlr = lr
                 report["writeback_step1"] = {"tensor": watch_name, "storage_dtype": str(watch.dtype), "lr": wlr,
                                              **bench.writeback_check(p0.cpu(), g0.cpu(), sel(watch.detach()).cpu(), wlr,
                                                                      args.wd, 1e-8)}
@@ -1232,7 +1302,7 @@ def _train(args) -> dict:
                                    **routing.routing_shift(routing_before, routing_after)}
     report["im_end_at_targets"]["after"] = marker_lift_stats(lm, eval_rows, im_end_id, device)
     if marker_param is not None:
-        report["marker_budget"] = marker_budget(args.marker_lr, [r["lr"] / args.lr for r in log],
+        report["marker_budget"] = marker_budget(args.marker_lr, [r["lr"] / args.lr if args.lr > 0 else 1.0 for r in log],
                                                 report["im_end_at_targets"]["before"])
     post = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
     if args.heldout:
@@ -1270,20 +1340,25 @@ def _train(args) -> dict:
         _EXPOSURE.confirm()
     from safetensors.torch import load_file
 
-    fresh = type(lm)(bundle.spec, bundle.artifacts.bytes, bundle.artifacts.lengths)
-    fresh.load_state_dict(load_file(str(out / "model.safetensors")), strict=True)
-    fresh.to(device).eval()
     probe_ids = torch.tensor([eval_rows[0]["input_ids"][:64]], device=device)
     v = torch.ones_like(probe_ids, dtype=torch.bool)
     with torch.no_grad():
-        diff = float((fresh(probe_ids, v) - lm(probe_ids, v)).abs().max())
-    report["reload_parity"] = {"state_sha256": sha, "logits_max_abs_diff": diff, "pass": diff == 0.0}
+        lm_logits = lm(probe_ids, v).cpu()
+    if args.keep_weights_dir:  # default off: save this arm's plain weights as a Team 7 run folder for Team 9's reader
+        import keep_weights  # noqa: PLC0415
+        report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
+                                                              probe_fn=keep_weights.team5_probe)
+        kept = report["kept_weights"]
+        bind_final(Path(kept["run_dir"]), "kept_run_folder", kept["manifest_sha256"], state_digest=kept.get("state_digest"), step=kept["step"])
     if args.team7_ckpt_remote:
         def _t7_probe(m):
+            m_dev = next(m.parameters()).device
+            pids = probe_ids.to(m_dev)
+            vm = v.to(m_dev)
             with torch.no_grad():
-                logits = m(probe_ids, v).float()
+                logits = m(pids, vm).float()
                 return torch.nn.functional.cross_entropy(logits[:, :-1].reshape(-1, logits.size(-1)),
-                                                         probe_ids[:, 1:].reshape(-1))
+                                                         pids[:, 1:].reshape(-1))
 
         t7_local = args.team7_local_root or (out / "_team7_local")
         t7_export = args.team7_export_path or (out / "team7_exported_model.safetensors")
@@ -1305,12 +1380,19 @@ def _train(args) -> dict:
         t7 = report["team7_checkpoint"]
         bind_final(Path(t7["export_path"]), "team7_final_export", t7["export_sha256"],
                    team7={"run_id": t7["run_id"], "step": t7["step"], "remote_url": t7["remote_url"]})
-    if args.keep_weights_dir:  # default off: save this arm's plain weights as a Team 7 run folder for Team 9's reader
-        import keep_weights  # noqa: PLC0415
-        report["kept_weights"] = keep_weights.save_run_folder(lm, args.keep_weights_dir, args.keep_run_id, step=len(log),
-                                                              probe_fn=keep_weights.team5_probe)
-        kept = report["kept_weights"]
-        bind_final(Path(kept["run_dir"]), "kept_run_folder", kept["manifest_sha256"], state_digest=kept.get("state_digest"), step=kept["step"])
+    del opt
+    lm.cpu()
+    if on_cuda:
+        torch.cuda.empty_cache()
+    fresh = type(lm)(bundle.spec, bundle.artifacts.bytes, bundle.artifacts.lengths)
+    fresh.load_state_dict(load_file(str(out / "model.safetensors")), strict=True)
+    fresh.to(device).eval()
+    with torch.no_grad():
+        diff = float((fresh(probe_ids, v).cpu() - lm_logits).abs().max())
+    del fresh
+    if on_cuda:
+        torch.cuda.empty_cache()
+    report["reload_parity"] = {"state_sha256": sha, "logits_max_abs_diff": diff, "pass": diff == 0.0}
     report["log"] = log
     if log:
         report["first_loss"], report["last_loss"] = log[0]["loss"], log[-1]["loss"]
@@ -1498,7 +1580,7 @@ class _Team7Resume:
         rng = random.Random()
         rng.setstate(st["rng"])
         order = st["order"]
-        if len(order) < self.batch:
+        while len(order) < self.batch:
             perm = list(range(len(self.rows)))
             rng.shuffle(perm)
             order += perm
@@ -1627,6 +1709,10 @@ def save_and_export_team7(
         raise RuntimeError("Team 7 Checkpointer.save skipped saving (insufficient disk headroom)")
     if not ck.wait():
         raise RuntimeError(f"Team 7 Checkpointer upload/commit failed for run_id={run_id} step={step}")
+    lm.cpu()
+    del save_opt
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
     exp = ckpt.export_safetensors(
         remote_run=ck.remote_url,
         model_factory=model_factory,
@@ -1639,9 +1725,9 @@ def save_and_export_team7(
         "step": exp["step"],
         "remote_url": ck.remote_url,
         "export_path": str(export_path),
-        "export_sha256": hashlib.sha256(export_path.read_bytes()).hexdigest(),
+        "export_sha256": stream_sha256(export_path),
         "probe_bits": exp["probe_bits"],
-        "used_live_optim": save_opt is optim,
+        "used_live_optim": raw_opt is not None and _optim_matches_model(lm, raw_opt),
     }
 
 
@@ -1669,6 +1755,8 @@ def parse_args(argv=None):
     p.add_argument("--steps", type=int, default=200)
     p.add_argument("--batch", type=int, default=16, help="rows per optimizer step")
     p.add_argument("--micro-tokens", type=int, default=2048)
+    p.add_argument("--autocast", default="none", choices=("none", "bf16"),
+                   help="compute autocast dtype (bf16 for CUDA only; default none)")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
