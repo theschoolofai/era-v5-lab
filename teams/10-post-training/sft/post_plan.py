@@ -87,6 +87,8 @@ def load(path):
                 raise PlanRefused(f"set {i} of the plan has no {key}")
     if plan.get("excluded") is not None and not isinstance(plan["excluded"], dict):
         raise PlanRefused("`excluded` of the plan is not an object of set id to reason")
+    if plan.get("frozen_at") is not None and not _positive_finite(plan["frozen_at"]):          # NaN, -inf and a boolean made every artifact look newer than the plan (reconcile reads it too)
+        raise PlanRefused(f"frozen_at of the plan is {plan['frozen_at']!r}, not a finite positive number")
     return plan
 
 
@@ -183,8 +185,8 @@ def check(plan, revisions_path, convert=None, mode=None):
     outs = [s.get("output") for s in plan["sets"] if s.get("output") and s.get("stage") != "sft"]
     for o in sorted({o for o in outs if outs.count(o) > 1}):
         problems.append(f"output {o} is named by more than one set (aliased outputs)")
-    if not isinstance(plan.get("frozen_at"), (int, float)):
-        problems.append("the plan has no frozen_at (an artifact must be newer than the plan that selected it)")
+    if not _positive_finite(plan.get("frozen_at")):
+        problems.append("the plan has no frozen_at (a finite, positive number that is not a boolean: an artifact must be newer than the plan that selected it)")
     if problems:
         raise PlanRefused("; ".join(problems))
     return ids
@@ -260,9 +262,35 @@ def shard_inputs(s, out_dir):
     return shas, None
 
 
-def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False):
+def plan_structure_problems(plan) -> dict:
+    """{set id: reason} for what `check` refuses in the structure of the WHOLE plan and a reconcile must refuse too (Data A's re-review of #2384): a set id that is repeated (a later
+    COMPLETE result would overwrite an earlier MISSING one) and a shard set whose `from_sets` is not a non-empty list of distinct ids of sft sets of this plan (a published SFT set
+    the plan does not select is not an input of the plan). It reads the full plan, so `--only` keeps these checks."""
+    sets = [x for x in plan.get("sets") or [] if isinstance(x, dict)]
+    ids = [x.get("id") for x in sets]
+    sft_ids = {x.get("id") for x in sets if x.get("stage") == "sft"}
+    out = {}
+    for i in {i for i in ids if ids.count(i) > 1}:
+        out[i] = f"the set id {i!r} is repeated in the plan: a verdict for one of the sets would be overwritten by the other's"
+    for x in sets:
+        if x.get("stage") == "shard" and x.get("id") not in out:
+            src = x.get("from_sets")
+            if not isinstance(src, list) or not src or not all(isinstance(y, str) for y in src) or len(set(src)) != len(src):
+                out[x["id"]] = "a shard set names the SFT sets it is cut from (`from_sets`, a non-empty list of distinct ids)"
+            else:
+                outside = sorted(y for y in src if y not in sft_ids)
+                if outside:
+                    out[x["id"]] = f"from_sets names {outside}, which are not sft sets of this plan"
+    return out
+
+
+def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False, full_plan=None):
     res = {}
+    refused = plan_structure_problems(full_plan if full_plan is not None else plan)
     for s in plan["sets"]:
+        if s["id"] in refused:
+            res[s["id"]] = ("INVALID", refused[s["id"]])
+            continue
         if s["stage"] != "sft" and not s.get("output"):          # the plan check says it too; a reconcile that is run without it still gives a verdict
             res[s["id"]] = ("INVALID", f"the plan names no output file for this {s['stage']} set")
             continue
@@ -359,6 +387,9 @@ def main(argv=None):
                 raise SystemExit(f"POST_TRAINING_REFUSED: the plan names no output file for {a.set!r}")
             art = Path(a.rl_dir) / st["output"]
             deps = post_validate.dependencies(st, art)
+            broken = post_validate.malformed_dependencies(st, art)
+            if broken:
+                raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} lists {broken} malformed shard entr{'y' if broken == 1 else 'ies'}: a publication inventory that leaves them out would be incomplete")
             if st.get("stage") in ("preference", "shard") and not deps:
                 # an unreadable manifest lists no shard file, and a manifest that names no shard is not one a reader can use: published alone it would leave a release without its shards
                 raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} names no shard files (it cannot be read as a {st['stage']} manifest, or lists none), so it is not published alone")
@@ -372,6 +403,7 @@ def main(argv=None):
         ev = {}
         if a.alone and (not a.only or a.receipt):
             raise SystemExit("POST_TRAINING_REFUSED: --alone re-opens one set (--only) and writes no receipt: a receipt binds every set to the others")
+        full_plan = plan                                      # the structure checks read the whole plan, also under --only
         if a.only:
             if a.receipt:
                 raise SystemExit("POST_TRAINING_REFUSED: --only writes no receipt (a receipt must cover every set of the plan)")
@@ -379,7 +411,7 @@ def main(argv=None):
             if not plan["sets"]:
                 raise SystemExit(f"POST_TRAINING_REFUSED: --only {a.only!r} is not a set of the plan (nothing would be checked)")
         plan = dict(plan, mode=a.mode)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
-        res = reconcile(plan, a.out_dir, a.rl_dir, ev, alone=a.alone)
+        res = reconcile(plan, a.out_dir, a.rl_dir, ev, alone=a.alone, full_plan=full_plan)
         bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}
         out = {"run_id": plan.get("run_id"), "sets": {k: {"status": v[0], "why": v[1]} for k, v in res.items()}, "excluded": plan.get("excluded", {}), "complete": not bad}
         if a.out:

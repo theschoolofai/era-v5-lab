@@ -258,3 +258,69 @@ def test_a_malformed_from_sets_is_refused_by_reconcile_as_check_refuses_it(plan,
     res = pp.reconcile(pp.load(plan.path), plan.out, evidence={})
     status, why = res["shards-1"][:2]
     assert status == "INVALID" and "from_sets" in why, (status, why)                       # and so does reconcile, by name
+
+
+# ---- Data A's re-review of #2384 at 6d5fd09a ----
+
+@pytest.mark.parametrize("value", [float("nan"), float("-inf"), float("inf"), True, False, 0, -1, "1", [1], {"a": 1}])
+def test_a_frozen_at_that_is_not_a_finite_positive_number_is_refused_by_load_check_and_reconcile(plan, capsys, value):
+    doc = json.loads(json.dumps(plan.doc))
+    doc["frozen_at"] = value
+    plan.damage(doc)
+    with pytest.raises(pp.PlanRefused, match="frozen_at"):
+        pp.load(plan.path)
+    capsys.readouterr()
+    for argv in (["check", "--plan", str(plan.path), "--revisions", str(plan.rev), "--mode", "production"], ["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out)]):
+        try:
+            code = pp.main(argv)
+        except SystemExit as exc:
+            code = exc.code
+        assert code not in (0, None), (argv[0], code)
+
+
+def test_the_control_a_positive_finite_frozen_at_is_accepted(plan):
+    assert pp.load(plan.path)["frozen_at"] > 0 and pp.main(["check", "--plan", str(plan.path), "--revisions", str(plan.rev)]) == 0
+
+
+def test_a_shard_set_cut_from_a_published_sft_set_that_the_plan_does_not_select_is_invalid_also_under_only(plan, capsys):
+    published(plan.out, "sft-not-in-the-plan")
+    doc = json.loads(json.dumps(plan.doc))
+    next(x for x in doc["sets"] if x["id"] == "shards-1")["from_sets"] = ["sft-not-in-the-plan"]
+    plan.damage(doc)
+    res = pp.reconcile(pp.load(plan.path), plan.out, evidence={})
+    assert res["shards-1"][0] == "INVALID" and "not sft sets of this plan" in res["shards-1"][1], res["shards-1"]
+    full = pp.load(plan.path)
+    narrowed = dict(full, sets=[x for x in full["sets"] if x["id"] == "shards-1"])
+    assert pp.reconcile(narrowed, plan.out, evidence={}, full_plan=full)["shards-1"][0] == "INVALID"              # --only keeps the whole-plan check
+    assert pp.main(["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out), "--only", "shards-1"]) == 1
+
+
+def test_a_repeated_set_id_is_invalid_for_both_sets_because_a_later_verdict_would_overwrite_an_earlier_one(plan):
+    doc = json.loads(json.dumps(plan.doc))
+    twin = dict(next(x for x in doc["sets"] if x["id"] == "swe-1"), output="missing-twin.json")      # the first is complete, the twin's artifact is absent
+    doc["sets"].append(twin)
+    plan.damage(doc)
+    with pytest.raises(pp.PlanRefused, match="repeated"):
+        pp.check(pp.load(plan.path), plan.rev)
+    res = pp.reconcile(pp.load(plan.path), plan.out, evidence={})
+    assert res["swe-1"][0] == "INVALID" and "repeated" in res["swe-1"][1], res["swe-1"]
+    assert pp.main(["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out), "--only", "swe-1"]) == 1
+
+
+@pytest.mark.parametrize("what, entries", [("preference", [{"name": "s0.jsonl"}, 7]), ("preference", [{"name": "s0.jsonl"}, {"name": ""}]), ("preference", [{"name": "s0.jsonl"}, {"x": 1}]),
+                                           ("shard", [{"shard_id": "post-000000"}, None]), ("shard", [{"shard_id": "post-000000"}, {"shard_id": 3}]), ("shard", [{"shard_id": "post-000000"}, "x"])])
+def test_files_refuses_a_manifest_with_a_malformed_entry_beside_valid_ones(tmp_path, capsys, what, entries):
+    """Data A's re-review of #2384: the malformed entries were dropped while one valid entry remained, and an incomplete inventory was printed."""
+    sets = [{"id": SET, "stage": "sft"}, {"id": "pref-1", "stage": "preference", "expected": 1, "output": "m.json", "revision": "a" * 40, "dictionary_sha256": "d" * 64}, SETS[3]]
+    p, _ = write_plan(tmp_path, sets)
+    out = tmp_path / "out"
+    (out / "cut").mkdir(parents=True)
+    path, set_id = (out / "m.json", "pref-1") if what == "preference" else (out / "cut" / "release.manifest", "shards-1")
+    path.write_text(json.dumps({"release_version": 1, "shards": entries}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="malformed shard entr"):
+        pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id])
+    assert capsys.readouterr().out == ""
+    good = [e for e in entries if isinstance(e, dict) and any(isinstance(e.get(k), str) and e[k] for k in ("name", "shard_id"))][:1]
+    path.write_text(json.dumps({"release_version": 1, "shards": good}), encoding="utf-8")
+    assert pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id]) == 0                    # the control: the same manifest with only the valid entry is listed
+    assert capsys.readouterr().out.split()[-1] == path.name

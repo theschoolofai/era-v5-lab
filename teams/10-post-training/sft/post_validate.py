@@ -223,6 +223,20 @@ def dependencies(s, path):
     return []
 
 
+def malformed_dependencies(s, path) -> int:
+    """How many entries of the shard list of a preference manifest or a shard release are not usable (not an object, or a name or shard_id that is not non-empty text).
+    `dependencies` leaves them out; the `files` command refuses a manifest that has any, because the inventory it prints would be incomplete (Data A's re-review of #2384)."""
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return 0                                           # unreadable: `dependencies` lists none and the `files` command already refuses
+    key, field = ("shards", "name") if s.get("stage") == "preference" else ("shards", "shard_id")
+    entries = doc.get(key) if isinstance(doc, dict) else None
+    if s.get("stage") not in ("preference", "shard") or not isinstance(entries, list):
+        return 0
+    return sum(1 for e in entries if not (isinstance(e, dict) and isinstance(e.get(field), str) and e[field]))
+
+
 def attribution_problem(s, rel, shards, folder, production, ps):
     """Source-set and split attribution of a cut (Data A's decisions on #2101, #2328 and #2330, and the re-review of #2333 at 1425fa12): one source set and one split per
     production shard, the set is the shard's pack_id, and the release, the entry, the manifest and the documents say the same. What the cutter writes is not trusted:
