@@ -158,8 +158,31 @@ def test_sft_g5_generate_and_judge_batch_vs_single_and_mask_checks_prompt_len_ze
     b_single = _Bundle()
     delattr(_Bundle, "sample_many")
     sum_s, recs_s = mod.generate_and_judge(b_single, rows, max_new=32, limit=2)
+    many_calls = []
     b_batch = _Bundle()
-    b_batch.sample_many = lambda prompts, k, mn, temp, gen: [b_batch.sample(p, k, mn, temp, gen) for p in prompts]
+    def _sample_many(prompts, k, mn, temp, gen):
+        many_calls.append(len(prompts))
+        return [b_batch.sample(p, k, mn, temp, gen) for p in prompts]
+    b_batch.sample_many = _sample_many
     sum_b, recs_b = mod.generate_and_judge(b_batch, rows, max_new=32, limit=2)
+    assert many_calls == [2], "generate_and_judge must dispatch via sample_many when available"
     assert sum_s["format_validity"] == sum_b["format_validity"] == 1.0
     assert [r["reason"] for r in recs_s] == [r["reason"] for r in recs_b] == ["ok", "ok"]
+
+    # prompt_len == 0 must NOT index loss_mask[-1] and falsely report assistant_header_supervised=True
+    class _TinyLM(torch.nn.Module):
+        def forward(self, ids, mask):
+            return mod._Hidden(torch.zeros((ids.shape[0], ids.shape[1], 4)))
+    class _TinyWrapper:
+        model = _TinyLM()
+        @staticmethod
+        def lm_head(h):
+            return torch.zeros((h.shape[0], 16))
+    mc = mod.mask_checks(
+        _TinyWrapper(),
+        [{"id": 0, "input_ids": [1, 2, 3], "loss_mask": [0, 0, 1], "prompt_len": 0, "kind": 0}],
+        "cpu",
+        _Bundle(),
+        micro_tokens=8,
+    )
+    assert mc["assistant_header_supervised"] is False
