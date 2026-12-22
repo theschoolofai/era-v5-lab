@@ -320,6 +320,31 @@ def test_the_row_size_of_text_dictionary_fixed_width_and_nested_columns():
     assert sizes[1] > 100 * sizes[0] // 10 and sizes[1] >= 4000, sizes
 
 
+def test_a_batch_within_the_row_bound_is_converted_without_measuring_its_rows(tmp_path, monkeypatch):
+    """Data B's review of #2390: no row is bigger than its batch, so a batch within MAX_ROW_BYTES needs no per-row measuring (nested columns made that 4x the conversion)."""
+    src = _parquet_fixture(tmp_path, [f"doc {i}" for i in range(40)], extra={"meta": [{"k": i} for i in range(40)]})
+    def refuse(batch):
+        raise AssertionError("a batch within the bound was measured")
+    monkeypatch.setattr(gp, "_row_bytes", refuse)
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 40 and claim["oversized_rows"] == 0
+
+
+def test_a_dictionary_column_next_to_a_nested_one_is_charged_its_values_not_the_whole_dictionary():
+    vals = ["v%05d" % i + "x" * 100 for i in range(2000)]
+    d = pa.DictionaryArray.from_arrays(pa.array(range(10), pa.int32()), pa.array(vals))
+    meta = pa.array([{"k": 1}] * 10, pa.struct([("k", pa.int64())]))
+    sizes = gp._row_bytes(pa.record_batch([pa.array(["short"] * 10), d, meta], names=["text", "src", "meta"]))
+    assert all(5 + 106 <= x < 400 for x in sizes), sizes                  # the text, one 106-byte dictionary value and a small struct; it was 220,021 per row
+
+
+@pytest.mark.skipif(not hasattr(pa, "string_view"), reason="this pyarrow has no view types")
+def test_view_type_columns_are_measured_by_their_values():
+    batch = pa.record_batch([pa.array(["y" * 100] * 50, pa.string_view()), pa.array([b"z" * 10] * 50, pa.binary_view())], names=["t", "b"])
+    assert gp._batch_bytes(batch) is None or gp._batch_bytes(batch) > 0
+    assert gp._row_bytes(batch) == [110] * 50                                      # it was 5,000,016 per row, or an ArrowTypeError, on a batch of 50,000
+
+
 def test_a_parquet_file_with_no_oversized_row_is_read_as_before(tmp_path):
     src = _parquet_fixture(tmp_path, [f"doc {i}" for i in range(50)])
     claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")

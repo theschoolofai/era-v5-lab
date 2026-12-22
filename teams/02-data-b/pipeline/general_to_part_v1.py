@@ -199,16 +199,38 @@ def _bounded_lines(stream, limit):
         yield line
 
 
+def _batch_bytes(batch):
+    """The bytes the batch holds, or None when pyarrow cannot say (a view type). No row of a batch is bigger than the batch, so a batch within MAX_ROW_BYTES has no oversized row
+    and is converted without measuring its rows (Data B's review of #2390)."""
+    try:
+        return batch.nbytes
+    except (pa.ArrowException, ValueError, TypeError):
+        return None
+
+
+def _nested_row_bytes(col, i):
+    one = col.slice(i, 1)
+    try:
+        return one.nbytes
+    except (pa.ArrowException, ValueError, TypeError):          # a view type inside a nested column has no byte ranges: its Python value is the measure
+        return len(repr(one.to_pylist()))
+
+
 def _row_bytes(batch):
-    """Decoded bytes of each row of a record batch, without decoding the rows: text and binary columns by their value lengths (vectorised, offsets only), fixed-width
-    columns by their width, any other type (list, struct, ...) by slicing the row out. The JSON path bounds a line; this bounds a Parquet row the same way (PT-004)."""
+    """Decoded bytes of each row of a batch above MAX_ROW_BYTES, without converting the rows: text and binary columns by their value lengths (vectorised; the view types are cast
+    to the plain ones first, a dictionary column is decoded first so a row is charged its value and not the whole dictionary), fixed-width columns by their width, and a type with
+    no fixed width (list, struct, ...) by slicing that column's row out. The JSON path bounds a line; this bounds a Parquet row the same way (PT-004)."""
     import pyarrow.compute as pc
     n = batch.num_rows
     total = pa.array([0] * n, pa.int64())
     for col in batch.columns:
         if pa.types.is_dictionary(col.type):
-            col = col.dictionary_decode()                       # a sliced dictionary array reports the whole dictionary: measure the values
+            col = col.dictionary_decode()
         t = col.type
+        if pa.types.is_string_view(t):
+            col, t = col.cast(pa.string()), pa.string()
+        elif pa.types.is_binary_view(t):
+            col, t = col.cast(pa.binary()), pa.binary()
         if pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_binary(t) or pa.types.is_large_binary(t):
             total = pc.add(total, pc.fill_null(pc.cast(pc.binary_length(col), pa.int64()), 0))
         elif pa.types.is_fixed_size_binary(t):
@@ -220,7 +242,7 @@ def _row_bytes(batch):
         elif pa.types.is_primitive(t):
             total = pc.add(total, pa.array([t.bit_width // 8] * n, pa.int64()))
         else:
-            return [batch.slice(i, 1).nbytes for i in range(n)]
+            total = pc.add(total, pa.array([_nested_row_bytes(col, i) for i in range(n)], pa.int64()))
     return total.to_pylist()
 
 
@@ -234,6 +256,10 @@ def iter_rows(path, suffix):
                 per_row = max(1, md.total_byte_size // max(1, md.num_rows))        # decoded bytes of an average row of THIS row group (skewed groups get their own batch size)
                 want = max(1, min(BATCH_ROWS, READ_BATCH_BYTES // per_row))
                 for batch in src.iter_batches(batch_size=want, row_groups=[g]):
+                    held = _batch_bytes(batch)
+                    if held is not None and held <= MAX_ROW_BYTES:             # no row is bigger than its batch: nothing to measure (almost every batch)
+                        yield from batch.to_pylist()
+                        continue
                     sizes = _row_bytes(batch)
                     if max(sizes, default=0) <= MAX_ROW_BYTES:
                         yield from batch.to_pylist()
