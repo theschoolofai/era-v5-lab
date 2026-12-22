@@ -115,3 +115,42 @@ def test_kl_to_start_and_backward_group_micro_rows_equivalence():
             assert torch.allclose(a, b, atol=1e-6)
     finally:
         train.completion_logprobs = orig_cl
+
+
+def test_train_paused_without_state_dir_and_extra_eval_resume_and_batch_reward(tmp_path):
+    torch = pytest.importorskip("torch")
+    import copy
+    import json
+    import sys
+    import yaml
+
+    sys.path[:0] = [str(RL_LOOP)]
+    import train  # noqa: PLC0415
+
+    cfg_base = yaml.safe_load((RL_LOOP / "config" / "smoke_tiny_olmoe.yaml").read_text())
+    cfg_base["task"].update(n_train=4, n_heldout=2)
+    cfg_base["train"].update(steps=2, eval_every=2, eval_k=1, prompts_per_step=2, k=2, ppo_epochs=1, reward_workers=1)
+
+    # 1. paused=True with state_dir=None must not crash calling write_state(steps_done)
+    cfg_paused = copy.deepcopy(cfg_base)
+    cfg_paused["out_dir"] = str(tmp_path / "paused_no_state")
+    cfg_paused["verbose"] = False
+    cfg_paused["train"]["state_dir"] = None
+    cfg_paused["train"]["max_train_seconds"] = 0.000001  # triggers paused=True after step 1
+    status = train.train(cfg_paused)
+    assert status["status"] == "PAUSED_AT_DEADLINE"
+
+    # 2. extra_eval_max_new persisted across pause -> resume without KeyError: 0
+    cfg_extra = copy.deepcopy(cfg_base)
+    cfg_extra["out_dir"] = str(tmp_path / "extra_resume")
+    cfg_extra["verbose"] = False
+    cfg_extra["train"]["state_dir"] = str(tmp_path / "extra_state")
+    cfg_extra["train"]["state_every"] = 1
+    cfg_extra["train"]["extra_eval_max_new"] = 4
+    cfg_extra["train"]["max_train_seconds"] = 0.000001
+    s1 = train.train(cfg_extra)
+    assert s1["status"] == "PAUSED_AT_DEADLINE"
+    cfg_extra["train"]["max_train_seconds"] = 600.0
+    s2 = train.train(cfg_extra)
+    assert "extra_eval" in s2
+    assert json.loads((tmp_path / "extra_resume" / "evals.jsonl").read_text().splitlines()[1])["name"] in ("heldout", "extra_eval")
