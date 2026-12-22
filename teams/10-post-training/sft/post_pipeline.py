@@ -175,10 +175,17 @@ def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: s
         return problems + ["no parts"]
     for p in parts:
         file = parts_dir(work, set_id) / p["name"]
-        if not file.is_file():
-            problems.append(f"{p['name']} is missing")
-        elif ps.sha256_file(file) != p["gz_sha256"]:
-            problems.append(f"{p['name']} differs from the record")
+        shown = p["name"] if len(p["name"]) <= 80 else p["name"][:77] + "..."
+        try:                                  # a name the file system cannot hold raises OSError here, which is a record that names a file that cannot exist
+            present = file.is_file()
+            differs = present and ps.sha256_file(file) != p["gz_sha256"]
+        except OSError as e:
+            problems.append(f"{shown} cannot be read ({type(e).__name__})")
+            continue
+        if not present:
+            problems.append(f"{shown} is missing")
+        elif differs:
+            problems.append(f"{shown} differs from the record")
     return problems
 
 

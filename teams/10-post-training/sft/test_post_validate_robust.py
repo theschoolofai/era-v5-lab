@@ -151,7 +151,7 @@ def test_a_preference_shard_row_in_any_damage_gets_a_verdict(tmp_path):
 # ---- RL graded rows
 
 def graded_files(tmp_path):
-    rows = [{"id": "a", "scored": 8, "solved": 3, "decision": "keep"}, {"id": "b", "scored": 8, "solved": 0, "decision": "drop"}]
+    rows = [{"id": "a", "scored": 8, "solved": 3, "decision": "keep"}, {"id": "b", "scored": 8, "solved": 0, "decision": "too_hard"}]
     doc = {"published": True, "unresolved_ids": [], "model_id": "m1", "k": 8, "tasks": 2, "rows": rows}
     s = {"id": "rl-g", "stage": "rl", "artifact": "graded", "expected": 2, "output": "g.json", "model_id": "m1", "k": 8}
     write(tmp_path / "g.json", doc)
@@ -160,7 +160,8 @@ def graded_files(tmp_path):
 
 def test_the_valid_graded_artifact_is_complete(tmp_path):
     s, f, _ = graded_files(tmp_path)
-    assert ask(s, f)[0][0] in ("COMPLETE", "INVALID", "INCOMPLETE"), "the harness needs a file the validator reads"
+    out, problem = ask(s, f)
+    assert problem is None and out[0] == "COMPLETE", (out, problem)         # the positive control: the mutations below start from a file the validator accepts
 
 
 def test_a_graded_rl_file_in_any_damage_gets_a_verdict(tmp_path):
@@ -274,3 +275,38 @@ def test_one_malformed_artifact_does_not_stop_the_reconcile_of_the_other_sets(tm
     write(out / "k.jsonl", [{"id": "a", "status": "approved"}, {"id": "b", "status": "approved"}], jsonl=True)
     res = pp.reconcile(pp.load(plan_path), out, evidence={})
     assert res["swe-1"][0] == "INVALID" and res["swe-2"][0] == "COMPLETE", res
+
+
+def test_a_shard_name_the_file_system_cannot_hold_is_a_verdict_for_that_set_and_the_other_sets_go_on(tmp_path):
+    """Data A's review of #2382: a 4,096-character shard name in a preference manifest raised OSError and stopped the reconcile of every other set."""
+    import post_plan as pp
+    from test_post_plan import write as write_plan
+    out = tmp_path / "out"
+    out.mkdir()
+    bad = out / "bad"
+    good = out / "good"
+    bad.mkdir()
+    good.mkdir()
+    s_bad, m_bad, _, man, _ = pref_files(bad)
+    man.update(set="pref-bad")
+    man["shards"][0]["name"] = "a" * 4096
+    write(m_bad, man)
+    s_good, m_good, _, man_good, _ = pref_files(good)
+    man_good.update(set="pref-good")
+    write(m_good, man_good)
+    s_bad.update(id="pref-bad", output="bad/m.json")
+    s_good.update(id="pref-good", output="good/m.json")
+    status, why, _ = ask(s_bad, m_bad)[0]
+    assert status in ("CORRUPT", "INVALID") and "shard" in why, (status, why)
+    plan_path, _ = write_plan(tmp_path, [s_bad, s_good])
+    res = pp.reconcile(pp.load(plan_path), out, evidence={})
+    assert res["pref-bad"][0] in ("CORRUPT", "INVALID") and res["pref-good"][0] == "COMPLETE", res
+
+
+def test_a_file_that_cannot_be_read_is_invalid_for_that_set_and_names_the_error(tmp_path, monkeypatch):
+    s, m, *_ = pref_files(tmp_path)
+    def denied(path):
+        raise PermissionError(13, "Permission denied")
+    monkeypatch.setattr(pv, "sha256_file", denied)
+    status, why, evidence = pv.validate(s, m, PLAN)
+    assert status in ("CORRUPT", "INVALID") and evidence is None and why, (status, why)
