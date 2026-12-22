@@ -95,7 +95,7 @@ def test_kl_to_start_and_backward_group_micro_rows_equivalence():
                 self.seq = s
                 self.cmask = torch.ones((s.shape[0], 3), dtype=torch.bool)
 
-        start_w = train.StartWeights(pol)
+        start_w = train.StartWeights(lm)
         with torch.no_grad():
             for p in lm.parameters():
                 p.add_(0.1)
