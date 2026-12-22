@@ -484,7 +484,7 @@ def _plan_snapshot(path):
 
 def _receipt_shape_problem(pr, production):
     """Why a receipt that claims to be complete is not shaped like one the writer (post_plan.py reconcile --receipt) makes, or None. The writer's complete receipt has `gaps` a list and empty,
-    for every set a text status and stage, a non-empty object as evidence and, in a production receipt, for every published set a `publication` object with a non-empty remote and `verified`
+    for every set a text status and stage, a non-empty object as evidence, a `publication` that is absent, null or an object and, in a production receipt, for every published set a `publication` object with a non-empty remote and `verified`
     exactly True; a truthy look-alike (the text 'false', the number 1, a list) is not a verification."""
     gaps = pr.get("gaps")
     if not isinstance(gaps, list) or gaps:
@@ -499,6 +499,8 @@ def _receipt_shape_problem(pr, production):
             return f"set {sid!r} has no text status and stage"
         if v["status"] == "COMPLETE" and not (isinstance(v.get("evidence"), dict) and v["evidence"]):
             return f"set {sid!r} is COMPLETE without evidence (a non-empty object)"
+        if v.get("publication") is not None and not isinstance(v["publication"], dict):
+            return f"set {sid!r} has a publication that is not an object (absent or null is allowed where publication is not required)"        # for every set, whatever its stage or mode
         if production and v["status"] == "COMPLETE" and v["stage"] != "d3":
             pub = v.get("publication")
             if not (isinstance(pub, dict) and pub.get("verified") is True and isinstance(pub.get("remote"), str) and pub["remote"]):

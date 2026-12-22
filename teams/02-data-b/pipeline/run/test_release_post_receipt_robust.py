@@ -214,3 +214,36 @@ def test_the_plan_is_read_once_so_a_replacement_after_the_read_changes_nothing(g
     assert len(calls) == 1
     assert not any(p.startswith("post-training:") for p in res["problems"]), res["problems"]
     assert res["stage_roots"].get("post") == gate.doc["digest"]
+
+
+@pytest.mark.parametrize("publication", [[1], [], 5, True, "x", "verified"])
+def test_a_publication_that_is_not_an_object_is_refused_for_every_set_also_in_a_rehearsal_and_for_d3(gate, publication):
+    """Data A's re-review of #2385 at d1f0ed83: the publication shape was only read where verified publication is required, so a list, number, Boolean or text was accepted for a rehearsal set or a D3 set."""
+    for stage, production in (("sft", False), ("d3", True)):
+        doc = json.loads(json.dumps(gate.doc))
+        doc["sets"]["s1"].update(stage=stage, publication=publication)
+        if production:
+            doc["mode"] = "production"
+        else:
+            doc["mode"] = "rehearsal"
+        problem = ff._receipt_shape_problem(redigested(doc), production)
+        assert problem and "publication that is not an object" in problem, (stage, production, problem)
+    doc = json.loads(json.dumps(gate.doc))
+    doc["sets"]["s1"].update(stage="d3", publication=None)
+    assert ff._receipt_shape_problem(redigested(doc), True) is None                       # the control: a D3 set has no publication, null or absent
+    del doc["sets"]["s1"]["publication"]
+    assert ff._receipt_shape_problem(redigested(doc), True) is None
+
+
+def test_a_rehearsal_receipt_with_a_publication_that_is_not_an_object_gets_a_post_training_finding(gate):
+    doc = json.loads(json.dumps(gate.doc))
+    doc.update(mode="rehearsal")
+    doc["sets"]["s1"]["publication"] = [1]
+    res = ff.release(gate.mp, gate.results, gate.tmp / "r.json", production=False, post=str(_write(gate, redigested(doc))), trusted_sha256=ff._sha(gate.mp))
+    assert any(p.startswith("post-training:") and "publication" in p for p in res["problems"]), res["problems"]
+    assert "post" not in res["stage_roots"]
+
+
+def _write(gate, doc):
+    gate.post.write_text(json.dumps(doc), encoding="utf-8")
+    return gate.post
