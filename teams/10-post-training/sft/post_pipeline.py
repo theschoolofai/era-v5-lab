@@ -243,6 +243,44 @@ def _set_ids_of(final: Path, shard_id) -> set | None:
         return None
 
 
+def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str]) -> list[str]:
+    """Whether an existing cut's documents are of the sets the INPUT ROWS say (Data A's re-review of #2330 at 791ca1a7): the release's own `inputs` and the conversion
+    records can be rewritten together, so the rows themselves are read. Every record must say the set of the file it is in, and every document of every shard (`record_id`
+    and `set_id` of its `.docs.parquet`) must be of the set its record says. The first record of an id is the one the cutter keeps."""
+    row_set: dict[str, str] = {}
+    out: list[str] = []
+    for path in files:
+        want = file_sets[path.name]
+        try:
+            for number, line in cut._lines(path):
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue                                      # the cutter reports a line that is not JSON when it cuts; here only the attribution is read
+                rec = rec if isinstance(rec, dict) else {}
+                if isinstance(rec.get("set"), str) and rec["set"] != want:
+                    out.append(f"{path.name} line {number}: the record says set {rec['set']!r} but the file is a part of set {want!r}")
+                    return out
+                if isinstance(rec.get("id"), str):
+                    row_set.setdefault(rec["id"], rec.get("set"))
+        except (OSError, EOFError, UnicodeDecodeError) as exc:
+            return [f"{path.name}: cannot be read ({type(exc).__name__})"]
+    try:
+        import pyarrow.parquet as pq
+    except ImportError:
+        return ["pyarrow is not available, so the documents of the existing cut cannot be checked against the input rows"]
+    for sh in have.get("shards") or []:
+        sid = sh.get("shard_id")
+        try:
+            table = pq.read_table(final / f"{sid}.docs.parquet", columns=["record_id", "set_id"])
+        except Exception:  # noqa: BLE001  (an unreadable table is a reason to refuse the reuse)
+            return [f"{sid}: its .docs.parquet cannot be read"]
+        for rid, sid_set in zip(table.column("record_id").to_pylist(), table.column("set_id").to_pylist()):
+            if row_set.get(rid) != sid_set:
+                return [f"{sid}: document {rid!r} is of set {sid_set!r} in the shard but the input rows say {row_set.get(rid)!r}"]
+    return out
+
+
 def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False, planned_sets=()) -> list[str]:
     """What a cut that already exists would have to say to be the cut this run asks for: the release's own description, set table and set mode, and for
     every shard its release entry and its manifest on disk (Data A's review of #2330: a resumed cut was reused without looking at its description).
@@ -306,6 +344,11 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
     if len(tokenizers) != 1:
         raise PipelineError(f"the sets' records carry {len(tokenizers)} different tokenizer_sha256 values; every set must use one dictionary")
     tokenizer = tokenizers.pop()
+    for e in entries:
+        for part in e["parts"]:
+            name = part.get("name") if isinstance(part, dict) else None
+            if not isinstance(name, str) or not name or name != Path(name).name or name in (".", ".."):
+                raise PipelineError(f"set {e['set']}: the conversion record lists a part named {name!r}, which is not a plain file name; the parts are read from the set's own folder only")
     files = stage_files(work, entries)
     file_sets: dict[str, str] = {}
     for e in entries:
@@ -334,6 +377,10 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         if problems:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
+        if by_set:
+            wrong = attribution_problems(final, have, files, file_sets)
+            if wrong:
+                raise PipelineError(f"{final} is not what these inputs give ({wrong[0]}); move it away or give another --name (nothing was deleted)")
         release, reused = have, True
     else:
         if by_set and getattr(a, "require_set_descriptions", False):
