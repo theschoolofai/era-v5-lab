@@ -50,7 +50,11 @@ for d, _, fs in os.walk(root):
         if k.startswith(prefix):
             keys.append(k)
 if keys:
-    print(json.dumps({'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)]}))
+    out = {'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)], 'KeyCount': len(keys)}
+    if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
+    if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
+    if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
+    print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
@@ -297,3 +301,19 @@ def test_data_a_review_the_ledger_names_the_downloaded_copy_so_a_local_artifact_
     extra, _ = _rl_task(control)
     r = run(control, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all"})
     assert r.returncode == 0 and (control / "out/POST_RECEIPT.json").is_file(), r.stdout                  # without the replacement the same run is complete
+
+
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_BADCOUNT"])
+def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a_production_receipt(tmp_path, flag):
+    """Data A's re-review of #2386: a listing that says IsTruncated, carries a continuation token or whose KeyCount is not the number of keys was read as the whole prefix, so a stale key
+    beyond the page passed the inventory."""
+    extra, _ = _rl_task(tmp_path / "x") if (tmp_path / "x").mkdir() is None else None
+    sub = tmp_path / "x"
+    r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", flag: "1"})
+    assert r.returncode == 1 and not (sub / "out/POST_RECEIPT.json").exists(), r.stdout
+    assert "incomplete or inconsistent" in r.stdout, r.stdout
+    control = tmp_path / "c"
+    control.mkdir()
+    extra, _ = _rl_task(control)
+    r = run(control, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all"})
+    assert r.returncode == 0 and (control / "out/POST_RECEIPT.json").is_file(), r.stdout                  # the same run with a complete listing

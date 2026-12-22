@@ -64,6 +64,11 @@ try:
 except (ValueError, KeyError, TypeError, AttributeError):
     print('the listing of ' + prefix + ' is not the JSON of s3api list-objects-v2')
     sys.exit(1)
+# a listing is the whole prefix only when it says so: a truncated page (IsTruncated true, or a continuation token) or a KeyCount that is not the number of keys listed
+# would hide a stale key beyond the page (Data A's re-review of #2386)
+if not isinstance(doc, dict) or doc.get('IsTruncated') not in (None, False) or doc.get('NextContinuationToken') or (doc.get('KeyCount') is not None and doc.get('KeyCount') != len(keys)):
+    print('the listing of ' + prefix + ' is incomplete or inconsistent (IsTruncated, NextContinuationToken or KeyCount say it is not the whole prefix)')
+    sys.exit(1)
 if any(not k.startswith(prefix) for k in keys):
     print('the listing of ' + prefix + ' holds a key outside the prefix')
     sys.exit(1)
