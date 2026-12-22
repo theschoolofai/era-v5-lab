@@ -39,7 +39,7 @@ echo "$@" >> "$AWS_LOG"
 if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) $$ $*" >> "$AWS_LOG.span"; trap 'echo "E $(date +%s%N) $$" >> "$AWS_LOG.span"' EXIT; sleep "$AWS_SLEEP"; fi
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
 if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; exit 0; fi
-if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_TAMPER_FILE:-}" ]; then cp "$AWS_TAMPER_WITH" "$AWS_TAMPER_FILE"; fi      # the local artifact is replaced after the read-back comparison
+if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_TAMPER_FILE:-}" ] && [ -f "$AWS_ROOT/$AWS_TAMPER_KEY" ]; then cp "$AWS_TAMPER_WITH" "$AWS_TAMPER_FILE"; fi      # the local artifact is replaced once it is on the remote: after the read-back comparison
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ]; then python3 -c "
 import json, os, sys
@@ -294,7 +294,7 @@ def test_data_a_review_the_ledger_names_the_downloaded_copy_so_a_local_artifact_
     sub = tmp_path / "x"
     other = sub / "replacement.jsonl"
     other.write_text(json.dumps(rec_, separators=(",", ":")) + "\n")                    # the same task, other bytes
-    r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", "AWS_TAMPER_FILE": str(sub / "out/rl.tasks.jsonl"), "AWS_TAMPER_WITH": str(other)})
+    r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", "AWS_TAMPER_FILE": str(sub / "out/rl.tasks.jsonl"), "AWS_TAMPER_WITH": str(other), "AWS_TAMPER_KEY": "bkt/posttrain-v1/rl/rl-t/rl.tasks.jsonl"})
     assert r.returncode == 1 and not (sub / "out/POST_RECEIPT.json").exists(), r.stdout
     assert "RECEIPT_GAP rl-t" in r.stdout and "not the one reconciled" in r.stdout, r.stdout
     control = tmp_path / "c"
