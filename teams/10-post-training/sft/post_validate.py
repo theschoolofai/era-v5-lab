@@ -278,6 +278,58 @@ def attribution_problem(s, rel, shards, folder, production, ps):
         unstated = sorted((plan_sets | cut_sets) - set(table))
         if unstated:
             return f"a production release states the descriptive fields of every planned source set (set_descriptions); not stated: {unstated}"
+        for planned in sorted(plan_sets | cut_sets):          # every planned set, whether or not it contributed a shard (one whose records were all left out has no shard to check the row against)
+            row = table[planned]
+            if not isinstance(row, dict) or not set(ps.DESCRIPTION_KEYS) <= set(row):
+                return f"the release's set_descriptions row for the planned source set {planned!r} is not an object with the nine descriptive fields (it is {row!r})"
+    return None
+
+
+def input_binding_problem(rel, published, shards, folder):
+    """Whether the release's `inputs` are the published parts, by file name, hash and source set, and whether each shard document is of the set its input row names (Data A's
+    re-review of #2333 at a5a431a8). `published` maps the sha256 of every published part of the plan's SFT sets to {"file", "set", "path"} (post_plan.shard_inputs). Each input must
+    name the file and the set its hash is published under; every record of every part must say the set of its part; and every document of every shard (`record_id`, `set_id`) must
+    be of the set of the input row it came from (the first row of an id is the one the cutter keeps). A relabelling of shard documents between two planned sets, or of the
+    declarations of two inputs, is refused whatever hashes were rewritten with it."""
+    import gzip
+    import pyarrow.parquet as pq
+    for i in rel.get("inputs") or []:
+        pub = published.get(i.get("sha256"))
+        if pub is None:
+            continue                                          # the caller has refused an input that is not published
+        if i.get("file") != pub["file"]:
+            return f"the release's input {i.get('file')!r} is published as {pub['file']!r}"
+        if i.get("set") != pub["set"]:
+            return f"the release's input {pub['file']!r} says set {i.get('set')!r}; it is a published part of set {pub['set']!r}"
+    row_set: dict = {}
+    for pub in published.values():
+        path = Path(pub["path"])
+        try:
+            opener = gzip.open if path.suffix == ".gz" else open
+            with opener(path, "rt", encoding="utf-8") as handle:
+                for number, line in enumerate(handle, 1):
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except ValueError:
+                        continue
+                    rec = rec if isinstance(rec, dict) else {}
+                    if isinstance(rec.get("set"), str) and rec["set"] != pub["set"]:
+                        return f"{pub['file']} line {number}: the record says set {rec['set']!r} but the file is a published part of set {pub['set']!r}"
+                    if isinstance(rec.get("id"), str):
+                        row_set.setdefault(rec["id"], pub["set"])
+        except (OSError, EOFError, UnicodeDecodeError) as e:
+            return f"the published part {pub['file']!r} cannot be read to check the shards against it: {type(e).__name__}"
+    for entry in shards:
+        sid = entry["shard_id"]
+        try:
+            table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id"])
+        except (OSError, ValueError, KeyError) as e:
+            return f"{sid}: .docs.parquet cannot be read for the input check: {e}"
+        for rid, sset in zip(table.column("record_id").to_pylist(), table.column("set_id").to_pylist()):
+            if row_set.get(rid) != sset:
+                return f"{sid}: document {rid!r} is of set {sset!r} in the shard, its input row is of set {row_set.get(rid)!r}"
     return None
 
 
@@ -328,10 +380,11 @@ def shard_release(s, path, plan, sft_inputs=None):
     if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) and isinstance(i.get("sha256"), str) for i in inputs):
         return "INVALID", "the release records no inputs with a sha256", None
     got = {i["sha256"] for i in inputs}
-    if got - sft_inputs:
-        return "INVALID", f"the release was cut from file(s) that are not a published part of the plan's SFT sets: {sorted(i['file'] for i in inputs if i['sha256'] in got - sft_inputs and 'file' in i)}", None
-    if sft_inputs - got:
-        return "INVALID", f"{len(sft_inputs - got)} published part(s) of the plan's SFT sets are not among the release's inputs (a cut from older records or from some of the sets)", None
+    published = set(sft_inputs)                  # a set of hashes, or (from post_plan.shard_inputs) a dict of hash -> {file, set, path}
+    if got - published:
+        return "INVALID", f"the release was cut from file(s) that are not a published part of the plan's SFT sets: {sorted(i['file'] for i in inputs if i['sha256'] in got - published and 'file' in i)}", None
+    if published - got:
+        return "INVALID", f"{len(published - got)} published part(s) of the plan's SFT sets are not among the release's inputs (a cut from older records or from some of the sets)", None
     shards = rel.get("shards")
     if not isinstance(shards, list) or not shards:
         return "INVALID", "the release lists no shard", None
@@ -386,6 +439,10 @@ def shard_release(s, path, plan, sft_inputs=None):
     bad = attribution_problem(s, rel, shards, folder, plan.get("mode") == "production", ps)
     if bad:
         return "INVALID", bad, None
+    if isinstance(sft_inputs, dict) and plan.get("mode") == "production":          # the inputs are the published parts by name, hash and set, and every document is of its input row's set
+        wrong = input_binding_problem(rel, sft_inputs, shards, folder)
+        if wrong:
+            return "INVALID", wrong, None
     if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
         return "INVALID", f"the shards hold {docs} documents and {tokens} tokens, the release says {rel.get('documents')} and {rel.get('tokens')}", None
     if docs + len(rel.get("left_out") or []) != rel.get("records_in"):
