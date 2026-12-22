@@ -459,17 +459,19 @@ def test_two_sets_with_a_part_of_the_same_name_are_refused_because_a_file_name_w
         pp.cut_release(entries, types.SimpleNamespace(name="post"), tmp_path)
 
 
-def _relabel_the_rows_of_a_set_and_rewrite_every_hash(tmp_path, man, frm, to):
-    """The rows of `frm`'s part files say set `to`; the conversion record, the pipeline manifest and the existing release's `inputs` are rewritten to the new hashes: nothing but the rows disagrees."""
+PINS = {"dictionary_sha256": tpp.D, "encoder_sha256": tpp.E}
+
+
+def _rewrite_a_sets_part_files(tmp_path, man, frm, transform):
+    """Replace the lines of every part file of set `frm` by `transform(lines)` and rewrite the conversion record, its note, the pipeline manifest and the existing release's `inputs`
+    to the new hashes: nothing but the rows disagrees."""
     import gzip
     import hashlib
     work = tmp_path / "w"
     new = {}
     for path in sorted((work / "converted" / frm).glob("*.jsonl.gz")):
-        rows = [json.loads(line) for line in gzip.open(path, "rt", encoding="utf-8") if line.strip()]
-        for r in rows:
-            r["set"] = to
-        path.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"), mtime=0))
+        lines = [line for line in gzip.open(path, "rt", encoding="utf-8").read().split("\n") if line.strip()]
+        path.write_bytes(gzip.compress(("\n".join(transform(lines)) + "\n").encode("utf-8"), mtime=0))
         new[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
     record = work / "records" / f"{frm}.full.record.json"
     d = json.loads(record.read_text(encoding="utf-8"))
@@ -498,6 +500,10 @@ def _relabel_the_rows_of_a_set_and_rewrite_every_hash(tmp_path, man, frm, to):
     edit_cut(man, release_change=inputs)
 
 
+def _relabel_the_rows_of_a_set_and_rewrite_every_hash(tmp_path, man, frm, to):
+    _rewrite_a_sets_part_files(tmp_path, man, frm, lambda lines: [json.dumps(dict(json.loads(line), set=to)) for line in lines])
+
+
 def test_an_existing_cut_is_not_reused_when_the_input_rows_were_relabelled_and_every_hash_rewritten(tmp_path, conv, monkeypatch):
     """Data A's re-review of #2330 at 791ca1a7: the release's own `inputs` and the conversion record can be rewritten together, so reuse reads the rows."""
     code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
@@ -518,7 +524,7 @@ def test_the_documents_of_an_existing_cut_are_checked_against_the_set_their_inpu
     have = json.loads((final / "release.manifest").read_text(encoding="utf-8"))
     files = sorted((tmp_path / "w" / "converted").glob("*/*.jsonl.gz"))
     file_sets = {f.name: f.parent.name for f in files}
-    assert pp.attribution_problems(final, have, files, file_sets) == []                    # the honest inputs
+    assert pp.attribution_problems(final, have, files, file_sets, PINS) == []                    # the honest inputs
     moved = tmp_path / "moved"
     moved.mkdir()
     import gzip
@@ -532,8 +538,91 @@ def test_the_documents_of_an_existing_cut_are_checked_against_the_set_their_inpu
         g.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"), mtime=0))
         swapped.append(g)
     other = {"set-a": "set-b", "set-b": "set-a"}
-    problems = pp.attribution_problems(final, have, swapped, {f.name: other[f.parent.name] for f in files})
+    problems = pp.attribution_problems(final, have, swapped, {f.name: other[f.parent.name] for f in files}, PINS)
     assert problems and "in the shard but the input rows say" in problems[0], problems
     shutil.rmtree(moved)
 
 
+
+
+# ---- Data A's re-review of #2330 at b8c63e2c: the scan reads the rows as the cutter does; mixed-sets resume; the document columns' types ----
+
+def _the_dropped_row_of_one_set_shares_an_id_with_a_valid_row_of_another(monkeypatch):
+    """set-a's first record has id `dup` and does not validate (left out); set-b's first record has id `dup` and is valid, so the cutter keeps it, as set-b's."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = [dict(r) for r in original(codec, n, set_id, *args, **kwargs)]
+        rows[0]["id"] = "dup"
+        if set_id == "set-a":
+            rows[0]["input_ids"] = "not a list"
+        return rows
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+def test_an_honest_cut_that_dropped_an_invalid_row_before_a_valid_row_of_the_same_id_in_another_set_is_reused(tmp_path, conv, monkeypatch):
+    _the_dropped_row_of_one_set_shares_an_id_with_a_valid_row_of_another(monkeypatch)
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and made["release"]["left_out_by_reason"] == {"invalid_record": 1}, made.get("result")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and again["release"]["reused"] is True, again["result"]                 # the fresh cut kept set-b's row; the resume must agree
+
+
+def test_replacing_a_dropped_row_by_malformed_json_with_every_hash_rewritten_is_not_reused_as_a_fresh_cut_would_refuse(tmp_path, conv, monkeypatch):
+    _the_dropped_row_of_one_set_shares_an_id_with_a_valid_row_of_another(monkeypatch)
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0
+    _rewrite_a_sets_part_files(tmp_path, man, "set-a", lambda lines: ["{not json"] + lines[1:])
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"] and "not JSON" in again["result"], again["result"]
+    _rewrite_a_sets_part_files(tmp_path, man, "set-a", lambda lines: ["[1, 2]"] + lines[1:])
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "must be a JSON object" in again["result"], again["result"]
+
+
+def test_the_scan_and_a_fresh_cut_agree_on_the_same_inputs(tmp_path, conv, monkeypatch):
+    """The scan is `post_shard_cut.row_sets`: on the honest inputs it names, for every kept document of the cut, the set the cut gave it."""
+    import pyarrow.parquet as pq
+    _the_dropped_row_of_one_set_shares_an_id_with_a_valid_row_of_another(monkeypatch)
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    final = Path(man["release"]["folder"])
+    rel = json.loads((final / "release.manifest").read_text(encoding="utf-8"))
+    files = sorted((tmp_path / "w" / "converted").glob("*/*.jsonl.gz"))
+    import post_shard_cut as cut_
+    row_set = cut_.row_sets(files, PINS, {f.name: f.parent.name for f in files})
+    kept = {}
+    for e in rel["shards"]:
+        t = pq.read_table(final / f"{e['shard_id']}.docs.parquet", columns=["record_id", "set_id"])
+        kept.update(zip(t.column("record_id").to_pylist(), t.column("set_id").to_pylist()))
+    assert kept == {k: v for k, v in row_set.items() if k in kept} and row_set["dup"] == "set-b" and kept["dup"] == "set-b"
+
+
+def test_a_mixed_sets_resume_reads_the_rows_too(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch, mixed_sets=True)
+    assert code == 0
+    code, ok = _run(tmp_path, conv, monkeypatch, mixed_sets=True)
+    assert code == 0 and ok["release"]["reused"] is True                                  # the control
+    _relabel_the_rows_of_a_set_and_rewrite_every_hash(tmp_path, man, "set-a", "set-b")
+    code, again = _run(tmp_path, conv, monkeypatch, mixed_sets=True)
+    assert code == 1 and "not what these inputs give" in again["result"], again["result"]
+
+
+@pytest.mark.parametrize("column, value", [("record_id", [["a"]]), ("set_id", [["set-a"]]), ("record_id", [7]), ("set_id", [None])])
+def test_a_document_sidecar_whose_id_columns_are_not_text_is_a_recorded_refusal_not_a_traceback(tmp_path, conv, monkeypatch, column, value):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    final = Path(man["release"]["folder"])
+    rel = json.loads((final / "release.manifest").read_text(encoding="utf-8"))
+    first = rel["shards"][0]["shard_id"]
+    path = final / f"{first}.docs.parquet"
+    t = pq.read_table(path).to_pydict()
+    t[column] = value * len(t[column])
+    pq.write_table(pa.table(t), path)
+    man_path = final / f"{first}.json"
+    m = json.loads(man_path.read_text(encoding="utf-8"))
+    m["docs_sha256"] = ps.sha256_file(path)
+    man_path.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    edit_cut(man, entry_change=lambda e: e.update(manifest_sha256=ps.sha256_file(final / f"{e['shard_id']}.json")) if e["shard_id"] == first else None)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "nothing was deleted" in again["result"], again["result"]

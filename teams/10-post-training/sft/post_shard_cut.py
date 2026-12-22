@@ -336,6 +336,41 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     return release
 
 
+def row_sets(paths, pins: dict, file_sets: dict) -> dict:
+    """{record id: source set} of the records the cutter would KEEP an id from: the same reading as `cut_records` up to the choice of an id's row. A line that is not JSON or not an object,
+    a record of another dictionary or encoder than `pins`, and a record that says another set than its file all raise CutError, as a fresh cut does; a record that does not validate
+    (invalid_record) or has no usable set (bad_set) is left out and so never names an id's set; the first remaining row of an id wins (the later one is a duplicate_id).
+    `post_pipeline.attribution_problems` uses it, so a resumed cut and a fresh cut judge the same rows (Data A's re-review of #2330 at b8c63e2c)."""
+    import native_codec as nc  # noqa: PLC0415  validate_record: the one rule for what a valid record is
+    seen: dict = {}
+    for path in paths:
+        file_set = file_sets.get(Path(path).name)
+        if file_set is None:
+            raise CutError(f"{Path(path).name}: the file is not one of the parts of a planned set (file_sets names no set for it)")
+        for number, line in _lines(Path(path)):
+            where = f"{Path(path).name} line {number}"
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                raise CutError(f"{where}: not JSON") from None
+            if not isinstance(rec, dict):
+                raise CutError(f"{where}: a record must be a JSON object")
+            this = _codec_info(rec, where)
+            if (this["dictionary_sha256"], this["encoder_sha256"]) != (pins["dictionary_sha256"], pins["encoder_sha256"]):
+                raise CutError(f"{where}: the record was made with another dictionary or encoder than the pins given")
+            try:
+                nc.validate_record(rec, expect_codec=pins)
+            except ValueError:
+                continue
+            rec_set, rid = rec.get("set"), rec.get("id")
+            if not isinstance(rec_set, str) or not rec_set.strip():
+                continue
+            if rec_set != file_set:
+                raise CutError(f"{where}: the record's set is {rec_set!r} but this file is a part of set {file_set!r}")
+            seen.setdefault(rid, rec_set)
+    return seen
+
+
 def load_set_descriptions(path) -> dict | None:
     """The JSON file of --set-descriptions: an object of set id to object. None when no file is given."""
     if path is None:
