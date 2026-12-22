@@ -243,28 +243,17 @@ def _set_ids_of(final: Path, shard_id) -> set | None:
         return None
 
 
-def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str]) -> list[str]:
-    """Whether an existing cut's documents are of the sets the INPUT ROWS say (Data A's re-review of #2330 at 791ca1a7): the release's own `inputs` and the conversion
-    records can be rewritten together, so the rows themselves are read. Every record must say the set of the file it is in, and every document of every shard (`record_id`
-    and `set_id` of its `.docs.parquet`) must be of the set its record says. The first record of an id is the one the cutter keeps."""
-    row_set: dict[str, str] = {}
-    out: list[str] = []
-    for path in files:
-        want = file_sets[path.name]
-        try:
-            for number, line in cut._lines(path):
-                try:
-                    rec = json.loads(line)
-                except ValueError:
-                    continue                                      # the cutter reports a line that is not JSON when it cuts; here only the attribution is read
-                rec = rec if isinstance(rec, dict) else {}
-                if isinstance(rec.get("set"), str) and rec["set"] != want:
-                    out.append(f"{path.name} line {number}: the record says set {rec['set']!r} but the file is a part of set {want!r}")
-                    return out
-                if isinstance(rec.get("id"), str):
-                    row_set.setdefault(rec["id"], rec.get("set"))
-        except (OSError, EOFError, UnicodeDecodeError) as exc:
-            return [f"{path.name}: cannot be read ({type(exc).__name__})"]
+def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str], pins: dict) -> list[str]:
+    """Whether an existing cut's documents are of the sets the INPUT ROWS say (Data A's re-review of #2330 at 791ca1a7 and b8c63e2c): the release's own `inputs` and the conversion
+    records can be rewritten together, so the rows themselves are read, with the cutter's own reading (`post_shard_cut.row_sets`: the same refusals, the same rows left out, the first
+    kept row of an id), for a by-set and a mixed-sets cut alike. Every document of every shard (`record_id` and `set_id` of its `.docs.parquet`, both text) must be of the set its
+    input row names."""
+    try:
+        row_set = cut.row_sets(files, pins, file_sets)
+    except cut.CutError as exc:
+        return [str(exc)]
+    except (OSError, EOFError, UnicodeDecodeError) as exc:
+        return [f"an input cannot be read ({type(exc).__name__})"]
     try:
         import pyarrow.parquet as pq
     except ImportError:
@@ -273,12 +262,15 @@ def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: 
         sid = sh.get("shard_id")
         try:
             table = pq.read_table(final / f"{sid}.docs.parquet", columns=["record_id", "set_id"])
+            ids, sets = table.column("record_id").to_pylist(), table.column("set_id").to_pylist()
         except Exception:  # noqa: BLE001  (an unreadable table is a reason to refuse the reuse)
             return [f"{sid}: its .docs.parquet cannot be read"]
-        for rid, sid_set in zip(table.column("record_id").to_pylist(), table.column("set_id").to_pylist()):
-            if row_set.get(rid) != sid_set:
-                return [f"{sid}: document {rid!r} is of set {sid_set!r} in the shard but the input rows say {row_set.get(rid)!r}"]
-    return out
+        for rid, sset in zip(ids, sets):
+            if not isinstance(rid, str) or not isinstance(sset, str):
+                return [f"{sid}: the record_id and set_id columns hold a value that is not text ({rid!r}, {sset!r})"]
+            if row_set.get(rid) != sset:
+                return [f"{sid}: document {rid!r} is of set {sset!r} in the shard but the input rows say {row_set.get(rid)!r}"]
+    return []
 
 
 def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False, planned_sets=()) -> list[str]:
@@ -377,10 +369,9 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         if problems:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
-        if by_set:
-            wrong = attribution_problems(final, have, files, file_sets)
-            if wrong:
-                raise PipelineError(f"{final} is not what these inputs give ({wrong[0]}); move it away or give another --name (nothing was deleted)")
+        wrong = attribution_problems(final, have, files, file_sets, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha})      # by-set and mixed-sets alike
+        if wrong:
+            raise PipelineError(f"{final} is not what these inputs give ({wrong[0]}); move it away or give another --name (nothing was deleted)")
         release, reused = have, True
     else:
         if by_set and getattr(a, "require_set_descriptions", False):
