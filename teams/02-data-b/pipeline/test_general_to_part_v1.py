@@ -267,6 +267,65 @@ def test_a_json_line_above_the_row_bound_is_skipped_counted_and_listed_not_trunc
     assert claim["limits"]["max_row_bytes"] == 5_000
 
 
+def _parquet_fixture(tmp_path, texts, extra=None, groups=1):
+    src = tmp_path / "src"
+    src.mkdir(exist_ok=True)
+    cols = {"text": texts, "id": [str(i) for i in range(len(texts))]}
+    cols.update(extra or {})
+    table = pa.table(cols)
+    with pq.ParquetWriter(src / "d.parquet", table.schema) as w:
+        step = -(-len(texts) // groups)
+        for k in range(0, len(texts), step):
+            w.write_table(table.slice(k, step))
+    return src
+
+
+def test_a_parquet_row_above_the_row_bound_is_skipped_counted_and_listed_like_a_json_line(tmp_path, monkeypatch):
+    """riteshverma's Data B read of #2343, point 4: the bound applied to JSON lines only, so `oversized_rows: 0` said nothing about a Parquet pack."""
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    src = _parquet_fixture(tmp_path, ["alpha", "é" * 20_000, "gamma"])
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 2 and claim["source_rows"] == 3 and claim["oversized_rows"] == 1, claim
+    assert claim["oversized_first"][0]["row"] == 1 and claim["oversized_first"][0]["bytes"] > 5_000
+    assert claim["limits"]["max_row_bytes"] == 5_000
+    kept = pq.read_table(tmp_path / "out" / claim["part"]).column("text").to_pylist() if "part" in claim else None
+    assert kept is None or kept == ["alpha", "gamma"]                                       # the big row is skipped, not truncated
+
+
+@pytest.mark.parametrize("groups", [1, 3])
+def test_parquet_oversized_rows_keep_the_files_row_numbers_across_batches_and_row_groups(tmp_path, monkeypatch, groups):
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 2_000)
+    monkeypatch.setattr(gp, "BATCH_ROWS", 4)                                                  # several batches per row group
+    texts = [("B" * 3_000 if i in (1, 5, 6) else f"ok{i}") for i in range(9)]
+    src = _parquet_fixture(tmp_path, texts, groups=groups)
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["source_rows"] == 9 and claim["oversized_rows"] == 3 and claim["rows"] == 6, claim
+    assert [o["row"] for o in claim["oversized_first"]] == [1, 5, 6]
+
+
+def test_a_parquet_row_is_measured_over_every_column_not_only_the_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    src = _parquet_fixture(tmp_path, ["a", "b", "c"], extra={"meta_blob": ["x", "y" * 9_000, "z"]})
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["oversized_rows"] == 1 and claim["oversized_first"][0]["row"] == 1, claim
+
+
+def test_the_row_size_of_text_dictionary_fixed_width_and_nested_columns():
+    flat = pa.record_batch([pa.array(["a", "bbb"]), pa.array(["x", "yy"]).dictionary_encode(), pa.array([1, 2], pa.int64()), pa.array([True, False])], names=["t", "d", "i", "b"])
+    assert gp._row_bytes(flat) == [1 + 1 + 8 + 1, 3 + 2 + 8 + 1]          # text and dictionary values by length, int64 by width, bool by one byte
+    big = pa.record_batch([pa.array(["k" * 10, "k" * 10]).dictionary_encode()], names=["d"])
+    assert gp._row_bytes(big) == [10, 10]                                    # a dictionary column counts the value, not the whole dictionary
+    nested = pa.record_batch([pa.array([[1], list(range(1000))], pa.list_(pa.int32()))], names=["l"])
+    sizes = gp._row_bytes(nested)                                            # a type with no fixed width is measured by slicing the row out
+    assert sizes[1] > 100 * sizes[0] // 10 and sizes[1] >= 4000, sizes
+
+
+def test_a_parquet_file_with_no_oversized_row_is_read_as_before(tmp_path):
+    src = _parquet_fixture(tmp_path, [f"doc {i}" for i in range(50)])
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 50 and claim["oversized_rows"] == 0 and claim["oversized_first"] == []
+
+
 def test_a_restart_gives_the_same_part_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(gp, "BATCH_ROWS", 7)
     docs = [{"content": f"doc {i}", "content_id": str(i)} for i in range(30)]

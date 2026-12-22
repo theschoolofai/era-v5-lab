@@ -199,9 +199,34 @@ def _bounded_lines(stream, limit):
         yield line
 
 
+def _row_bytes(batch):
+    """Decoded bytes of each row of a record batch, without decoding the rows: text and binary columns by their value lengths (vectorised, offsets only), fixed-width
+    columns by their width, any other type (list, struct, ...) by slicing the row out. The JSON path bounds a line; this bounds a Parquet row the same way (PT-004)."""
+    import pyarrow.compute as pc
+    n = batch.num_rows
+    total = pa.array([0] * n, pa.int64())
+    for col in batch.columns:
+        if pa.types.is_dictionary(col.type):
+            col = col.dictionary_decode()                       # a sliced dictionary array reports the whole dictionary: measure the values
+        t = col.type
+        if pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_binary(t) or pa.types.is_large_binary(t):
+            total = pc.add(total, pc.fill_null(pc.cast(pc.binary_length(col), pa.int64()), 0))
+        elif pa.types.is_fixed_size_binary(t):
+            total = pc.add(total, pa.array([t.byte_width] * n, pa.int64()))
+        elif pa.types.is_null(t):
+            continue
+        elif pa.types.is_boolean(t):
+            total = pc.add(total, pa.array([1] * n, pa.int64()))
+        elif pa.types.is_primitive(t):
+            total = pc.add(total, pa.array([t.bit_width // 8] * n, pa.int64()))
+        else:
+            return [batch.slice(i, 1).nbytes for i in range(n)]
+    return total.to_pylist()
+
+
 def iter_rows(path, suffix):
     """Dicts of the file's rows in file order. Parquet in record batches whose size adapts to the bytes they hold; the JSON formats line by line, with no line decoded above MAX_ROW_BYTES
-    (such a row comes back as an Oversized marker, in its place, so row numbers stay the file's)."""
+    (such a row comes back as an Oversized marker, in its place, so row numbers stay the file's). A Parquet row above MAX_ROW_BYTES is skipped the same way."""
     if suffix == ".parquet":
         with pq.ParquetFile(path, pre_buffer=False, buffer_size=1 << 20) as src:
             for g in range(src.num_row_groups):
@@ -209,7 +234,12 @@ def iter_rows(path, suffix):
                 per_row = max(1, md.total_byte_size // max(1, md.num_rows))        # decoded bytes of an average row of THIS row group (skewed groups get their own batch size)
                 want = max(1, min(BATCH_ROWS, READ_BATCH_BYTES // per_row))
                 for batch in src.iter_batches(batch_size=want, row_groups=[g]):
-                    yield from batch.to_pylist()
+                    sizes = _row_bytes(batch)
+                    if max(sizes, default=0) <= MAX_ROW_BYTES:
+                        yield from batch.to_pylist()
+                        continue
+                    for i, nbytes in enumerate(sizes):             # a row above the bound is not converted to Python: it comes back as an Oversized marker in its place
+                        yield Oversized(nbytes) if nbytes > MAX_ROW_BYTES else batch.slice(i, 1).to_pylist()[0]
         return
     if suffix == ".jsonl.zst":
         try:
