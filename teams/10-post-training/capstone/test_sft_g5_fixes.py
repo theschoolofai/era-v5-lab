@@ -125,11 +125,10 @@ def test_sft_g5_generate_and_judge_batch_vs_single_and_mask_checks_prompt_len_ze
         def token_to_id(self, tok):
             return {"<|im_start|>": 10, "<|im_end|>": 2, "<|endoftext|>": 3}.get(tok, 100)
 
-    head = f"{mod.render.T['im_start']}assistant\n"
-    prompt_str = f"{mod.render.T['im_start']}user\nhi{mod.render.T['im_end']}\n{head}"
-    gen_str = f"ok{mod.render.T['im_end']}"
+    im_s, im_e = mod.render.T["im_start"], mod.render.T["im_end"]
+    prompt_str = f"{im_s}system\nReasoning effort: 1k{im_e}\n{im_s}user\nhi{im_e}\n{im_s}assistant\n"
     p_ids = list(prompt_str.encode("utf-8"))
-    g_ids = list(gen_str.encode("utf-8"))
+    g_ids = list(b"ok") + [2]
 
     class _Bundle:
         spec = {"block_size": 256}
@@ -139,7 +138,13 @@ def test_sft_g5_generate_and_judge_batch_vs_single_and_mask_checks_prompt_len_ze
 
         @staticmethod
         def completion_bytes(ids):
-            return bytes(ids)
+            out = bytearray()
+            for t in ids:
+                if t == 2:
+                    out.extend(im_e.encode("utf-8"))
+                else:
+                    out.append(t)
+            return bytes(out)
 
         @staticmethod
         def sample(prompt, k, mn, temp, gen):
