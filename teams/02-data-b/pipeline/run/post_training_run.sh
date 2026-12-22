@@ -6,9 +6,10 @@
 # publish each COMPLETE set (the manifest-listed parts first, the manifest last, then the pointer); reconcile; print POST_TRAINING_DONE only when every required set is complete
 # and published. Exit 0 only then. Test hooks: SFT_CMD (replaces the sft_v1_records.py command), AWS_BIN.
 set -uo pipefail
+# every attempted run, also one that is refused below (a variable that is not set included), leaves no earlier success behind (Data A's re-review of #2354: a refused rerun used to keep the
+# previous receipt); this comes before the required-variable check, so an attempt with PLAN or PY unset and OUT set removes it too
+[ -z "${OUT:-}" ] || rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"
 : "${PY:?}" "${PLAN:?}" "${REVISIONS:?}" "${OUT:?}" "${RECORDS:?}"; TEAM=${TEAM:-teams/10-post-training/sft}; AWSB=${AWS_BIN:-aws}
-# every attempted run, also one that is refused below, leaves no earlier success behind (Data A's re-review of #2354: a refused rerun used to keep the previous receipt)
-rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"
 [ -n "${S3_OUT:-}" ] || [ "${POST_LOCAL_ONLY:-0}" = 1 ] || { echo "POST_TRAINING_REFUSED: S3_OUT is required (a local-only run is a rehearsal: POST_LOCAL_ONLY=1)"; exit 2; }
 # the exact remote inventory of a published shard cut is mandatory; the variable only widens it (`all`: every published stage). Any other value, `off` included, is refused before anything is published.
 INV=${POST_REMOTE_INVENTORY:-shard}
@@ -89,6 +90,11 @@ try:
 except (ValueError, KeyError, TypeError, AttributeError):
     print('the listing of ' + prefix + ' is not the JSON of s3api list-objects-v2')
     sys.exit(1)
+# a listing is the whole prefix only when it says so: a truncated page (IsTruncated true, or a continuation token) or a KeyCount that is not the number of keys listed
+# would hide a stale key beyond the page (Data A's re-review of #2386)
+if not isinstance(doc, dict) or doc.get('IsTruncated') not in (None, False) or doc.get('NextContinuationToken') or (doc.get('KeyCount') is not None and doc.get('KeyCount') != len(keys)):
+    print('the listing of ' + prefix + ' is incomplete or inconsistent (IsTruncated, NextContinuationToken or KeyCount say it is not the whole prefix)')
+    sys.exit(1)
 if any(not k.startswith(prefix) for k in keys):
     print('the listing of ' + prefix + ' holds a key outside the prefix')
     sys.exit(1)
@@ -127,9 +133,10 @@ if extra or missing:
         if [ "$prc" = 0 ]; then
           $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
         fi
-        # the ledger names the bytes that were read back: every file above was compared by content with the local one, so the sha256 of the local artifact is the sha256 of the remote one
+        # the ledger names the bytes that were read back: the sha256 of the DOWNLOADED copy in the clean read-back folder, not of the local artifact (a local file replaced after the
+        # comparison above would otherwise be what the receipt binds; Data A's re-review of #2354)
         if [ "$prc" = 0 ]; then
-          asha=$($PY -I -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/$outp") || prc=1
+          asha=$($PY -I -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$rb/$(dirname "$outp")/$(basename "$outp")") || prc=1
           [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$rdst" "$asha" >> "$PUB"
         fi
         rm -rf "$rb"
@@ -169,10 +176,14 @@ if extra or missing:
         rb=$(mktemp -d)
         for pair in "$OUT/parts/$set/CURRENT:$S3_OUT/sft/$set/CURRENT" "$src/$set.PARTS.json:$dst/$set.PARTS.json" "$src/RUN_STATUS.json:$dst/RUN_STATUS.json"; do
           [ "$prc" = 0 ] || break
-          $AWSB s3 cp "${pair#*:}" "$rb/x" --only-show-errors && cmp -s "${pair%%:*}" "$rb/x" || { echo "readback differs for ${pair#*:}"; prc=1; }
+          $AWSB s3 cp "${pair#*:}" "$rb/$(basename "${pair%%:*}")" --only-show-errors && cmp -s "${pair%%:*}" "$rb/$(basename "${pair%%:*}")" || { echo "readback differs for ${pair#*:}"; prc=1; }
         done
+        # the receipt binds the pointer, the parts manifest and the status of the generation by the sha256 of the copies READ BACK (fields 4 to 6 of PUBLISHED.tsv)
+        if [ "$prc" = 0 ]; then
+          dig=$($PY -I -c "import hashlib,sys;print('\t'.join(hashlib.sha256(open(f,'rb').read()).hexdigest() for f in sys.argv[1:]))" "$rb/$set.PARTS.json" "$rb/RUN_STATUS.json" "$rb/CURRENT") || prc=1
+        fi
         rm -rf "$rb"
-        [ "$prc" = 0 ] && printf '%s\t%s\t1\n' "$set" "$dst" >> "$PUB"
+        [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$dst" "$dig" >> "$PUB"
       fi
     else prc=1; fi
   fi
