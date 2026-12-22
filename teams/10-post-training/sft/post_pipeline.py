@@ -231,7 +231,9 @@ def do_set(set_id: str, a, work: Path, runner=None) -> dict:
 
 
 def stage_files(work: Path, entries: list[dict]) -> list[Path]:
-    return [parts_dir(work, e["set"]) / p["name"] for e in entries for p in e["parts"]]
+    """The part files of the sets in ONE canonical order, by (set id, file name), whatever order the sets were named in: which row of an id the cutter keeps depends on the order it reads
+    the files, so a cut, its reuse and the reconciliation of its release (`post_validate.input_binding_problem`) all read in this order (Data A's re-review of #2333 at a65c79f2)."""
+    return [parts_dir(work, e["set"]) / p["name"] for e in sorted(entries, key=lambda e: e["set"]) for p in sorted(e["parts"], key=lambda p: p["name"])]
 
 
 def _set_ids_of(final: Path, shard_id) -> set | None:
