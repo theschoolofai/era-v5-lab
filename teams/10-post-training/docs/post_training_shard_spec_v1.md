@@ -98,7 +98,7 @@ This is Team 1's rule (`audit/check_dictionary_shard.py`, `shard_format_v1.md`) 
 
 **The pretraining loader must refuse these shards.** A reader of pretraining shards (Team 6's `dataio/mixture/shards.py::read_shard`) has to refuse, after its schema check, a
 manifest that has a `role` or a `mask_uri` / `mask_sha256`, by name and independent of the header pin: the header pin is the tokenizer's or the dictionary's hash, so a post-training shard
-passes it, and without this rule a pretraining run would read prompt tokens and masked tokens as ordinary text. The guard is Team 6's code (offered on #2328); the writer
+passes it, and without this rule a pretraining run would read prompt tokens and masked tokens as ordinary text. The guard is Team 6's code (offered on #2328, now #2379: approved by Data A, Team 6's acceptance pending); the writer
 cannot supply it.
 
 The fields of this module:
@@ -216,6 +216,8 @@ the three checkers are not run on post-training shards. The writer's header pin 
 A release of post-training shards is accepted when: the checkers of section 7 that apply to the shards' type pass with the role flag and refuse the same shards without it (a legacy tokenizer shard, a manifest with no `dictionary_sha256`: `verify_shards.py --role` with `--tokenizer`, `check_shard.py --role` and `check_dictionary_shard.py --role`; a dictionary shard, a manifest with a `dictionary_sha256`: `check_dictionary_shard.py --role` with `--dictionary`, because `verify_shards.py --role` takes `--tokenizer` and refuses `--dictionary`, so it is not a gate for these shards); `read_shards_strict.py` reads a folder of them (the `.mask` name does not end in `.bin`); the parity check of section 6 passes on every document; token and mask
 counts reconcile with the records; a negative test shows that a mask paired with the wrong `.bin` is refused and that the pretraining loader refuses a
 post-training manifest; and a bench-trainer smoke reads the shards and gives the same loss as it gives from the records.
+
+**Required behaviour and the implementations under review.** Sections 2 to 8 state what a production release requires. The code that meets it is not all merged: the loader guard is #2379 (approved by Data A, Team 6's acceptance pending), and the cutter's description checks (#2330) and the shard stage (#2333) are still under review, so where one of them differs from this text, this text is the requirement and the PR is what is checked against it.
 
 ## 9. Open points
 
