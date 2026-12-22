@@ -1183,7 +1183,7 @@ def test_a_cut_shard_file_corrupted_on_the_way_to_the_remote_is_not_a_production
 
 
 # ---- exact remote membership (Data A's review of #2354 at 126845c8): the read-back fetches only the listed files, so a stale shard of an earlier run under the
-# same destination was never looked at. POST_REMOTE_INVENTORY=all (default) | shard | off (refused).
+# same destination was never looked at. POST_REMOTE_INVENTORY=all (default; the only value a production run accepts) | shard (local-only rehearsal) | off (refused).
 
 STALE = {f"shard/{SID}/post-999999.{e}": b"stale" for e in ("bin", "idx.npy", "docs.parquet", "mask", "json")}
 

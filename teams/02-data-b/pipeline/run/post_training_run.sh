@@ -14,6 +14,9 @@ rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_R
 # is one a run can forget). `shard` narrows it to the shard cuts; any other value, `off` included, is refused before anything is published.
 INV=${POST_REMOTE_INVENTORY:-all}
 case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=$INV is not shard or all (the exact remote inventory of a published cut cannot be turned off)"; exit 2;; esac
+# a production run (S3_OUT set, not POST_LOCAL_ONLY=1) publishes with `all`: `shard` would let a stale key under a preference, RL or SWE prefix through into a complete receipt (Data A's review of #2386).
+# `shard` stays valid only with POST_LOCAL_ONLY=1, where nothing is published and no inventory runs.
+if [ "$INV" = shard ] && [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=shard narrows the remote inventory and a production run publishes with all (CAP, 21 Dec); shard is accepted only with POST_LOCAL_ONLY=1"; exit 2; fi
 # POST_UPLOAD_JOBS: how many files of a published non-SFT set (shard cut, preference, swe, rl) are uploaded, and read back, at the same time. Default 1 is the one-at-a-time behaviour of before.
 # The artifact itself is always uploaded last, after every other file of its set has finished, whatever the value. A positive integer up to 64; anything else is refused before the first upload.
 JOBS=${POST_UPLOAD_JOBS:-1}
@@ -72,7 +75,7 @@ while IFS= read -r set || [ -n "$set" ]; do
         while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
         up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
         rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
-        # exact membership (POST_REMOTE_INVENTORY=all|shard, default all; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
+        # exact membership (POST_REMOTE_INVENTORY=all, the default and the only value a production run accepts; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
         # exact, a trailing space is a different key). BEFORE the first upload: no key outside the names of this cut, so a stale shard of an earlier run (one the trainer would read)
         # is refused while the remote is still as it was (a file of this cut left by an earlier failed run is fine, it is uploaded again). AFTER the read-back: exactly the names.
         rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}; inv_on=0

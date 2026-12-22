@@ -185,15 +185,16 @@ def test_review_ce28edf1_an_rl_set_is_published_and_read_back_before_a_productio
     assert not (sub / "aws.log").exists()                                                  # an invalid artifact never reaches the remote
 
 
-def test_the_remote_inventory_defaults_to_every_published_stage_and_shard_narrows_it(tmp_path):
-    """The production run uses POST_REMOTE_INVENTORY=all (CAP, 21 Dec): a stale file under an RL set's own destination stops the run unless the variable is set to `shard`."""
+def test_the_remote_inventory_defaults_to_every_published_stage_and_a_production_run_refuses_shard(tmp_path):
+    """The production run uses POST_REMOTE_INVENTORY=all (CAP, 21 Dec): a stale file under an RL set's own destination stops the run, and `shard`, which would let it through, is
+    refused in a production run (Data A's review of #2386); it is valid only with POST_LOCAL_ONLY=1, where nothing is published."""
     import hashlib
     sys.path.insert(0, str(SFT.parent / "rl-data"))
     import task_schema as ts
     rec_ = dict(id="m", kind="math", problem="1+1", answer="2")
     extra = dict(sets=[dict(id="rl-t", stage="rl", artifact="tasks", output="rl.tasks.jsonl", expected=1, expected_ids_sha256=hashlib.sha256(b"m").hexdigest(),
                             expected_content_sha256=ts.content_root({ts.content_sha256(rec_): "m"}))])
-    for name, env, stops in (("default", {}, True), ("empty", {"POST_REMOTE_INVENTORY": ""}, True), ("all", {"POST_REMOTE_INVENTORY": "all"}, True), ("shard", {"POST_REMOTE_INVENTORY": "shard"}, False)):
+    for name, env, stops in (("default", {}, True), ("empty", {"POST_REMOTE_INVENTORY": ""}, True), ("all", {"POST_REMOTE_INVENTORY": "all"}, True), ("shard", {"POST_REMOTE_INVENTORY": "shard"}, "refused")):
         sub = tmp_path / name
         (sub / "out").mkdir(parents=True)
         (sub / "out/rl.tasks.jsonl").write_text(json.dumps(rec_) + "\n")
@@ -201,11 +202,18 @@ def test_the_remote_inventory_defaults_to_every_published_stage_and_shard_narrow
         stale.parent.mkdir(parents=True)
         stale.write_bytes(b"x")
         r = run(sub, [], plan_extra=extra, s3=True, extra_env=env)
-        if stops:
+        if stops == "refused":
+            assert r.returncode == 2 and "POST_REMOTE_INVENTORY=shard" in r.stdout and "POST_LOCAL_ONLY=1" in r.stdout, (name, r.stdout)
+            assert not (sub / "aws.log").exists() and not (sub / "out/POST_RECEIPT.json").exists(), name        # refused before the first upload
+        elif stops:
             assert r.returncode == 1 and "left-by-an-earlier-run.txt" in r.stdout and not (sub / "out/POST_RECEIPT.json").exists(), (name, r.stdout)
         else:
-            assert r.returncode == 0 and (sub / "out/POST_RECEIPT.json").is_file(), (name, r.stdout)       # `shard` is the narrower choice: an RL set's prefix is not inventoried
+            raise AssertionError(name)
         assert stale.read_bytes() == b"x", name                                                         # the script deletes nothing
+    sub = tmp_path / "local"                                                                           # `shard` is still accepted where nothing is published
+    (sub / "out").mkdir(parents=True)
+    r = run(sub, [SET_A], extra_env={"POST_REMOTE_INVENTORY": "shard"})
+    assert r.returncode == 0 and "POST_TRAINING_REFUSED" not in r.stdout, r.stdout
 
 
 def _pref(sub):
