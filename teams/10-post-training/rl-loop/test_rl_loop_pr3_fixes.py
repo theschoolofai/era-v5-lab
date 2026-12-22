@@ -67,3 +67,51 @@ def test_kl_to_start_and_chunked_routing_equivalence():
         assert torch.equal(full, chunked)
     finally:
         train.routing.routing = orig
+
+
+def test_kl_to_start_and_backward_group_micro_rows_equivalence():
+    torch = pytest.importorskip("torch")
+    import sys
+
+    sys.path[:0] = [str(RL_LOOP)]
+    import train  # noqa: PLC0415
+
+    torch.manual_seed(0)
+    lm = torch.nn.Linear(8, 16)
+    # Minimal policy stub for completion_logprobs & StartWeights
+    class _Pol:
+        def __init__(self, m):
+            self.model = m
+            self.device = torch.device("cpu")
+
+        def logprobs(self, seq):
+            # seq: [B, L] -> deterministic logits [B, L, V]
+            emb = torch.nn.functional.one_hot(seq % 8, num_classes=8).float()
+            return torch.log_softmax(self.model(emb), dim=-1)
+
+    pol = _Pol(lm)
+    seq = torch.randint(0, 16, (4, 6))
+    cmask = torch.ones((4, 3), dtype=torch.bool)
+    adv = torch.tensor([1.0, -1.0, 0.5, -0.5])
+    old_lp = pol.logprobs(seq)[:, 2:5].gather(-1, seq[:, 3:6].unsqueeze(-1)).squeeze(-1).detach()
+    ref_lp = old_lp.clone()
+
+    orig_cl = train.completion_logprobs
+    train.completion_logprobs = lambda p, s, plen: p.logprobs(s)[:, plen - 1:-1].gather(-1, s[:, plen:].unsqueeze(-1)).squeeze(-1)
+    try:
+        # 1. backward_group equivalence
+        group = (seq, cmask, adv, old_lp, ref_lp, 3, None)
+        lm.zero_grad()
+        l_full, st_full = train.backward_group(pol, group, "grpo", 0.2, 0.1, 1, None)
+        g_full = [p.grad.detach().clone() for p in lm.parameters()]
+
+        lm.zero_grad()
+        l_micro, st_micro = train.backward_group(pol, group, "grpo", 0.2, 0.1, 1, 2)
+        g_micro = [p.grad.detach().clone() for p in lm.parameters()]
+
+        assert abs(l_full - l_micro) < 1e-6
+        assert abs(st_full["kl"] - st_micro["kl"]) < 1e-6
+        for a, b in zip(g_full, g_micro):
+            assert torch.allclose(a, b, atol=1e-6)
+    finally:
+        train.completion_logprobs = orig_cl
