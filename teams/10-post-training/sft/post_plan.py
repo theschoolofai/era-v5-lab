@@ -248,7 +248,11 @@ def shard_inputs(s, out_dir):
     The sets are read from out_dir by id, so `reconcile --only <shard set>` still binds the cut to them."""
     shas, ev = set(), {}
     src = s.get("from_sets")
-    for sid in [x for x in src if isinstance(x, str)] if isinstance(src, list) else []:     # a malformed list is the plan check's finding; here it names no input
+    if not isinstance(src, list) or not src or not all(isinstance(x, str) and x for x in src) or len(set(src)) != len(src):
+        # `check` refuses this plan; a reconcile that is run without it must not trim the list to the sources that look valid and call the cut complete
+        # (Data A's review of #2384: a valid source plus an integer or null gave COMPLETE and a rehearsal receipt)
+        return None, ("INVALID", "the plan's `from_sets` is not a non-empty list of distinct SFT set ids, so the cut's inputs are not named")
+    for sid in src:
         status, why = sft_result(out_dir, sid, ev)
         if status != "COMPLETE":
             return None, ("INCOMPLETE", f"the SFT set {sid} that this cut is made from is {status}: {why}")

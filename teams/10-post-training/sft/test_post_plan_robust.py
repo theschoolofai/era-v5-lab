@@ -245,3 +245,16 @@ def test_files_refuses_a_manifest_nested_deeper_than_json_can_read_without_a_tra
     with pytest.raises(SystemExit, match="POST_TRAINING_REFUSED: .* names no shard files"):
         pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id])      # a refusal that names the file, not a list of only the manifest and not a RecursionError
     assert capsys.readouterr().out == "", "nothing is printed for the caller to publish"
+
+
+@pytest.mark.parametrize("bad", [[SET, 7], [SET, None], [SET, ["x"]], [SET, SET], [], "x", 5, None])
+def test_a_malformed_from_sets_is_refused_by_reconcile_as_check_refuses_it(plan, bad):
+    """Data A's review of #2384: `from_sets` with a valid source plus an integer or null was refused by `check` but dropped to the valid source by `reconcile`."""
+    doc = json.loads(json.dumps(plan.doc))
+    next(x for x in doc["sets"] if x["id"] == "shards-1")["from_sets"] = bad
+    plan.damage(doc)
+    with pytest.raises(pp.PlanRefused, match="from_sets|cut from"):
+        pp.check(pp.load(plan.path), plan.rev)                                           # check refuses it
+    res = pp.reconcile(pp.load(plan.path), plan.out, evidence={})
+    status, why = res["shards-1"][:2]
+    assert status == "INVALID" and "from_sets" in why, (status, why)                       # and so does reconcile, by name

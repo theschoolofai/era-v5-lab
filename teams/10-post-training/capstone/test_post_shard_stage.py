@@ -145,6 +145,16 @@ def test_a_cut_with_a_description_and_one_with_none_are_both_complete(tmp_path, 
     assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
 
 
+@pytest.mark.parametrize("bad", [[tp.SET, 7], [tp.SET, None], [tp.SET, ["x"]], [tp.SET, tp.SET], "x", 5])
+def test_a_malformed_from_sets_is_refused_not_trimmed_to_the_sources_that_are_valid(tmp_path, recs, bad):
+    """Data A's review of #2384: with a valid source plus an integer or null in `from_sets`, `check` refused the plan but `reconcile` dropped the bad entry and called
+    a genuinely COMPLETE cut COMPLETE (and wrote a rehearsal receipt). A malformed source list names no input: the verdict is INVALID, by name."""
+    cutdir(tmp_path, recs)
+    assert verdict(tmp_path, entry())[0][0] == "COMPLETE"                                       # the positive control: the same cut with a valid list
+    status, why = verdict(tmp_path, entry(from_sets=bad))[0][:2]
+    assert status == "INVALID" and "from_sets" in why, (status, why)
+
+
 def test_a_mixed_sets_cut_with_a_stated_pack_id_is_complete_too(tmp_path, recs):
     cutdir(tmp_path, recs, one_set_per_shard=False, description={"pack_id": "post-sft", "split": "train"})
     assert verdict(tmp_path, entry())[0][0] == "COMPLETE"
