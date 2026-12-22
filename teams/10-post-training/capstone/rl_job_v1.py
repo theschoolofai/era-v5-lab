@@ -780,7 +780,7 @@ def batched_rate(a, bundle, ids: list[str]) -> dict:
     mn = min(a.max_new, block - max(len(p) for p in prompts))
     gen = torch.Generator(device=a.device).manual_seed(0)
     amp = torch.autocast("cuda", dtype=torch.bfloat16) if a.device.startswith("cuda") else contextlib.nullcontext()
-    per = max(1, int(getattr(a, "sampler_max_rows", 128)) // max(a.k, 1))
+    per = max(1, int(getattr(a, "sampler_max_rows", None) or 128) // max(a.k, 1))
     t0 = time.perf_counter()
     with amp:
         for i in range(0, len(prompts), per):
@@ -906,6 +906,8 @@ def _run(a, out: Path) -> int:
 
     resuming_rl = (out / "rl_state" / "LATEST.json").is_file()
     saved_plan = json.loads((out / "plan.json").read_text(encoding="utf-8")) if resuming_rl and (out / "plan.json").is_file() else None
+    if saved_plan is not None and not ("decode_seconds_per_prompt" in saved_plan and "screen" in saved_plan):
+        saved_plan = None
     if rate is None and saved_plan is None:  # raw checkpoint or --start-weights without a given rate: measure it before choosing sizes
         results["rate"] = probe.step(out, "rate", lambda: rate_probe(a, out, init_state))
         rate = results["rate"].get("decode_seconds_per_prompt") if results["rate"]["ok"] else None

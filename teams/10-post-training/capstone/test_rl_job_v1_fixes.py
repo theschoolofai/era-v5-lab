@@ -1,7 +1,6 @@
 """Regression tests for PR 4: rl_job_v1.py EXPOSURE_REFUSED, tied-weight load, resume, and kv_cache/chunking."""
 from __future__ import annotations
 
-import ast
 import json
 import sys
 from pathlib import Path
@@ -16,21 +15,76 @@ sys.path[:0] = [str(CAPSTONE), str(TEAM10 / "sft"), str(TEAM10 / "rl-loop")]
 import rl_job_v1  # noqa: E402
 
 
-def test_rl_job_v1_compiles_and_uses_load_init_state():
+def test_rl_job_v1_compiles():
     src = (CAPSTONE / "rl_job_v1.py").read_text(encoding="utf-8")
     compile(src, str(CAPSTONE / "rl_job_v1.py"), "exec")
-    tree = ast.parse(src)
-    for fn_name in ("keep_final_weights", "rate_probe", "screen_only"):
-        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == fn_name)
-        seg = ast.get_source_segment(src, fn) or ""
-        assert "strict=True" not in seg, f"{fn_name} must use train.load_init_state instead of strict=True"
-        assert "load_init_state(" in seg
-    for fn_name in ("rate_probe", "screen_only"):
-        fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == fn_name)
-        seg = ast.get_source_segment(src, fn) or ""
-        assert "bundle.kv_cache = True" in seg
-        assert "empty_cache()" in seg
-        assert "finally:" in seg
+
+
+def test_rate_probe_and_screen_only_set_kv_cache_and_cleanup_on_error(tmp_path, monkeypatch):
+    torch = pytest.importorskip("torch")
+    import team5_adapter as ta  # noqa: PLC0415
+
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "train_ids.txt").write_text("p1\np2\n", encoding="utf-8")
+    (out / "adapter.yaml").write_text("{}", encoding="utf-8")
+    rl_tasks = tmp_path / "tasks.jsonl"
+    rl_tasks.write_text('{"id": "p1", "statement": "x"}\n', encoding="utf-8")
+
+    class _Tied(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.embed = torch.nn.Embedding(4, 2)
+            self.head = torch.nn.Linear(2, 4, bias=False)
+            self.head.weight = self.embed.weight
+
+    class _FakeBundle:
+        def __init__(self):
+            self.model = _Tied()
+            self.kv_cache = False
+
+    fake_bundle = _FakeBundle()
+    monkeypatch.setattr(ta, "build", lambda *a, **k: SimpleNamespace(require_bundle=lambda: fake_bundle))
+
+    import safetensors.torch as st_torch  # noqa: PLC0415
+    monkeypatch.setattr(st_torch, "load_file", lambda path: {"embed.weight": torch.ones(4, 2)})
+
+    empty_cache_calls = []
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "empty_cache", lambda: empty_cache_calls.append(True))
+
+    observed_kv = []
+
+    def _fake_screen(bundle, *a, **k):
+        observed_kv.append(bundle.kv_cache)
+        raise RuntimeError("boom during screen")
+
+    monkeypatch.setattr(rl_job_v1.probe, "rl_screen_bundle", _fake_screen)
+
+    a = SimpleNamespace(
+        device="cpu",
+        rl_tasks=rl_tasks,
+        k=2,
+        max_new=8,
+        rate_probe_prompts=1,
+        rate_probe_seconds=1.0,
+        sampler="policy",
+    )
+    init_state = tmp_path / "init.safetensors"
+    init_state.write_text("x", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="boom during screen"):
+        rl_job_v1.rate_probe(a, out, init_state)
+    assert observed_kv == [True]
+    assert len(empty_cache_calls) == 1
+    assert torch.equal(fake_bundle.model.head.weight, torch.ones(4, 2))
+
+    fake_bundle.kv_cache = False
+    observed_kv.clear()
+    with pytest.raises(RuntimeError, match="boom during screen"):
+        rl_job_v1.screen_only(a, out, init_state, screen_n=1, seconds=1.0)
+    assert observed_kv == [True]
+    assert len(empty_cache_calls) == 2
 
 
 def test_rl_step_returns_early_on_exposure_refused(tmp_path, monkeypatch):
