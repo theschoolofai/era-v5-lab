@@ -893,13 +893,21 @@ class StartWeights:
             s.copy_(tmp)
 
 
+def _chunked_routing(policy, seq: torch.Tensor, mask: torch.Tensor, micro_rows: int | None) -> torch.Tensor:
+    n = seq.shape[0]
+    step = micro_rows if micro_rows and micro_rows < n else n
+    if step >= n:
+        return routing.routing(policy, seq, mask)
+    return torch.cat([routing.routing(policy, seq[i:i + step], mask[i:i + step]) for i in range(0, n, step)], 1)
+
+
 @no_grad()
-def kl_to_start(policy, start: StartWeights, rolls, prompts) -> float:
+def kl_to_start(policy, start: StartWeights, rolls, prompts, micro_rows: int | None = None) -> float:
     """K3 estimate of KL(current || start) per completion token, on completions sampled from the current policy."""
-    cur = [completion_logprobs(policy, r.seq, len(p)) for p, r in zip(prompts, rolls)]
+    cur = [chunked_logprobs(policy, r.seq, len(p), micro_rows) for p, r in zip(prompts, rolls)]
     start.swap()
     try:
-        ref = [completion_logprobs(policy, r.seq, len(p)) for p, r in zip(prompts, rolls)]
+        ref = [chunked_logprobs(policy, r.seq, len(p), micro_rows) for p, r in zip(prompts, rolls)]
     finally:
         start.swap()
     num = den = 0.0
@@ -1044,7 +1052,9 @@ def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_
     step = micro_rows if micro_rows and micro_rows < k else k
     use_kl = ref_lp is not None and kl_coef > 0
     n_valid = float(cmask.float().sum().clamp_min(1))  # group-global KL denominator
-    total, agg = 0.0, {"clip_frac": 0.0, "ratio_mean": 0.0, "kl": 0.0}
+    total_t = None
+    kl_t = None
+    agg = {"clip_frac": 0.0, "ratio_mean": 0.0, "kl": 0.0}
     for i in range(0, k, step):
         sl = slice(i, min(i + step, k))
         rows = sl.stop - sl.start
@@ -1067,16 +1077,18 @@ def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_
                 raise ValueError("non-finite reference-KL term (log-ratio overflows exp)")
             kl_part = ((e_ - d - 1) * m).sum() / n_valid  # same k3 as grpo.policy_loss
             obj = obj + kl_coef * kl_part
-            agg["kl"] += float(kl_part.detach())
+            kl_d = kl_part.detach()
+            kl_t = kl_d if kl_t is None else kl_t + kl_d
         if not bool(torch.isfinite(obj.detach())):  # refuse before any gradient exists for this chunk
             raise ValueError("non-finite objective before backward")
         (obj / n_groups).backward()
-        total += float(loss.detach()) * share / n_groups
-        if use_kl:
-            total += kl_coef * float(kl_part.detach()) / n_groups
+        part_t = (loss.detach() * share + (kl_coef * kl_part.detach() if use_kl else 0.0)) / n_groups
+        total_t = part_t if total_t is None else total_t + part_t
         for key in ("clip_frac", "ratio_mean"):
             agg[key] += st[key] * share
-    return total, agg
+    if kl_t is not None:
+        agg["kl"] = float(kl_t)
+    return (float(total_t) if total_t is not None else 0.0), agg
 
 
 def backward_objective_v1(policy, group, eps: float, n_tokens: int, micro_rows: int | None, bind=None):
@@ -1571,12 +1583,14 @@ def _train(cfg: dict, exposure=None) -> dict:
     else:
         if sampler_kind == "g5_batch":
             max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}
-        elif sampler_kind == "hf_batch":  # unset: one generate for every row, as before the option existed
-            max_rows = {"max_rows": int(t["sampler_max_rows"]) if t.get("sampler_max_rows") is not None else None}
+        elif sampler_kind == "hf_batch":
+            max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}
         else:
             max_rows = {}
         sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, **max_rows)
     eval_sampler = getattr(sampler, "exact", sampler)  # a quantized sampler trains; the learner is what gets evaluated
+    if sampler_kind in ("g5_batch", "hf_batch") and t.get("eval_max_rows") is not None:
+        eval_sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, max_rows=int(t["eval_max_rows"]))
     ref = None
     if float(t.get("kl_coef", 0)) > 0:
         ref = copy.deepcopy(policy)
@@ -1729,12 +1743,15 @@ def _train(cfg: dict, exposure=None) -> dict:
     start = time.time()
     heldout_curve, heldout_scores, routing_curve = [], {}, []
     cohort_scores: dict = {}
+    extra_evals: dict = {}
     for r_ in past_evals:  # results measured before the restart count as measured
         if r_["name"] == "heldout":
             heldout_curve.append((r_["step"], r_["pass"]))
             heldout_scores[r_["step"]] = r_["scores"]
         elif r_["name"] == "train_cohort":
             cohort_scores[r_["step"]] = r_["scores"]
+        elif r_["name"] == "extra_eval":
+            extra_evals[r_["step"]] = {k_: v for k_, v in r_.items() if k_ not in ("name", "step", "max_new")}
 
     def write_state(step, evaluated=False):
         # evaluated: the step's evaluations (which draw on gen) are done and logged; a state saved before them makes
@@ -1783,15 +1800,16 @@ def _train(cfg: dict, exposure=None) -> dict:
     eval_k = int(t.get("eval_k", 4))
     heldout_max_new = int(t.get("heldout_max_new", max_new))
     extra_max_new = int(t["extra_eval_max_new"]) if t.get("extra_eval_max_new") else None
-    extra_evals: dict = {}
 
     def extra_eval(step):
         scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
                                  reward_workers)
-        extra_evals[step] = {"pass": sum(scores) / len(scores), "scores": scores,
-                             **length_stats(rolls, extra_max_new, rollout.policy_stops(policy))}
+        rec_ = {"pass": sum(scores) / len(scores), "scores": scores,
+                **length_stats(rolls, extra_max_new, rollout.policy_stops(policy))}
+        extra_evals[step] = rec_
+        append_jsonl(evals_path, {"name": "extra_eval", "step": step, "max_new": extra_max_new, **rec_})
         print(json.dumps({"extra_eval_step": step, "max_new": extra_max_new,
-                          **{k_: v for k_, v in extra_evals[step].items() if k_ != "scores"}}), flush=True)
+                          **{k_: v for k_, v in rec_.items() if k_ != "scores"}}), flush=True)
 
     def log_heldout(step):
         c0_ = time.time()
@@ -1815,15 +1833,15 @@ def _train(cfg: dict, exposure=None) -> dict:
                                       "pass": extra["heldout_reward_quant"], "scores": q_scores,
                                       "reasons": pop_reasons(task), "seconds": round(time.time() - q0_, 1)})
         if t.get("kl_to_start"):
-            extra["kl_to_start"] = float(f"{kl_to_start(policy, start_w, rolls, task.heldout):.4g}")
+            extra["kl_to_start"] = float(f"{kl_to_start(policy, start_w, rolls, task.heldout, micro_rows):.4g}")
         if log_routing:
             n = int(t.get("routing_probe", 8))
             if not probe:  # fixed probe batch: the first n held-out prompts with their step-0 completions
                 probe["items"] = [(p, r_.seq, routing.completion_positions(len(p), r_.cmask))
                                   for p, r_ in zip(task.heldout[:n], rolls[:n])]
-            idx = torch.cat([routing.routing(policy, s_, m_) for _, s_, m_ in probe["items"]], 1)
+            idx = torch.cat([_chunked_routing(policy, s_, m_, micro_rows) for _, s_, m_ in probe["items"]], 1)
             if "idx0" not in probe:  # noise floor: two identical forwards (GPU kernels need not be bitwise stable)
-                again = torch.cat([routing.routing(policy, s_, m_) for _, s_, m_ in probe["items"]], 1)
+                again = torch.cat([_chunked_routing(policy, s_, m_, micro_rows) for _, s_, m_ in probe["items"]], 1)
                 extra["flip_noise_floor"] = round(routing.flip_rate(idx, again)[0], 4)
             probe.setdefault("idx0", idx)
             ratio = routing.load_ratio(routing.expert_load(idx, n_experts))
@@ -1923,7 +1941,7 @@ def _train(cfg: dict, exposure=None) -> dict:
             print(json.dumps({"step": 0, "heldout_reward": h0, **extra0}), flush=True)
     if cohort_k and 0 not in cohort_scores:
         cohort_eval(0)
-    if extra_max_new:
+    if extra_max_new and 0 not in extra_evals:
         extra_eval(0)
     if state_dir is not None and start_step == 0 and not (resumed or {}).get("evaluated"):
         write_state(0, evaluated=True)
@@ -1993,11 +2011,12 @@ def _train(cfg: dict, exposure=None) -> dict:
         # observer token counts: one host sync per step (cmask lives on the sampler device), not one per group
         group_tokens = torch.stack([r.cmask.sum() for r in rolls]).tolist() if sub_fn is not None else None
         kinds = {"all_one": 0, "all_zero": 0, "tied_other": 0, "singleton": 0, "mixed": 0}
-        if reward_workers > 1:
+        use_batch_reward = reward_workers > 1 or (retry_cap <= 1 and getattr(task, "batch_reward", None) is not None)
+        if use_batch_reward:
             flat = score_completions(task, [(p, row[m].tolist()) for p, r in zip(batch, rolls)
                                             for row, m in zip(r.seq[:, len(p):], r.cmask)], reward_workers)
         for gi, (p, r) in enumerate(zip(batch, rolls)):
-            if reward_workers > 1:
+            if use_batch_reward:
                 rewards = torch.tensor(flat[gi * k:(gi + 1) * k])
             elif retry_cap > 1:   # RL-14: an infrastructure failure is re-scored up to the cap; model failures are final
                 rewards = torch.tensor(retry_ledger.score_group(
@@ -2188,7 +2207,7 @@ def _train(cfg: dict, exposure=None) -> dict:
             if log_routing:
                 g = groups[0]
                 fmask = routing.completion_positions(g[5], g[1])
-                idx_before = routing.routing(policy, g[0], fmask)
+                idx_before = _chunked_routing(policy, g[0], fmask, micro_rows)
             if vllm is not None:
                 vllm.sleep()
             update_forward_mode(model, update_mode)  # default "train": model.train(), as before
@@ -2214,7 +2233,7 @@ def _train(cfg: dict, exposure=None) -> dict:
             if gspo_ratios:  # the last epoch's: the ratio the clip acts on once the policy has moved (one host transfer)
                 lab5_rec["gspo_ratio"] = grpo.gspo_ratio_stats(torch.cat(gspo_ratios))
             if log_routing:
-                idx_after = routing.routing(policy, g[0], fmask)
+                idx_after = _chunked_routing(policy, g[0], fmask, micro_rows)
                 step_flip = routing.flip_rate(idx_before, idx_after)[0]
                 step_top1 = routing.top1_flip_rate(idx_before, idx_after)
                 step_mass = routing.mass_shift(idx_before, idx_after)
@@ -2343,7 +2362,7 @@ def _train(cfg: dict, exposure=None) -> dict:
         (out / "status.json").write_text(json.dumps(status))
         return status
     if paused:  # out of time for this invocation: the state is on disk, the next call continues from it
-        if steps_done > start_step and steps_done % state_every and steps_done % int(t.get("eval_every", 10)):
+        if steps_done > start_step and steps_done % state_every and steps_done % int(t.get("eval_every", 10)) and state_dir is not None:
             write_state(steps_done)
         status = {"status": "PAUSED_AT_DEADLINE", "steps_done": steps_done, "steps_planned": planned_steps,
                   "seconds": round(prior_s + time.time() - start, 1)}
