@@ -711,3 +711,17 @@ def test_a_shard_kept_after_its_source_row_changed_its_content_is_not_reused(tmp
     _edit_rows(tmp_path, man, "set-a", new_content)
     code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
     assert code == 1 and "not what these inputs give" in again["result"], again["result"]
+
+
+def test_the_order_the_sets_are_named_in_does_not_change_the_cut(tmp_path, conv, monkeypatch):
+    """Data A's re-review of #2333: one canonical input order (set id, file name) for a cut, its reuse and the reconciliation, whatever the order of --sets."""
+    _the_dropped_row_of_one_set_shares_an_id_with_a_valid_row_of_another(monkeypatch)
+    (tmp_path / "f").mkdir()
+    (tmp_path / "r").mkdir()
+    code, one = _run(tmp_path / "f", conv, monkeypatch, set_descriptions=table(tmp_path / "f"), split="train")
+    code2, two = _run(tmp_path / "r", conv, monkeypatch, set_descriptions=table(tmp_path / "r"), split="train", sets="set-b,set-a")
+    assert code == code2 == 0
+    rel = [json.loads((Path(m["release"]["folder"]) / "release.manifest").read_text(encoding="utf-8")) for m in (one, two)]
+    assert [i["file"] for i in rel[0]["inputs"]] == [i["file"] for i in rel[1]["inputs"]]
+    assert rel[0]["inputs"] == sorted(rel[0]["inputs"], key=lambda i: (i["set"], i["file"]))
+    assert rel[0]["left_out"] == rel[1]["left_out"] and rel[0]["documents"] == rel[1]["documents"]
