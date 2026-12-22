@@ -226,6 +226,7 @@ def sft_result(out_dir, sid, evidence=None):
         return "INCOMPLETE", "PARTS.json lists no part"
     if evidence is not None:
         evidence[sid] = {"fingerprint": man["fingerprint"], "parts": [[p["name"], p["gz_sha256"]] for p in man["parts"]],
+                         "current_sha256": hashlib.sha256(cur.read_bytes()).hexdigest(),
                          "parts_manifest_sha256": hashlib.sha256((folder / f"{sid}.PARTS.json").read_bytes()).hexdigest(),
                          "run_status_sha256": hashlib.sha256((folder / "RUN_STATUS.json").read_bytes()).hexdigest()}
     return "COMPLETE", f"{len(man['parts'])} parts"
@@ -421,18 +422,24 @@ def main(argv=None):
             pub = {}
             if a.publication and Path(a.publication).is_file():
                 for line in Path(a.publication).read_text().splitlines():
-                    f = (line.split("\t") + ["", "", ""])[:4]
+                    f = (line.split("\t") + [""] * 6)[:6]
                     if f[0]:
                         pub[f[0]] = {"remote": f[1], "verified": f[2] == "1", "artifact_sha256": f[3] or None}
+                        if f[4] or f[5]:                     # an SFT generation: the parts manifest (field 4), the run status and the pointer, each as read back
+                            pub[f[0]].update(run_status_sha256=f[4] or None, current_sha256=f[5] or None)
             pub_ids = [s["id"] for s in plan["sets"] if s["stage"] != "d3"]       # every selected stage is published; D3 is verified at the global release
             gaps = [k for k in res if res[k][0] == "COMPLETE" and not ev.get(k)]                                   # a complete set must carry evidence
             if a.mode == "production":
                 gaps += [f"{k}: not published and read back" for k in pub_ids if not (pub.get(k) or {}).get("verified")]
-                for k in pub_ids:                  # a shard set's verified remote copy must be the release this reconcile validated (the wrapper writes the sha256 it read back)
-                    if next(x["stage"] for x in plan["sets"] if x["id"] == k) == "shard" and (ev.get(k) or {}).get("release_sha256") and (pub.get(k) or {}).get("verified"):
-                        have = pub[k].get("artifact_sha256")
-                        if have != ev[k]["release_sha256"]:
-                            gaps.append(f"{k}: the published copy read back is {have or 'not bound to a digest'}, not the release reconciled ({ev[k]['release_sha256']})")
+                stage_of = {x["id"]: x["stage"] for x in plan["sets"]}
+                bound = {"shard": {"artifact_sha256": "release_sha256"}, "preference": {"artifact_sha256": "manifest_sha256"}, "rl": {"artifact_sha256": "sha256"},
+                         "swe": {"artifact_sha256": "sha256"}, "sft": {"artifact_sha256": "parts_manifest_sha256", "run_status_sha256": "run_status_sha256", "current_sha256": "current_sha256"}}
+                for k in pub_ids:       # every published stage: the verified remote copy read back is the artifact this reconcile validated (the wrapper writes the sha256 of what it read back)
+                    if res[k][0] == "COMPLETE" and (ev.get(k) or {}) and (pub.get(k) or {}).get("verified"):
+                        for pub_key, ev_key in bound.get(stage_of[k], {}).items():
+                            have, want = pub[k].get(pub_key), ev[k].get(ev_key)
+                            if have != want:
+                                gaps.append(f"{k}: the published copy read back ({pub_key}) is {have or 'not bound to a digest'}, not the one reconciled ({want})")
             body = {"schema": "era-post-receipt/1", "mode": a.mode, "run_id": plan.get("run_id"), "plan_sha256": hashlib.sha256(Path(a.plan).read_bytes()).hexdigest(),
                     "sets": {k: {"status": v[0], "stage": next(x["stage"] for x in plan["sets"] if x["id"] == k), "evidence": ev.get(k), "publication": pub.get(k)} for k, v in sorted(res.items())}, "gaps": gaps, "complete": not bad and not gaps}
             body["digest"] = receipt_digest(body)
