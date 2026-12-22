@@ -201,14 +201,16 @@ def d3_result(folder, shard_root):
 
 
 def shard_inputs(s, out_dir):
-    """(sha256 set, None) of every published part of the SFT sets a shard set is cut from, or (None, (status, why)) when one of those sets is not COMPLETE.
+    """({sha256: {file, set, path}}, None) of every published part of the SFT sets a shard set is cut from, or (None, (status, why)) when one of those sets is not COMPLETE.
     The sets are read from out_dir by id, so `reconcile --only <shard set>` still binds the cut to them."""
-    shas, ev = set(), {}
+    shas, ev = {}, {}
     for sid in s.get("from_sets") or []:
         status, why = sft_result(out_dir, sid, ev)
         if status != "COMPLETE":
             return None, ("INCOMPLETE", f"the SFT set {sid} that this cut is made from is {status}: {why}")
-        shas.update(h for _, h in ev[sid]["parts"])
+        folder = Path(out_dir) / sid / json.loads((Path(out_dir) / sid / "CURRENT").read_text())["folder"]
+        for name, h in ev[sid]["parts"]:
+            shas[h] = {"file": name, "set": sid, "path": str(folder / name)}      # the file name and the set each published hash belongs to: the release's inputs are bound to them
     return shas, None
 
 

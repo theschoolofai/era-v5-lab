@@ -56,7 +56,10 @@ def cutdir(tmp_path, recs, name="cut", publish=True, **over):
     """A real cut, and (unless publish=False) the SFT set `tp.SET` published with the cut's input file as its one part."""
     d, rows = recs
     over.setdefault("max_tokens", 300)
-    src = base._write(tmp_path / f"{name}.jsonl", rows)
+    if over.get("file_sets", {}) is not None:
+        rows = [dict(r, set=tp.SET) for r in rows]                          # a record says the set of the part it is in
+    src = base._write(tmp_path / f"{tp.SET}.part0000.jsonl.gz" if name == "cut" else tmp_path / f"{name}.part0000.jsonl.gz", rows, gz=True)      # a real gzipped part, named as it is published
+    over.setdefault("file_sets", {src.name: tp.SET})                       # the release's `inputs` say the file name and the set, as `post_pipeline` cuts them
     rel = base._cut([src], tmp_path / name, **over)
     if publish:
         publish_parts(tmp_path, tp.SET, [src])
@@ -482,11 +485,11 @@ def test_a_cut_made_from_older_records_than_the_published_parts_is_invalid(tmp_p
     """The SFT set was converted again after the cut: the release names files that are no longer its parts."""
     cutdir(tmp_path, recs)
     d, rows = recs
-    newer = base._write(tmp_path / "newer.jsonl", [dict(r, id=r["id"] + "-v2") for r in rows])
+    newer = base._write(tmp_path / "newer.jsonl.gz", [dict(r, set=tp.SET, id=r["id"] + "-v2") for r in rows], gz=True)
     shutil.rmtree(tmp_path / tp.SET)
     publish_parts(tmp_path, tp.SET, [newer])
     (status, why), _ = verdict(tmp_path, entry())
-    assert status == "INVALID" and "not a published part" in why and "cut.jsonl" in why
+    assert status == "INVALID" and "not a published part" in why and f"{tp.SET}.part0000.jsonl.gz" in why
 
 
 def test_a_cut_from_a_file_that_is_not_an_sft_part_is_invalid_even_beside_a_real_part(tmp_path, recs):
@@ -516,7 +519,7 @@ def test_a_cut_from_one_of_two_sets_is_invalid_and_from_both_is_complete(tmp_pat
 def test_a_set_that_is_not_complete_makes_the_cut_incomplete_and_says_which(tmp_path, recs):
     cutdir(tmp_path, recs)
     shutil.rmtree(tmp_path / tp.SET)
-    publish_parts(tmp_path, tp.SET, [tmp_path / "cut.jsonl"], complete=False)             # cap-stopped
+    publish_parts(tmp_path, tp.SET, [tmp_path / f"{tp.SET}.part0000.jsonl.gz"], complete=False)             # cap-stopped
     (status, why), ev = verdict(tmp_path, entry())
     assert status == "INCOMPLETE" and tp.SET in why and ev is None
 
@@ -968,8 +971,9 @@ def _two_cuts(tmp_path, recs, share_ids=False, share_content=False):
             r["input_ids"][r["turns"][1]["start"] + 2] = 130 + k
             r["content_sha256"] = base.nat.g10._native().content_hash(r)
     for name, split in (("a", "train"), ("b", "validation")):
-        src = base._write(tmp_path / f"{name}.jsonl", [dict(r, set=f"set-{name}") for r in mine[name]])
-        base._cut([src], tmp_path / f"cut{name}", max_tokens=300, description={"split": split}, set_descriptions={f"set-{name}": {"language": "en"}})
+        src = base._write(tmp_path / f"set-{name}.part0000.jsonl.gz", [dict(r, set=f"set-{name}") for r in mine[name]], gz=True)
+        base._cut([src], tmp_path / f"cut{name}", max_tokens=300, description={"split": split}, set_descriptions={f"set-{name}": {"language": "en"}},
+                  file_sets={src.name: f"set-{name}"})
         publish_parts(tmp_path, f"set-{name}", [src])
     path, rev = tp.write(tmp_path, [{"id": "set-a", "stage": "sft"}, {"id": "set-b", "stage": "sft"},
                                     entry(id="shards-train", output="cuta/release.manifest", split="train", from_sets=["set-a"], expected=1, encoder_sha256=base.E),
@@ -1139,7 +1143,7 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, enc
     rel, out = prod_cut(sub / "out", recs, publish=False, **(cut_over or {}))               # a production run: the plan's own SFT set, split train, the set stated
     for name in (("POST_RECEIPT.json", "POST_RECEIPT.provisional.json", "POST_RECEIPT.rehearsal.json") if earlier_receipts else ()):
         (sub / "out" / name).write_text('{"complete": true, "from": "an earlier run"}')           # what an earlier run left
-    records = sub / "out" / "cut.jsonl"
+    records = sub / "out" / f"{tp.SET}.part0000.jsonl.gz"                   # the part the cut was made from, named as it is published
     (sub / "my_sft.py").write_text(FAKE_SFT_PARTS)
     for rel_name, data in (seed or {}).items():               # files already in the fake bucket before the run (an earlier run under the same prefix)
         f = sub / "bucket" / "bkt" / "posttrain-v1" / rel_name
@@ -1371,3 +1375,236 @@ def test_an_sft_generation_replaced_after_publication_is_a_receipt_gap_for_each_
 def test_an_sft_generation_with_no_digests_in_its_ledger_row_is_not_bound(tmp_path, recs):
     code, body = _reconcile_published_sft_with(tmp_path, recs, lambda c: [])
     assert code == 1 and any(tp.SET in g and "not bound to a digest" in g for g in body["gaps"]), body["gaps"]
+
+
+# ---- Data A's re-review of #2333 at a5a431a8 ----
+
+def _cut_of_two_published_sets(tmp_path, recs, drop_the_second=False, alike=False):
+    """One production cut from two published SFT sets (tp.SET and SET2). `drop_the_second`: every record of the second set is invalid, so it is left out and no shard is of that set."""
+    d, rows = recs
+    a_rows = [dict(r, set=tp.SET) for r in rows[:4]]
+    b_rows = [dict(r, set=SET2, id=r["id"] + "-b") for r in rows[4:]]
+    if drop_the_second:
+        for r in b_rows:
+            r["input_ids"] = "not a list"
+    a = base._write(tmp_path / f"{tp.SET}.part0000.jsonl.gz", a_rows, gz=True)
+    b = base._write(tmp_path / f"{SET2}.part0000.jsonl.gz", b_rows, gz=True)
+    base._cut([b, a], tmp_path / "cut", max_tokens=300, description={"split": "train"}, file_sets={a.name: tp.SET, b.name: SET2},      # canonical order: by set id (SET2 sorts first)
+              set_descriptions={tp.SET: {"language": "en"}} if drop_the_second else {tp.SET: {"language": "en"}, SET2: {"language": "en" if alike else "hi"}})
+    publish_parts(tmp_path, tp.SET, [a])
+    publish_parts(tmp_path, SET2, [b])
+    return two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1, encoder_sha256=base.E))[0]
+
+
+def _production(plan, tmp_path):
+    return pp.reconcile(dict(plan, mode="production"), tmp_path, evidence={})[SID]
+
+
+def test_the_positive_control_two_published_sets_one_of_them_left_out_entirely_is_complete(tmp_path, recs):
+    plan = _cut_of_two_published_sets(tmp_path, recs, drop_the_second=True)
+    release = edit_release(tmp_path, set_descriptions=lambda t: dict(t, **{SET2: dict.fromkeys(ps.DESCRIPTION_KEYS) | {"language": "hi"}}))        # the second set is stated, by an object of the nine fields
+    assert release["sets"] == [tp.SET] and release["left_out_by_reason"] == {"invalid_record": 4}, release["left_out_by_reason"]
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why
+
+
+@pytest.mark.parametrize("row", [None, {}, {"language": "hi"}, "x", [], 7, {"language": "hi", "script": None}])
+def test_a_planned_set_with_no_shard_must_still_have_a_description_row_of_the_nine_fields_in_production(tmp_path, recs, row):
+    plan = _cut_of_two_published_sets(tmp_path, recs, drop_the_second=True)
+    edit_release(tmp_path, set_descriptions=lambda t: dict(t, **{SET2: row}))
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and SET2 in why and "nine descriptive fields" in why, (status, why)
+
+
+def _swap_the_source_set_of_every_shard(tmp_path):
+    """Hash-consistent: every shard of set 1 is rewritten as a shard of set 2 and the other way round, in the documents, the manifest and the release entry."""
+    other = {tp.SET: SET2, SET2: tp.SET}
+    rel_path = tmp_path / "cut" / "release.manifest"
+    for i, e in enumerate(json.loads(rel_path.read_text(encoding="utf-8"))["shards"]):
+        edit_docs(tmp_path, lambda t, o=other[e["set"]]: t.__setitem__("set_id", [o] * len(t["set_id"])), i)
+    rel = json.loads(rel_path.read_text(encoding="utf-8"))
+    for e in rel["shards"]:
+        e["set"] = e["pack_id"] = other[e["set"]]
+        e["description"]["pack_id"] = e["pack_id"]
+        path = tmp_path / "cut" / f"{e['shard_id']}.json"
+        m = json.loads(path.read_text(encoding="utf-8"))
+        m["pack_id"] = e["pack_id"]
+        path.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        e["manifest_sha256"] = ps.sha256_file(path)
+    rel_path.write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def test_the_positive_control_a_cut_of_two_published_sets_with_both_contributing_is_complete(tmp_path, recs):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    assert json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))["sets"] == sorted([tp.SET, SET2])
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why
+
+
+def test_shard_documents_relabelled_between_two_planned_sets_with_every_hash_rewritten_are_refused_in_production(tmp_path, recs):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    _swap_the_source_set_of_every_shard(tmp_path)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "in the shard but the input rows say" in why, (status, why)
+    status, _ = pp.reconcile(dict(plan, mode="rehearsal"), tmp_path, evidence={})[SID]
+    assert status == "COMPLETE"                       # a rehearsal does not read the input rows: the binding is the production gate
+
+
+@pytest.mark.parametrize("what", ["swapped sets", "other file name", "no set"])
+def test_the_releases_inputs_must_name_the_file_and_the_set_each_hash_is_published_under(tmp_path, recs, what):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    other = {tp.SET: SET2, SET2: tp.SET}
+
+    def change(r):
+        for i in r["inputs"]:
+            if what == "swapped sets":
+                i["set"] = other[i["set"]]
+            elif what == "other file name":
+                i["file"] = "renamed.jsonl.gz"
+            else:
+                i.pop("set")
+    edit_release(tmp_path, **{"inputs": lambda inputs: [change({"inputs": inputs}), inputs][1]})
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and ("is published as" in why or "says set" in why), (status, why)
+
+
+def test_a_published_part_whose_rows_say_another_set_than_its_own_is_refused_in_production(tmp_path, recs):
+    """A part of set 1 whose records say set 2: the cut itself would have refused it, so the published part is the one that was changed after the cut."""
+    import gzip
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    part = next((tmp_path / tp.SET).glob("*/*.jsonl.gz"))
+    rows = [json.loads(line) for line in gzip.open(part, "rt", encoding="utf-8") if line.strip()]
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why                                                              # the control, before the change
+    for r in rows:
+        r["set"] = SET2
+    part.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"), mtime=0))
+    status, why = _production(plan, tmp_path)
+    assert status != "COMPLETE"                                                                   # the part's hash changed, so it is also no longer the published part of the set
+
+
+# ---- Data A's re-review of #2330 at b8c63e2c, coordinated here: the release side reads the rows as the cutter does ----
+
+def test_an_honest_cut_that_dropped_an_invalid_row_before_a_valid_row_of_the_same_id_in_another_set_is_complete_in_production(tmp_path, recs):
+    d, rows = recs
+    a_rows = [dict(r, set=tp.SET) for r in rows[:4]]
+    b_rows = [dict(r, set=SET2, id=r["id"] + "-b") for r in rows[4:]]
+    a_rows[0].update(id="dup", input_ids="not a list")                       # dropped as invalid_record
+    b_rows[0].update(id="dup")                                              # valid: the cutter keeps it, as set 2's
+    a = base._write(tmp_path / f"{tp.SET}.part0000.jsonl.gz", a_rows, gz=True)
+    b = base._write(tmp_path / f"{SET2}.part0000.jsonl.gz", b_rows, gz=True)
+    base._cut([b, a], tmp_path / "cut", max_tokens=300, description={"split": "train"}, file_sets={a.name: tp.SET, b.name: SET2},      # canonical order: by set id (SET2 sorts first)
+              set_descriptions={tp.SET: {"language": "en"}, SET2: {"language": "hi"}})
+    publish_parts(tmp_path, tp.SET, [a])
+    publish_parts(tmp_path, SET2, [b])
+    plan = two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1, encoder_sha256=base.E))[0]
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    assert release["left_out_by_reason"] == {"invalid_record": 1}
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why                                          # the first RAW row of `dup` is set 1's; the first KEPT row is set 2's
+
+
+@pytest.mark.parametrize("column, value", [("record_id", [["a"]]), ("set_id", [["x"]]), ("record_id", [7])])
+def test_a_document_sidecar_whose_id_columns_are_not_text_is_invalid_not_a_traceback(tmp_path, recs, column, value):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    edit_docs(tmp_path, lambda t: t.__setitem__(column, value * len(t[column])), 0)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)
+
+
+# ---- Data A's re-review of #2333 at a65c79f2: the release is what its published rows give (split, vocabulary, markers, order, duplicates, content) ----
+
+def _cut_then_publish_changed_rows(tmp_path, recs, change=None, set_cut_split="train"):
+    """An honest production cut of two published sets, then the FIRST set's published part replaced by the same rows after `change(row)`, with the release's `inputs` hash
+    rewritten to it: every hash agrees, only what the published rows say differs from what was cut."""
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    if change is None:
+        return plan
+    import gzip
+    a_name = f"{tp.SET}.part0000.jsonl.gz"
+    published = next((tmp_path / tp.SET).glob("*/" + a_name))
+    rows = [json.loads(x) for x in gzip.open(published, "rt", encoding="utf-8").read().split("\n") if x.strip()]
+    for r in rows:
+        change(r)
+    changed = tmp_path / "changed" / a_name
+    changed.parent.mkdir()
+    base._write(changed, rows, gz=True)
+    import shutil
+    shutil.rmtree(tmp_path / tp.SET)
+    publish_parts(tmp_path, tp.SET, [changed])
+    new = ps.sha256_file(next((tmp_path / tp.SET).glob("*/" + a_name)))
+    edit_release(tmp_path, inputs=lambda ins: [dict(i, sha256=new) if i["file"] == a_name else i for i in ins])
+    return plan
+
+
+@pytest.mark.parametrize("label", ["validation", "eval", "test", "dev"])
+def test_published_records_with_a_split_label_that_contradicts_the_cut_are_refused_in_production(tmp_path, recs, label):
+    plan = _cut_then_publish_changed_rows(tmp_path, recs, lambda r: r.update(split=label))
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "split" in why, (status, why)
+
+
+def test_published_records_with_the_cuts_own_split_label_are_still_complete(tmp_path, recs):
+    plan = _cut_then_publish_changed_rows(tmp_path, recs, lambda r: r.update(split="train"))
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why                                          # the control for the refusals above
+
+
+def test_published_records_that_disagree_on_the_vocabulary_size_are_refused_in_production(tmp_path, recs):
+    done = []
+
+    def vocab(r):
+        if not done:
+            r["provenance"]["codec"]["vocab_size"] += 1
+            done.append(1)
+    plan = _cut_then_publish_changed_rows(tmp_path, recs, vocab)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "vocabulary size or the markers" in why, (status, why)
+
+
+def test_published_records_whose_marker_ids_are_not_the_releases_are_refused_in_production(tmp_path, recs):
+    def swap(r):
+        m = r["provenance"]["codec"]["markers"]
+        a, b = sorted(m)[:2]
+        m[a], m[b] = m[b], m[a]
+    plan = _cut_then_publish_changed_rows(tmp_path, recs, swap)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)
+
+
+def test_reversed_or_duplicated_input_declarations_are_refused_in_production(tmp_path, recs):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    assert _production(plan, tmp_path)[0] == "COMPLETE"                       # the honest cut, as the control
+    edit_release(tmp_path, inputs=lambda ins: list(reversed(ins)))
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "canonical order" in why, (status, why)
+    edit_release(tmp_path, inputs=lambda ins: [ins[0], ins[0]])
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)
+
+
+def test_a_duplicate_input_declaration_is_named_when_the_published_hashes_are_otherwise_all_present(tmp_path, recs):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    edit_release(tmp_path, inputs=lambda ins: ins + [dict(ins[0])])
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "more than once" in why, (status, why)
+
+
+def test_a_content_hash_changed_in_one_sidecar_with_every_dependent_hash_rewritten_is_refused_in_production(tmp_path, recs):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    edit_docs(tmp_path, lambda t: t["content_sha256"].__setitem__(0, "0" * 64), 0)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "content_sha256" in why, (status, why)
+
+
+def test_a_published_record_whose_valid_content_changed_while_the_old_shard_is_kept_is_refused_in_production(tmp_path, recs):
+    import native_codec as nc
+
+    def change(r):
+        ids = list(r["input_ids"])
+        ids[-1] = ids[-1] + 1 if ids[-1] + 1 < r["provenance"]["codec"]["vocab_size"] else ids[-1] - 1
+        r["input_ids"] = ids
+        r["content_sha256"] = nc.content_hash(r)                              # a valid record again
+    plan = _cut_then_publish_changed_rows(tmp_path, recs, change)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and ("content_sha256" in why or "ids or mask bits" in why), (status, why)
