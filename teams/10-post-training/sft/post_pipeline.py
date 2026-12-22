@@ -330,6 +330,12 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
                                 + "); move it away or give another --name (nothing was deleted)")
         release, reused = have, True
     else:
+        if by_set and getattr(a, "require_set_descriptions", False):
+            # The cutter sees only the sets of the records it keeps, so a planned set whose records were all left out (invalid_record, bad_set) was not
+            # checked here while a rerun refuses it (`description_problems`): the same plan gets the same answer fresh or resumed (Data A's review of #2330).
+            unstated = sorted({e["set"] for e in entries if e["set"] not in table})
+            if unstated:
+                raise PipelineError(f"--require-set-descriptions: set_descriptions does not state the planned sets {unstated}; nothing was cut")
         final.parent.mkdir(parents=True, exist_ok=True)
         release = cut.cut_records(files, final, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha,
                                   encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens, dictionary_dir=a.dictionary_dir,

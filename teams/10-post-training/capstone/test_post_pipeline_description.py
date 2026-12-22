@@ -342,6 +342,46 @@ def test_a_planned_set_whose_records_were_all_left_out_must_be_stated_on_a_rerun
     assert "nothing was deleted" in again["result"]
 
 
+class _KeepsItsSet(dict):
+    """A record whose `set` the converter's `r["set"] = set_id` cannot overwrite: the way to hand the cutter a record whose set is not text."""
+
+    def __setitem__(self, key, value):
+        if key != "set":
+            super().__setitem__(key, value)
+
+
+def _spoil_every_record_of_set_b(monkeypatch, how):
+    """Every record of set-b is left out by the cutter for `how`: `invalid_record` (a record the record validator refuses) or `bad_set` (a `set` that is not text)."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = original(codec, n, set_id, *args, **kwargs)
+        if set_id != "set-b":
+            return rows
+        if how == "invalid_record":
+            for r in rows:
+                r["input_ids"] = "not a list"
+            return rows
+        spoilt = [_KeepsItsSet(r) for r in rows]
+        for r in spoilt:
+            dict.__setitem__(r, "set", None)
+        return spoilt
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+@pytest.mark.parametrize("how", ["invalid_record", "bad_set"])
+def test_a_planned_set_whose_records_were_all_dropped_as_invalid_must_be_stated_on_a_fresh_cut_as_on_a_rerun(tmp_path, conv, monkeypatch, how):
+    _spoil_every_record_of_set_b(monkeypatch, how)
+    only_a = table(tmp_path, {"set-a": SETS["set-a"]})
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a)             # made without the flag
+    assert code == 0 and made["release"]["left_out_by_reason"] == {how: 6}, made
+    code, fresh = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True, name="other")
+    assert code == 1 and "set-b" in fresh["result"] and "--require-set-descriptions" in fresh["result"], fresh["result"]      # a fresh cut refuses it
+    assert not (tmp_path / "w" / "shards" / "other").exists(), "nothing is cut"
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True)
+    assert code == 1 and "--require-set-descriptions" in again["result"] and "set-b" in again["result"], again["result"]         # and so does the rerun
+
+
 def test_a_rerun_with_every_planned_set_stated_reuses_a_cut_in_which_one_set_was_left_out(tmp_path, conv, monkeypatch):
     _drop_all_of_set_b(monkeypatch)
     _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), require_set_descriptions=True)
