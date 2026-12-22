@@ -113,3 +113,53 @@ def test_sft_g5_parse_args_autocast_and_judge_prompt_error(tmp_path):
     rec = mod.judge(_FakeBundle(), [1], [2])
     assert rec["valid"] is False
     assert rec["reason"].startswith("prompt_parse_error:")
+
+
+def test_sft_g5_generate_and_judge_batch_vs_single_and_mask_checks_prompt_len_zero():
+    torch = pytest.importorskip("torch")
+    spec = importlib.util.spec_from_file_location("sft_g5_under_test2", SFT_G5)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    class _FakeTok:
+        def token_to_id(self, tok):
+            return {"<|im_start|>": 10, "<|im_end|>": 2, "<|endoftext|>": 3}.get(tok, 100)
+
+    head = f"{mod.render.T['im_start']}assistant\n"
+    prompt_str = f"{mod.render.T['im_start']}user\nhi{mod.render.T['im_end']}\n{head}"
+    gen_str = f"ok{mod.render.T['im_end']}"
+    p_ids = list(prompt_str.encode("utf-8"))
+    g_ids = list(gen_str.encode("utf-8"))
+
+    class _Bundle:
+        spec = {"block_size": 256}
+        kv_cache = False
+        special = {"tokens": {"end_of_turn": {"id": 2}, "end_of_sequence": {"id": 3}}}
+        artifacts = SimpleNamespace(tokenizer=_FakeTok())
+
+        @staticmethod
+        def completion_bytes(ids):
+            return bytes(ids)
+
+        @staticmethod
+        def sample(prompt, k, mn, temp, gen):
+            seq = torch.tensor([prompt + g_ids + [0] * (mn - len(g_ids))], dtype=torch.long)
+            cm = torch.zeros((1, mn), dtype=torch.bool)
+            cm[0, : len(g_ids)] = True
+            return seq, cm, ["stop:2"]
+
+        def sample_many(self, prompts, k, mn, temp, gen):
+            return [self.sample(p, k, mn, temp, gen) for p in prompts]
+
+    rows = [
+        {"id": 0, "input_ids": p_ids + g_ids, "prompt_len": len(p_ids)},
+        {"id": 1, "input_ids": p_ids + g_ids, "prompt_len": len(p_ids)},
+    ]
+    b_single = _Bundle()
+    delattr(_Bundle, "sample_many")
+    sum_s, recs_s = mod.generate_and_judge(b_single, rows, max_new=32, limit=2)
+    b_batch = _Bundle()
+    b_batch.sample_many = lambda prompts, k, mn, temp, gen: [b_batch.sample(p, k, mn, temp, gen) for p in prompts]
+    sum_b, recs_b = mod.generate_and_judge(b_batch, rows, max_new=32, limit=2)
+    assert sum_s["format_validity"] == sum_b["format_validity"] == 1.0
+    assert [r["reason"] for r in recs_s] == [r["reason"] for r in recs_b] == ["ok", "ok"]
