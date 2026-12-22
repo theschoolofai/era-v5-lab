@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 FULL = Path(__file__).resolve().parent
 REPO = FULL.parents[3]
 SFT = REPO / "teams/10-post-training/sft"
@@ -48,7 +50,11 @@ for d, _, fs in os.walk(root):
         if k.startswith(prefix):
             keys.append(k)
 if keys:
-    print(json.dumps({'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)]}))
+    out = {'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)], 'KeyCount': len(keys)}
+    if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
+    if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
+    if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
+    print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
@@ -287,3 +293,24 @@ def test_review_0dbd759c_a_failed_rerun_keeps_the_previous_good_release_receipt_
     assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.json").is_file()
     bad = run(tmp_path, [SET_A], s3=True, plan_extra={"production_ready": False, "production_blockers": ["x"]})
     assert bad.returncode == 2 and not (tmp_path / "out/POST_RECEIPT.json").exists()                         # a refused attempt leaves no receipt that could be mistaken for it
+
+
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_BADCOUNT"])
+def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a_production_receipt(tmp_path, flag):
+    """Data A's re-review of #2386: a listing that says IsTruncated, carries a continuation token or whose KeyCount is not the number of keys was read as the whole prefix, so a stale
+    key beyond the page passed the inventory."""
+    import hashlib
+    sys.path.insert(0, str(SFT.parent / "rl-data"))
+    import task_schema as ts
+    rec_ = dict(id="m", kind="math", problem="1+1", answer="2")
+    extra = dict(sets=[dict(id="rl-t", stage="rl", artifact="tasks", output="rl.tasks.jsonl", expected=1, expected_ids_sha256=hashlib.sha256(b"m").hexdigest(),
+                            expected_content_sha256=ts.content_root({ts.content_sha256(rec_): "m"}))])
+    for name, env, ok in (("bad", {flag: "1"}, False), ("control", {}, True)):
+        sub = tmp_path / name
+        (sub / "out").mkdir(parents=True)
+        (sub / "out/rl.tasks.jsonl").write_text(json.dumps(rec_) + "\n")
+        r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", **env})
+        if ok:
+            assert r.returncode == 0 and (sub / "out/POST_RECEIPT.json").is_file(), r.stdout                  # the same run with a complete listing
+        else:
+            assert r.returncode == 1 and not (sub / "out/POST_RECEIPT.json").exists() and "incomplete or inconsistent" in r.stdout, r.stdout
