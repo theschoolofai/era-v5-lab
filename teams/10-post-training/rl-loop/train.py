@@ -1589,8 +1589,6 @@ def _train(cfg: dict, exposure=None) -> dict:
             max_rows = {}
         sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, **max_rows)
     eval_sampler = getattr(sampler, "exact", sampler)  # a quantized sampler trains; the learner is what gets evaluated
-    if sampler_kind in ("g5_batch", "hf_batch") and t.get("eval_max_rows") is not None:
-        eval_sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, max_rows=int(t["eval_max_rows"]))
     ref = None
     if float(t.get("kl_coef", 0)) > 0:
         ref = copy.deepcopy(policy)
