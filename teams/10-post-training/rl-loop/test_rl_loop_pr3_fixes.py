@@ -1,7 +1,6 @@
 """Regression tests for PR 3: train.py and rollout.py OOM, resume, and parallel scoring fixes."""
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import pytest
@@ -14,30 +13,6 @@ ROLLOUT_PY = RL_LOOP / "rollout.py"
 def test_train_and_rollout_compile_cleanly():
     for path in (TRAIN_PY, ROLLOUT_PY):
         compile(path.read_text(encoding="utf-8"), str(path), "exec")
-
-
-def test_train_py_structural_fixes():
-    src = TRAIN_PY.read_text(encoding="utf-8")
-    tree = ast.parse(src, filename=str(TRAIN_PY))
-    # 1. paused write_state guarded by state_dir is not None
-    assert "if steps_done > start_step and steps_done % state_every and steps_done % int(t.get(\"eval_every\", 10)) and state_dir is not None:" in src
-    # 2. extra_eval persisted and restored before past_evals loop
-    assert '"name": "extra_eval"' in src
-    assert 'elif r_["name"] == "extra_eval":' in src
-    assert src.index("extra_evals: dict = {}") < src.index("for r_ in past_evals:")
-    assert "if extra_max_new and 0 not in extra_evals:" in src
-    # 3. kl_to_start accepts micro_rows and calls chunked_logprobs
-    kl_fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "kl_to_start")
-    kl_src = ast.get_source_segment(src, kl_fn) or ""
-    assert "micro_rows" in [a.arg for a in kl_fn.args.args]
-    assert "chunked_logprobs(" in kl_src
-    # 4. _chunked_routing used instead of raw routing.routing in train()
-    assert "def _chunked_routing(" in src
-    assert "_chunked_routing(policy," in src
-    # 5. hf_batch defaults sampler_max_rows to 128 when unset
-    assert 'max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}' in src
-    # 6. use_batch_reward dispatches when task.batch_reward is present even if reward_workers == 1
-    assert 'getattr(task, "batch_reward", None) is not None' in src
 
 
 def test_kl_to_start_and_chunked_routing_equivalence():
@@ -113,6 +88,22 @@ def test_kl_to_start_and_backward_group_micro_rows_equivalence():
         assert abs(st_full["kl"] - st_micro["kl"]) < 1e-6
         for a, b in zip(g_full, g_micro):
             assert torch.allclose(a, b, atol=1e-6)
+
+        # 2. kl_to_start micro_rows equivalence
+        class _Roll:
+            def __init__(self, s):
+                self.seq = s
+                self.cmask = torch.ones((s.shape[0], 3), dtype=torch.bool)
+
+        start_w = train.StartWeights(pol)
+        with torch.no_grad():
+            for p in lm.parameters():
+                p.add_(0.1)
+        rolls = [_Roll(seq)]
+        prompts = [[1, 2, 3]]
+        kl_full = train.kl_to_start(pol, start_w, rolls, prompts, micro_rows=None)
+        kl_micro = train.kl_to_start(pol, start_w, rolls, prompts, micro_rows=2)
+        assert abs(kl_full - kl_micro) < 1e-6
     finally:
         train.completion_logprobs = orig_cl
 
@@ -154,3 +145,18 @@ def test_train_paused_without_state_dir_and_extra_eval_resume_and_batch_reward(t
     s2 = train.train(cfg_extra)
     assert "extra_eval" in s2
     assert json.loads((tmp_path / "extra_resume" / "evals.jsonl").read_text().splitlines()[1])["name"] in ("heldout", "extra_eval")
+
+    # 3. task.batch_reward is dispatched even when reward_workers == 1
+    batch_calls = []
+
+    class _FakeTask:
+        def batch_reward(self, pairs):
+            batch_calls.append(len(pairs))
+            return [1.0 for _ in pairs]
+
+        def reward(self, p, c):
+            raise AssertionError("sequential reward() should not be called when batch_reward is present")
+
+    scores = train.score_completions(_FakeTask(), [([1, 2], [3, 4]), ([5, 6], [7, 8])], workers=1)
+    assert scores == [1.0, 1.0]
+    assert batch_calls == [2]
