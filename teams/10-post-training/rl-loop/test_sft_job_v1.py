@@ -218,14 +218,14 @@ def test_missing_or_mismatched_input_stops_before_rows(tmp_path, monkeypatch):
 
 def _check_input_case(tmp_path, monkeypatch, case):
     run = _run_folder(tmp_path, block=1024 if case == "block_size" else 2048)
-    pack, pool, ids = tmp_path / "pack.jsonl", tmp_path / "cc.jsonl", tmp_path / "ids.txt"
-    for f in (pack, pool, ids):
+    pack, pool, ids, held = tmp_path / "pack.jsonl", tmp_path / "cc.jsonl", tmp_path / "ids.txt", tmp_path / "h.jsonl"
+    for f in (pack, pool, ids, held):
         f.write_text("x")
     {"missing_pack": pack, "missing_pool": pool}.get(case, tmp_path / "none").unlink(missing_ok=True)
     monkeypatch.setattr(job.probe, "check_pins", lambda *a: {"checks": {}})
     monkeypatch.setattr(sl, "build", lambda *a, **k: pytest.fail("rows built after a failed input check"))
     out = tmp_path / "out"
-    args = ["--g5-root", "g", "--run-folder", str(run), "--tokenizer", "t", "--byte-table", "b", "--heldout", "h",
+    args = ["--g5-root", "g", "--run-folder", str(run), "--tokenizer", "t", "--byte-table", "b", "--heldout", str(held),
             *BUDGET, "--packs", str(pack), "--rl-tasks", str(pool), "--rl-ids", str(ids), "--out", str(out)]
     assert job.main(args) == 1
     err = json.loads((out / "pins.json").read_text())["error"]
@@ -235,12 +235,13 @@ def _check_input_case(tmp_path, monkeypatch, case):
 
 def test_inputs_present_and_pinned_pass(tmp_path, monkeypatch):
     run = _run_folder(tmp_path)
-    pack, pool = tmp_path / "pack.jsonl", tmp_path / "cc.jsonl"
+    pack, pool, held = tmp_path / "pack.jsonl", tmp_path / "cc.jsonl", tmp_path / "h.jsonl"
     pack.write_text("x")
     pool.write_text("x")
+    held.write_text("x")
     monkeypatch.setattr(job, "RL_POOL_SHA256", job.probe.sha256_file(pool))
     a = job.parse_args(["--g5-root", "g", "--run-folder", str(run), "--tokenizer", "t", "--byte-table", "b",
-                        "--heldout", "h", *BUDGET, "--packs", str(pack), "--rl-tasks", str(pool), "--out", "o"])
+                        "--heldout", str(held), *BUDGET, "--packs", str(pack), "--rl-tasks", str(pool), "--out", "o"])
     r = job.check_run_and_inputs(a)
     assert r["block_size"] == 2048 and r["rl_pool_sha256"] == job.RL_POOL_SHA256
 
@@ -297,8 +298,8 @@ def test_g5_sources_missing_or_unrecorded_is_refused(tmp_path):
 def test_wrong_checkout_stops_in_pins_before_any_row(tmp_path, monkeypatch):
     root, run = _g5_and_run(tmp_path, run_model_py="1" * 64)
     (run / "checkpoint.pt").write_bytes(b"x")
-    pack, pool, ids = tmp_path / "pack.jsonl", tmp_path / "cc.jsonl", tmp_path / "ids.txt"
-    for f in (pack, pool, ids):
+    pack, pool, ids, held = tmp_path / "pack.jsonl", tmp_path / "cc.jsonl", tmp_path / "ids.txt", tmp_path / "h.jsonl"
+    for f in (pack, pool, ids, held):
         f.write_text("x")
     m = json.loads((run / "manifest.json").read_text())
     m["config"] = {"model": {"block_size": 2048}}
@@ -307,7 +308,7 @@ def test_wrong_checkout_stops_in_pins_before_any_row(tmp_path, monkeypatch):
     monkeypatch.setattr(job.probe, "check_pins", lambda *a: {"checks": {}})
     monkeypatch.setattr(sl, "build", lambda *a, **k: pytest.fail("rows built after a source mismatch"))
     out = tmp_path / "out"
-    args = ["--g5-root", str(root), "--run-folder", str(run), "--tokenizer", "t", "--byte-table", "b", "--heldout", "h",
+    args = ["--g5-root", str(root), "--run-folder", str(run), "--tokenizer", "t", "--byte-table", "b", "--heldout", str(held),
             *BUDGET, "--packs", str(pack), "--rl-tasks", str(pool), "--rl-ids", str(ids), "--out", str(out)]
     assert job.main(args) == 1
     assert json.loads((out / "summary.json").read_text())["failed_steps"] == ["pins"]

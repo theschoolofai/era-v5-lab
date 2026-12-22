@@ -207,6 +207,8 @@ def check_run_and_inputs(a) -> dict:
     """Before any row is built: every input file present, the run folder's block size equal to the slice limit (the
     slice hashes in the request are for 2,048), and the RL pool the pinned file. Raises with the input named."""
     need = {"run folder checkpoint.pt": a.run_folder / "checkpoint.pt", "run folder manifest.json": a.run_folder / "manifest.json",
+            "heldout": a.heldout,
+            **({"heldout_sources": a.heldout_sources} if a.heldout_sources else {}),
             **{f"pack shard {i} (OCR-2 pack job #565, out/firewalled)": p for i, p in enumerate(a.packs)}}
     if a.rl_tasks:
         need["RL pool cc.jsonl (RL data v1 pool job #564, out/run/out/v1)"] = a.rl_tasks
@@ -327,12 +329,6 @@ def run(a, out: Path) -> int:
     inp = out / "_inputs"
 
     def inputs():
-        missing = [f"{k}: {v}" for k, v in (
-            ("heldout", a.heldout),
-            *((("heldout_sources", a.heldout_sources),) if a.heldout_sources else ()),
-        ) if not Path(v).is_file()]
-        if missing:
-            raise FileNotFoundError("input missing, nothing was built; run the job that stores it first: " + "; ".join(missing))
         import sft_rows  # noqa: PLC0415
         import sft_slice_v1  # noqa: PLC0415
         extra = {}

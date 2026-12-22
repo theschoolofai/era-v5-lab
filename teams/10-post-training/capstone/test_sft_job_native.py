@@ -199,6 +199,7 @@ def test_native_job_verifies_and_writes_the_plain_table_config(tmp_path, monkeyp
     }))
     (tmp_path / "checkpoint.pt").write_bytes(b"test checkpoint")
     (tmp_path / "p.jsonl").touch()
+    (tmp_path / "h.jsonl").touch()
     out = tmp_path / "out"
     out.mkdir()
 
