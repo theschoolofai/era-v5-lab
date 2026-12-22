@@ -115,3 +115,14 @@ def test_a_record_file_that_is_not_an_object_gives_an_exit_code_and_a_manifest(t
     code, man, problem = attempt(tmp_path, native_standin[1], monkeypatch, 0, lambda rec: raw)
     assert problem is None, problem
     assert code != 0 and man["result"] != "cut", (code, man["result"])
+
+
+@pytest.mark.parametrize("where", ["record_part", "second_part"])
+def test_a_part_file_name_the_file_system_cannot_hold_is_a_refusal_with_a_manifest(tmp_path, native_standin, monkeypatch, where):
+    """Data A's review of #2382: a 4,096-character part name made `is_file` raise OSError out of `run`, with no manifest."""
+    def damage(rec):
+        rec["parts"][0 if where == "record_part" else -1]["name"] = "a" * 4096
+        return json.dumps(rec)
+    code, man, problem = attempt(tmp_path, native_standin[1], monkeypatch, 0, damage)
+    assert problem is None, problem
+    assert code != 0 and man["result"] != "cut", (code, man["result"])
