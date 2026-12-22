@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 FULL = Path(__file__).resolve().parent
 REPO = FULL.parents[3]
 SFT = REPO / "teams/10-post-training/sft"
@@ -37,6 +39,7 @@ echo "$@" >> "$AWS_LOG"
 if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) $$ $*" >> "$AWS_LOG.span"; trap 'echo "E $(date +%s%N) $$" >> "$AWS_LOG.span"' EXIT; sleep "$AWS_SLEEP"; fi
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
 if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; exit 0; fi
+if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_TAMPER_FILE:-}" ]; then cp "$AWS_TAMPER_WITH" "$AWS_TAMPER_FILE"; fi      # the local artifact is replaced after the read-back comparison
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ]; then python3 -c "
 import json, os, sys
@@ -48,7 +51,11 @@ for d, _, fs in os.walk(root):
         if k.startswith(prefix):
             keys.append(k)
 if keys:
-    print(json.dumps({'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)]}))
+    out = {'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)], 'KeyCount': len(keys)}
+    if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
+    if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
+    if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
+    print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
@@ -256,3 +263,58 @@ def test_review_0dbd759c_a_failed_rerun_keeps_the_previous_good_release_receipt_
     assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.json").is_file()
     bad = run(tmp_path, [SET_A], s3=True, plan_extra={"production_ready": False, "production_blockers": ["x"]})
     assert bad.returncode == 2 and not (tmp_path / "out/POST_RECEIPT.json").exists()                         # a refused attempt leaves no receipt that could be mistaken for it
+
+
+@pytest.mark.parametrize("missing", ["PLAN", "REVISIONS", "RECORDS", "PY"])
+def test_data_a_review_a_rerun_refused_for_a_missing_variable_leaves_no_previous_receipt(tmp_path, missing):
+    """Data A's re-review of #2354 at b7f98129: the required-variable check came before the receipt cleanup, so an attempt with PLAN unset and OUT set kept the old receipt."""
+    ok = run(tmp_path, [SET_A], s3=True)
+    assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.json").is_file(), ok.stdout          # the control: a receipt exists
+    again = run(tmp_path, [SET_A], s3=True, extra_env={missing: ""})
+    assert again.returncode != 0 and "POST_TRAINING_DONE" not in again.stdout
+    assert not (tmp_path / "out/POST_RECEIPT.json").exists() and not (tmp_path / "out/POST_RECEIPT.rehearsal.json").exists()
+
+
+def _rl_task(sub):
+    import hashlib
+    sys.path.insert(0, str(SFT.parent / "rl-data"))
+    import task_schema as ts
+    rec_ = dict(id="m", kind="math", problem="1+1", answer="2")
+    extra = dict(sets=[dict(id="rl-t", stage="rl", artifact="tasks", output="rl.tasks.jsonl", expected=1, expected_ids_sha256=hashlib.sha256(b"m").hexdigest(),
+                            expected_content_sha256=ts.content_root({ts.content_sha256(rec_): "m"}))])
+    (sub / "out").mkdir(parents=True)
+    (sub / "out/rl.tasks.jsonl").write_text(json.dumps(rec_) + "\n")
+    return extra, rec_
+
+
+def test_data_a_review_the_ledger_names_the_downloaded_copy_so_a_local_artifact_replaced_after_the_comparison_is_not_a_receipt(tmp_path):
+    """The same record in other bytes (a valid artifact) replaces the local file after the read-back comparison and before the ledger: the ledger digest is of the remote copy,
+    the final reconcile reads the local one, and the receipt is refused with a gap instead of binding the replacement."""
+    extra, rec_ = _rl_task(tmp_path / "x") if (tmp_path / "x").mkdir() is None else None
+    sub = tmp_path / "x"
+    other = sub / "replacement.jsonl"
+    other.write_text(json.dumps(rec_, separators=(",", ":")) + "\n")                    # the same task, other bytes
+    r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", "AWS_TAMPER_FILE": str(sub / "out/rl.tasks.jsonl"), "AWS_TAMPER_WITH": str(other)})
+    assert r.returncode == 1 and not (sub / "out/POST_RECEIPT.json").exists(), r.stdout
+    assert "RECEIPT_GAP rl-t" in r.stdout and "not the one reconciled" in r.stdout, r.stdout
+    control = tmp_path / "c"
+    control.mkdir()
+    extra, _ = _rl_task(control)
+    r = run(control, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all"})
+    assert r.returncode == 0 and (control / "out/POST_RECEIPT.json").is_file(), r.stdout                  # without the replacement the same run is complete
+
+
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_BADCOUNT"])
+def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a_production_receipt(tmp_path, flag):
+    """Data A's re-review of #2386: a listing that says IsTruncated, carries a continuation token or whose KeyCount is not the number of keys was read as the whole prefix, so a stale key
+    beyond the page passed the inventory."""
+    extra, _ = _rl_task(tmp_path / "x") if (tmp_path / "x").mkdir() is None else None
+    sub = tmp_path / "x"
+    r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", flag: "1"})
+    assert r.returncode == 1 and not (sub / "out/POST_RECEIPT.json").exists(), r.stdout
+    assert "incomplete or inconsistent" in r.stdout, r.stdout
+    control = tmp_path / "c"
+    control.mkdir()
+    extra, _ = _rl_task(control)
+    r = run(control, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all"})
+    assert r.returncode == 0 and (control / "out/POST_RECEIPT.json").is_file(), r.stdout                  # the same run with a complete listing

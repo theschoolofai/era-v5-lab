@@ -1300,7 +1300,8 @@ def test_the_ledger_names_the_digest_of_the_release_that_was_read_back(tmp_path,
     receipt = json.loads((sub / "out/POST_RECEIPT.json").read_text())
     assert ledger[SID][3] == receipt["sets"][SID]["evidence"]["release_sha256"] == receipt["sets"][SID]["publication"]["artifact_sha256"]
     assert ledger[SID][3] == ps.sha256_file(sub / "out" / "cut" / "release.manifest")
-    assert len(ledger[tp.SET]) == 3                                   # an SFT set keeps its three columns
+    rec = receipt["sets"][tp.SET]
+    assert len(ledger[tp.SET]) == 6 and ledger[tp.SET][3:] == [rec["evidence"]["parts_manifest_sha256"], rec["evidence"]["run_status_sha256"], rec["evidence"]["current_sha256"]]   # an SFT generation: the manifest, the status, the pointer
 
 
 def _reconcile_with_ledger(tmp_path, recs, digest):
@@ -1310,7 +1311,10 @@ def _reconcile_with_ledger(tmp_path, recs, digest):
         digest = ps.sha256_file(tmp_path / "cut" / "release.manifest")
     _, path, _ = plan_of(tmp_path, entry(encoder_sha256=base.E))
     pub = tmp_path / "PUBLISHED.tsv"
-    pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\n{SID}\ts3://b/shard/{SID}\t1" + (f"\t{digest}" if digest is not None else "") + "\n")
+    sft = tmp_path / tp.SET
+    folder = sft / json.loads((sft / "CURRENT").read_text(encoding="utf-8"))["folder"]
+    cols = "\t".join(ps.sha256_file(f) for f in (folder / f"{tp.SET}.PARTS.json", folder / "RUN_STATUS.json", sft / "CURRENT"))
+    pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\t{cols}\n{SID}\ts3://b/shard/{SID}\t1" + (f"\t{digest}" if digest is not None else "") + "\n")
     receipt = tmp_path / "RECEIPT.json"
     code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
     return code, json.loads(receipt.read_text(encoding="utf-8")), digest
@@ -1319,7 +1323,7 @@ def _reconcile_with_ledger(tmp_path, recs, digest):
 def test_a_ledger_digest_that_is_not_the_reconciled_release_is_a_receipt_gap(tmp_path, recs, capsys):
     code, body, _ = _reconcile_with_ledger(tmp_path, recs, "0" * 64)
     out = capsys.readouterr().out
-    assert code == 1 and body["complete"] is False and "RECEIPT_GAP" in out and "not the release reconciled" in out
+    assert code == 1 and body["complete"] is False and "RECEIPT_GAP" in out and "not the one reconciled" in out
     assert any(SID in g and "0" * 64 in g for g in body["gaps"])
 
 
@@ -1526,3 +1530,39 @@ def test_an_empty_list_of_other_files_does_not_trip_set_u(tmp_path):
     r = subprocess.run(["bash", "-c", 'set -uo pipefail\nothers=(); last=only\nf() { echo "n=$#"; }\nf ${others[@]+"${others[@]}"} ${last:+"$last"}\nothers=(a "b c"); f ${others[@]+"${others[@]}"} ${last:+"$last"}'],
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and r.stdout.split() == ["n=1", "n=3"], r.stdout + r.stderr
+
+
+
+def _reconcile_published_sft_with(tmp_path, recs, change):
+    """The production cut with the SFT generation's ledger row changed by `change(columns)`; (exit code, receipt)."""
+    prod_cut(tmp_path, recs)
+    _, path, _ = plan_of(tmp_path, entry(encoder_sha256=base.E))
+    sft = tmp_path / tp.SET
+    folder = sft / json.loads((sft / "CURRENT").read_text(encoding="utf-8"))["folder"]
+    cols = [ps.sha256_file(f) for f in (folder / f"{tp.SET}.PARTS.json", folder / "RUN_STATUS.json", sft / "CURRENT")]
+    cols = change(cols)
+    pub = tmp_path / "PUBLISHED.tsv"
+    pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\t" + "\t".join(cols) + f"\n{SID}\ts3://b/shard/{SID}\t1\t{ps.sha256_file(tmp_path / 'cut' / 'release.manifest')}\n")
+    receipt = tmp_path / "RECEIPT.json"
+    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
+    return code, json.loads(receipt.read_text(encoding="utf-8"))
+
+
+def test_an_sft_generation_whose_read_back_pointer_manifest_and_status_are_the_reconciled_ones_is_complete(tmp_path, recs):
+    code, body = _reconcile_published_sft_with(tmp_path, recs, lambda c: c)
+    assert code == 0 and body["complete"] is True and body["gaps"] == [], body["gaps"]
+
+
+@pytest.mark.parametrize("position, name", [(0, "artifact_sha256"), (1, "run_status_sha256"), (2, "current_sha256")])
+def test_an_sft_generation_replaced_after_publication_is_a_receipt_gap_for_each_of_its_three_files(tmp_path, recs, position, name):
+    """Data A's re-review of #2354 at b7f98129: the SFT generation's pointer, parts manifest and status are bound like a shard cut's release."""
+    def change(cols):
+        cols[position] = "0" * 64
+        return cols
+    code, body = _reconcile_published_sft_with(tmp_path, recs, change)
+    assert code == 1 and body["complete"] is False and any(tp.SET in g and name in g and "not the one reconciled" in g for g in body["gaps"]), body["gaps"]
+
+
+def test_an_sft_generation_with_no_digests_in_its_ledger_row_is_not_bound(tmp_path, recs):
+    code, body = _reconcile_published_sft_with(tmp_path, recs, lambda c: [])
+    assert code == 1 and any(tp.SET in g and "not bound to a digest" in g for g in body["gaps"]), body["gaps"]
