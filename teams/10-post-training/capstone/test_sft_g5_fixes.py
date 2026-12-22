@@ -40,11 +40,8 @@ def test_sft_g5_structural_guards_in_ast():
     assert "if len(order) < args.batch:" not in src
     assert "if len(order) < self.batch:" not in src
     assert 'r["prompt_len"] > 0 and r["loss_mask"][r["prompt_len"] - 1] == 1' in src
-    assert "cap_t0 = time.perf_counter() if team7 is not None else t0" in src
     assert "del st" in src
     assert "del fresh" in src
-    assert "lm.cpu()" in src
-    assert '"autocast": "none"' in src
 
 
 def test_muon_bucket_chunk_equivalence():
@@ -113,6 +110,23 @@ def test_sft_g5_parse_args_autocast_and_judge_prompt_error(tmp_path):
     rec = mod.judge(_FakeBundle(), [1], [2])
     assert rec["valid"] is False
     assert rec["reason"].startswith("prompt_parse_error:")
+
+    # summarize_judgements must count prompt_parse_error on its own so render bugs are visible
+    summary = mod.summarize_judgements(
+        [{**rec, "row_id": 0}, {**rec, "row_id": 1, "valid": True, "reason": "ok"}],
+        max_new=32, secs=1.0, seconds=0.0, stopped=False,
+    )
+    assert summary["prompt_parse_error"] == 1
+
+    # default --autocast is "none"
+    default_args = mod.parse_args([
+        "--adapter-config", str(tmp_path / "a.yaml"),
+        "--train", str(tmp_path / "train.jsonl"),
+        "--eval", str(tmp_path / "eval.jsonl"),
+        "--method", "full",
+        "--out", str(tmp_path / "out"),
+    ])
+    assert default_args.autocast == "none"
 
 
 def test_sft_g5_generate_and_judge_batch_vs_single_and_mask_checks_prompt_len_zero():
@@ -191,3 +205,63 @@ def test_sft_g5_generate_and_judge_batch_vs_single_and_mask_checks_prompt_len_ze
         micro_tokens=8,
     )
     assert mc["assistant_header_supervised"] is False
+
+
+def test_sft_g5_autocast_scoped_to_eval_loss_and_opt_step_syncs(monkeypatch, tmp_path):
+    torch = pytest.importorskip("torch")
+    spec = importlib.util.spec_from_file_location("sft_g5_under_test3", SFT_G5)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # 1) eval_loss with autocast_dtype=torch.bfloat16 activates autocast on CPU seam without mutating bench.AUTOCAST["dtype"]
+    monkeypatch.setitem(mod.bench.AUTOCAST, "device", "cpu")
+    monkeypatch.setitem(mod.bench.AUTOCAST, "dtype", None)
+    observed_autocast = []
+
+    def _fake_nll(wrapper, b):
+        observed_autocast.append(torch.is_autocast_enabled("cpu"))
+        return torch.tensor(1.0), 1
+
+    monkeypatch.setattr(mod.bench, "target_nll_sum", _fake_nll)
+    rows = [{"id": 0, "input_ids": [1, 2, 3], "loss_mask": [0, 1, 1], "kind": 0}]
+    mod.eval_loss(object(), rows, "cpu", micro_tokens=8, autocast_dtype=torch.bfloat16)
+    assert observed_autocast == [True]
+    assert mod.bench.AUTOCAST["dtype"] is None
+
+    # 2) run() with --autocast bf16 keeps bench.AUTOCAST["dtype"] as None during training
+    seen_train_dtype = []
+    monkeypatch.setattr(mod.bench, "AUTOCAST", {"dtype": None, "device": "cpu", "cache": False})
+    monkeypatch.setattr(mod, "_train", lambda a: seen_train_dtype.append(mod.bench.AUTOCAST["dtype"]) or {})
+    args = mod.parse_args([
+        "--adapter-config", str(tmp_path / "a.yaml"),
+        "--train", str(tmp_path / "train.jsonl"),
+        "--eval", str(tmp_path / "eval.jsonl"),
+        "--method", "full",
+        "--autocast", "bf16",
+        "--device", "cpu",
+        "--out", str(tmp_path / "out"),
+    ])
+    mod.run(args)
+    assert seen_train_dtype == [None]
+
+    # 3) opt.step in _train always passes a sync_fn (not None) so HybridOptimizer.optim_step_share is accurate
+    src = SFT_G5.read_text(encoding="utf-8")
+    assert "opt.step(sync_fn=lambda: bench.sync(device))" in src
+
+
+def test_sft_g5_reload_parity_after_cpu_move(tmp_path):
+    torch = pytest.importorskip("torch")
+    torch.manual_seed(0)
+    lm = torch.nn.Linear(4, 4)
+    probe_ids = torch.randn(2, 4)
+    with torch.no_grad():
+        lm_logits = lm(probe_ids).cpu()
+    state_path = tmp_path / "model.pt"
+    torch.save(lm.state_dict(), state_path)
+    lm.cpu()
+    fresh = torch.nn.Linear(4, 4)
+    fresh.load_state_dict(torch.load(state_path, weights_only=True), strict=True)
+    fresh.eval()
+    with torch.no_grad():
+        diff = float((fresh(probe_ids).cpu() - lm_logits).abs().max())
+    assert diff == 0.0

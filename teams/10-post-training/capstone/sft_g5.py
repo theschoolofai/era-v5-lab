@@ -435,6 +435,7 @@ def summarize_judgements(recs: list[dict], max_new: int, secs: float, seconds: f
             "tool_call_rate": sum(x.get("tool_calls", 0) > 0 or x.get("tool_call_valid") is False for x in recs) / n,
             "tool_call_validity": (sum(bool(x["tool_call_valid"]) for x in with_calls) / len(with_calls)) if with_calls else None,
             "visible_response_rate": sum(bool(x.get("visible_response")) for x in recs) / n, "task_success": None,
+            "prompt_parse_error": sum(1 for x in recs if str(x.get("reason", "")).startswith("prompt_parse_error")),
             "closed_im_end": sum(x["closed_im_end"] for x in recs) / n, "hit_budget": sum(x["hit_budget"] for x in recs) / n,
             **gen_diag.loop_summary(recs), "rows_emitting_marker": markers, "mean_gen_tokens": gen_tokens / n, "reasons": dict(sorted(reasons.items())),
             "decoding": "greedy, KV cache (g5_decode)", "max_new": max_new, "seconds": round(secs, 1),
@@ -443,7 +444,8 @@ def summarize_judgements(recs: list[dict], max_new: int, secs: float, seconds: f
                                                    int(bool(x["hit_budget"])), int(x["gen_tokens"])] for x in recs]}
 
 
-def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: int) -> dict:
+def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: int,
+              autocast_dtype: torch.dtype | None = None) -> dict:
     """Teacher-forced masked NLL per supervised token on rows (the training loss, no gradient)."""
     total, count = 0.0, 0
     nb = str(device).startswith("cuda")
@@ -451,7 +453,10 @@ def eval_loss(wrapper: G5ForBench, rows: list[dict], device: str, micro_tokens: 
         for g in bench.plan_microbatches(rows, micro_tokens):
             b = bench.collate(g, 0)
             b = probe.Batch(*(t.to(device, non_blocking=nb) for t in (b.input_ids, b.attention_mask, b.labels, b.kinds)))
-            with bench.autocast_ctx(device):
+            ctx = (torch.autocast(device_type=bench.AUTOCAST["device"], dtype=autocast_dtype,
+                                  cache_enabled=bench.AUTOCAST["cache"])
+                   if autocast_dtype is not None else bench.autocast_ctx(device))
+            with ctx:
                 s, n = bench.target_nll_sum(wrapper, b)
             total += float(s)
             count += n
@@ -910,14 +915,9 @@ _EXPOSURE = None   # the run's ExposureGuard (--exposure-budget, V3-PK-005); Non
 def run(args) -> dict:
     global _EXPOSURE
     tokenizer_sha = os.environ.get("TOKENIZER_SHA")
-    prev_autocast = bench.AUTOCAST["dtype"]
     autocast_mode = getattr(args, "autocast", "none")
-    if autocast_mode == "bf16":
-        if not str(args.device).startswith(bench.AUTOCAST["device"]):
-            raise SystemExit("--autocast bf16 is for CUDA only (MPS/CPU train in FP32)")
-        bench.AUTOCAST["dtype"] = torch.bfloat16
-    else:
-        bench.AUTOCAST["dtype"] = None
+    if autocast_mode == "bf16" and not str(args.device).startswith(bench.AUTOCAST["device"]):
+        raise SystemExit("--autocast bf16 is for CUDA only (MPS/CPU train in FP32)")
     block = json.loads(args.exposure_budget.read_text(encoding="utf-8")) if getattr(args, "exposure_budget", None) else None
     _EXPOSURE = exposure_guard.from_config(block, Path(args.out).name, paid_launch=getattr(args, "paid_launch", False))
     try:
@@ -928,7 +928,6 @@ def run(args) -> dict:
         raise
     finally:  # a Team 7 run may name its tokenizer in the environment: leave the caller's as it was
         _EXPOSURE = None
-        bench.AUTOCAST["dtype"] = prev_autocast
         if tokenizer_sha is None:
             os.environ.pop("TOKENIZER_SHA", None)
         else:
@@ -1001,9 +1000,10 @@ def _train(args) -> dict:
     lm.eval()
     report["mask_checks"] = mask_checks(wrapper, sorted(train_rows, key=lambda r: r["id"])[:4], device, bundle,
                                         micro_tokens=args.micro_tokens)
+    eval_autocast = torch.bfloat16 if getattr(args, "autocast", "none") == "bf16" else None
     pre, pre_recs = None, []
     if not args.no_before:  # --no-before: another arm of the same job already measured this base model
-        pre = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
+        pre = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens, autocast_dtype=eval_autocast)}
         if args.heldout:
             pre["forgetting"] = forgetting_bpb(
                 bundle, args.heldout, args.heldout_sources, device, args.eval_batch_tokens
@@ -1212,9 +1212,7 @@ def _train(args) -> dict:
             sel = (lambda t: t[marker_ids]) if args.method == "markers" else (lambda t: t)
             if step == 0:
                 p0, g0 = sel(watch.detach()).clone(), sel(watch.grad.detach()).clone()
-            need_sync = (step + 1) % args.log_every == 0 or step == 0 or step + 1 == args.steps \
-                or (save_every and (step + 1) % save_every == 0)
-            opt.step(sync_fn=(lambda: bench.sync(device)) if need_sync else None)
+            opt.step(sync_fn=lambda: bench.sync(device))
             if args.method == "dt":
                 dtmask.step_all(lm)
             if step == 0 and opt_kind == "adamw":
@@ -1305,7 +1303,7 @@ def _train(args) -> dict:
     if marker_param is not None:
         report["marker_budget"] = marker_budget(args.marker_lr, [r["lr"] / args.lr if args.lr > 0 else 1.0 for r in log],
                                                 report["im_end_at_targets"]["before"])
-    post = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens)}
+    post = {"eval_loss": eval_loss(wrapper, eval_rows, device, args.micro_tokens, autocast_dtype=eval_autocast)}
     if args.heldout:
         post["forgetting"] = forgetting_bpb(
             bundle, args.heldout, args.heldout_sources, device, args.eval_batch_tokens
@@ -1757,7 +1755,7 @@ def parse_args(argv=None):
     p.add_argument("--batch", type=int, default=16, help="rows per optimizer step")
     p.add_argument("--micro-tokens", type=int, default=2048)
     p.add_argument("--autocast", default="none", choices=("none", "bf16"),
-                   help="compute autocast dtype (bf16 for CUDA only; default none)")
+                   help="eval_loss compute autocast dtype (bf16 for CUDA only; default none)")
     p.add_argument("--lr", type=float, default=3e-4)
     p.add_argument("--optimizer", default="adamw", choices=("adamw", "hybrid_muon"),
                    help="optimizer: adamw (default for dry run 2 parity) or shape-based hybrid_muon (TSAI 28 Nov)")
