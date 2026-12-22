@@ -40,8 +40,8 @@ def _cut(records, out, **over):
 def _write(path, rows, gz=False):
     text = "".join(json.dumps(r) + "\n" for r in rows)
     if gz:
-        with gzip.open(path, "wt", encoding="utf-8") as h:
-            h.write(text)
+        with open(path, "wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as h:      # no time and no name in the header: the same rows are the same bytes
+            h.write(text.encode("utf-8"))
     else:
         Path(path).write_text(text, encoding="utf-8")
     return path
