@@ -342,6 +342,46 @@ def test_a_planned_set_whose_records_were_all_left_out_must_be_stated_on_a_rerun
     assert "nothing was deleted" in again["result"]
 
 
+class _KeepsItsSet(dict):
+    """A record whose `set` the converter's `r["set"] = set_id` cannot overwrite: the way to hand the cutter a record whose set is not text."""
+
+    def __setitem__(self, key, value):
+        if key != "set":
+            super().__setitem__(key, value)
+
+
+def _spoil_every_record_of_set_b(monkeypatch, how):
+    """Every record of set-b is left out by the cutter for `how`: `invalid_record` (a record the record validator refuses) or `bad_set` (a `set` that is not text)."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = original(codec, n, set_id, *args, **kwargs)
+        if set_id != "set-b":
+            return rows
+        if how == "invalid_record":
+            for r in rows:
+                r["input_ids"] = "not a list"
+            return rows
+        spoilt = [_KeepsItsSet(r) for r in rows]
+        for r in spoilt:
+            dict.__setitem__(r, "set", None)
+        return spoilt
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+@pytest.mark.parametrize("how", ["invalid_record", "bad_set"])
+def test_a_planned_set_whose_records_were_all_dropped_as_invalid_must_be_stated_on_a_fresh_cut_as_on_a_rerun(tmp_path, conv, monkeypatch, how):
+    _spoil_every_record_of_set_b(monkeypatch, how)
+    only_a = table(tmp_path, {"set-a": SETS["set-a"]})
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a)             # made without the flag
+    assert code == 0 and made["release"]["left_out_by_reason"] == {how: 6}, made
+    code, fresh = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True, name="other")
+    assert code == 1 and "set-b" in fresh["result"] and "--require-set-descriptions" in fresh["result"], fresh["result"]      # a fresh cut refuses it
+    assert not (tmp_path / "w" / "shards" / "other").exists(), "nothing is cut"
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=only_a, require_set_descriptions=True)
+    assert code == 1 and "--require-set-descriptions" in again["result"] and "set-b" in again["result"], again["result"]         # and so does the rerun
+
+
 def test_a_rerun_with_every_planned_set_stated_reuses_a_cut_in_which_one_set_was_left_out(tmp_path, conv, monkeypatch):
     _drop_all_of_set_b(monkeypatch)
     _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), require_set_descriptions=True)
@@ -358,3 +398,142 @@ def test_a_mixed_sets_cut_does_not_pass_the_flag_on_a_rerun_either(tmp_path, con
     assert code == 1 and "--require-set-descriptions" in again["result"] and "mixed-sets" in again["result"], again["result"]
     code, plain = _run(tmp_path, conv, monkeypatch, mixed_sets=True)                      # without the flag the same cut is still reused
     assert code == 0 and plain["release"]["reused"] is True
+
+
+# ---- each input row's set is bound to the set of the file it is in (Data A's re-review of #2330 at e6e6790b) ----
+
+def _swap_the_set_labels_of_the_two_sets(monkeypatch):
+    """The records of set-a say set-b and the records of set-b say set-a, with the part hashes and the record content hashes consistent: the conversion record of each set is right."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = original(codec, n, set_id, *args, **kwargs)
+        other = "set-b" if set_id == "set-a" else "set-a"
+        pinned = [_KeepsItsSet(r) for r in rows]
+        for r in pinned:
+            dict.__setitem__(r, "set", other)
+        return pinned
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_swapped_set_labels_between_two_planned_sets_are_refused_before_a_cut(tmp_path, conv, monkeypatch, mixed):
+    _swap_the_set_labels_of_the_two_sets(monkeypatch)
+    extra = {} if mixed else {"set_descriptions": table(tmp_path), "require_set_descriptions": True}          # a mixed-sets cut has no per-set descriptions
+    code, man = _run(tmp_path, conv, monkeypatch, mixed_sets=mixed, **extra)
+    assert code == 1 and man["result"].startswith("not cut"), man["result"]
+    assert "part of set" in man["result"] and "set-a" in man["result"] and "set-b" in man["result"], man["result"]
+    assert not (tmp_path / "w" / "shards" / "post").exists(), "nothing is cut"
+
+
+def test_a_cut_whose_inputs_do_not_say_which_set_each_file_is_of_is_not_reused(tmp_path, conv, monkeypatch):
+    """A cut made before the binding has `inputs` of file and sha256 only: its attribution was never checked against the files, so it is cut again under another --name."""
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path))
+    assert code == 0
+    rel_path = Path(made["release"]["folder"]) / "release.manifest"
+    rel = json.loads(rel_path.read_text(encoding="utf-8"))
+    assert all(i.get("set") in ("set-a", "set-b") for i in rel["inputs"]), rel["inputs"]      # the positive control: a cut made now says it
+    for i in rel["inputs"]:
+        i.pop("set")
+    rel_path.write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path))
+    assert code == 1 and "does not hold exactly these inputs" in again["result"] and "nothing was deleted" in again["result"], again["result"]
+
+
+@pytest.mark.parametrize("name", ["../escape.jsonl.gz", "sub/x.jsonl.gz", "/abs/x.jsonl.gz", "..", "", None, 7])
+def test_a_conversion_record_that_lists_a_part_that_is_not_a_plain_file_name_is_a_recorded_failure(tmp_path, name):
+    """Data A's re-review of #2330 at 791ca1a7: a part name that is not a basename raised KeyError when the wanted inputs were built."""
+    import types
+    import post_pipeline as pp
+    entries = [{"set": "set-a", "tokenizer_sha256": "t" * 64, "parts": [{"name": name}], "rows_out": 1}]
+    with pytest.raises(pp.PipelineError, match="not a plain file name"):
+        pp.cut_release(entries, types.SimpleNamespace(name="post"), tmp_path)
+
+
+def test_two_sets_with_a_part_of_the_same_name_are_refused_because_a_file_name_would_name_two_sets(tmp_path):
+    import types
+    import post_pipeline as pp
+    entries = [{"set": "set-a", "tokenizer_sha256": "t" * 64, "parts": [{"name": "same.part0000.jsonl.gz"}], "rows_out": 1},
+               {"set": "set-b", "tokenizer_sha256": "t" * 64, "parts": [{"name": "same.part0000.jsonl.gz"}], "rows_out": 1}]
+    with pytest.raises(pp.PipelineError, match="same.part0000.jsonl.gz.*sets set-a and set-b|part name .* two sets"):
+        pp.cut_release(entries, types.SimpleNamespace(name="post"), tmp_path)
+
+
+def _relabel_the_rows_of_a_set_and_rewrite_every_hash(tmp_path, man, frm, to):
+    """The rows of `frm`'s part files say set `to`; the conversion record, the pipeline manifest and the existing release's `inputs` are rewritten to the new hashes: nothing but the rows disagrees."""
+    import gzip
+    import hashlib
+    work = tmp_path / "w"
+    new = {}
+    for path in sorted((work / "converted" / frm).glob("*.jsonl.gz")):
+        rows = [json.loads(line) for line in gzip.open(path, "rt", encoding="utf-8") if line.strip()]
+        for r in rows:
+            r["set"] = to
+        path.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"), mtime=0))
+        new[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+    record = work / "records" / f"{frm}.full.record.json"
+    d = json.loads(record.read_text(encoding="utf-8"))
+    for part in d.get("parts", []):
+        if part.get("name") in new:
+            part["gz_sha256"] = new[part["name"]]
+    record.write_text(json.dumps(d, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    note = work / "records" / f"{frm}.pipeline.json"
+    n = json.loads(note.read_text(encoding="utf-8"))
+    n["record_sha256"] = ps.sha256_file(record)                                        # the note the pipeline keeps of the record it accepted
+    note.write_text(json.dumps(n, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    pm = work / "pipeline.manifest"
+    d = json.loads(pm.read_text(encoding="utf-8"))
+    for e in d["sets"]:
+        if e.get("set") == frm:
+            e["record_sha256"] = ps.sha256_file(record)
+        for part in e.get("parts", []):
+            if part.get("name") in new:
+                part["gz_sha256"] = new[part["name"]]
+    pm.write_text(json.dumps(d, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+
+    def inputs(rel):
+        for i in rel["inputs"]:
+            if i["file"] in new:
+                i["sha256"] = new[i["file"]]
+    edit_cut(man, release_change=inputs)
+
+
+def test_an_existing_cut_is_not_reused_when_the_input_rows_were_relabelled_and_every_hash_rewritten(tmp_path, conv, monkeypatch):
+    """Data A's re-review of #2330 at 791ca1a7: the release's own `inputs` and the conversion record can be rewritten together, so reuse reads the rows."""
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0
+    code, ok = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and ok["release"]["reused"] is True                                  # the positive control: the honest cut is reused
+    _relabel_the_rows_of_a_set_and_rewrite_every_hash(tmp_path, man, "set-a", "set-b")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "nothing was deleted" in again["result"] and "not what these inputs give" in again["result"], again["result"]
+
+
+def test_the_documents_of_an_existing_cut_are_checked_against_the_set_their_input_row_names(tmp_path, conv, monkeypatch):
+    """The shard side of the same binding: a file that moved to the other set (rows relabelled with it) while the shards still say the old set."""
+    import shutil
+    import post_pipeline as pp
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    final = Path(man["release"]["folder"])
+    have = json.loads((final / "release.manifest").read_text(encoding="utf-8"))
+    files = sorted((tmp_path / "w" / "converted").glob("*/*.jsonl.gz"))
+    file_sets = {f.name: f.parent.name for f in files}
+    assert pp.attribution_problems(final, have, files, file_sets) == []                    # the honest inputs
+    moved = tmp_path / "moved"
+    moved.mkdir()
+    import gzip
+    swapped = []
+    for f in files:
+        rows = [json.loads(line) for line in gzip.open(f, "rt", encoding="utf-8") if line.strip()]
+        to = "set-b" if f.parent.name == "set-a" else "set-a"
+        for r in rows:
+            r["set"] = to
+        g = moved / f.name
+        g.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"), mtime=0))
+        swapped.append(g)
+    other = {"set-a": "set-b", "set-b": "set-a"}
+    problems = pp.attribution_problems(final, have, swapped, {f.name: other[f.parent.name] for f in files})
+    assert problems and "in the shard but the input rows say" in problems[0], problems
+    shutil.rmtree(moved)
+
+

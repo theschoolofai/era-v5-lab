@@ -141,7 +141,8 @@ def set_description_table(described: dict, set_descriptions: dict | None) -> dic
 
 def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: str, encoder_sha256: str, name: str = "post",
                 max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft", dictionary_dir=None, description: dict | None = None,
-                one_set_per_shard: bool = True, set_descriptions: dict | None = None, require_set_descriptions: bool = False) -> dict:
+                one_set_per_shard: bool = True, set_descriptions: dict | None = None, require_set_descriptions: bool = False,
+                file_sets: dict | None = None) -> dict:
     """Write the shards and `release.manifest`; returns the release dict. `records` are paths (.jsonl or .jsonl.gz).
     One source set and one split per shard (Data A's review of #2101 and #2330, option A): a shard ends when the next record is of another set or
     another split, the shard's `pack_id` is its source set, and the release lists each shard's set, split and pack_id. A record's own `split`
@@ -151,6 +152,8 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     nine keys): they are laid over `description`, a set's own value winning, and are recorded in the release so a resumed cut can be checked against
     them. A set named there that no record has is refused; with `require_set_descriptions` (--require-set-descriptions) so is a set of the records
     that is not named there, which a production cut sets: a field that is not known is `None`, never invented, but not stating a set at all is a mistake.
+    `file_sets` (set by `post_pipeline`, which knows which set each part file belongs to) maps an input file name to its set: a record whose own `set` is another is
+    refused, and each entry of the release's `inputs` says the set of its file, so a cut made from relabelled rows is never written and never reused (Data A's re-review of #2330).
     The cut is staged in `<out_dir>.tmp` and renamed to `out_dir` at the end. `dictionary_dir`, when given, is where the marker ids are checked.
     `description` states the descriptive fields of Team 1's manifest (`post_shard.shard_description`) for every shard of the cut and for the release;
     a field not stated is `None`, and a malformed one stops the run before any file is made."""
@@ -236,7 +239,10 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
 
         inputs = []
         for path in paths:
-            inputs.append({"file": path.name, "sha256": ps.sha256_file(path)})
+            file_set = None if file_sets is None else file_sets.get(path.name)
+            if file_sets is not None and file_set is None:
+                raise CutError(f"{path.name}: the file is not one of the parts of a planned set (file_sets names no set for it)")
+            inputs.append({"file": path.name, "sha256": ps.sha256_file(path)} | ({} if file_sets is None else {"set": file_set}))
             for number, line in _lines(path):
                 where = f"{path.name} line {number}"
                 try:
@@ -274,6 +280,9 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
                 if label is not None and stated_split is not None and label != stated_split:
                     raise CutError(f"{where}: the record is labelled split {label!r} but the cut is described as split {stated_split!r}: "
                                    "a cut is one split; cut each split on its own")
+                if file_set is not None and rec_set != file_set:
+                    raise CutError(f"{where}: the record's set is {rec_set!r} but this file is a part of set {file_set!r}: a record says which set it is of, "
+                                   "and that must be the set whose conversion record lists this file")
                 set_ids_read.add(rec_set)
                 key = (rec_set if one_set_per_shard else None, label)
                 if group is not None and key != group:
