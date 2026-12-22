@@ -462,15 +462,48 @@ def summary(manifest, region, cls, results, out, receipts=None, production=True)
     return res
 
 
-def _plan_sets(path):
-    """The sets of the frozen post plan as a list of objects that have a text id and stage, or None when the file is not such a plan."""
+def _plan_snapshot(path):
+    """(sha256, sets) of the frozen post plan, both from ONE read of the file, so the digest the release compares is the digest of the bytes whose sets it checks: a plan replaced
+    between two reads cannot pass with the old digest and the new sets. `sets` is a non-empty list of objects with a non-empty text id (no id twice) and a non-empty text stage, or None
+    when the file is missing, unreadable or not such a plan (the digest is None only when the file could not be read at all)."""
     try:
-        sets = json.loads(Path(path).read_text()).get("sets")
-    except (OSError, ValueError, RecursionError, AttributeError):
-        return None
-    if not isinstance(sets, list) or not all(isinstance(x, dict) and isinstance(x.get("id"), str) and isinstance(x.get("stage"), str) for x in sets):
-        return None
-    return sets
+        raw = Path(path).read_bytes()
+    except OSError:
+        return None, None
+    digest = hashlib.sha256(raw).hexdigest()
+    try:
+        sets = json.loads(raw).get("sets")
+    except (ValueError, RecursionError, AttributeError):
+        return digest, None
+    if not isinstance(sets, list) or not sets or not all(isinstance(x, dict) and isinstance(x.get("id"), str) and x["id"] and isinstance(x.get("stage"), str) and x["stage"] for x in sets):
+        return digest, None
+    if len({x["id"] for x in sets}) != len(sets):
+        return digest, None
+    return digest, sets
+
+
+def _receipt_shape_problem(pr, production):
+    """Why a receipt that claims to be complete is not shaped like one the writer (post_plan.py reconcile --receipt) makes, or None. The writer's complete receipt has `gaps` a list and empty,
+    for every set a text status and stage, a non-empty object as evidence and, in a production receipt, for every published set a `publication` object with a non-empty remote and `verified`
+    exactly True; a truthy look-alike (the text 'false', the number 1, a list) is not a verification."""
+    gaps = pr.get("gaps")
+    if not isinstance(gaps, list) or gaps:
+        return "its `gaps` is not an empty list"
+    sets = pr.get("sets")
+    if not isinstance(sets, dict) or not sets:
+        return "it has no sets"
+    for sid, v in sets.items():
+        if not isinstance(v, dict):
+            return f"set {sid!r} is not an object"
+        if not isinstance(v.get("status"), str) or not isinstance(v.get("stage"), str) or not v["stage"]:
+            return f"set {sid!r} has no text status and stage"
+        if v["status"] == "COMPLETE" and not (isinstance(v.get("evidence"), dict) and v["evidence"]):
+            return f"set {sid!r} is COMPLETE without evidence (a non-empty object)"
+        if production and v["status"] == "COMPLETE" and v["stage"] != "d3":
+            pub = v.get("publication")
+            if not (isinstance(pub, dict) and pub.get("verified") is True and isinstance(pub.get("remote"), str) and pub["remote"]):
+                return f"set {sid!r} has no publication with a remote and verified=true"
+    return None
 
 
 def release(manifest, results, out, production=True, d3=None, d3_root=None, post=None, scope="all", trusted_sha256=None, dictionary_sha256=None, post_plan=None, trusted_post_plan_sha256=None):
@@ -568,10 +601,10 @@ def release(manifest, results, out, production=True, d3=None, d3_root=None, post
             except (OSError, ValueError, RecursionError):
                 pr = {}
             pr = pr if isinstance(pr, dict) else {}                      # valid JSON that is not an object is not a receipt
-            sets = pr.get("sets")
-            shaped = sets is None or (isinstance(sets, dict) and all(isinstance(v, dict) and isinstance(v.get("publication") or {}, dict) for v in sets.values()))
-            if pr.get("schema") != "era-post-receipt/1" or pr.get("complete") is not True or not (isinstance(pr.get("digest"), str) and HEX64.fullmatch(pr["digest"])) or pr.get("gaps") or not shaped:
-                problems.append("post-training: the receipt is not a complete era-post-receipt/1")
+            plan_digest, plan_sets = _plan_snapshot(post_plan) if post_plan else (None, None)       # ONE read of the plan: its digest and its sets are of the same bytes
+            shape = _receipt_shape_problem(pr, production) if pr.get("complete") is True else None
+            if pr.get("schema") != "era-post-receipt/1" or pr.get("complete") is not True or not (isinstance(pr.get("digest"), str) and HEX64.fullmatch(pr["digest"])) or shape:
+                problems.append("post-training: the receipt is not a complete era-post-receipt/1" + (f" ({shape})" if shape else ""))
             elif pmod.receipt_digest(pr) != pr["digest"] or set(pr) - {"schema", "mode", "run_id", "plan_sha256", "sets", "gaps", "complete", "digest"}:
                 problems.append("post-training: the receipt digest does not match its content")
             elif production and pr.get("mode") != "production":
@@ -580,15 +613,17 @@ def release(manifest, results, out, production=True, d3=None, d3_root=None, post
                 problems.append(f"post-training: the receipt is for run {pr.get('run_id')!r}, not {m['run_id']!r}")
             elif production and not post_plan:
                 problems.append("post-training: a production release needs the frozen post plan (--post-plan) the receipt must be for")
-            elif production and not (trusted_post_plan_sha256 and HEX64.fullmatch(trusted_post_plan_sha256) and _sha(post_plan) == trusted_post_plan_sha256):
+            elif post_plan and plan_digest is None:
+                problems.append("post-training: the frozen post plan cannot be read")
+            elif production and not (trusted_post_plan_sha256 and HEX64.fullmatch(trusted_post_plan_sha256) and plan_digest == trusted_post_plan_sha256):
                 problems.append("post-training: the frozen post plan is not the trusted one (--trusted-post-plan-sha256, from the release record)")
-            elif post_plan and _plan_sets(post_plan) is None:
-                problems.append("post-training: the frozen post plan is not a plan (an object with a list of sets that have an id and a stage)")
-            elif post_plan and (_sha(post_plan) != pr.get("plan_sha256") or set(pr.get("sets") or {}) != {x["id"] for x in _plan_sets(post_plan)}):
+            elif post_plan and plan_sets is None:
+                problems.append("post-training: the frozen post plan is not a plan (an object with a non-empty list of sets, each with a distinct text id and a text stage)")
+            elif post_plan and (plan_digest != pr.get("plan_sha256") or set(pr["sets"]) != {x["id"] for x in plan_sets}):
                 problems.append("post-training: the receipt is not for the frozen post plan, or its sets are not exactly the plan's sets")
-            elif post_plan and any(pr["sets"][s["id"]].get("stage") != s["stage"] for s in _plan_sets(post_plan)):
+            elif post_plan and any(pr["sets"][s["id"]].get("stage") != s["stage"] for s in plan_sets):
                 problems.append("post-training: receipt stage differs from frozen plan")
-            elif not pr.get("sets") or any(v.get("status") != "COMPLETE" or (production and v.get("stage") != "d3" and not (v.get("publication") or {}).get("verified")) for v in pr["sets"].values()):
+            elif any(v.get("status") != "COMPLETE" for v in pr["sets"].values()):
                 problems.append("post-training: the receipt has no sets or a set is not COMPLETE")
             else:
                 parts["post"] = pr["digest"]
