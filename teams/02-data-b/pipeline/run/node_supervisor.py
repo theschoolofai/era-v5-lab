@@ -71,7 +71,7 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
     and one read of a claim or state record only for a part that is pending AND listed: a cold 32,606-part queue costs three listings, not 65,212 existence probes."""
     cache = cache if cache is not None else {}
     expected = [p["part"] for p in queue]
-    done, failed, held, other, owner = [], {}, {}, [], {}
+    done, failed, failed_at, held, other, owner = [], {}, {}, {}, [], {}
     mod = getattr(store, "version_map", None) or getattr(store, "modified_map", None)
     versions = {}
     if mod is not None:                                              # Data A review: requeue_stale deletes and replaces markers, so a cached "valid" is tied to the object identity (ETag or file identity) listed with it
@@ -112,10 +112,11 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
                 st = None
             if st and st.get("status") == "failed":
                 failed[pid] = str(st.get("error", ""))[:300]
+                failed_at[pid] = st.get("updated")
     done_set = set(done)
     pending = [p for p in expected if p not in done_set]
     return {"expected": len(expected), "done": len(done), "pending": pending, "held": {p: held[p] for p in pending if p in held},
-            "failed": {p: failed[p] for p in pending if p in failed}, "unusable_markers": other,
+            "failed": {p: failed[p] for p in pending if p in failed}, "failed_at": {p: failed_at[p] for p in pending if p in failed}, "unusable_markers": other,
             "claimed_by": {p: owner[p] for p in pending if p in owner}}
 
 
@@ -264,16 +265,19 @@ class Supervisor:
             self.run_cmd(self.stop_cmd)
             self.keep_round_logs()
             self.archive_logs()
-            before = set(snap["pending"])
+            before, failed_before = set(snap["pending"]), snap["failed_at"]
             snap = snapshot(self.store, self.queue, self.commit, self.wall, self.cache)
             # A worker killed on a part (out of memory, SIGKILL) writes no failed state but leaves its claim: once every worker of the round has
             # exited on its own, a pending part still claimed by one of them was being worked on when it died, and that is one attempt too.
             # shortcut: the part the worker prefetched (claimed, downloaded, not started) is counted with it; the claim does not say which was running.
             # this node only: worker ids are $PREFIX-w<i> and PREFIX defaults to the short hostname, so two nodes can share an id; the claim names its host
             killed = {p for p, c in snap["claimed_by"].items() if c["worker"] in mine and c["host"] == stream_v1.HOST} if exited else set()
+            # a failed state counts only if this round wrote it: one left from an earlier round (or an earlier run) is the same record, unchanged
+            # (stream_v1 stamps every write with `updated`); a record with no `updated` counts every round, as before
+            new_failed = {p for p, at in snap["failed_at"].items() if at is None or failed_before.get(p, ()) != at}
             for p in snap["pending"]:
-                if p in before and (p in snap["failed"] or p in killed):   # tried in this round and failed or killed: one attempt used, never two
-                    if p in killed and p not in snap["failed"]:
+                if p in before and (p in new_failed or p in killed):   # tried in this round and failed or killed: one attempt used, never two
+                    if p in killed and p not in new_failed:
                         self.no_result[p] = "the worker exited without a result while the part was claimed (killed: out of memory or SIGKILL)"
                     else:
                         self.no_result.pop(p, None)

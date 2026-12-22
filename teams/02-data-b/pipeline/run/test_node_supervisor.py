@@ -494,3 +494,59 @@ def test_a_killed_worker_with_a_prefetched_part_uses_one_attempt_of_each(tmp_pat
     st = status(tmp_path)
     assert st["attempts"] == {ids[1]: 3, ids[2]: 3} and st["terminal_failed"] == sorted(ids[1:])
     assert all("exited without a result" in st["failed"][p] for p in ids[1:])
+
+
+def failed_once(store, clock, pid):
+    """What stream_v1 writes when a part fails: a failed state stamped with the time of the write."""
+    store.put_json(f"state/{pid}.json", {"status": "failed", "error": "stage clean exited 1", "updated": f"t{clock():.0f}"})
+
+
+def test_a_failed_state_left_from_an_earlier_round_uses_no_more_attempts(tmp_path):
+    """#2380 review (Data B): one real failure, then two rounds whose workers never reach the part. Before, each of those rounds counted the
+    old failed state again and the pack ended FAILED, 'used 3 attempts', after one try; now the part is tried again and completes."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        if n == 1:
+            failed_once(store, clock, ids[1])
+        elif n == 4:
+            done(store, ids[1])
+        clock.t += 300
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=3)
+    assert s.run() == ns.COMPLETE
+    assert calls["n"] == 4 and status(tmp_path)["attempts"] == {ids[1]: 1}
+
+
+def test_a_failed_state_from_an_earlier_run_uses_no_attempt_after_a_restart(tmp_path):
+    """The attempts survive a restart (<status>.attempts.json), so a rerun must not count the same old failed state on top of them."""
+    qp, store, clock, ids = make(tmp_path)
+    failed_once(store, clock, ids[1])
+    (tmp_path / "status").mkdir()
+    (tmp_path / "status" / "pack-a.attempts.json").write_text(json.dumps({ids[1]: 2}))
+
+    def worker(n):
+        done(store, ids[0])
+        if n == 2:
+            done(store, ids[1])
+        clock.t += 300
+        return 0
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=3)
+    assert s.run() == ns.COMPLETE
+    assert calls["n"] == 2 and status(tmp_path)["attempts"] == {ids[1]: 2}
+
+
+def test_a_part_that_fails_again_in_a_later_round_uses_another_attempt(tmp_path):
+    """A new failed state (a new `updated`) is a new try: a part that fails every round still ends FAILED after its attempts."""
+    qp, store, clock, ids = make(tmp_path)
+
+    def worker(n):
+        done(store, ids[0])
+        failed_once(store, clock, ids[1])
+        clock.t += 300
+        return 1
+    s, calls = sup(tmp_path, qp, store, clock, worker, max_attempts=3)
+    s.run_cmd = lambda cmd: (calls.__setitem__("n", calls["n"] + 1) or worker(calls["n"]) and 0) if cmd == "START" else 0
+    assert s.run() == ns.FAILED
+    assert calls["n"] == 3 and status(tmp_path)["attempts"] == {ids[1]: 3}
