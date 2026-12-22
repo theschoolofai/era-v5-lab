@@ -116,14 +116,27 @@ def test_parse_args_and_sft_cmd_forwarding(tmp_path):
         assert flag not in cmd_plain
 
 
-def test_check_run_and_inputs_requires_heldout_and_sources(tmp_path):
-    a = _base_args(tmp_path, heldout=tmp_path / "missing_heldout.jsonl")
-    with pytest.raises(FileNotFoundError, match="heldout"):
-        sft_job_v1.check_run_and_inputs(a)
+def test_check_run_and_inputs_requires_heldout_and_sources(tmp_path, monkeypatch):
+    import make_adapter_config  # noqa: PLC0415
+    import sft_slice_v1  # noqa: PLC0415
 
-    a2 = _base_args(tmp_path, heldout_sources=tmp_path / "missing_sources.jsonl")
-    with pytest.raises(FileNotFoundError, match="heldout_sources"):
-        sft_job_v1.check_run_and_inputs(a2)
+    monkeypatch.setattr(sft_job_v1.probe, "check_pins", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(sft_job_v1, "check_run_and_inputs", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(sft_job_v1, "check_g5_sources", lambda *a, **k: {"ok": True})
+    monkeypatch.setattr(make_adapter_config, "write_config", lambda cfg, *a, **k: cfg)
+    monkeypatch.setattr(sft_slice_v1, "build", lambda *a, **k: pytest.fail("must not build rows when heldout is missing"))
+
+    out1 = tmp_path / "out1"
+    out1.mkdir()
+    a1 = _base_args(tmp_path, heldout=tmp_path / "missing_heldout.jsonl", out=out1)
+    assert sft_job_v1.run(a1, out1) == 1
+    assert "heldout" in json.loads((out1 / "inputs.json").read_text(encoding="utf-8"))["error"]
+
+    out2 = tmp_path / "out2"
+    out2.mkdir()
+    a2 = _base_args(tmp_path, heldout_sources=tmp_path / "missing_sources.jsonl", out=out2)
+    assert sft_job_v1.run(a2, out2) == 1
+    assert "heldout_sources" in json.loads((out2 / "inputs.json").read_text(encoding="utf-8"))["error"]
 
 
 def test_run_short_circuits_sft_a4_when_sft_a2_fails(tmp_path, monkeypatch):
