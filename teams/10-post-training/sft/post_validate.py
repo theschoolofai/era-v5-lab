@@ -286,14 +286,20 @@ def attribution_problem(s, rel, shards, folder, production, ps):
 
 
 def input_binding_problem(rel, published, shards, folder, pins):
-    """Whether the release's `inputs` are the published parts, by file name, hash and source set, and whether each shard document is of the set its input row names (Data A's
-    re-review of #2333 at a5a431a8 and of #2330 at b8c63e2c). `published` maps the sha256 of every published part of the plan's SFT sets to {"file", "set", "path"}
-    (post_plan.shard_inputs); `pins` is the plan's dictionary and encoder. Each input must name the file and the set its hash is published under; the rows of the parts are read
-    with the cutter's own reading (`post_shard_cut.row_sets`: the refusals of a fresh cut, invalid and bad-set rows left out, the first kept row of an id names its set); and every
-    document of every shard (`record_id`, `set_id`, both text) must be of that set. A relabelling of shard documents between two planned sets, or of the declarations of two inputs,
-    is refused whatever hashes were rewritten with it."""
+    """Whether the release is what its published inputs give (Data A's re-reviews of #2333 at a5a431a8 and a65c79f2, and of #2330). `published` maps the sha256 of every published part
+    of the plan's SFT sets to {"file", "set", "path"} (post_plan.shard_inputs); `pins` is the release's dictionary and encoder (equal to the plan's, checked by the caller).
+    1. The release's `inputs` are those parts, each once (no duplicate declaration), by file name, hash and source set, in the ONE canonical order of the cutter, by (set id, file name).
+    2. The rows of the parts are read with the cutter's own reading (`post_shard_cut.read_selected` through `row_index`, in that order): its refusals, among them a split label
+       that is not train/validation/eval or differs from the split the release is described as, and vocabulary size or markers that differ between records; the first kept row of an id wins.
+       The first record's vocabulary size and marker ids must be the release's own.
+    3. Every document of every shard is its input row (`post_shard_cut.shard_documents_problem`): its set, `content_sha256`, and the ids and mask bits stored in the shard.
+    So a relabelling, a reordering of the input declarations, or metadata rewritten consistently with it, is refused whatever hashes were rewritten with it."""
     import post_shard_cut as cut
-    for i in rel.get("inputs") or []:
+    inputs = rel.get("inputs") or []
+    hashes = [i.get("sha256") for i in inputs]
+    if len(set(hashes)) != len(hashes):
+        return "the release declares the same input more than once"
+    for i in inputs:
         pub = published.get(i.get("sha256"))
         if pub is None:
             continue                                          # the caller has refused an input that is not published
@@ -301,26 +307,26 @@ def input_binding_problem(rel, published, shards, folder, pins):
             return f"the release's input {i.get('file')!r} is published as {pub['file']!r}"
         if i.get("set") != pub["set"]:
             return f"the release's input {pub['file']!r} says set {i.get('set')!r}; it is a published part of set {pub['set']!r}"
+    canonical = sorted(published.values(), key=lambda pub: (pub["set"], pub["file"]))
+    if [(i.get("set"), i.get("file")) for i in inputs] != [(pub["set"], pub["file"]) for pub in canonical]:
+        return "the release's inputs are not in the canonical order (set id, then file name) the cutter reads them in, which decides which row of a shared id is kept"
+    desc, table = rel.get("description"), rel.get("set_descriptions")
+    if not isinstance(desc, dict) or not isinstance(table, dict) or not isinstance(rel.get("one_set_per_shard"), bool):
+        return "the release's description, set_descriptions or one_set_per_shard is missing: the split of its records cannot be checked"
     try:
-        row_set = cut.row_sets([pub["path"] for pub in published.values()], pins, {Path(pub["path"]).name: pub["set"] for pub in published.values()})
+        stated = cut.stated_split_of(desc, table, rel["one_set_per_shard"])
+        state: dict = {}
+        index = cut.row_index([pub["path"] for pub in canonical], pins, {Path(pub["path"]).name: pub["set"] for pub in canonical}, stated_split=stated, state=state)
     except cut.CutError as e:
         return f"the published parts do not read as the cutter reads them: {e}"
-    except (OSError, EOFError, UnicodeDecodeError) as e:
+    except (OSError, EOFError, UnicodeDecodeError, KeyError, TypeError, AttributeError) as e:
         return f"a published part cannot be read to check the shards against it: {type(e).__name__}"
-    import pyarrow.parquet as pq
-    for entry in shards:
-        sid = entry["shard_id"]
-        try:
-            table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id"])
-            ids, sets = table.column("record_id").to_pylist(), table.column("set_id").to_pylist()
-        except (OSError, ValueError, KeyError) as e:
-            return f"{sid}: .docs.parquet cannot be read for the input check: {e}"
-        for rid, sset in zip(ids, sets):
-            if not isinstance(rid, str) or not isinstance(sset, str):
-                return f"{sid}: the record_id and set_id columns hold a value that is not text ({rid!r}, {sset!r})"
-            if row_set.get(rid) != sset:
-                return f"{sid}: document {rid!r} is of set {sset!r} in the shard, its input row is of set {row_set.get(rid)!r}"
-    return None
+    info = state.get("info")
+    if info is not None:
+        markers = [info["markers"][m] for m in (*cut.CHAT_MARKERS, cut.EOS_NAME)]
+        if info["vocab_size"] != rel.get("vocab_size") or info["markers"][cut.EOS_NAME] != rel.get("eos_id") or sorted(markers) != rel.get("allowed_special_ids"):
+            return "the vocabulary size or the marker ids of the input records are not the release's"
+    return cut.shard_documents_problem(folder, [e["shard_id"] for e in shards], index)
 
 
 def cut_documents(path) -> tuple[set, set]:
@@ -430,7 +436,7 @@ def shard_release(s, path, plan, sft_inputs=None):
     if bad:
         return "INVALID", bad, None
     if isinstance(sft_inputs, dict) and plan.get("mode") == "production":          # the inputs are the published parts by name, hash and set, and every document is of its input row's set
-        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": s["dictionary_sha256"], "encoder_sha256": s.get("encoder_sha256")})
+        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256")})
         if wrong:
             return "INVALID", wrong, None
     if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):

@@ -373,11 +373,11 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     return release
 
 
-def row_index(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None) -> dict:
+def row_index(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None, state: dict | None = None) -> dict:
     """{record id: {"set", "content_sha256", "digest"}} of the rows a fresh cut would keep an id from: `read_selected`, the cutter's own reading (same refusals, same rows left out, split, markers,
     vocabulary and dictionary checks), then the first kept row of an id (a later one is a duplicate_id). `digest` is `document_digest` of the row, what its shard document must hold.
     `post_pipeline.attribution_problems` and the shard stage of `post_validate` use it, so a resumed or published cut and a fresh cut judge the same rows (Data A's re-reviews of #2330 and #2333)."""
-    state: dict = {}
+    state = {} if state is None else state                # `state["info"]` is the codec (vocab_size, markers) of the first record, for a caller that compares it
     out: dict = {}
     for kind, *got in read_selected([Path(p) for p in paths], pins=pins, file_sets=file_sets, expected_markers=expected_markers,
                                     stated_split=stated_split or (lambda _set: None), state=state):
