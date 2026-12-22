@@ -143,3 +143,21 @@ def test_batched_rate_chunks_by_sampler_max_rows(tmp_path):
     assert rep["prompts"] == 5
     # sampler_max_rows=4, k=2 -> per=2 -> [2, 2, 1]
     assert seen_chunks == [2, 2, 1]
+
+
+def test_load_init_state_accepts_tied_weights():
+    torch = pytest.importorskip("torch")
+    import train  # noqa: PLC0415
+
+    class _Tied(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.embed = torch.nn.Embedding(8, 4)
+            self.head = torch.nn.Linear(4, 8, bias=False)
+            self.head.weight = self.embed.weight
+
+    m = _Tied()
+    sd = {"embed.weight": torch.ones(8, 4)}  # head.weight omitted as safetensors does for tied weights
+    tied = train.load_init_state(m, sd)
+    assert tied == ["head.weight"]
+    assert torch.equal(m.head.weight, torch.ones(8, 4))
