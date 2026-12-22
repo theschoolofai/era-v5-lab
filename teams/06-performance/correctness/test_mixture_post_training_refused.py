@@ -49,6 +49,16 @@ def test_a_shard_of_each_post_training_role_is_refused_with_valid_pins(tmp_path,
         _read(path, verify)
 
 
+@pytest.mark.parametrize("verify", ["size", "full"])
+@pytest.mark.parametrize("role", ROLES)
+def test_a_manifest_with_the_keys_the_real_writer_puts_in_it_is_refused(tmp_path, role, verify):
+    """`post_shard.py` writes `role` and `mask_sha256` into the manifest and no `mask_uri` (Team 2's read of this PR): the shape a real shard has."""
+    Corpus(tmp_path)
+    path = _edit(tmp_path, role=role, mask_sha256="0" * 64)
+    with pytest.raises(ValueError, match=rf"post-training shard \(the manifest names role, mask_sha256\).*role '{role}'"):
+        _read(path, verify)
+
+
 @pytest.mark.parametrize("changes,named", [
     ({"role": "sft"}, "role"),
     ({"mask_uri": f"{SHARD}.mask"}, "mask_uri"),
