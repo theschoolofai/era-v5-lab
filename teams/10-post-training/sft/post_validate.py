@@ -234,7 +234,7 @@ def attribution_problem(s, rel, shards, folder, production, ps):
         m = json.loads((folder / f"{sid}.json").read_text(encoding="utf-8"))
         try:
             in_docs = set(pq.read_table(folder / f"{sid}.docs.parquet", columns=["set_id"]).column("set_id").to_pylist())
-        except (OSError, ValueError, KeyError) as e:
+        except (OSError, ValueError, KeyError, TypeError) as e:          # TypeError: a list-valued set_id cannot be put in a set
             return f"{sid}: .docs.parquet has no readable set_id column: {e}"
         if by_set is True:
             if len(in_docs) != 1 or None in in_docs:
@@ -285,14 +285,14 @@ def attribution_problem(s, rel, shards, folder, production, ps):
     return None
 
 
-def input_binding_problem(rel, published, shards, folder):
+def input_binding_problem(rel, published, shards, folder, pins):
     """Whether the release's `inputs` are the published parts, by file name, hash and source set, and whether each shard document is of the set its input row names (Data A's
-    re-review of #2333 at a5a431a8). `published` maps the sha256 of every published part of the plan's SFT sets to {"file", "set", "path"} (post_plan.shard_inputs). Each input must
-    name the file and the set its hash is published under; every record of every part must say the set of its part; and every document of every shard (`record_id`, `set_id`) must
-    be of the set of the input row it came from (the first row of an id is the one the cutter keeps). A relabelling of shard documents between two planned sets, or of the
-    declarations of two inputs, is refused whatever hashes were rewritten with it."""
-    import gzip
-    import pyarrow.parquet as pq
+    re-review of #2333 at a5a431a8 and of #2330 at b8c63e2c). `published` maps the sha256 of every published part of the plan's SFT sets to {"file", "set", "path"}
+    (post_plan.shard_inputs); `pins` is the plan's dictionary and encoder. Each input must name the file and the set its hash is published under; the rows of the parts are read
+    with the cutter's own reading (`post_shard_cut.row_sets`: the refusals of a fresh cut, invalid and bad-set rows left out, the first kept row of an id names its set); and every
+    document of every shard (`record_id`, `set_id`, both text) must be of that set. A relabelling of shard documents between two planned sets, or of the declarations of two inputs,
+    is refused whatever hashes were rewritten with it."""
+    import post_shard_cut as cut
     for i in rel.get("inputs") or []:
         pub = published.get(i.get("sha256"))
         if pub is None:
@@ -301,33 +301,23 @@ def input_binding_problem(rel, published, shards, folder):
             return f"the release's input {i.get('file')!r} is published as {pub['file']!r}"
         if i.get("set") != pub["set"]:
             return f"the release's input {pub['file']!r} says set {i.get('set')!r}; it is a published part of set {pub['set']!r}"
-    row_set: dict = {}
-    for pub in published.values():
-        path = Path(pub["path"])
-        try:
-            opener = gzip.open if path.suffix == ".gz" else open
-            with opener(path, "rt", encoding="utf-8") as handle:
-                for number, line in enumerate(handle, 1):
-                    if not line.strip():
-                        continue
-                    try:
-                        rec = json.loads(line)
-                    except ValueError:
-                        continue
-                    rec = rec if isinstance(rec, dict) else {}
-                    if isinstance(rec.get("set"), str) and rec["set"] != pub["set"]:
-                        return f"{pub['file']} line {number}: the record says set {rec['set']!r} but the file is a published part of set {pub['set']!r}"
-                    if isinstance(rec.get("id"), str):
-                        row_set.setdefault(rec["id"], pub["set"])
-        except (OSError, EOFError, UnicodeDecodeError) as e:
-            return f"the published part {pub['file']!r} cannot be read to check the shards against it: {type(e).__name__}"
+    try:
+        row_set = cut.row_sets([pub["path"] for pub in published.values()], pins, {Path(pub["path"]).name: pub["set"] for pub in published.values()})
+    except cut.CutError as e:
+        return f"the published parts do not read as the cutter reads them: {e}"
+    except (OSError, EOFError, UnicodeDecodeError) as e:
+        return f"a published part cannot be read to check the shards against it: {type(e).__name__}"
+    import pyarrow.parquet as pq
     for entry in shards:
         sid = entry["shard_id"]
         try:
             table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id"])
+            ids, sets = table.column("record_id").to_pylist(), table.column("set_id").to_pylist()
         except (OSError, ValueError, KeyError) as e:
             return f"{sid}: .docs.parquet cannot be read for the input check: {e}"
-        for rid, sset in zip(table.column("record_id").to_pylist(), table.column("set_id").to_pylist()):
+        for rid, sset in zip(ids, sets):
+            if not isinstance(rid, str) or not isinstance(sset, str):
+                return f"{sid}: the record_id and set_id columns hold a value that is not text ({rid!r}, {sset!r})"
             if row_set.get(rid) != sset:
                 return f"{sid}: document {rid!r} is of set {sset!r} in the shard, its input row is of set {row_set.get(rid)!r}"
     return None
@@ -440,7 +430,7 @@ def shard_release(s, path, plan, sft_inputs=None):
     if bad:
         return "INVALID", bad, None
     if isinstance(sft_inputs, dict) and plan.get("mode") == "production":          # the inputs are the published parts by name, hash and set, and every document is of its input row's set
-        wrong = input_binding_problem(rel, sft_inputs, shards, folder)
+        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": s["dictionary_sha256"], "encoder_sha256": s.get("encoder_sha256")})
         if wrong:
             return "INVALID", wrong, None
     if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):

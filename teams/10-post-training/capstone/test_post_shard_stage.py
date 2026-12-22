@@ -1154,3 +1154,32 @@ def test_a_published_part_whose_rows_say_another_set_than_its_own_is_refused_in_
     part.write_bytes(gzip.compress("".join(json.dumps(r) + "\n" for r in rows).encode("utf-8"), mtime=0))
     status, why = _production(plan, tmp_path)
     assert status != "COMPLETE"                                                                   # the part's hash changed, so it is also no longer the published part of the set
+
+
+# ---- Data A's re-review of #2330 at b8c63e2c, coordinated here: the release side reads the rows as the cutter does ----
+
+def test_an_honest_cut_that_dropped_an_invalid_row_before_a_valid_row_of_the_same_id_in_another_set_is_complete_in_production(tmp_path, recs):
+    d, rows = recs
+    a_rows = [dict(r, set=tp.SET) for r in rows[:4]]
+    b_rows = [dict(r, set=SET2, id=r["id"] + "-b") for r in rows[4:]]
+    a_rows[0].update(id="dup", input_ids="not a list")                       # dropped as invalid_record
+    b_rows[0].update(id="dup")                                              # valid: the cutter keeps it, as set 2's
+    a = base._write(tmp_path / f"{tp.SET}.part0000.jsonl.gz", a_rows, gz=True)
+    b = base._write(tmp_path / f"{SET2}.part0000.jsonl.gz", b_rows, gz=True)
+    base._cut([a, b], tmp_path / "cut", max_tokens=300, description={"split": "train"}, file_sets={a.name: tp.SET, b.name: SET2},
+              set_descriptions={tp.SET: {"language": "en"}, SET2: {"language": "hi"}})
+    publish_parts(tmp_path, tp.SET, [a])
+    publish_parts(tmp_path, SET2, [b])
+    plan = two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1, encoder_sha256=base.E))[0]
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    assert release["left_out_by_reason"] == {"invalid_record": 1}
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why                                          # the first RAW row of `dup` is set 1's; the first KEPT row is set 2's
+
+
+@pytest.mark.parametrize("column, value", [("record_id", [["a"]]), ("set_id", [["x"]]), ("record_id", [7])])
+def test_a_document_sidecar_whose_id_columns_are_not_text_is_invalid_not_a_traceback(tmp_path, recs, column, value):
+    plan = _cut_of_two_published_sets(tmp_path, recs, alike=True)
+    edit_docs(tmp_path, lambda t: t.__setitem__(column, value * len(t[column])), 0)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)
