@@ -1583,8 +1583,8 @@ def _train(cfg: dict, exposure=None) -> dict:
     else:
         if sampler_kind == "g5_batch":
             max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}
-        elif sampler_kind == "hf_batch":
-            max_rows = {"max_rows": int(t.get("sampler_max_rows", 128))}
+        elif sampler_kind == "hf_batch":  # unset: one generate for every row, as before the option existed
+            max_rows = {"max_rows": int(t["sampler_max_rows"]) if t.get("sampler_max_rows") is not None else None}
         else:
             max_rows = {}
         sampler = rollout.make_sampler(sampler_kind, policy, vllm, pad_id, **max_rows)
