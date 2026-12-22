@@ -1174,8 +1174,9 @@ def _train(args) -> dict:
         report["resumed_from_step"] = start_step
         print(json.dumps({"resumed_from_step": start_step}), flush=True)
     t0 = time.perf_counter() - prior_s  # elapsed time counts the earlier sessions' training
-    # --max-train-seconds caps the current session's wall-clock budget (both local resume and Team 7 exit 75)
-    cap_t0 = time.perf_counter()
+    # --max-train-seconds counts the earlier sessions too. Under Team 7's supervisor it is the limit of one session:
+    # exit 75 starts the same command again, which would otherwise stop after one update every time.
+    cap_t0 = time.perf_counter() if team7 is not None else t0
     with block_recompute(lm, getattr(args, "grad_checkpointing", False)) as recompute_blocks:
         report["grad_checkpointing_blocks"] = recompute_blocks
         longest = max((len(r["input_ids"]) for r in train_rows), default=0)

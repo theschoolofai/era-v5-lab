@@ -40,7 +40,7 @@ def test_sft_g5_structural_guards_in_ast():
     assert "if len(order) < args.batch:" not in src
     assert "if len(order) < self.batch:" not in src
     assert 'r["prompt_len"] > 0 and r["loss_mask"][r["prompt_len"] - 1] == 1' in src
-    assert "cap_t0 = time.perf_counter()\n" in src
+    assert "cap_t0 = time.perf_counter() if team7 is not None else t0" in src
     assert "del st" in src
     assert "del fresh" in src
     assert "lm.cpu()" in src
