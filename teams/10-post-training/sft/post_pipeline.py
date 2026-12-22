@@ -307,9 +307,15 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         raise PipelineError(f"the sets' records carry {len(tokenizers)} different tokenizer_sha256 values; every set must use one dictionary")
     tokenizer = tokenizers.pop()
     files = stage_files(work, entries)
+    file_sets: dict[str, str] = {}
+    for e in entries:
+        for part in e["parts"]:
+            if file_sets.setdefault(part["name"], e["set"]) != e["set"]:
+                raise PipelineError(f"the part name {part['name']!r} is used by sets {file_sets[part['name']]} and {e['set']}: a file name must name one set, "
+                                    "because each record's set is checked against the set of the file it is in")
     final = work / "shards" / a.name
     pins = {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha, "tokenizer_sha256": tokenizer}
-    wanted = [{"file": f.name, "sha256": ps.sha256_file(f)} for f in files]
+    wanted = [{"file": f.name, "sha256": ps.sha256_file(f), "set": file_sets[f.name]} for f in files]      # a cut made before this binding has no `set` here and is not reused
     release_file = final / cut.RELEASE_FILE
     described = ps.shard_description({"split": getattr(a, "split", None)} if getattr(a, "split", None) else None)
     raw_table = cut.load_set_descriptions(getattr(a, "set_descriptions", None))
@@ -340,7 +346,7 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         release = cut.cut_records(files, final, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha,
                                   encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens, dictionary_dir=a.dictionary_dir,
                                   description={"split": a.split} if getattr(a, "split", None) else None, one_set_per_shard=by_set,
-                                  set_descriptions=raw_table, require_set_descriptions=getattr(a, "require_set_descriptions", False))
+                                  set_descriptions=raw_table, require_set_descriptions=getattr(a, "require_set_descriptions", False), file_sets=file_sets)
         reused = False
     expected = sum(e["rows_out"] for e in entries)
     if release["records_in"] != expected:

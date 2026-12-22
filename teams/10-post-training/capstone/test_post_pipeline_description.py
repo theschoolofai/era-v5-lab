@@ -398,3 +398,52 @@ def test_a_mixed_sets_cut_does_not_pass_the_flag_on_a_rerun_either(tmp_path, con
     assert code == 1 and "--require-set-descriptions" in again["result"] and "mixed-sets" in again["result"], again["result"]
     code, plain = _run(tmp_path, conv, monkeypatch, mixed_sets=True)                      # without the flag the same cut is still reused
     assert code == 0 and plain["release"]["reused"] is True
+
+
+# ---- each input row's set is bound to the set of the file it is in (Data A's re-review of #2330 at e6e6790b) ----
+
+def _swap_the_set_labels_of_the_two_sets(monkeypatch):
+    """The records of set-a say set-b and the records of set-b say set-a, with the part hashes and the record content hashes consistent: the conversion record of each set is right."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = original(codec, n, set_id, *args, **kwargs)
+        other = "set-b" if set_id == "set-a" else "set-a"
+        pinned = [_KeepsItsSet(r) for r in rows]
+        for r in pinned:
+            dict.__setitem__(r, "set", other)
+        return pinned
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+@pytest.mark.parametrize("mixed", [False, True])
+def test_swapped_set_labels_between_two_planned_sets_are_refused_before_a_cut(tmp_path, conv, monkeypatch, mixed):
+    _swap_the_set_labels_of_the_two_sets(monkeypatch)
+    extra = {} if mixed else {"set_descriptions": table(tmp_path), "require_set_descriptions": True}          # a mixed-sets cut has no per-set descriptions
+    code, man = _run(tmp_path, conv, monkeypatch, mixed_sets=mixed, **extra)
+    assert code == 1 and man["result"].startswith("not cut"), man["result"]
+    assert "part of set" in man["result"] and "set-a" in man["result"] and "set-b" in man["result"], man["result"]
+    assert not (tmp_path / "w" / "shards" / "post").exists(), "nothing is cut"
+
+
+def test_a_cut_whose_inputs_do_not_say_which_set_each_file_is_of_is_not_reused(tmp_path, conv, monkeypatch):
+    """A cut made before the binding has `inputs` of file and sha256 only: its attribution was never checked against the files, so it is cut again under another --name."""
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path))
+    assert code == 0
+    rel_path = Path(made["release"]["folder"]) / "release.manifest"
+    rel = json.loads(rel_path.read_text(encoding="utf-8"))
+    assert all(i.get("set") in ("set-a", "set-b") for i in rel["inputs"]), rel["inputs"]      # the positive control: a cut made now says it
+    for i in rel["inputs"]:
+        i.pop("set")
+    rel_path.write_text(json.dumps(rel, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path))
+    assert code == 1 and "does not hold exactly these inputs" in again["result"] and "nothing was deleted" in again["result"], again["result"]
+
+
+def test_two_sets_with_a_part_of_the_same_name_are_refused_because_a_file_name_would_name_two_sets(tmp_path):
+    import types
+    import post_pipeline as pp
+    entries = [{"set": "set-a", "tokenizer_sha256": "t" * 64, "parts": [{"name": "same.part0000.jsonl.gz"}], "rows_out": 1},
+               {"set": "set-b", "tokenizer_sha256": "t" * 64, "parts": [{"name": "same.part0000.jsonl.gz"}], "rows_out": 1}]
+    with pytest.raises(pp.PipelineError, match="same.part0000.jsonl.gz.*sets set-a and set-b|part name .* two sets"):
+        pp.cut_release(entries, types.SimpleNamespace(name="post"), tmp_path)
