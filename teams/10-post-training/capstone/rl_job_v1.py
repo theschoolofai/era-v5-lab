@@ -632,10 +632,11 @@ def keep_final_weights(a, out: Path, init_state, step: int, model=None) -> dict:
     trainable = torch.load(out / "_work" / "rl_trainable.pt", map_location="cpu", weights_only=True)
     if model is None:
         import team5_adapter as ta  # noqa: PLC0415
+        import train  # noqa: PLC0415
         from safetensors.torch import load_file  # noqa: PLC0415
         model = ta.build(out / "adapter.yaml", device="cpu").require_bundle().model
         if init_state:
-            model.load_state_dict(load_file(str(init_state)), strict=True)
+            train.load_init_state(model, load_file(str(init_state)))
     unknown = sorted(set(trainable) - set(model.state_dict()))
     if unknown:
         raise RuntimeError(f"trained tensors without a place in the model: {unknown[:3]}")
@@ -676,7 +677,7 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     res: dict = {"status": summary.get("status"), "train_summary_file": str(rl_out / "summary.json")}
     if getattr(a, "keep_mask", None):
         res["keep_zero"] = summary.get("keep_zero")
-    if getattr(a, "keep_weights_dir", None) and summary.get("status") not in (*NO_GO, "PAUSED_AT_DEADLINE"):
+    if getattr(a, "keep_weights_dir", None) and summary.get("status") not in (*NO_GO, "PAUSED_AT_DEADLINE", "EXPOSURE_REFUSED"):
         a.keep_rl_state = True  # until the weights are saved, main() leaves rl_state: a rerun resumes it and saves again
         try:
             res["kept_weights"] = keep_final_weights(a, out, init_state, int(summary["steps"]))
@@ -692,7 +693,7 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
     if summary.get("router_bias_unchanged") is False:  # after the kept weights: the step fails, nothing is lost
         why = (summary.get("router_bias_check") or {}).get("reason") or "router_bias changed during RL"
         res.update(ok=False, error=f"{why} (summary.failures); outputs kept", router_bias_unchanged=False)
-    if summary.get("status") in (*NO_GO, "PAUSED_AT_DEADLINE"):
+    if summary.get("status") in (*NO_GO, "PAUSED_AT_DEADLINE", "EXPOSURE_REFUSED"):
         return res
     evals = [json.loads(x) for x in (rl_out / "evals.jsonl").read_text().splitlines() if x.strip()]
     fc = failure_counts(evals)
@@ -735,23 +736,35 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
 def rate_probe(a, out: Path, init_state) -> dict:
     """Seconds to decode one prompt's k samples at max_new on these weights, from the first easy prompts of the trained pool
     (a short, time-budgeted screen). Used when no rebuild measured it and none was given."""
+    import gc  # noqa: PLC0415
+    import torch  # noqa: PLC0415
     import team5_adapter as ta  # noqa: PLC0415
+    import train  # noqa: PLC0415
     from safetensors.torch import load_file  # noqa: PLC0415
     ids = (out / "train_ids.txt").read_text().split()[:a.rate_probe_prompts]
     ids_file = out / "rate_ids.txt"
     ids_file.write_text("\n".join(ids) + "\n")
     bundle = ta.build(out / "adapter.yaml", device=a.device).require_bundle()
-    if init_state:
-        bundle.model.load_state_dict(load_file(str(init_state)), strict=True)
-    if getattr(a, "sampler", "policy") == "g5_batch":
-        return batched_rate(a, bundle, ids)
-    rep = probe.rl_screen_bundle(bundle, a.rl_tasks, ids_file, a.k, a.max_new, a.device, 0, a.rate_probe_seconds)
-    return {"decode_seconds_per_prompt": rep["seconds"] / rep["prompts"] if rep["prompts"] else None, "prompts": rep["prompts"],
-            "seconds": rep["seconds"], "stopped_at_budget": rep["stopped_at_budget"]}
+    try:
+        if init_state:
+            train.load_init_state(bundle.model, load_file(str(init_state)))
+        bundle.kv_cache = True
+        if getattr(a, "sampler", "policy") == "g5_batch":
+            return batched_rate(a, bundle, ids)
+        amp = torch.autocast("cuda", dtype=torch.bfloat16) if str(a.device).startswith("cuda") else contextlib.nullcontext()
+        with amp:
+            rep = probe.rl_screen_bundle(bundle, a.rl_tasks, ids_file, a.k, a.max_new, a.device, 0, a.rate_probe_seconds)
+        return {"decode_seconds_per_prompt": rep["seconds"] / rep["prompts"] if rep["prompts"] else None, "prompts": rep["prompts"],
+                "seconds": rep["seconds"], "stopped_at_budget": rep["stopped_at_budget"]}
+    finally:
+        del bundle
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
 def batched_rate(a, bundle, ids: list[str]) -> dict:
-    """r for sampler g5_batch: one bundle.sample_many over the rate-probe prompts (real stops, bf16 autocast on cuda as the
+    """r for sampler g5_batch: chunked bundle.sample_many over the rate-probe prompts (real stops, bf16 autocast on cuda as the
     trainer samples), seconds divided by the number of prompts. Fewer rows than a 16-prompt step, so it overstates r."""
     import torch  # noqa: PLC0415
     by_id = {}
@@ -767,9 +780,11 @@ def batched_rate(a, bundle, ids: list[str]) -> dict:
     mn = min(a.max_new, block - max(len(p) for p in prompts))
     gen = torch.Generator(device=a.device).manual_seed(0)
     amp = torch.autocast("cuda", dtype=torch.bfloat16) if a.device.startswith("cuda") else contextlib.nullcontext()
+    per = max(1, int(getattr(a, "sampler_max_rows", 128)) // max(a.k, 1))
     t0 = time.perf_counter()
     with amp:
-        bundle.sample_many(prompts, a.k, mn, 1.0, gen)
+        for i in range(0, len(prompts), per):
+            bundle.sample_many(prompts[i:i + per], a.k, mn, 1.0, gen)
     if a.device.startswith("cuda"):
         torch.cuda.synchronize()
     dt = time.perf_counter() - t0
@@ -779,15 +794,27 @@ def batched_rate(a, bundle, ids: list[str]) -> dict:
 
 def screen_only(a, out: Path, init_state, screen_n: int, seconds: float) -> dict:
     """Not enough time left for screen + 3 updates + the last evaluation: run the screen (time-budgeted), save the survey, stop."""
+    import gc  # noqa: PLC0415
+    import torch  # noqa: PLC0415
     import team5_adapter as ta  # noqa: PLC0415
+    import train  # noqa: PLC0415
     from safetensors.torch import load_file  # noqa: PLC0415
     ids = [x for x in (out / "train_ids.txt").read_text().split()][:screen_n]
     ids_file = out / "screen_ids.txt"
     ids_file.write_text("\n".join(ids) + "\n")
     bundle = ta.build(out / "adapter.yaml", device=a.device).require_bundle()
-    if init_state:
-        bundle.model.load_state_dict(load_file(str(init_state)), strict=True)
-    rep = probe.rl_screen_bundle(bundle, a.rl_tasks, ids_file, a.k, a.max_new, a.device, 0, seconds)
+    try:
+        if init_state:
+            train.load_init_state(bundle.model, load_file(str(init_state)))
+        bundle.kv_cache = True
+        amp = torch.autocast("cuda", dtype=torch.bfloat16) if str(a.device).startswith("cuda") else contextlib.nullcontext()
+        with amp:
+            rep = probe.rl_screen_bundle(bundle, a.rl_tasks, ids_file, a.k, a.max_new, a.device, 0, seconds)
+    finally:
+        del bundle
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
     k = rep["k"]
     pp = rep["per_prompt"]
     survey = {"problems": len(pp), "k": k, "pass_rate": boot_ci([x[1] / k for x in pp]), "mixed": rep["groups"]["mixed"],
@@ -877,14 +904,21 @@ def _run(a, out: Path) -> int:
         if not config_step():
             return probe.finish(out, results)
 
-    if rate is None:  # raw checkpoint or --start-weights without a given rate: measure it before choosing sizes
+    resuming_rl = (out / "rl_state" / "LATEST.json").is_file()
+    saved_plan = json.loads((out / "plan.json").read_text(encoding="utf-8")) if resuming_rl and (out / "plan.json").is_file() else None
+    if rate is None and saved_plan is None:  # raw checkpoint or --start-weights without a given rate: measure it before choosing sizes
         results["rate"] = probe.step(out, "rate", lambda: rate_probe(a, out, init_state))
         rate = results["rate"].get("decode_seconds_per_prompt") if results["rate"]["ok"] else None
 
     def plan():
-        r = rate if rate else a.max_new * a.ms_per_decode_step / 1000.0
-        basis = "measured" if rate else f"worst case: every sample runs to {a.max_new} tokens at {a.ms_per_decode_step} ms per step"
-        sc_pick = pick_screen_n(r) if a.screen_n == "auto" else {"n": int(a.screen_n), "fits": None, "basis": "fixed by --screen-n"}
+        if saved_plan is not None:
+            r = saved_plan["decode_seconds_per_prompt"]
+            basis = "resumed from plan.json"
+            sc_pick = saved_plan["screen"]
+        else:
+            r = rate if rate else a.max_new * a.ms_per_decode_step / 1000.0
+            basis = "measured" if rate else f"worst case: every sample runs to {a.max_new} tokens at {a.ms_per_decode_step} ms per step"
+            sc_pick = pick_screen_n(r) if a.screen_n == "auto" else {"n": int(a.screen_n), "fits": None, "basis": "fixed by --screen-n"}
         kw = dict(screen_n=sc_pick["n"], pps=a.prompts_per_step, heldout_n=results["pool"]["counts"]["heldout_subset"], eval_k=a.eval_k, k=a.k,
                   update_s=a.update_seconds, score_s=a.score_seconds_per_prompt)
         table = time_table(r, updates=a.updates, fixed_s=time.time() - t0 - sft_s, sft_s=sft_s, **kw)
