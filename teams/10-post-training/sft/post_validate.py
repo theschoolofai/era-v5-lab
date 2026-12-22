@@ -27,6 +27,15 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+def _is_file(path) -> bool:
+    """`Path.is_file()` that is False also for a name the file system cannot hold (a 4,096-character name raises OSError ENAMETOOLONG, which `is_file` does not catch):
+    a referenced file that cannot exist is a missing file, a finding about that set (Data A's review of #2382)."""
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
 def _fresh(path, plan):
     t = plan.get("frozen_at")
     if not isinstance(t, (int, float)):
@@ -56,7 +65,7 @@ def preference(s, path, plan):
     base, total, seen_pairs = Path(path).parent, 0, set()
     for sh in shards:
         f = base / sh.get("name", "")
-        if not f.is_file() or sha256_file(f) != sh.get("sha256"):
+        if not _is_file(f) or sha256_file(f) != sh.get("sha256"):
             return "CORRUPT", f"shard {sh.get('name')} is missing or does not match its sha256", None
         total += int(sh.get("pairs", 0))
         # review a5f5dc8f: the SHARD CONTENT decides, not its declared count. Every row is decoded and validated by the converter's own schema (chosen and rejected differ, the one stop id, masks,
@@ -359,7 +368,7 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
     for entry in shards:
         sid = entry["shard_id"]
         mpath = folder / f"{sid}.json"
-        if not mpath.is_file() or sha256_file(mpath) != entry.get("manifest_sha256"):
+        if not _is_file(mpath) or sha256_file(mpath) != entry.get("manifest_sha256"):
             return "CORRUPT", f"{sid}: the manifest is missing or does not match the release's manifest_sha256", None
         try:
             shard = ps.open_shard(folder, sid, expect_tokenizer_sha256=s["tokenizer_sha256"], expect_dictionary_sha256=s["dictionary_sha256"],
@@ -422,3 +431,5 @@ def validate(s, path, plan, sft_inputs=None, bind_inputs=True):
         return VALIDATORS[s["stage"]](s, f, plan)
     except MALFORMED as e:       # the artifact is another program's file: a value of the wrong type is a finding about the file, and must not stop the reconcile of every other set
         return "INVALID", f"the {s['stage']} artifact is not what its validator reads ({type(e).__name__}: {str(e)[:120]})", None
+    except OSError as e:         # a file the artifact names cannot be read (permission, a name too long, a vanished file): a finding about this set, not a stop for the others
+        return "INVALID", f"the {s['stage']} artifact or a file it names cannot be read ({type(e).__name__}: {str(e)[:120]})", None
