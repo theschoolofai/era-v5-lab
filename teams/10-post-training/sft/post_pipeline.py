@@ -243,34 +243,23 @@ def _set_ids_of(final: Path, shard_id) -> set | None:
         return None
 
 
-def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str], pins: dict) -> list[str]:
-    """Whether an existing cut's documents are of the sets the INPUT ROWS say (Data A's re-review of #2330 at 791ca1a7 and b8c63e2c): the release's own `inputs` and the conversion
-    records can be rewritten together, so the rows themselves are read, with the cutter's own reading (`post_shard_cut.row_sets`: the same refusals, the same rows left out, the first
-    kept row of an id), for a by-set and a mixed-sets cut alike. Every document of every shard (`record_id` and `set_id` of its `.docs.parquet`, both text) must be of the set its
-    input row names."""
+def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str], pins: dict, *, expected_markers: dict | None = None, stated_split=None) -> list[str]:
+    """Whether an existing cut's documents ARE what the INPUT ROWS give (Data A's re-reviews of #2330 at 791ca1a7, b8c63e2c and a726431a): the release's own `inputs` and the conversion
+    records can be rewritten together, so the rows themselves are read, with the cutter's own reading (`post_shard_cut.read_selected` through `row_index`: the same refusals, among them
+    the split label against the described split and the vocabulary and markers against the first record and the dictionary's tokenizer, the same rows left out, the first kept row of an id),
+    for a by-set and a mixed-sets cut alike. Every document of every shard must be of the set its input row names, carry its `content_sha256`, and store its ids and mask bits."""
     try:
-        row_set = cut.row_sets(files, pins, file_sets)
+        index = cut.row_index(files, pins, file_sets, expected_markers=expected_markers, stated_split=stated_split)
     except cut.CutError as exc:
         return [str(exc)]
     except (OSError, EOFError, UnicodeDecodeError) as exc:
         return [f"an input cannot be read ({type(exc).__name__})"]
     try:
-        import pyarrow.parquet as pq
+        import pyarrow.parquet  # noqa: F401
     except ImportError:
         return ["pyarrow is not available, so the documents of the existing cut cannot be checked against the input rows"]
-    for sh in have.get("shards") or []:
-        sid = sh.get("shard_id")
-        try:
-            table = pq.read_table(final / f"{sid}.docs.parquet", columns=["record_id", "set_id"])
-            ids, sets = table.column("record_id").to_pylist(), table.column("set_id").to_pylist()
-        except Exception:  # noqa: BLE001  (an unreadable table is a reason to refuse the reuse)
-            return [f"{sid}: its .docs.parquet cannot be read"]
-        for rid, sset in zip(ids, sets):
-            if not isinstance(rid, str) or not isinstance(sset, str):
-                return [f"{sid}: the record_id and set_id columns hold a value that is not text ({rid!r}, {sset!r})"]
-            if row_set.get(rid) != sset:
-                return [f"{sid}: document {rid!r} is of set {sset!r} in the shard but the input rows say {row_set.get(rid)!r}"]
-    return []
+    wrong = cut.shard_documents_problem(final, [sh.get("shard_id") for sh in have.get("shards") or []], index)
+    return [wrong] if wrong else []
 
 
 def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False, planned_sets=()) -> list[str]:
@@ -369,7 +358,12 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         if problems:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
-        wrong = attribution_problems(final, have, files, file_sets, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha})      # by-set and mixed-sets alike
+        try:
+            markers = cut._dictionary_marker_ids(a.dictionary_dir) if a.dictionary_dir is not None else None
+        except cut.CutError as exc:
+            raise PipelineError(f"{final} cannot be checked against the dictionary ({exc}); move it away or give another --name (nothing was deleted)") from None
+        wrong = attribution_problems(final, have, files, file_sets, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha},
+                                     expected_markers=markers, stated_split=cut.stated_split_of(described, table, by_set))      # by-set and mixed-sets alike
         if wrong:
             raise PipelineError(f"{final} is not what these inputs give ({wrong[0]}); move it away or give another --name (nothing was deleted)")
         release, reused = have, True

@@ -626,3 +626,88 @@ def test_a_document_sidecar_whose_id_columns_are_not_text_is_a_recorded_refusal_
     edit_cut(man, entry_change=lambda e: e.update(manifest_sha256=ps.sha256_file(final / f"{e['shard_id']}.json")) if e["shard_id"] == first else None)
     code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
     assert code == 1 and "nothing was deleted" in again["result"], again["result"]
+
+
+# ---- Data A's re-review of #2330 at a726431a: the reuse scan is the cutter's reading, split, vocabulary and markers included; documents are bound to their rows ----
+
+def _edit_rows(tmp_path, man, frm, change):
+    def transform(lines):
+        out = []
+        for line in lines:
+            rec = json.loads(line)
+            change(rec)
+            out.append(json.dumps(rec))
+        return out
+    _rewrite_a_sets_part_files(tmp_path, man, frm, transform)
+
+
+@pytest.mark.parametrize("label", ["validation", "eval", "test", "dev"])
+def test_a_split_label_that_disagrees_with_the_described_split_is_not_reused_as_a_fresh_cut_refuses_it(tmp_path, conv, monkeypatch, label):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0
+    _edit_rows(tmp_path, man, "set-a", lambda rec: rec.update(split=label))
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"] and "split" in again["result"], again["result"]
+    code, fresh = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train", name="fresh")
+    assert code == 1 and "split" in fresh["result"], fresh["result"]                       # a fresh cut of the same inputs refuses too
+
+
+def test_a_record_of_a_matching_split_label_is_still_reused(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    _edit_rows(tmp_path, man, "set-a", lambda rec: rec.update(split="train"))
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train", name="fresh")
+    assert code == 0, again["result"]                                                      # the control: the same edit with the cut's own split
+
+
+def test_records_that_disagree_on_the_vocabulary_size_or_the_markers_are_not_reused_as_a_fresh_cut_refuses_them(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    def vocab(rec):
+        rec["provenance"]["codec"]["vocab_size"] += 1
+    _edit_rows(tmp_path, man, "set-b", vocab)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"] and "vocabulary size or the markers" in again["result"], again["result"]
+
+
+def test_markers_that_are_not_the_dictionarys_are_not_reused(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    def swap(rec):
+        m = rec["provenance"]["codec"]["markers"]
+        names = sorted(m)[:2]
+        m[names[0]], m[names[1]] = m[names[1]], m[names[0]]
+    for s_ in ("set-a", "set-b"):
+        _edit_rows(tmp_path, man, s_, swap)                                                # consistent across records: only the dictionary's tokenizer disagrees
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"], again["result"]
+
+
+def _change_docs_column(tmp_path, man, column, value):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    final = Path(man["release"]["folder"])
+    first = json.loads((final / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    path = final / f"{first}.docs.parquet"
+    t = pq.read_table(path).to_pydict()
+    t[column][0] = value
+    pq.write_table(pa.table(t), path)
+    m = json.loads((final / f"{first}.json").read_text(encoding="utf-8"))
+    m["docs_sha256"] = ps.sha256_file(path)
+    (final / f"{first}.json").write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    edit_cut(man, entry_change=lambda e: e.update(manifest_sha256=ps.sha256_file(final / f"{e['shard_id']}.json")) if e["shard_id"] == first else None)
+
+
+def test_a_content_hash_changed_in_a_sidecar_with_every_dependent_hash_rewritten_is_not_reused(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    _change_docs_column(tmp_path, man, "content_sha256", "0" * 64)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "content_sha256" in again["result"], again["result"]
+
+
+def test_a_shard_kept_after_its_source_row_changed_its_content_is_not_reused(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    import native_codec as nc
+    def new_content(rec):
+        rec["input_ids"] = list(rec["input_ids"])[:-1] + [rec["input_ids"][-1] + 1 if rec["input_ids"][-1] + 1 < rec["provenance"]["codec"]["vocab_size"] else rec["input_ids"][-1] - 1]
+        rec["content_sha256"] = nc.content_hash(rec)                                       # a valid record again: the row is accepted, only the stored shard is the old one
+    _edit_rows(tmp_path, man, "set-a", new_content)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"], again["result"]
