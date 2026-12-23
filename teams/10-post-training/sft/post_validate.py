@@ -340,6 +340,59 @@ def cut_documents(path) -> tuple[set, set]:
     return ids, hashes
 
 
+# the writer's own reasons for leaving a document out (post_shard.check_document and write_shard), and the cutter's for a row it never gave the writer
+WRITER_REASONS = ("bad_record", "id_out_of_range", "disallowed_special_id", "eos_inside", "zero_targets", "prompt_has_targets", "too_long_for_a_shard", "does_not_fit", "duplicate_id")
+CUT_REASONS = WRITER_REASONS + ("invalid_record", "bad_set")
+
+
+def _count(v) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def shard_count_problem(sid, m, entry, table):
+    """The counts of one shard at every level it is written: the manifest's `trained_tokens` is the mask bits of its documents (which `.docs.parquet`'s `n_trained` was already
+    checked against, one by one), the release's entry for the shard says the same, and `records_in` is the documents written plus the documents the manifest leaves out, each of
+    which is `{id, index, reason}` with one of the writer's reasons (Data A's re-review of #2381). None when they agree."""
+    if m["trained_tokens"] != sum(table["n_trained"]):
+        return f"{sid}: the manifest says {m['trained_tokens']} trained tokens, the documents hold {sum(table['n_trained'])}"
+    if entry.get("trained_tokens") != m["trained_tokens"] or isinstance(entry.get("trained_tokens"), bool):
+        return f"{sid}: the release says {entry.get('trained_tokens')!r} trained tokens, the shard has {m['trained_tokens']}"
+    left = m.get("left_out")
+    if not isinstance(left, list) or any(not isinstance(e, dict) or not (e.get("id") is None or isinstance(e.get("id"), str)) or not _count(e.get("index"))
+                                         or e.get("reason") not in WRITER_REASONS for e in left):
+        return f"{sid}: the manifest's left_out is not a list of {{id, index, reason}} entries with the writer's reasons"
+    if m.get("records_in") != m["documents"] + len(left) or not _count(m.get("records_in")):
+        return f"{sid}: the manifest says {m.get('records_in')!r} records in, but {m['documents']} documents and {len(left)} left out make {m['documents'] + len(left)}"
+    return None
+
+
+def left_out_problem(rel, shard_left, doc_ids):
+    """The release's `left_out` and `left_out_by_reason`: each entry is `{id, reason}` (id text or null) with a reason the cutter gives, the totals by reason are the entries
+    counted, the entries of a listed shard are the ones its manifest lists (a left-out document that `does_not_fit` is carried to the next shard, so it is in none), and no
+    document that was written is also refused by the writer. None when they agree."""
+    entries = rel["left_out"]
+    if any(not isinstance(e, dict) or not (e.get("id") is None or isinstance(e.get("id"), str)) or e.get("reason") not in CUT_REASONS for e in entries):
+        return "the release's left_out is not a list of {id, reason} entries with the cutter's reasons"
+    counted: dict = {}
+    for e in entries:
+        counted[e["reason"]] = counted.get(e["reason"], 0) + 1
+    if rel.get("left_out_by_reason") != counted:
+        return f"the release's left_out_by_reason is {rel.get('left_out_by_reason')!r}, its left_out entries count {dict(sorted(counted.items()))}"
+    for sid, listed in shard_left:
+        have = sorted((json.dumps(e["id"]), e["reason"]) for e in entries if e.get("shard") == sid)
+        want = sorted((json.dumps(e["id"]), e["reason"]) for e in listed if e["reason"] != "does_not_fit")
+        if have != want:
+            return f"{sid}: the release's left_out entries for the shard are not the ones its manifest lists"
+    refused = {e["id"] for e in entries if e["reason"] in WRITER_REASONS and e["reason"] != "duplicate_id" and e["id"] is not None}      # the writer's refusal takes the id; an invalid row or a bad set does not
+    if refused & doc_ids:
+        return f"documents are both written and left out: {sorted(refused & doc_ids)[:3]}"
+    other = {e["id"] for e in entries if e["reason"] != "duplicate_id"}
+    if any(e["reason"] == "duplicate_id" and e["id"] not in doc_ids and e["id"] not in other for e in entries):
+        return "the release lists a duplicate of an id that is neither a document nor left out"
+    return None
+
+
+
 def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
     """The `shard` stage: a cut of trainer shards is COMPLETE only when the release and every shard it lists verify (see the module docstring).
     `sft_inputs` is the set of sha256 of every published part of the plan's SFT sets the cut is made from; the release's `inputs` must be exactly those files.
@@ -383,12 +436,12 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
     shards = rel.get("shards")
     if not isinstance(shards, list) or not shards:
         return "INVALID", "the release lists no shard", None
-    if rel.get("left_out") is not None and not isinstance(rel["left_out"], list):
-        return "INVALID", f"the release's left_out is a {type(rel['left_out']).__name__}, not a list", None
+    if not isinstance(rel.get("left_out"), list):           # the cutter always writes it (empty when nothing is left out): a missing or null one hides the records that were
+        return "INVALID", f"the release's left_out is {rel.get('left_out', 'missing')!r}, not a list", None
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import post_shard as ps                         # numpy and pyarrow are needed only by this stage
-    folder, docs, tokens, seen, digests = Path(path).parent, 0, 0, set(), []
+    folder, docs, tokens, trained, seen, digests, shard_left = Path(path).parent, 0, 0, 0, set(), [], []
     for entry in shards:
         sid = entry.get("shard_id") if isinstance(entry, dict) else None
         if not isinstance(sid, str) or sid in seen:
@@ -431,8 +484,12 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
             return "INVALID", f"{sid}: the shard's encoder_sha256 is not the plan's", None
         if (m["documents"], m["token_count"]) != (entry.get("documents"), entry.get("token_count")):
             return "INVALID", f"{sid}: the release says {entry.get('documents')} documents and {entry.get('token_count')} tokens, the shard has {m['documents']} and {m['token_count']}", None
-        docs, tokens = docs + m["documents"], tokens + m["token_count"]
+        bad = shard_count_problem(sid, m, entry, table)
+        if bad:
+            return "INVALID", bad, None
+        docs, tokens, trained = docs + m["documents"], tokens + m["token_count"], trained + m["trained_tokens"]
         digests.append(entry["manifest_sha256"])
+        shard_left.append((sid, m["left_out"]))
     bad = attribution_problem(s, rel, shards, folder, plan.get("mode") == "production", ps)
     if bad:
         return "INVALID", bad, None
@@ -450,6 +507,11 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
             return "INVALID", wrong, None
     if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
         return "INVALID", f"the shards hold {docs} documents and {tokens} tokens, the release says {rel.get('documents')} and {rel.get('tokens')}", None
+    if rel.get("trained_tokens") != trained or isinstance(rel.get("trained_tokens"), bool):
+        return "INVALID", f"the shards hold {trained} trained tokens, the release says {rel.get('trained_tokens')!r}", None
+    bad = left_out_problem(rel, shard_left, seen_ids)
+    if bad:
+        return "INVALID", bad, None
     if docs + len(rel.get("left_out") or []) != rel.get("records_in"):
         return "INVALID", f"{docs} documents and {len(rel.get('left_out') or [])} left out do not make the {rel.get('records_in')} records in", None
     if docs < s["expected"]:
