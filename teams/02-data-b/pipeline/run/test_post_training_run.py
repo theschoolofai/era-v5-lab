@@ -57,6 +57,8 @@ if keys:
     if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
     if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
     if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
+    if os.environ.get('AWS_LIST_NEXTTOKEN'): out['NextToken'] = 'tok'
+    if os.environ.get('AWS_LIST_PREFIXES'): out['CommonPrefixes'] = [{'Prefix': 'x/'}]
     print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
