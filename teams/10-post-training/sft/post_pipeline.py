@@ -245,22 +245,17 @@ def _set_ids_of(final: Path, shard_id) -> set | None:
         return None
 
 
-def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str], pins: dict, *, expected_markers: dict | None = None, stated_split=None) -> list[str]:
-    """Whether an existing cut's documents ARE what the INPUT ROWS give (Data A's re-reviews of #2330 at 791ca1a7, b8c63e2c and a726431a): the release's own `inputs` and the conversion
-    records can be rewritten together, so the rows themselves are read, with the cutter's own reading (`post_shard_cut.read_selected` through `row_index`: the same refusals, among them
-    the split label against the described split and the vocabulary and markers against the first record and the dictionary's tokenizer, the same rows left out, the first kept row of an id),
-    for a by-set and a mixed-sets cut alike. Every document of every shard must be of the set its input row names, carry its `content_sha256`, and store its ids and mask bits."""
-    try:
-        index = cut.row_index(files, pins, file_sets, expected_markers=expected_markers, stated_split=stated_split)
-    except cut.CutError as exc:
-        return [str(exc)]
-    except (OSError, EOFError, UnicodeDecodeError) as exc:
-        return [f"an input cannot be read ({type(exc).__name__})"]
+def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str], pins: dict, *, expected_markers: dict | None = None) -> list[str]:
+    """Whether an existing cut IS the cut its INPUT ROWS give (Data A's re-reviews of #2330 at 791ca1a7, b8c63e2c, a726431a and e65923ac): the release's own `inputs` and the conversion
+    records can be rewritten together, so the rows themselves are read and the cut that a fresh run would write is worked out (`post_shard_cut.release_binding_problem`, the same
+    comparison the release's shard stage makes): the same refusals, the same rows left out with the writer's reasons, every written row in exactly one shard as the same document under
+    the split the rows give it, and the codec (vocabulary size, the named markers and the dictionary's own ids) of the records in the release and in every shard manifest. By-set and
+    mixed-sets cuts alike; `description_problems` has already shown the release's description is the one this run asks for."""
     try:
         import pyarrow.parquet  # noqa: F401
     except ImportError:
         return ["pyarrow is not available, so the documents of the existing cut cannot be checked against the input rows"]
-    wrong = cut.shard_documents_problem(final, [sh.get("shard_id") for sh in have.get("shards") or []], index)
+    wrong = cut.release_binding_problem(have, final, files, pins, file_sets, expected_markers=expected_markers)
     return [wrong] if wrong else []
 
 
@@ -365,7 +360,7 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         except cut.CutError as exc:
             raise PipelineError(f"{final} cannot be checked against the dictionary ({exc}); move it away or give another --name (nothing was deleted)") from None
         wrong = attribution_problems(final, have, files, file_sets, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha},
-                                     expected_markers=markers, stated_split=cut.stated_split_of(described, table, by_set))      # by-set and mixed-sets alike
+                                     expected_markers=markers)      # by-set and mixed-sets alike
         if wrong:
             raise PipelineError(f"{final} is not what these inputs give ({wrong[0]}); move it away or give another --name (nothing was deleted)")
         release, reused = have, True

@@ -725,3 +725,91 @@ def test_the_order_the_sets_are_named_in_does_not_change_the_cut(tmp_path, conv,
     assert [i["file"] for i in rel[0]["inputs"]] == [i["file"] for i in rel[1]["inputs"]]
     assert rel[0]["inputs"] == sorted(rel[0]["inputs"], key=lambda i: (i["set"], i["file"]))
     assert rel[0]["left_out"] == rel[1]["left_out"] and rel[0]["documents"] == rel[1]["documents"]
+
+
+# ---- Data A's re-review of #2330 at e65923ac: the reuse compares the cut with the cut the rows give, in both directions ----
+
+def _empty_native_record_first_in_set_a(monkeypatch):
+    """set-a's first record is empty but valid for the native record check (no turns, no ids, a content hash that matches): the writer leaves it out as `bad_record`."""
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = [dict(r) for r in original(codec, n, set_id, *args, **kwargs)]
+        if set_id == "set-a":
+            rows[0].update(input_ids=[], loss_mask=[], turns=[], train_turns=[])
+            rows[0]["content_sha256"] = tpp.nat.g10._native().content_hash(rows[0])
+        return rows
+    monkeypatch.setattr(tpp.nat, "records", records)
+
+
+def test_an_honest_cut_that_dropped_an_empty_record_is_reused(tmp_path, conv, monkeypatch):
+    _empty_native_record_first_in_set_a(monkeypatch)
+    code, made = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and made["release"]["left_out_by_reason"] == {"bad_record": 1}, made.get("result")
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and again["release"]["reused"] is True, again["result"]               # the scan used to raise IndexError on the empty record
+
+
+def test_a_dropped_duplicate_replaced_by_a_new_valid_record_is_not_reused(tmp_path, conv, monkeypatch):
+    original = tpp.nat.records
+
+    def records(codec, n, set_id, *args, **kwargs):
+        rows = [dict(r) for r in original(codec, n, set_id, *args, **kwargs)]
+        if set_id == "set-a":
+            rows[1]["id"] = rows[0]["id"]                                                     # the second row repeats the first id: left out as duplicate_id
+        return rows
+    monkeypatch.setattr(tpp.nat, "records", records)
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and man["release"]["left_out_by_reason"] == {"duplicate_id": 1}
+    code, ok = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0 and ok["release"]["reused"] is True                                       # the control
+
+    def renamed(lines):
+        rows = [json.loads(line) for line in lines]
+        rows[1]["id"] = "set-a/brand-new"
+        rows[1]["content_sha256"] = tpp.nat.g10._native().content_hash(rows[1])
+        return [json.dumps(r) for r in rows]
+    _rewrite_a_sets_part_files(tmp_path, man, "set-a", renamed)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"], again["result"]      # a fresh cut writes one more document than this one holds
+
+
+def _both_sets(tmp_path, man, transform):
+    for s in ("set-a", "set-b"):
+        _rewrite_a_sets_part_files(tmp_path, man, s, transform)
+
+
+@pytest.mark.parametrize("which", ["vocabulary", "markers_swapped"])
+def test_the_codec_of_every_record_changed_consistently_is_not_reused(tmp_path, conv, monkeypatch, which):
+    code, man = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 0
+
+    def change(lines):
+        out = []
+        for line in lines:
+            r = json.loads(line)
+            c = r["provenance"]["codec"]
+            if which == "vocabulary":
+                c["vocab_size"] += 1
+            else:
+                c["markers"]["<|im_start|>"], c["markers"]["<|im_end|>"] = c["markers"]["<|im_end|>"], c["markers"]["<|im_start|>"]
+            out.append(json.dumps(r))
+        return out
+    _both_sets(tmp_path, man, change)
+    code, again = _run(tmp_path, conv, monkeypatch, set_descriptions=table(tmp_path), split="train")
+    assert code == 1 and "not what these inputs give" in again["result"], again["result"]
+
+
+def test_a_record_split_changed_to_validation_when_no_split_was_asked_for_is_not_reused(tmp_path, conv, monkeypatch):
+    code, man = _run(tmp_path, conv, monkeypatch)                                              # no split asked for: the records' own labels decide
+    assert code == 0
+    code, ok = _run(tmp_path, conv, monkeypatch)
+    assert code == 0 and ok["release"]["reused"] is True                                       # the control
+
+    def to_validation(lines):
+        rows = [json.loads(line) for line in lines]
+        rows[0]["split"] = "validation"
+        return [json.dumps(r) for r in rows]
+    _rewrite_a_sets_part_files(tmp_path, man, "set-a", to_validation)
+    code, again = _run(tmp_path, conv, monkeypatch)
+    assert code == 1 and "not what these inputs give" in again["result"], again["result"]
