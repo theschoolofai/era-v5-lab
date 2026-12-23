@@ -26,6 +26,7 @@ import argparse
 import hashlib
 import json
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -182,8 +183,7 @@ def check(plan, revisions_path, convert=None, mode=None):
                 problems.append(f"{sid}: a graded rl set needs an immutable model_id (not 'unknown') and k")
             if stage == "rl" and s.get("artifact") not in ("tasks", "graded"):
                 problems.append(f"{sid}: an rl set says artifact tasks or graded")
-    outs = [s.get("output") for s in plan["sets"] if s.get("output") and s.get("stage") != "sft"]
-    for o in sorted({o for o in outs if outs.count(o) > 1}):
+    for o in sorted(aliased_outputs(plan)):
         problems.append(f"output {o} is named by more than one set (aliased outputs)")
     if not _positive_finite(plan.get("frozen_at")):
         problems.append("the plan has no frozen_at (a finite, positive number that is not a boolean: an artifact must be newer than the plan that selected it)")
@@ -265,6 +265,21 @@ def shard_inputs(s, out_dir):
     return shas, None
 
 
+def output_key(o):
+    """The file an `output` names, for comparing two sets: `./a.jsonl`, `a.jsonl` and `x/../a.jsonl` are one file."""
+    return os.path.normpath(o) if isinstance(o, str) and o else None
+
+
+def aliased_outputs(plan) -> dict:
+    """{normalised output: [set ids]} for every output file that more than one non-SFT set names. `check` and `reconcile` use this one function, so what the check refuses a
+    reconcile refuses too (Data A's re-review of #2384: aliased outputs were refused by `check` and still gave complete receipts through `reconcile`)."""
+    by = {}
+    for x in plan.get("sets") or []:
+        if isinstance(x, dict) and x.get("stage") != "sft" and output_key(x.get("output")):
+            by.setdefault(output_key(x["output"]), []).append(x.get("id"))
+    return {o: ids for o, ids in by.items() if len(ids) > 1}
+
+
 def plan_structure_problems(plan) -> dict:
     """{set id: reason} for what `check` refuses in the structure of the WHOLE plan and a reconcile must refuse too (Data A's re-review of #2384): a set id that is repeated (a later
     COMPLETE result would overwrite an earlier MISSING one) and a shard set whose `from_sets` is not a non-empty list of distinct ids of sft sets of this plan (a published SFT set
@@ -275,6 +290,13 @@ def plan_structure_problems(plan) -> dict:
     out = {}
     for i in {i for i in ids if ids.count(i) > 1}:
         out[i] = f"the set id {i!r} is repeated in the plan: a verdict for one of the sets would be overwritten by the other's"
+    excluded = plan.get("excluded") if isinstance(plan.get("excluded"), dict) else {}
+    for i in ids:
+        if i in excluded and i not in out:
+            out[i] = f"the set {i!r} is both selected and excluded in the plan"
+    for o, who in aliased_outputs(plan).items():
+        for i in who:
+            out.setdefault(i, f"the output {o} is named by more than one set ({', '.join(sorted(map(str, who)))}): one file cannot be the artifact of both")
     for x in sets:
         if x.get("stage") == "shard" and x.get("id") not in out:
             src = x.get("from_sets")
@@ -291,6 +313,9 @@ def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False, full_pl
     res = {}
     import post_validate
     refused = plan_structure_problems(full_plan if full_plan is not None else plan)
+    if plan.get("mode") == "production" and not _positive_finite((full_plan if full_plan is not None else plan).get("frozen_at")):
+        for s in plan["sets"]:             # `check` refuses it too: a production verdict needs the time the plan was frozen, whatever the stage (an SFT-only plan had none to read)
+            refused.setdefault(s["id"], "the plan has no frozen_at (a finite, positive number that is not a boolean): a production verdict needs the time the plan was frozen")
     for s in plan["sets"]:
         if s["id"] in refused:
             res[s["id"]] = ("INVALID", refused[s["id"]])
@@ -390,17 +415,17 @@ def main(argv=None):
             return 0
         if a.cmd == "files":
             import post_validate
-            plan = json.loads(Path(a.plan).read_text())
             st = next((x for x in plan["sets"] if x["id"] == a.set), None)
             if st is None:
                 raise SystemExit(f"POST_TRAINING_REFUSED: {a.set!r} is not a set of the plan")
             if not st.get("output"):
                 raise SystemExit(f"POST_TRAINING_REFUSED: the plan names no output file for {a.set!r}")
             art = Path(a.rl_dir) / st["output"]
-            deps = post_validate.dependencies(st, art)
-            broken = post_validate.malformed_dependencies(st, art)
+            if not post_validate.inventory_name_ok(art.name):
+                raise SystemExit(f"POST_TRAINING_REFUSED: the output name {art.name!r} of {a.set!r} cannot be carried by the publication inventory (one plain file name, no control character)")
+            deps, broken = post_validate.read_dependencies(st, art)             # one read, one parse: the names and the count of unusable entries come from the same snapshot
             if broken:
-                raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} lists {broken} malformed shard entr{'y' if broken == 1 else 'ies'}: a publication inventory that leaves them out would be incomplete")
+                raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} lists {broken} malformed shard entr{'y' if broken == 1 else 'ies'} (not an object, a name that is not one plain file name, or a repeated one): a publication inventory that leaves them out would be incomplete")
             if st.get("stage") in ("preference", "shard") and not deps:
                 # an unreadable manifest lists no shard file, and a manifest that names no shard is not one a reader can use: published alone it would leave a release without its shards
                 raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} names no shard files (it cannot be read as a {st['stage']} manifest, or lists none), so it is not published alone")
