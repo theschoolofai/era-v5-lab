@@ -324,3 +324,122 @@ def test_files_refuses_a_manifest_with_a_malformed_entry_beside_valid_ones(tmp_p
     path.write_text(json.dumps({"release_version": 1, "shards": good}), encoding="utf-8")
     assert pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id]) == 0                    # the control: the same manifest with only the valid entry is listed
     assert capsys.readouterr().out.split()[-1] == path.name
+
+
+# ---- Data A's re-review of #2384 at c7304d0c: the structure that `check` refuses is refused by `reconcile`, and `files` reads the manifest once ----
+
+def _production(plan_obj):
+    return dict(plan_obj, mode="production")
+
+
+@pytest.mark.parametrize("how", ["missing", "null"])
+def test_a_plan_without_frozen_at_gets_no_complete_production_verdict_for_any_stage(plan, capsys, how):
+    doc = json.loads(json.dumps(plan.doc))
+    if how == "missing":
+        doc.pop("frozen_at")
+    else:
+        doc["frozen_at"] = None
+    plan.damage(doc)
+    loaded = pp.load(plan.path)                                                       # load accepts it (a rehearsal plan may be unfrozen); check and a production reconcile do not
+    with pytest.raises(pp.PlanRefused, match="frozen_at"):
+        pp.check(loaded, plan.rev)
+    res = pp.reconcile(_production(loaded), plan.out, evidence={})
+    assert res and all(v[0] == "INVALID" and "frozen_at" in v[1] for v in res.values()), res
+    sft_only = dict(loaded, sets=[x for x in loaded["sets"] if x["stage"] == "sft"])                # the case reproduced: an SFT-only plan, which has no artifact whose age could say it
+    res = pp.reconcile(_production(sft_only), plan.out, evidence={})
+    assert res[SET][0] == "INVALID" and "frozen_at" in res[SET][1], res
+    capsys.readouterr()
+    assert pp.main(["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out), "--only", SET, "--mode", "production"]) == 1
+    receipt = plan.tmp / "rc.json"
+    assert pp.main(["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out), "--mode", "production", "--receipt", str(receipt), "--publication", str(plan.pub)]) == 1
+    assert json.loads(receipt.read_text(encoding="utf-8"))["complete"] is False
+
+
+def test_the_control_a_frozen_plan_is_not_refused_for_its_frozen_at_in_production(plan):
+    res = pp.reconcile(_production(pp.load(plan.path)), plan.out, evidence={})
+    assert not any("frozen_at" in v[1] for v in res.values()), res
+
+
+@pytest.mark.parametrize("second", ["j.jsonl", "./j.jsonl", "sub/../j.jsonl"])
+def test_aliased_outputs_are_invalid_for_both_sets_in_reconcile_as_check_refuses_them(plan, second):
+    doc = json.loads(json.dumps(plan.doc))
+    doc["sets"].append(dict(next(x for x in doc["sets"] if x["id"] == "swe-1"), id="swe-2", output=second))
+    plan.damage(doc)
+    with pytest.raises(pp.PlanRefused, match="aliased"):
+        pp.check(pp.load(plan.path), plan.rev)
+    res = pp.reconcile(pp.load(plan.path), plan.out, evidence={})
+    assert all(res[i][0] == "INVALID" and "named by more than one set" in res[i][1] for i in ("swe-1", "swe-2")), res
+    assert res["rl-x"][0] != "INVALID" or "more than one set" not in res["rl-x"][1]                         # the other sets are judged as before
+    assert pp.main(["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out), "--only", "swe-2"]) == 1       # --only keeps the whole-plan check
+
+
+def test_a_set_that_is_selected_and_excluded_is_invalid_in_reconcile_also_under_only(plan):
+    doc = json.loads(json.dumps(plan.doc))
+    doc["excluded"] = {"swe-1": "licence row refused"}
+    plan.damage(doc)
+    with pytest.raises(pp.PlanRefused, match="both selected and excluded"):
+        pp.check(pp.load(plan.path), plan.rev)
+    res = pp.reconcile(pp.load(plan.path), plan.out, evidence={})
+    assert res["swe-1"][0] == "INVALID" and "both selected and excluded" in res["swe-1"][1], res
+    assert "both selected and excluded" not in res["rl-x"][1]
+    assert pp.main(["reconcile", "--plan", str(plan.path), "--out-dir", str(plan.out), "--only", "swe-1"]) == 1
+
+
+def _count_reads(monkeypatch, target):
+    """The opens of `target` (Path.read_text and Path.read_bytes open the file through Path.open, so each read counts once)."""
+    reads = []
+    real_open = Path.open
+    def opened(self, *a, **k):
+        if self == target:
+            reads.append(str(self))
+        return real_open(self, *a, **k)
+    monkeypatch.setattr(Path, "open", opened)
+    return reads
+
+
+@pytest.mark.parametrize("set_id, rel", [("shards-1", "cut/release.manifest")])
+def test_files_reads_the_manifest_once_and_lists_what_it_validated(plan, monkeypatch, capsys, set_id, rel):
+    target = plan.out / rel
+    reads = _count_reads(monkeypatch, target)
+    assert pp.main(["files", "--plan", str(plan.path), "--rl-dir", str(plan.out), "--set", set_id]) == 0
+    assert len(reads) == 1, reads                                                    # one read: the names and the count of unusable entries are of the same snapshot
+    assert capsys.readouterr().out.split() == [f"post-000000.{e}" for e in ("bin", "idx.npy", "docs.parquet", "mask", "json")] + ["release.manifest"]
+
+
+def test_files_does_not_open_an_rl_or_swe_artifact(plan, monkeypatch, capsys):
+    for set_id, name in (("swe-1", "j.jsonl"), ("rl-x", "t.jsonl")):
+        reads = _count_reads(monkeypatch, plan.out / name)
+        assert pp.main(["files", "--plan", str(plan.path), "--rl-dir", str(plan.out), "--set", set_id]) == 0
+        assert reads == [] and capsys.readouterr().out.split() == [name], (set_id, reads)
+
+
+@pytest.mark.parametrize("name", ["a\nb.jsonl", "a\rb.jsonl", "a\tb.jsonl", "a\x00b.jsonl", "../a.jsonl", "sub/a.jsonl", "/a.jsonl", "a\\b.jsonl", ".", "..", ""])
+def test_files_refuses_a_shard_name_the_inventory_cannot_carry(tmp_path, capsys, name):
+    sets = [{"id": SET, "stage": "sft"}, {"id": "pref-1", "stage": "preference", "expected": 1, "output": "m.json", "revision": "a" * 40, "dictionary_sha256": "d" * 64}]
+    p, _ = write_plan(tmp_path, sets)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "m.json").write_text(json.dumps({"shards": [{"name": "s0.jsonl"}, {"name": name}]}), encoding="utf-8")
+    with pytest.raises(SystemExit, match="malformed shard entr"):
+        pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", "pref-1"])
+    assert capsys.readouterr().out == ""                                             # nothing was printed: an entry with a newline would have printed as two names
+
+
+def test_files_refuses_a_repeated_shard_name_and_a_shard_id_the_inventory_cannot_carry(tmp_path, capsys):
+    sets = [{"id": SET, "stage": "sft"}, SETS[3]]
+    p, _ = write_plan(tmp_path, sets)
+    out = tmp_path / "out"
+    (out / "cut").mkdir(parents=True)
+    for shards in ([{"shard_id": "post-000000"}, {"shard_id": "post-000000"}], [{"shard_id": "post-000000"}, {"shard_id": "a\nb"}], [{"shard_id": "post-000000"}, {"shard_id": "x/y"}]):
+        (out / "cut" / "release.manifest").write_text(json.dumps({"release_version": 1, "shards": shards}), encoding="utf-8")
+        with pytest.raises(SystemExit, match="malformed shard entr"):
+            pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", "shards-1"])
+        assert capsys.readouterr().out == ""
+
+
+def test_files_refuses_an_output_name_the_inventory_cannot_carry(tmp_path, capsys):
+    sets = [{"id": SET, "stage": "sft"}, {"id": "swe-1", "stage": "swe", "expected": 2, "output": "j\n.jsonl"}]
+    p, _ = write_plan(tmp_path, sets)
+    with pytest.raises(SystemExit, match="cannot be carried"):
+        pp.main(["files", "--plan", str(p), "--rl-dir", str(tmp_path), "--set", "swe-1"])
+    assert capsys.readouterr().out == ""
