@@ -1208,3 +1208,34 @@ def test_encode_generation_prefix_accepts_tool_history_and_matches_the_canonical
     text = env.render_template(b._template, msgs, effort="4k", add_generation_prompt=True)
     assert ids == [int(x) for x in sp.encode(text)]
     assert text.endswith("<|im_start|>assistant\n")
+
+
+def test_deepcopy_policy_rebinds_frozen_reference_model():
+    """copy.deepcopy(bundle.policy()) must score the copied reference model, not the live learner."""
+    import copy
+    from policy import completion_logprobs as lp
+
+    m = torch.nn.Module()
+    m.hidden = lambda x, mask: torch.ones(*x.shape, 1)
+    m.head = torch.nn.Linear(1, 2, bias=False)
+    m.head.weight.data.zero_()
+    b = ta.Bundle(
+        "", m, {"block_size": 2, "vocab_size": 2}, None,
+        {"tokens": {"end_of_turn": {"id": 1}}, "stop_ids": [1]}, {}, {}, None, None,
+    )
+    pol = b.policy()
+    ref = copy.deepcopy(pol)
+    ref.model.requires_grad_(False).eval()
+    ctrl = pol.with_model(ref.model)
+
+    x = torch.tensor([[0, 1]])
+    lp_before = lp(ref, x, 1)
+    m.head.weight.data[1] = 3.0
+    lp_learner = lp(pol, x, 1)
+    lp_ref_after = lp(ref, x, 1)
+    lp_ctrl = lp(ctrl, x, 1)
+
+    assert ref.model is not pol.model
+    assert torch.equal(lp_ref_after, lp_before)
+    assert torch.equal(lp_ref_after, lp_ctrl)
+    assert not torch.equal(lp_learner, lp_ref_after)
