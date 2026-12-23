@@ -1197,7 +1197,7 @@ def test_a_cut_shard_file_corrupted_on_the_way_to_the_remote_is_not_a_production
 
 
 # ---- exact remote membership (Data A's review of #2354 at 126845c8): the read-back fetches only the listed files, so a stale shard of an earlier run under the
-# same destination was never looked at. POST_REMOTE_INVENTORY=shard (default) | all | off.
+# same destination was never looked at. POST_REMOTE_INVENTORY=all (default; the only value a production run accepts) | shard (local-only rehearsal) | off (refused).
 
 STALE = {f"shard/{SID}/post-999999.{e}": b"stale" for e in ("bin", "idx.npy", "docs.parquet", "mask", "json")}
 
@@ -1218,7 +1218,7 @@ def test_one_stale_file_is_enough(tmp_path, recs):
 @pytest.mark.parametrize("value", ["off", "shrad", "", "Shard", "shard "])
 def test_the_inventory_cannot_be_turned_off_or_misspelled_and_nothing_is_published(tmp_path, recs, value):
     sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_REMOTE_INVENTORY": value} if value else {"POST_REMOTE_INVENTORY": ""})
-    if value == "":                                                  # an empty value is the default (shard): the stale shard is found
+    if value == "":                                                  # an empty value is the default (all): the stale shard is found
         assert r.returncode == 1 and "remote inventory" in r.stdout
         return
     assert r.returncode == 2 and "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=" in r.stdout and "cannot be turned off" in r.stdout, r.stdout
@@ -1226,7 +1226,7 @@ def test_the_inventory_cannot_be_turned_off_or_misspelled_and_nothing_is_publish
     assert not (sub / "aws.log").exists()                           # refused before the first upload
 
 
-def test_a_stale_file_beside_another_stage_is_not_this_stages_concern_in_the_default_mode(tmp_path, recs):
+def test_a_stale_file_beside_another_set_is_not_this_sets_concern_in_the_default_mode(tmp_path, recs):
     other = {"shard/other-set/x.bin": b"x", "sft/other/y": b"y"}
     _, _, r = _script_run(tmp_path, recs, seed=other)
     assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
@@ -1661,6 +1661,10 @@ def test_a_leftover_without_a_release_is_still_allowed(tmp_path, recs):
 
 
 
+
+
+
+
 def _reconcile_published_sft_with(tmp_path, recs, change):
     """The production cut with the SFT generation's ledger row changed by `change(columns)`; (exit code, receipt)."""
     prod_cut(tmp_path, recs)
@@ -1927,3 +1931,316 @@ def test_a_published_record_whose_valid_content_changed_while_the_old_shard_is_k
     plan = _cut_then_publish_changed_rows(tmp_path, recs, change)
     status, why = _production(plan, tmp_path)
     assert status == "INVALID" and ("content_sha256" in why or "ids or mask bits" in why), (status, why)
+
+
+
+
+
+
+# ---- POST_UPLOAD_JOBS: files of a published cut go up and come back several at a time; the artifact is still last (the fake aws records when each copy starts and ends)
+
+def _spans(sub):
+    """[(start_ns, end_ns, command)] of every `s3 cp` the fake aws ran, from its span log (written when AWS_SLEEP is set)."""
+    starts, ends = {}, {}
+    for line in (sub / "aws.log.span").read_text().splitlines():
+        kind, ns, pid, *rest = line.split(" ", 3)
+        (starts if kind == "S" else ends)[pid] = (int(ns), rest[0] if rest else "")
+    return sorted((starts[p][0], ends[p][0], starts[p][1]) for p in starts if p in ends)
+
+
+def _max_overlap(spans):
+    events = sorted([(a, 1) for a, _, _ in spans] + [(b, -1) for _, b, _ in spans], key=lambda e: (e[0], e[1]))
+    now = top = 0
+    for _, d in events:
+        now += d
+        top = max(top, now)
+    return top
+
+
+def _uploads(spans):
+    return [s for s in spans if s[2].split(" ")[3].startswith("s3://") and not s[2].split(" ")[2].startswith("s3://")]
+
+
+def _remote_files(sub):
+    root = sub / "bucket"
+    return {str(p.relative_to(root)): ps.sha256_file(p) for p in root.rglob("*") if p.is_file()}
+
+
+def test_by_default_the_files_of_a_cut_go_up_one_at_a_time(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_SLEEP": "0.05"})
+    assert r.returncode == 0, r.stdout
+    assert _max_overlap(_spans(sub)) == 1
+
+
+@pytest.mark.parametrize("jobs", [2, 4, 8])
+def test_with_jobs_several_copies_run_at_once_never_more_than_asked(tmp_path, recs, jobs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_SLEEP": "0.2", "POST_UPLOAD_JOBS": str(jobs)})
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+    top = _max_overlap(_spans(sub))
+    assert 2 <= top <= jobs, top
+
+
+def test_the_release_goes_up_only_after_every_other_file_of_the_cut_has_finished(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_SLEEP": "0.2", "POST_UPLOAD_JOBS": "8"})
+    assert r.returncode == 0, r.stdout
+    ups = _uploads(_spans(sub))
+    release = [u for u in ups if u[2].endswith("release.manifest --only-show-errors") or "release.manifest s3://" in u[2]]
+    shard_files = [u for u in ups if "/shard/" in u[2] and u not in release]
+    assert len(release) == 1 and len(shard_files) >= 5
+    assert all(u[1] <= release[0][0] for u in shard_files), "a shard file was still uploading when the release started"
+
+
+def test_a_cut_published_with_jobs_is_the_same_cut_as_one_published_one_at_a_time(tmp_path, recs):
+    one, _, r1 = _script_run(tmp_path / "one", recs)
+    many, _, r4 = _script_run(tmp_path / "many", recs, env={"POST_UPLOAD_JOBS": "6"})
+    assert r1.returncode == 0 and r4.returncode == 0
+    assert _remote_files(one) == _remote_files(many) and any("/shard/" in k for k in _remote_files(many))
+    rec1 = json.loads((one / "out/POST_RECEIPT.json").read_text())
+    rec4 = json.loads((many / "out/POST_RECEIPT.json").read_text())
+    assert rec1["sets"][SID]["evidence"] == rec4["sets"][SID]["evidence"] and rec4["complete"] is True
+
+
+def test_a_failed_copy_with_jobs_stops_the_set_and_the_release_is_never_uploaded(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": "4", "AWS_FAIL": ".mask s3://"})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and "FAILED" in r.stdout
+    calls = [ln.split() for ln in (sub / "aws.log").read_text().splitlines() if ln.startswith("s3 cp")]
+    uploads = [c[3] for c in calls if c[3].startswith("s3://") and not c[2].startswith("s3://")]          # `s3 cp <local> <remote>`
+    assert len(uploads) >= 5 and not any(u.endswith("release.manifest") for u in uploads)                  # the artifact was never started
+    assert not (sub / "bucket/bkt/posttrain-v1/shard" / SID / "release.manifest").exists()
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_a_file_corrupted_on_the_way_up_is_caught_by_the_parallel_read_back(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": "4", "AWS_CORRUPT": ".mask"})
+    assert r.returncode == 1 and "readback differs" in r.stdout and ".mask" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+    assert not (sub / "out/POST_RECEIPT.json").exists()
+
+
+def test_a_stale_shard_is_still_found_with_jobs(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE, env={"POST_UPLOAD_JOBS": "4"})
+    assert r.returncode == 1 and "remote inventory" in r.stdout and "post-999999" in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "abc", "65", "01", "4 ", "1.5", "1e1", " 2", "٣"])
+def test_a_value_that_is_not_a_whole_number_from_1_to_64_is_refused_before_anything_is_published(tmp_path, recs, value):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": value})
+    assert r.returncode == 2 and "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=" in r.stdout and "whole number from 1 to 64" in r.stdout, r.stdout
+    assert not (sub / "aws.log").exists() and "POST_TRAINING_DONE" not in r.stdout
+
+
+@pytest.mark.parametrize("value", ["1", "2", "64"])
+def test_the_edges_of_the_range_are_accepted(tmp_path, recs, value):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_UPLOAD_JOBS": value})
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+# ---- pmap itself (the helper of post_training_run.sh): run it on its own, many times, because the failure it must not lose is a race
+
+def _pmap_source():
+    text = (RUN_DIR / "post_training_run.sh").read_text(encoding="utf-8")
+    start = text.index("pmap() {")
+    return text[start:text.index("\n}\n", start) + 3]
+
+
+def _bash(body, jobs):
+    import subprocess
+    script = f"JOBS={jobs}\n{_pmap_source()}\n{body}"
+    return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=120)
+
+
+def test_pmap_never_loses_a_failure_however_fast_the_jobs_finish():
+    body = '''bad=0
+fn() { [ "$1" != bad ]; }
+for i in $(seq 1 300); do pmap fn a b bad c d e; [ $? -eq 1 ] || bad=$((bad+1)); done
+echo "lost=$bad"'''
+    r = _bash(body, 4)
+    assert r.returncode == 0 and r.stdout.strip() == "lost=0", r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("jobs", [1, 3, 64])
+def test_pmap_succeeds_when_every_job_does_and_runs_each_once(tmp_path, jobs):
+    body = f'''fn() {{ echo "$1" >> {tmp_path}/ran; }}
+pmap fn a b c d e f g h; echo "rc=$?"'''
+    r = _bash(body, jobs)
+    assert r.stdout.strip() == "rc=0", r.stdout + r.stderr
+    assert sorted((tmp_path / "ran").read_text().split()) == list("abcdefgh")
+
+
+def test_pmap_with_one_job_keeps_the_order_and_starts_nothing_after_a_failure(tmp_path):
+    body = f'''fn() {{ echo "$1" >> {tmp_path}/ran; [ "$1" != c ]; }}
+pmap fn a b c d e; echo "rc=$?"'''
+    r = _bash(body, 1)
+    assert r.stdout.strip() == "rc=1" and (tmp_path / "ran").read_text().split() == ["a", "b", "c"]
+
+
+def test_pmap_with_no_file_is_a_success():
+    assert _bash('fn() { false; }\npmap fn; echo "rc=$?"', 4).stdout.strip() == "rc=0"
+
+
+def test_pmap_loses_no_failure_whether_the_shell_reads_a_file_or_a_string(tmp_path):
+    """`wait -n` reports a job that had already finished differently for `bash -c` and for `bash file` (found while testing): the markers make pmap independent of it."""
+    import subprocess
+    script = tmp_path / "pm.sh"
+    script.write_text(f'JOBS=4\n{_pmap_source()}\nfn() {{ [ "$1" != bad ]; }}\nlost=0\nfor i in $(seq 1 300); do pmap fn a b bad c d e; [ $? -eq 1 ] || lost=$((lost+1)); done\necho "lost=$lost"\n', encoding="utf-8")
+    from_file = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=120).stdout.strip()
+    from_string = subprocess.run(["bash", "-c", script.read_text(encoding="utf-8")], capture_output=True, text=True, timeout=120).stdout.strip()
+    assert from_file == from_string == "lost=0"
+
+
+def test_pmap_leaves_no_temporary_folder_behind(tmp_path):
+    import subprocess
+    r = subprocess.run(["bash", "-c", f'export TMPDIR={tmp_path}\nJOBS=3\n{_pmap_source()}\nfn() {{ [ "$1" != bad ]; }}\npmap fn a bad c d; echo "rc=$?"; pmap fn a b c; echo "rc=$?"'], capture_output=True, text=True, timeout=60)
+    assert r.stdout.split() == ["rc=1", "rc=0"] and list(tmp_path.iterdir()) == []
+
+
+# ---- bash versions: one at a time (the default) must run on bash 3.2, the /bin/bash of a stock Mac; several at a time needs `wait -n` (bash 4.3)
+
+@pytest.mark.parametrize("version,jobs,refused", [
+    ("3 2", "1", False), ("3 2", "2", True), ("3 2", "64", True),
+    ("4 2", "1", False), ("4 2", "4", True),
+    ("4 3", "4", False), ("4 4", "4", False), ("5 2", "8", False), ("10 0", "8", False),
+])
+def test_only_several_at_a_time_needs_bash_4_3(tmp_path, recs, version, jobs, refused):
+    sub, _, r = _script_run(tmp_path, recs, env={"POST_TEST_BASH_VERSION": version, "POST_UPLOAD_JOBS": jobs})
+    if refused:
+        major, minor = version.split()
+        assert r.returncode == 2 and f"POST_UPLOAD_JOBS={jobs} needs bash 4.3 or newer (this is {major}.{minor})" in r.stdout, r.stdout
+        assert not (sub / "aws.log").exists(), "the refusal must come before the first aws call"
+    else:
+        assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+def test_the_script_uses_no_bash_4_construct_outside_the_parallel_branch():
+    """A shell with no bash 4 cannot be run here, so the constructs bash 3.2 lacks are kept out of the file: mapfile, readarray, an
+    array slice, associative arrays, `|&`, `&>>`, case-changing expansions and `;&`. `wait -n` is allowed only in pmap's parallel branch."""
+    import re
+    text = (RUN_DIR / "post_training_run.sh").read_text(encoding="utf-8")
+    code = "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+    for pattern in (r"\bmapfile\b", r"\breadarray\b", r"\$\{[A-Za-z_]+\[[@*]\]:", r"\bdeclare\s+-[A-Za-z]*A", r"\|&", r"&>>", r"\$\{[A-Za-z_]+(\^\^|,,)", r";&"):
+        assert not re.search(pattern, code), pattern
+    waits = [ln for ln in code.splitlines() if "wait -n" in ln]
+    assert len(waits) == 1
+    start = code.index("pmap() {")
+    assert code.index("wait -n") > start and "$JOBS\" -le 1" in code[start:code.index("wait -n")], "wait -n must come after pmap's one-at-a-time return"
+
+
+def test_an_empty_list_of_other_files_does_not_trip_set_u(tmp_path):
+    """A set of one file: the list of the other files is empty, and `${a[@]+...}` keeps `set -u` quiet where a bare `${a[@]}` is an error before bash 4.4."""
+    import subprocess
+    r = subprocess.run(["bash", "-c", 'set -uo pipefail\nothers=(); last=only\nf() { echo "n=$#"; }\nf ${others[@]+"${others[@]}"} ${last:+"$last"}\nothers=(a "b c"); f ${others[@]+"${others[@]}"} ${last:+"$last"}'],
+                       capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0 and r.stdout.split() == ["n=1", "n=3"], r.stdout + r.stderr
+
+
+# ---- the inventory also runs BEFORE the first upload (the Data B lead's review of #2354): a stale shard is refused while the remote is still as it was
+
+def _bucket_files(sub, under="bkt/posttrain-v1/shard/"):
+    """The files of the bucket under one prefix (the run publishes the SFT sets first, so the whole bucket is not what the shard set sees)."""
+    root = sub / "bucket"
+    return {str(p.relative_to(root)): p.read_bytes() for p in root.rglob("*") if p.is_file() and str(p.relative_to(root)).startswith(under)}
+
+
+def _seeded(seed):
+    return {f"bkt/posttrain-v1/{k}": v for k, v in seed.items()}
+
+
+def _shard_uploads(sub):
+    """`s3 cp <local> s3://.../shard/...` calls of the run."""
+    calls = [ln.split() for ln in (sub / "aws.log").read_text().splitlines() if ln.startswith("s3 cp")]
+    return [c for c in calls if c[3].startswith("s3://") and not c[2].startswith("s3://") and "/shard/" in c[3]]
+
+
+def test_a_stale_shard_is_refused_before_anything_is_uploaded(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed=STALE)
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+    assert "remote inventory before the upload of" in r.stdout and "post-999999" in r.stdout and "nothing was deleted and nothing was uploaded" in r.stdout, r.stdout
+    assert _bucket_files(sub) == _seeded(STALE), "the remote must hold exactly what was there before the run"
+    assert _shard_uploads(sub) == [], "no upload of the shard set may have started"
+
+
+@pytest.mark.parametrize("jobs", ["1", "4"])
+def test_the_refusal_before_the_upload_is_the_same_with_jobs(tmp_path, recs, jobs):
+    sub, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/notes.txt": b"x"}, env={"POST_UPLOAD_JOBS": jobs})
+    assert r.returncode == 1 and "notes.txt" in r.stdout and "nothing was uploaded" in r.stdout
+    assert _bucket_files(sub) == _seeded({f"shard/{SID}/notes.txt": b"x"})
+
+
+def test_files_of_this_cut_left_by_an_earlier_failed_run_do_not_stop_the_next_one(tmp_path, recs):
+    left = {f"shard/{SID}/post-000000.mask": b"half written", f"shard/{SID}/post-000000.json": b"old"}
+    sub, _, r = _script_run(tmp_path, recs, seed=left)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+    assert (sub / "bucket/bkt/posttrain-v1" / f"shard/{SID}/post-000000.mask").read_bytes() != b"half written"        # uploaded again
+
+
+def test_the_remote_is_listed_before_the_first_upload_and_again_after_the_read_back(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs)
+    assert r.returncode == 0, r.stdout
+    lines = (sub / "aws.log").read_text().splitlines()
+    listing = f"s3api list-objects-v2 --bucket bkt --prefix posttrain-v1/shard/{SID}/ --output json"
+    at = [i for i, ln in enumerate(lines) if ln == listing]
+    ups = [i for i, ln in enumerate(lines) if ln.startswith("s3 cp") and "s3://bkt/posttrain-v1/shard/" in ln.split()[3] and not ln.split()[2].startswith("s3://")]
+    reads = [i for i, ln in enumerate(lines) if ln.startswith("s3 cp") and ln.split()[2].startswith("s3://bkt/posttrain-v1/shard/")]
+    assert len(at) == 2 and ups and reads
+    assert at[0] < min(ups) and max(ups) < min(reads) <= max(reads) < at[1], (at, ups, reads)
+
+
+def test_a_remote_that_cannot_be_listed_uploads_nothing(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_FAIL": "list-objects-v2"})
+    assert r.returncode == 1 and "cannot list" in r.stdout and "POST_TRAINING_DONE" not in r.stdout
+    assert _shard_uploads(sub) == [] and _bucket_files(sub) == {}
+
+
+def test_a_listing_that_is_not_json_uploads_nothing(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, env={"AWS_LIST_GARBAGE": "1"})
+    assert r.returncode == 1 and "is not the JSON of s3api list-objects-v2" in r.stdout
+    assert _bucket_files(sub) == {}
+
+
+def test_a_listing_with_a_key_outside_the_prefix_is_refused_before_the_upload(tmp_path, recs):
+    sub, _, r = _script_run(tmp_path, recs, seed={f"shard/{SID}/post-000000.json ": b"x"})
+    assert r.returncode == 1 and "nothing was uploaded" in r.stdout and "'post-000000.json '" in r.stdout
+
+
+# ---- a release that is already published: the same bytes (a rerun) goes through, other bytes would overwrite files a reader may be using (the Data B review point on #2343, "publish in place")
+
+def _published_cut(tmp_path, recs):
+    """A clean run; returns its shard prefix of the fake bucket as a seed (keys relative to posttrain-v1/) and the key of the release."""
+    sub, _, r = _script_run(tmp_path / "first", recs)
+    assert r.returncode == 0, r.stdout
+    files = _bucket_files(sub)
+    seed = {k[len("bkt/posttrain-v1/"):]: v for k, v in files.items()}
+    release = [k for k in seed if k.endswith("release.manifest")]
+    assert len(release) == 1, sorted(seed)
+    return seed, release[0]
+
+
+def test_a_rerun_over_the_same_published_cut_is_accepted(tmp_path, recs):
+    seed, _ = _published_cut(tmp_path, recs)
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=seed)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("jobs", ["1", "4"])
+def test_other_bytes_over_a_published_release_are_refused_with_the_remote_untouched(tmp_path, recs, jobs):
+    seed, release = _published_cut(tmp_path, recs)
+    live = dict(seed)
+    live[release] = seed[release] + b" "                                   # a different release at the same destination
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=live, env={"POST_UPLOAD_JOBS": jobs})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and not (sub / "out/POST_RECEIPT.json").exists()
+    assert "already published with other content" in r.stdout and "nothing was deleted and nothing was uploaded" in r.stdout, r.stdout
+    assert _bucket_files(sub) == _seeded(live), "the remote must be exactly what was there"
+    assert _shard_uploads(sub) == []
+
+
+def test_a_release_that_cannot_be_read_back_for_the_comparison_is_not_overwritten(tmp_path, recs):
+    seed, release = _published_cut(tmp_path, recs)
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=seed, env={"AWS_FAIL": f"s3://bkt/posttrain-v1/{release} "})
+    assert r.returncode == 1 and "could not be read to compare" in r.stdout, r.stdout
+    assert _shard_uploads(sub) == [] and _bucket_files(sub) == _seeded(seed)
+
+
+def test_a_leftover_without_a_release_is_still_allowed(tmp_path, recs):
+    seed, release = _published_cut(tmp_path, recs)
+    partial = {k: v for k, v in seed.items() if k != release}               # an earlier run died before the release went up
+    sub, _, r = _script_run(tmp_path / "second", recs, seed=partial)
+    assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
