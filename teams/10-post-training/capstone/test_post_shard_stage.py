@@ -66,6 +66,26 @@ def cutdir(tmp_path, recs, name="cut", publish=True, **over):
     return rel, tmp_path / name
 
 
+@pytest.fixture(autouse=True)
+def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, monkeypatch):
+    """A production reconcile of a shard set names the marker ids from the pinned dictionary folder (`--dictionary-dir`, Data A's re-review of #2333 at d6dad457). A test that does not say
+    which folder is given one made from the release's own named markers, so it still exercises everything else; a test that sets `dictionary_dir` in the plan (also to None) is not touched."""
+    real = pv.shard_release
+
+    def shard_release(s, path, plan, *rest, **kw):
+        if plan.get("mode") == "production" and "dictionary_dir" not in plan:
+            try:
+                markers = json.loads(Path(path).read_text(encoding="utf-8")).get("markers")
+            except (OSError, ValueError):
+                markers = None
+            if isinstance(markers, dict):
+                folder = tmp_path_factory.mktemp("dictionary")
+                base._dictionary(folder, markers)
+                plan = dict(plan, dictionary_dir=str(folder))
+        return real(s, path, plan, *rest, **kw)
+    monkeypatch.setattr(pv, "shard_release", shard_release)
+
+
 def entry(**over):
     return {"id": SID, "stage": "shard", "output": "cut/release.manifest", "expected": 8, "dictionary_sha256": base.D,
             "tokenizer_sha256": base.TOK, "vocab_size": base.nat.VALID, "from_sets": [tp.SET], "split": "train", **over}
@@ -1150,7 +1170,8 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, enc
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
     plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry(**({"encoder_sha256": base.E} if encoder_pin else {}))]}      # a production run states the encoder pin
-    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), **(env or {})}
+    dictionary = base._dictionary(sub / "dictionary", rel["markers"])                      # the pinned dictionary folder the run reconciles the cut against (the marker ids of the cut)
+    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), "DICT_DIR": str(dictionary), **(env or {})}
     return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
 
 
@@ -1320,7 +1341,7 @@ def _reconcile_with_ledger(tmp_path, recs, digest):
     cols = "\t".join(ps.sha256_file(f) for f in (folder / f"{tp.SET}.PARTS.json", folder / "RUN_STATUS.json", sft / "CURRENT"))
     pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\t{cols}\n{SID}\ts3://b/shard/{SID}\t1" + (f"\t{digest}" if digest is not None else "") + "\n")
     receipt = tmp_path / "RECEIPT.json"
-    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
+    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub), *_dictionary_args(tmp_path)])
     return code, json.loads(receipt.read_text(encoding="utf-8")), digest
 
 
@@ -1550,7 +1571,7 @@ def _reconcile_published_sft_with(tmp_path, recs, change):
     pub = tmp_path / "PUBLISHED.tsv"
     pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\t" + "\t".join(cols) + f"\n{SID}\ts3://b/shard/{SID}\t1\t{ps.sha256_file(tmp_path / 'cut' / 'release.manifest')}\n")
     receipt = tmp_path / "RECEIPT.json"
-    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
+    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub), *_dictionary_args(tmp_path)])
     return code, json.loads(receipt.read_text(encoding="utf-8"))
 
 
@@ -1591,6 +1612,12 @@ def _cut_of_two_published_sets(tmp_path, recs, drop_the_second=False, alike=Fals
     publish_parts(tmp_path, tp.SET, [a])
     publish_parts(tmp_path, SET2, [b])
     return two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1, encoder_sha256=base.E))[0]
+
+
+def _dictionary_args(root):
+    """`--dictionary-dir` of a dictionary folder that names the marker ids the cut at `root/cut` was made with (a production reconcile of a shard set needs the pinned dictionary)."""
+    release = json.loads((root / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    return ["--dictionary-dir", str(base._dictionary(root / "dictionary-of-the-run", release["markers"]))]
 
 
 def _production(plan, tmp_path):
@@ -1799,9 +1826,11 @@ def test_a_published_record_whose_valid_content_changed_while_the_old_shard_is_k
 
     def change(r):
         ids = list(r["input_ids"])
-        ids[-1] = ids[-1] + 1 if ids[-1] + 1 < r["provenance"]["codec"]["vocab_size"] else ids[-1] - 1
+        specials = set(r["provenance"]["codec"]["markers"].values())
+        k = next(i for i, x in enumerate(ids) if x not in specials and x + 1 not in specials and x + 1 < r["provenance"]["codec"]["vocab_size"])
+        ids[k] += 1                                                               # a plain token of the text becomes another plain token
         r["input_ids"] = ids
-        r["content_sha256"] = nc.content_hash(r)                              # a valid record again
+        r["content_sha256"] = nc.content_hash(r)                              # a valid record again, which the writer also writes
     plan = _cut_then_publish_changed_rows(tmp_path, recs, change)
     status, why = _production(plan, tmp_path)
     assert status == "INVALID" and ("content_sha256" in why or "ids or mask bits" in why), (status, why)
@@ -2116,3 +2145,141 @@ def test_a_leftover_without_a_release_is_still_allowed(tmp_path, recs):
     partial = {k: v for k, v in seed.items() if k != release}               # an earlier run died before the release went up
     sub, _, r = _script_run(tmp_path / "second", recs, seed=partial)
     assert r.returncode == 0 and "POST_TRAINING_DONE (production)" in r.stdout, r.stdout
+
+
+def test_a_published_record_whose_last_token_changed_and_is_now_refused_by_the_writer_is_not_the_cut(tmp_path, recs):
+    """The same change at the last token turns every record into one the writer leaves out: the cut holds documents the rows no longer give, and its `left_out` is not what they give."""
+    import native_codec as nc
+
+    def change(r):
+        ids = list(r["input_ids"])
+        ids[-1] = ids[-1] + 1 if ids[-1] + 1 < r["provenance"]["codec"]["vocab_size"] else ids[-1] - 1
+        r["input_ids"] = ids
+        r["content_sha256"] = nc.content_hash(r)
+    plan = _cut_then_publish_changed_rows(tmp_path, recs, change)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "left_out" in why, (status, why)
+
+
+# ---- Data A's re-review of #2333 at d6dad457: the release IS the cut its published rows give, in both directions, and the marker ids are the pinned dictionary's ----
+
+def _cut_of(tmp_path, a_rows, b_rows):
+    a = base._write(tmp_path / f"{tp.SET}.part0000.jsonl.gz", a_rows, gz=True)
+    b = base._write(tmp_path / f"{SET2}.part0000.jsonl.gz", b_rows, gz=True)
+    base._cut([b, a], tmp_path / "cut", max_tokens=300, description={"split": "train"}, file_sets={a.name: tp.SET, b.name: SET2},
+              set_descriptions={tp.SET: {"language": "en"}, SET2: {"language": "en"}})
+    publish_parts(tmp_path, tp.SET, [a])
+    publish_parts(tmp_path, SET2, [b])
+    return two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1, encoder_sha256=base.E))[0]
+
+
+def _rows_of_two_sets(recs):
+    d, rows = recs
+    return [dict(r, set=tp.SET) for r in rows[:4]], [dict(r, set=SET2, id=r["id"] + "-b") for r in rows[4:]]
+
+
+def _republish(tmp_path, set_id, rows_fn):
+    """The published part of `set_id` replaced by `rows_fn(its rows)`, the release's `inputs` hash rewritten to it: every hash agrees, only the rows differ from what was cut."""
+    import gzip
+    name = f"{set_id}.part0000.jsonl.gz"
+    published = next((tmp_path / set_id).glob("*/" + name))
+    rows = rows_fn([json.loads(x) for x in gzip.open(published, "rt", encoding="utf-8").read().split("\n") if x.strip()])
+    changed = tmp_path / f"changed-{set_id}" / name
+    changed.parent.mkdir()
+    base._write(changed, rows, gz=True)
+    shutil.rmtree(tmp_path / set_id)
+    publish_parts(tmp_path, set_id, [changed])
+    new = ps.sha256_file(next((tmp_path / set_id).glob("*/" + name)))
+    edit_release(tmp_path, inputs=lambda ins: [dict(i, sha256=new) if i["file"] == name else i for i in ins])
+
+
+def test_an_honest_production_cut_that_dropped_an_empty_record_is_complete(tmp_path, recs):
+    """Data A's #2333 finding 1: an empty record with a valid content hash is left out by the writer; the reconcile raised IndexError and wrote no receipt."""
+    import copy
+    import native_codec as nc
+    a_rows, b_rows = _rows_of_two_sets(recs)
+    empty = copy.deepcopy(a_rows[1])
+    empty.update(id="empty/0", input_ids=[], loss_mask=[], turns=[], train_turns=[])
+    empty["content_sha256"] = nc.content_hash(empty)
+    nc.validate_record(empty, expect_codec=base.nat.PINS)                                 # it passes the record check, so only the writer refuses it
+    plan = _cut_of(tmp_path, a_rows[:1] + [empty] + a_rows[2:], b_rows)
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    assert [e["reason"] for e in release["left_out"]] == ["bad_record"], release["left_out"]
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why
+
+
+def test_a_dropped_duplicate_replaced_by_a_new_valid_record_id_is_not_complete_in_production(tmp_path, recs):
+    import copy
+    import native_codec as nc
+    a_rows, b_rows = _rows_of_two_sets(recs)
+    plan = _cut_of(tmp_path, a_rows + [copy.deepcopy(a_rows[0])], b_rows)                  # the last row repeats the first id: left out as duplicate_id
+    assert json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))["left_out_by_reason"] == {"duplicate_id": 1}
+    assert _production(plan, tmp_path)[0] == "COMPLETE"                                    # the control
+
+    def renamed(rows):
+        rows[-1]["id"] = "brand-new/0"
+        rows[-1]["content_sha256"] = nc.content_hash(rows[-1])
+        return rows
+    _republish(tmp_path, tp.SET, renamed)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and ("left_out" in why or "no shard" in why), (status, why)    # a fresh cut writes one more document
+
+
+def test_a_null_described_split_and_a_published_record_that_says_validation_is_not_complete_in_production(tmp_path, recs):
+    """Data A's #2333 finding 2: with no split described for the set, a record's own label decides it, and the cut's train shard must not hold a validation record."""
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    assert _production(plan, tmp_path)[0] == "COMPLETE"
+
+    def validation(rows):
+        rows[0]["split"] = "validation"
+        return rows
+    _republish(tmp_path, tp.SET, validation)
+    edit_release(tmp_path, set_descriptions=lambda t: {**t, tp.SET: {**t[tp.SET], "split": None}})
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "split" in why, (status, why)
+
+
+def _every_published_record(tmp_path, fn):
+    for set_id in (tp.SET, SET2):
+        _republish(tmp_path, set_id, lambda rows: [fn(r) or r for r in rows])
+
+
+def test_two_marker_ids_swapped_in_every_published_record_are_not_complete_in_production(tmp_path, recs):
+    """Data A's #2333 finding 3: the sorted allowed ids do not see a swap; the named markers do."""
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    assert _production(plan, tmp_path)[0] == "COMPLETE"
+
+    def swap(r):
+        m = r["provenance"]["codec"]["markers"]
+        m["<|im_start|>"], m["<|im_end|>"] = m["<|im_end|>"], m["<|im_start|>"]
+    _every_published_record(tmp_path, swap)
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)
+
+
+def test_a_marker_id_changed_in_every_record_and_in_the_release_but_not_in_the_shards_is_not_complete(tmp_path, recs):
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    name = "<|think|>"
+
+    def shift(r):
+        r["provenance"]["codec"]["markers"][name] += 1000
+    _every_published_record(tmp_path, shift)
+    edit_release(tmp_path, markers=lambda m: dict(m, **{name: m[name] + 1000}), allowed_special_ids=lambda a: sorted(release["markers"][k] + (1000 if k == name else 0) for k in release["markers"]))
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)                                              # the shard manifests keep the original ids
+
+
+def test_a_production_reconcile_of_a_shard_set_needs_the_pinned_dictionary_and_its_marker_ids(tmp_path, recs):
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=None), tmp_path, evidence={})[SID]
+    assert status == "INVALID" and "--dictionary-dir" in why, (status, why)                  # a production reconcile that was not given it does not skip the check
+    good = base._dictionary(tmp_path / "dict-good", release["markers"])
+    assert pp.reconcile(dict(plan, mode="production", dictionary_dir=str(good)), tmp_path, evidence={})[SID][0] == "COMPLETE"
+    other = base._dictionary(tmp_path / "dict-other", release["markers"], shift="<|im_end|>")
+    status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(other)), tmp_path, evidence={})[SID]
+    assert status == "INVALID" and "dictionary" in why, (status, why)
+    status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(tmp_path / "nowhere")), tmp_path, evidence={})[SID]
+    assert status == "INVALID" and "dictionary" in why, (status, why)

@@ -67,7 +67,7 @@ while IFS= read -r set || [ -n "$set" ]; do
     if [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] && [ "$stage" != d3 ]; then
       outp=$($PY -I -c "import json,sys;print(next(s.get('output','') for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set"); prc=1
       # the artifact is validated BEFORE anything is published; its referenced payloads are published FIRST and the artifact itself LAST; the whole set is then re-opened from the remote alone
-      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
+      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
         names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
         adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
         # POST_UPLOAD_JOBS files at a time (default 1); the artifact is the last name of the list and goes up only after every other file of the set has finished
@@ -135,7 +135,7 @@ if extra or missing:
         # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
         # and the final reconcile that writes the receipt binds every set to the others.
         if [ "$prc" = 0 ]; then
-          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
+          $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
         fi
         # the ledger names the bytes that were read back: the sha256 of the DOWNLOADED copy in the clean read-back folder, not of the local artifact (a local file replaced after the
         # comparison above would otherwise be what the receipt binds; Data A's re-review of #2354)
@@ -195,7 +195,7 @@ if extra or missing:
   [ $crc -eq 0 ] && { [ "$prc" = n/a ] || [ "$prc" = 0 ]; } || { bad=$((bad+1)); echo "FAILED $set (convert exit $crc, publish $prc): $(tail -c 300 "$OUT/$set.log" | tr '\n' ' ')"; }
 done <<< "$SETS"
 MODE=production; [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] || MODE=rehearsal
-$PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --out "$OUT/POST_RESULT.json" --receipt "$OUT/POST_RECEIPT.provisional.json" --mode "$MODE" --publication "$PUB"; rrc=$?
+$PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --out "$OUT/POST_RESULT.json" --receipt "$OUT/POST_RECEIPT.provisional.json" --mode "$MODE" --publication "$PUB"; rrc=$?
 # the provisional file becomes THE receipt only when every set converted, every SFT set was published and read back, and the plan reconciled; a rehearsal never becomes one
 if [ $bad -eq 0 ] && [ $rrc -eq 0 ] && [ -s "$OUT/POST_RECEIPT.provisional.json" ]; then
   if [ "$MODE" = production ]; then mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.json"; else mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"; fi || exit 1
