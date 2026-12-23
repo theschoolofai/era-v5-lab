@@ -282,6 +282,7 @@ def main(argv=None):
     r.add_argument("--only", help="check just this set id (used before its artifact is published); writes no receipt")
     r.add_argument("--alone", action="store_true", help="with --only: re-open one published artifact on its own (the run script's check of the remote copy, where the other sets are absent): "
                    "a shard set is not tied to its SFT sets here. The receipt always is, so this is refused without --only and with --receipt")
+    r.add_argument("--dictionary-dir", help="the pinned dictionary folder (its tokenizer_p1536.json is the plan's tokenizer_sha256): a production reconcile of a shard set names the marker ids from it")
     r.add_argument("--receipt")
     r.add_argument("--mode", choices=["production", "rehearsal"], default="rehearsal", help="production only with a verified remote publication of every SFT set (--publication)")
     r.add_argument("--publication", help="TSV from the wrapper: set<TAB>remote prefix<TAB>verified (1 or 0)[<TAB>sha256 of the artifact read back]")
@@ -323,7 +324,7 @@ def main(argv=None):
             plan = dict(plan, sets=[x for x in plan["sets"] if x["id"] == a.only])
             if not plan["sets"]:
                 raise SystemExit(f"POST_TRAINING_REFUSED: --only {a.only!r} is not a set of the plan (nothing would be checked)")
-        plan = dict(plan, mode=a.mode)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
+        plan = dict(plan, mode=a.mode, dictionary_dir=a.dictionary_dir)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
         res = reconcile(plan, a.out_dir, a.rl_dir, ev, alone=a.alone)
         bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}
         out = {"run_id": plan.get("run_id"), "sets": {k: {"status": v[0], "why": v[1]} for k, v in res.items()}, "excluded": plan.get("excluded", {}), "complete": not bad}

@@ -1,0 +1,284 @@
+"""`post_shard_cut.release_binding_problem`: an existing cut IS the cut its input rows give, in both directions.
+
+Data A's re-reviews of #2330 (e65923ac) and #2333 (d6dad457): the check of a cut against its rows (the resumption of a cut and the release's shard stage) looked at the documents that were
+in the shards, so a cut made from other rows was still reused; and it kept its own idea of which rows the writer writes, so an honest cut that dropped an empty record could not be reused.
+Here the honest cuts of many kinds of inputs (rows the writer refuses, repeated ids, rows with no set, a row too long for a shard, split labels, mixed sets) are all accepted, and
+every way of changing the rows, or the metadata that names the codec and the split, while the cut stays as it was is refused.
+
+    python -m pytest capstone/test_post_shard_binding.py -q
+
+Uses the tiny stand-in codec of test_sft_g5_native.py; needs Team 5's harness and pyarrow."""
+from __future__ import annotations
+
+import copy
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+pytest.importorskip("torch")
+pytest.importorskip("safetensors")
+pytest.importorskip("pyarrow")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+try:
+    import test_post_shard_cut as base
+    from test_post_shard_cut import native_standin  # noqa: F401  (fixture)
+    from test_sft_g5_resume import deterministic, standin  # noqa: F401  (fixtures)
+except ImportError as exc:       # Team 5's harness is not in this checkout
+    pytest.skip(f"Team 5 harness not available: {exc}", allow_module_level=True)
+import post_shard_cut as cut  # noqa: E402
+
+nat = base.nat
+PINS = {"dictionary_sha256": base.D, "encoder_sha256": base.E}
+
+
+def _rehash(rec):
+    rec["content_sha256"] = nat.g10._native().content_hash(rec)
+    return rec
+
+
+def _made(tmp_path, files, **over):
+    """Cut `files` ({file name: rows}) as set `t` and return (paths, folder, file_sets)."""
+    paths = [base._write(tmp_path / "in" / name, rows) if (tmp_path / "in").mkdir(exist_ok=True) is None else None for name, rows in files.items()]
+    out = tmp_path / "out"
+    base._cut(paths, out, **over)
+    return paths, out, {p.name: "t" for p in paths}
+
+
+def _problem(paths, out, file_sets, edit=None, expected_markers=None):
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    if edit:
+        edit(rel)
+    return cut.release_binding_problem(rel, out, paths, PINS, file_sets, expected_markers=expected_markers)
+
+
+@pytest.fixture
+def rows(native_standin):
+    d, codec = native_standin
+    return nat.records(codec, 8, "train")
+
+
+def _quiet(row, name):
+    q = copy.deepcopy(row)
+    q["id"] = name
+    for t in q["turns"]:
+        t["train"] = False
+    q.update(loss_mask=[0] * len(q["loss_mask"]), train_turns=[])
+    return _rehash(q)
+
+
+# ---- the honest cut is accepted, whatever the writer left out ----
+
+def test_an_honest_plain_cut_is_accepted(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs) is None
+
+
+def test_an_honest_cut_that_dropped_an_empty_record_is_accepted(tmp_path, rows):
+    """Data A's #2330 finding 1: an empty record with a valid content hash passes the native record check and is left out by the writer; the reuse scan raised IndexError on it."""
+    empty = copy.deepcopy(rows[1])
+    empty["id"] = "train/empty"
+    empty.update(input_ids=[], loss_mask=[], turns=[], train_turns=[])
+    nat.g10._native().validate_record(_rehash(empty), expect_codec=nat.PINS)                    # it passes the record check, so only the writer can refuse it
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], empty, rows[2]]})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert [e["reason"] for e in rel["left_out"] if e["id"] == "train/empty"] == ["bad_record"], rel["left_out"]
+    assert _problem(paths, out, fs) is None
+
+
+@pytest.mark.parametrize("what", ["quiet", "duplicate", "bad_set", "invalid", "too_long"])
+def test_an_honest_cut_that_left_a_row_out_is_accepted_and_listing_it_is_required(tmp_path, rows, what):
+    extra = {"quiet": lambda: _quiet(rows[3], "train/quiet"), "duplicate": lambda: copy.deepcopy(rows[0]),
+             "bad_set": lambda: _rehash({**copy.deepcopy(rows[4]), "id": "train/noset", "set": ""}),
+             "invalid": lambda: {**copy.deepcopy(rows[5]), "loss_mask": [1] * len(rows[5]["loss_mask"])}, "too_long": lambda: copy.deepcopy(rows[6])}[what]()
+    over = {"max_tokens": len(rows[6]["input_ids"])} if what == "too_long" else {}
+    if what == "too_long":
+        extra["id"] = "train/long"
+        extra["input_ids"] = list(extra["input_ids"]) * 3
+        extra["loss_mask"] = list(extra["loss_mask"]) * 3
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], rows[1], extra, rows[2]]}, **over)
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert rel["left_out"], "the row was not left out"
+    assert _problem(paths, out, fs) is None
+    assert _problem(paths, out, fs, lambda r: r.update(left_out=[])) is not None                # a release that does not list what was left out is not this cut
+    assert _problem(paths, out, fs, lambda r: r["left_out"].append({"id": "train/other", "reason": "duplicate_id"})) is not None
+
+
+def test_an_honest_cut_with_split_labels_and_no_described_split_is_accepted(tmp_path, rows):
+    labelled = [copy.deepcopy(r) for r in rows]
+    for r in labelled[::2]:
+        r["split"] = "validation"
+    paths, out, fs = _made(tmp_path, {"a.jsonl": labelled})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert {s["split"] for s in rel["shards"]} == {"train", "validation"}
+    assert _problem(paths, out, fs) is None
+
+
+def test_an_honest_mixed_sets_cut_is_accepted(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows[:4], "b.jsonl": rows[4:]}, one_set_per_shard=False)
+    assert _problem(paths, out, fs) is None
+
+
+def test_an_honest_cut_whose_every_row_of_a_buffer_was_refused_is_accepted(tmp_path, native_standin):
+    d, codec = native_standin
+    rows = nat.records(codec, 6, "train")
+    quiet = [_quiet(rows[i], f"train/quiet{i}") for i in range(3)]
+    room = max(len(r["input_ids"]) + 1 for r in rows[3:]) + 1
+    paths, out, fs = _made(tmp_path, {"a.jsonl": quiet + rows[3:]}, max_tokens=room)
+    assert _problem(paths, out, fs) is None
+
+
+# ---- the other direction: the rows changed and the cut stayed ----
+
+def _rewrite(paths, fn):
+    for p in paths:
+        rows = [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines() if line.strip()]
+        p.write_text("".join(json.dumps(r) + "\n" for r in fn(rows)), encoding="utf-8")
+
+
+def test_a_dropped_duplicate_replaced_by_a_new_valid_record_is_not_the_cut(tmp_path, rows):
+    """Data A's #2330 finding 2 and #2333 finding 1: the cut wrote three documents and listed the duplicate; the rows now give four."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], rows[1], copy.deepcopy(rows[0]), rows[2]]})
+    assert _problem(paths, out, fs) is None                                                     # the control: the honest inputs
+    def renamed(rs):
+        rs[2]["id"] = "train/brand-new"
+        _rehash(rs[2])
+        return rs
+    _rewrite(paths, renamed)
+    got = _problem(paths, out, fs)
+    assert got is not None and ("left_out" in got or "no shard" in got), got
+
+
+def test_a_row_added_to_the_inputs_that_the_cut_does_not_hold_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows[:5]})
+    _rewrite(paths, lambda rs: rs + [_rehash({**copy.deepcopy(rows[6]), "id": "train/extra"})])
+    got = _problem(paths, out, fs)
+    assert got is not None and ("no shard" in got or "counts" in got), got
+
+
+def test_a_row_removed_from_the_inputs_whose_document_is_in_the_cut_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows[:5]})
+    _rewrite(paths, lambda rs: rs[:-1])
+    got = _problem(paths, out, fs)
+    assert got is not None and ("not a row the inputs give" in got or "counts" in got), got
+
+
+def test_a_document_in_two_shards_is_refused(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows}, max_tokens=len(rows[0]["input_ids"]) * 2)
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert len(rel["shards"]) > 1
+    import shutil
+    first, second = rel["shards"][0]["shard_id"], rel["shards"][1]["shard_id"]
+    for ext in (".bin", ".mask", ".idx.npy", ".docs.parquet", ".json"):                        # the second shard becomes a copy of the first
+        shutil.copy(out / f"{first}{ext}", out / f"{second}{ext}")
+    got = _problem(paths, out, fs)
+    assert got is not None
+
+
+def test_every_vocabulary_size_changed_consistently_is_not_the_cut(tmp_path, rows):
+    """Data A's #2330 finding 3 and #2333: all records say another vocabulary size; the release and the shards keep the old one."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs) is None
+    def bigger(rs):
+        for r in rs:
+            r["provenance"]["codec"]["vocab_size"] += 1
+        return rs
+    _rewrite(paths, bigger)
+    got = _problem(paths, out, fs)
+    assert got is not None and "vocabulary size" in got, got
+
+
+def test_a_record_split_changed_to_validation_when_no_split_was_described_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs) is None
+    def moved(rs):
+        rs[0]["split"] = "validation"
+        return rs
+    _rewrite(paths, moved)
+    got = _problem(paths, out, fs)
+    assert got is not None and "split" in got, got
+
+
+def test_a_described_split_of_null_is_the_records_label_for_every_document(tmp_path, rows):
+    """Data A's #2333 finding 2: with the description split null, the published record that says validation has to be a validation document."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs, lambda r: r["description"].update(split=None)) is None
+    def moved(rs):
+        for r in rs:
+            r["split"] = "validation"
+        return rs
+    _rewrite(paths, moved)
+    got = _problem(paths, out, fs, lambda r: r["description"].update(split=None))
+    assert got is not None and "split" in got, got
+
+
+def _swap_two_markers(rs):
+    for r in rs:
+        m = r["provenance"]["codec"]["markers"]
+        m["<|im_start|>"], m["<|im_end|>"] = m["<|im_end|>"], m["<|im_start|>"]
+    return rs
+
+
+def test_two_marker_ids_swapped_in_every_record_are_not_the_cut(tmp_path, rows):
+    """Data A's #2333 finding 3: the sorted allowed ids are the same after a swap; the names are not."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs) is None
+    _rewrite(paths, _swap_two_markers)
+    assert _problem(paths, out, fs) is not None
+
+
+def test_a_marker_id_changed_in_every_record_and_in_the_release_but_not_in_the_shards_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    names = list(rel["markers"])
+    def shifted(rs):
+        for r in rs:
+            r["provenance"]["codec"]["markers"][names[0]] = rel["markers"][names[0]] + 1000
+        return rs
+    _rewrite(paths, shifted)
+    def release_follows(r):
+        r["markers"][names[0]] += 1000
+        r["allowed_special_ids"] = sorted(r["markers"].values())
+    got = _problem(paths, out, fs, release_follows)
+    assert got is not None, got                                                                  # the shard manifests still hold the original ids
+
+
+def test_a_release_without_the_named_markers_or_with_other_names_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs) is None
+    assert "cut it again" in _problem(paths, out, fs, lambda r: r.pop("markers"))
+    def swapped(r):
+        m = r["markers"]
+        m["<|im_start|>"], m["<|im_end|>"] = m["<|im_end|>"], m["<|im_start|>"]
+    assert "name the marker ids" in _problem(paths, out, fs, swapped)
+
+
+def test_the_marker_ids_must_be_the_dictionarys_own_when_the_dictionary_is_given(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    good = base._dictionary(tmp_path / "dict", rel["markers"])
+    assert _problem(paths, out, fs, expected_markers=cut._dictionary_marker_ids(good)) is None
+    other = base._dictionary(tmp_path / "dict2", rel["markers"], shift="<|im_end|>")
+    got = _problem(paths, out, fs, expected_markers=cut._dictionary_marker_ids(other))
+    assert got is not None and "dictionary" in got, got
+
+
+def test_a_shard_manifest_that_names_another_codec_than_the_records_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    mf = out / f"{rel['shards'][0]['shard_id']}.json"
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    for key, bad in (("vocab_size", m["vocab_size"] + 1), ("eos_id", m["eos_id"] + 1), ("allowed_special_ids", m["allowed_special_ids"][:-1])):
+        mf.write_text(json.dumps({**m, key: bad}), encoding="utf-8")
+        got = _problem(paths, out, fs)
+        assert got is not None and "manifest" in got, (key, got)
+    mf.write_text(json.dumps(m), encoding="utf-8")
+    assert _problem(paths, out, fs) is None
+
+
+def test_records_in_and_documents_of_the_release_must_be_what_the_rows_give(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert _problem(paths, out, fs, lambda r: r.update(records_in=r["records_in"] + 1)) is not None
+    assert _problem(paths, out, fs, lambda r: r.update(documents=r["documents"] - 1)) is not None
