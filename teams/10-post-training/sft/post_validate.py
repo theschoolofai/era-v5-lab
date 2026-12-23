@@ -294,15 +294,16 @@ def attribution_problem(s, rel, shards, folder, production, ps):
     return None
 
 
-def input_binding_problem(rel, published, shards, folder, pins):
+def input_binding_problem(rel, published, shards, folder, pins, expected_markers=None):
     """Whether the release is what its published inputs give (Data A's re-reviews of #2333 at a5a431a8 and a65c79f2, and of #2330). `published` maps the sha256 of every published part
     of the plan's SFT sets to {"file", "set", "path"} (post_plan.shard_inputs); `pins` is the release's dictionary and encoder (equal to the plan's, checked by the caller).
     1. The release's `inputs` are those parts, each once (no duplicate declaration), by file name, hash and source set, in the ONE canonical order of the cutter, by (set id, file name).
-    2. The rows of the parts are read with the cutter's own reading (`post_shard_cut.read_selected` through `row_index`, in that order): its refusals, among them a split label
-       that is not train/validation/eval or differs from the split the release is described as, and vocabulary size or markers that differ between records; the first kept row of an id wins.
-       The first record's vocabulary size and marker ids must be the release's own.
-    3. Every document of every shard is its input row (`post_shard_cut.shard_documents_problem`): its set, `content_sha256`, and the ids and mask bits stored in the shard.
-    So a relabelling, a reordering of the input declarations, or metadata rewritten consistently with it, is refused whatever hashes were rewritten with it."""
+    2. The release IS the cut those rows give, in both directions (`post_shard_cut.release_binding_problem`, the comparison a resumed cut also gets): the rows are read with the
+       cutter's own reading (its refusals, the rows it leaves out and the writer's reasons, the first row of an id wins); the release's `left_out`, `records_in` and `documents` are what the
+       rows give; every row that is written is in exactly one shard, as the same document (set, `content_sha256`, ids and mask bits) and under the split the rows give it (the record's own
+       label, else the described split of its set); and the vocabulary size, EOS id and the NAMED ids of the nine markers are the records' in the release and in every shard manifest, and
+       the dictionary's own (`expected_markers`, from the pinned dictionary folder).
+    So a relabelling, a reordering of the input declarations, a row replaced by another, or metadata rewritten consistently with it, is refused whatever hashes were rewritten with it."""
     import post_shard_cut as cut
     inputs = rel.get("inputs") or []
     hashes = [i.get("sha256") for i in inputs]
@@ -319,23 +320,11 @@ def input_binding_problem(rel, published, shards, folder, pins):
     canonical = sorted(published.values(), key=lambda pub: (pub["set"], pub["file"]))
     if [(i.get("set"), i.get("file")) for i in inputs] != [(pub["set"], pub["file"]) for pub in canonical]:
         return "the release's inputs are not in the canonical order (set id, then file name) the cutter reads them in, which decides which row of a shared id is kept"
-    desc, table = rel.get("description"), rel.get("set_descriptions")
-    if not isinstance(desc, dict) or not isinstance(table, dict) or not isinstance(rel.get("one_set_per_shard"), bool):
-        return "the release's description, set_descriptions or one_set_per_shard is missing: the split of its records cannot be checked"
     try:
-        stated = cut.stated_split_of(desc, table, rel["one_set_per_shard"])
-        state: dict = {}
-        index = cut.row_index([pub["path"] for pub in canonical], pins, {Path(pub["path"]).name: pub["set"] for pub in canonical}, stated_split=stated, state=state)
-    except cut.CutError as e:
-        return f"the published parts do not read as the cutter reads them: {e}"
-    except (OSError, EOFError, UnicodeDecodeError, KeyError, TypeError, AttributeError) as e:
+        files = [pub["path"] for pub in canonical]
+        return cut.release_binding_problem(rel, folder, files, pins, {Path(pub["path"]).name: pub["set"] for pub in canonical}, expected_markers=expected_markers)
+    except (OSError, EOFError, UnicodeDecodeError, KeyError, TypeError, AttributeError, ValueError) as e:
         return f"a published part cannot be read to check the shards against it: {type(e).__name__}"
-    info = state.get("info")
-    if info is not None:
-        markers = [info["markers"][m] for m in (*cut.CHAT_MARKERS, cut.EOS_NAME)]
-        if info["vocab_size"] != rel.get("vocab_size") or info["markers"][cut.EOS_NAME] != rel.get("eos_id") or sorted(markers) != rel.get("allowed_special_ids"):
-            return "the vocabulary size or the marker ids of the input records are not the release's"
-    return cut.shard_documents_problem(folder, [e["shard_id"] for e in shards], index)
 
 
 def cut_documents(path) -> tuple[set, set]:
@@ -448,7 +437,15 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
     if bad:
         return "INVALID", bad, None
     if isinstance(sft_inputs, dict) and plan.get("mode") == "production":          # the inputs are the published parts by name, hash and set, and every document is of its input row's set
-        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256")})
+        ddir = plan.get("dictionary_dir")
+        if ddir is None:
+            return "INVALID", "a production reconcile of a shard set needs the pinned dictionary folder (--dictionary-dir): the marker ids of the cut cannot be checked without it", None
+        try:
+            import post_shard_cut as cut_
+            markers = cut_._dictionary_marker_ids(ddir)
+        except cut_.CutError as e:
+            return "INVALID", f"the pinned dictionary's marker ids cannot be read: {e}", None
+        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256")}, markers)
         if wrong:
             return "INVALID", wrong, None
     if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
