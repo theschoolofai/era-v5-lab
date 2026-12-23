@@ -126,3 +126,82 @@ def test_a_part_file_name_the_file_system_cannot_hold_is_a_refusal_with_a_manife
     code, man, problem = attempt(tmp_path, native_standin[1], monkeypatch, 0, damage)
     assert problem is None, problem
     assert code != 0 and man["result"] != "cut", (code, man["result"])
+
+
+# ---- Data A's re-review of #2382 at 3a630b1d: nested and unreadable records and notes, and a failure while hashing the new record, on a fresh conversion and on a resume ----
+
+NESTED = "[" * 100000 + "]" * 100000                     # past what the JSON reader holds: RecursionError, not ValueError
+
+
+def _after_converter(tmp_path, codec, monkeypatch, work, after):
+    """`run` with the fake converter, whose record file for set-a is then handled by `after(path)`; returns (exit code, manifest) or fails the test on an exception."""
+    class After(FakeConverter):
+        def __call__(self, cmd, **kwargs):
+            out = super().__call__(cmd, **kwargs)
+            path = Path(cmd[cmd.index("--record-dir") + 1]) / f"{cmd[cmd.index('--set') + 1]}.full.record.json"
+            if after is not None and cmd[cmd.index("--set") + 1] == "set-a" and path.is_file():
+                after(path)
+            return out
+    monkeypatch.setattr(pp.subprocess, "run", After(codec))
+    a = _args(tmp_path, work=str(work))
+    _dictionary(Path(a.dictionary_dir), codec)
+    code = pp.run(a)                                         # an exception here is the failure this file holds against
+    return a, code, json.loads((Path(a.work) / pp.MANIFEST_FILE).read_text(encoding="utf-8"))
+
+
+def _failed_set_a(code, man):
+    entry = next(e for e in man["sets"] if e["set"] == "set-a")
+    assert code != 0 and man["release"] is None and man["result"].startswith("not cut") and "set-a" in man["result"], (code, man["result"])
+    assert entry["status"] == "failed" and entry["failed_at"] in ("record_check", "convert") and entry["detail"], entry
+
+
+def _unreadable(path):
+    import os
+    os.chmod(path, 0)
+
+
+@pytest.fixture
+def restore_modes(tmp_path):
+    yield
+    import os
+    for f in tmp_path.rglob("*"):
+        try:
+            os.chmod(f, 0o755 if f.is_dir() else 0o644)
+        except OSError:
+            pass
+
+
+@pytest.mark.parametrize("how", ["nested", "unreadable"])
+def test_a_fresh_conversion_whose_record_is_nested_or_unreadable_is_a_failed_set_with_a_manifest(tmp_path, native_standin, monkeypatch, restore_modes, how):
+    after = (lambda path: path.write_text(NESTED, encoding="utf-8")) if how == "nested" else _unreadable
+    _, code, man = _after_converter(tmp_path, native_standin[1], monkeypatch, tmp_path / "w", after)
+    _failed_set_a(code, man)
+
+
+def test_a_failure_while_hashing_the_new_record_is_a_failed_set_with_a_manifest(tmp_path, native_standin, monkeypatch):
+    real = pp.ps.sha256_file
+    def failing(path, *a, **k):
+        if str(path).endswith("set-a.full.record.json"):
+            raise OSError(5, "Input/output error")
+        return real(path, *a, **k)
+    monkeypatch.setattr(pp.ps, "sha256_file", failing)
+    _, code, man = _after_converter(tmp_path, native_standin[1], monkeypatch, tmp_path / "w", None)
+    _failed_set_a(code, man)
+    assert "OSError" in next(e for e in man["sets"] if e["set"] == "set-a")["detail"]
+
+
+@pytest.mark.parametrize("what", ["record nested", "record unreadable", "note nested", "note unreadable", "note not an object"])
+def test_a_resume_over_a_record_or_note_that_is_nested_or_unreadable_gives_a_manifest_that_names_the_set(tmp_path, native_standin, monkeypatch, restore_modes, what):
+    a, code, man = _after_converter(tmp_path, native_standin[1], monkeypatch, tmp_path / "w", None)
+    assert code == 0 and man["result"] == "cut"                                    # the control: the same run, undamaged, is cut
+    work = Path(a.work)
+    record, note = pp.record_path(work, "set-a"), pp.limit_path(work, "set-a")
+    {"record nested": lambda: record.write_text(NESTED, encoding="utf-8"), "record unreadable": lambda: _unreadable(record),
+     "note nested": lambda: note.write_text(NESTED, encoding="utf-8"), "note unreadable": lambda: _unreadable(note),
+     "note not an object": lambda: note.write_text("[1]", encoding="utf-8")}[what]()
+    monkeypatch.setattr(pp.subprocess, "run", FakeConverter(native_standin[1]))
+    code = pp.run(a)                                                              # a traceback here is the failure
+    man = json.loads((work / pp.MANIFEST_FILE).read_text(encoding="utf-8"))
+    entry = next(e for e in man["sets"] if e["set"] == "set-a")
+    assert man["result"] in ("cut",) or man["result"].startswith("not cut"), man["result"]
+    assert entry["status"] in ("converted", "failed"), entry                       # it is converted again or it is a named failure; it is never reused as it was, and never a traceback
