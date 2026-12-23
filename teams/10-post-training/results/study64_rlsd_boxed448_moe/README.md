@@ -36,10 +36,10 @@ All `3,136` trainable 2D matrices (`16` layers x (`4` attention + `64 x 3` route
 
 | Contrast | Mean (pp) | Nominal 95% CI | Bonf-4 Family-95% CI (`[0.625, 99.375]`) | Seed `6411` / `6412` (pp) | Improved / Worse IDs | Gate Status |
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| `S - U` (prereg primary) | `+9.05` | `[+6.05, +12.04]` | `[+5.21, +12.89]` | `+9.64` / `+8.46` | `+136 / -63` | PASS |
-| `S - G` (prereg primary) | `+0.26` | `[-2.47, +2.99]` | `[-3.39, +3.71]` | `+0.78` / `-0.26` | `+102 / -92` | FAIL |
-| `S - D` (prereg primary) | `+2.54` | `[-0.33, +5.34]` | `[-1.11, +6.12]` | `+3.91` / `+1.17` | `+119 / -92` | FAIL |
-| `S - P` (prereg primary) | `-2.47` | `[-5.01, +0.07]` | `[-5.73, +0.78]` | `-3.12` / `-1.82` | `+95 / -117` | FAIL (reversed) |
+| `S - U` (primary) | `+9.05` | `[+6.05, +12.04]` | `[+5.21, +12.89]` | `+9.64` / `+8.46` | `+136 / -63` | PASS |
+| `S - G` (primary) | `+0.26` | `[-2.47, +2.99]` | `[-3.39, +3.71]` | `+0.78` / `-0.26` | `+102 / -92` | FAIL |
+| `S - D` (primary) | `+2.54` | `[-0.33, +5.34]` | `[-1.11, +6.12]` | `+3.91` / `+1.17` | `+119 / -92` | FAIL |
+| `S - P` (primary) | `-2.47` | `[-5.01, +0.07]` | `[-5.73, +0.78]` | `-3.12` / `-1.82` | `+95 / -117` | FAIL (reversed) |
 | `G - U` (exploratory) | `+8.79` | `[+5.40, +12.24]` | `[+4.49, +13.15]` | `+8.85` / `+8.72` | `+136 / -77` | Muon BF16_SR gain |
 | `P - U` (exploratory) | `+11.52` | `[+8.33, +14.71]` | `[+7.42, +15.69]` | `+12.76` / `+10.29` | `+148 / -64` | Strongest gain |
 | `P - D` (exploratory) | `+5.01` | `[+2.21, +7.81]` | `[+1.43, +8.59]` | `+7.03` / `+2.99` | `+125 / -75` | Cleared Bonf-4 |
@@ -61,7 +61,7 @@ Decomposing every paired strict-hit difference into (1) both draws formatted, (2
 1. **Answer-Stripped Format Suppression in `S`:** Before clipping, `A_i q_it ~= A_i + a * |A_i| * (d_it - mean_i(d))` adds the *same signed reference-lift direction* on both winning and losing rollouts. Because the firewall-stripped reference omits `\boxed{<int>}` and EOS, `S` suppresses answer-closure tokens (`format | EOS` dropped to `84.63%` vs `87.91%` in `G` and `87.64%` in `P`). Its `+21` cap-discordant wins over `G` were canceled exactly 1-for-1 by `-21` finished-but-unformatted losses.
 2. **Length Inflation in Partner Control `D`:** Injecting an unrelated problem's partial work rewards generic continuation boilerplate while penalizing problem-specific transitions, inflating mean length (`310.9 -> 341.8`, completed responses `266.2 -> 299.2`) and driving `-33` of `-35` lost strict hits via token caps.
 3. **Completion-Efficiency Anomaly in `P`:** `P` preserves exact per-sequence multiplier statistics while decoupling token-level placement from the reference. Conditional accuracy given formatting stayed flat (`64.19%` vs `64.73%`), while `95.2%` (`40/42`) of `P - G` strict wins came from lower cap rates (`18.88%` vs `24.61%`, `-5.73 pp`). Whether a zero-reference multiplicative token-credit jitter reproduces this completion gain requires a dedicated multi-seed follow-up rather than assuming a reasoning improvement here.
-4. **Decode & Optimizer Hot-Path Optimization:** Caching the frozen FP32 `lm_head` projection weight (`FP32Head.cache_weight`) and deferring nonfinite detection to a single end-of-batch device-OR check in `generate_counter_stream` eliminated per-step `lm_head.weight.float()` casts and per-token GPU-to-CPU synchronizations, cutting `64 x 448` batched rollout generation to `28.56 s` on `one cloud GPU` (vs `53.8 s` for `64 x 128` prior to caching/sync batching).
+4. **Decode & Optimizer Hot-Path Optimization:** Caching the frozen FP32 `lm_head` projection weight (`FP32Head.cache_weight`) and deferring nonfinite detection to a single end-of-batch device-OR check in `generate_counter_stream` eliminated per-step `lm_head.weight.float()` casts and per-token GPU-to-CPU synchronizations, cutting `64 x 448` batched rollout generation to `28.56 s` on `one cloud GPU` (vs `53.8 s` for `64 x 128` prior to caching/sync batching). **Lab Rule 6 gradient-coverage check (`test_s64.py::test_fp32_head_gradient_coverage_parity`):** running forward and backward through `token_logprobs` on the tiny OLMoE fixture with `FP32Head` caching OFF vs ON produces the exact same non-zero gradient parameter list (`6/6` trainable parameter tensors covering all `16/16` logical 2D matrices: `q/k/v/o_proj.weight`, `experts.gate_up_proj`, `experts.down_proj`; `lm_head.weight` frozen with `grad = None` in both) and bit-identical gradients (`max_abs_diff = 0.0`).
 
 ## Scope Limits
 

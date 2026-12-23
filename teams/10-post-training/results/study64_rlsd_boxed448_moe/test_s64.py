@@ -215,3 +215,37 @@ def test_fp32_head_cache_parity_and_tiny_olmoe_arms() -> None:
             p.grad = torch.randn_like(p) * 0.01
     opt.step()
     assert opt.frozen_sha256() == frozen_before
+
+
+def test_fp32_head_gradient_coverage_parity() -> None:
+    """Lab Rule 6: verify identical non-zero gradient lists with FP32Head cache OFF vs ON."""
+    def run_pass(use_cached: bool) -> tuple[list[str], dict[str, torch.Tensor]]:
+        model = _tiny_olmoe()
+        opt = rlsd.StrictMuonOnlyBF16SR(model, seed=6411)
+        assert opt.entries
+        g = torch.Generator().manual_seed(6405)
+        input_ids = torch.randint(2, 30, (2, 6), generator=g)
+        labels = torch.randint(2, 30, (2, 6), generator=g)
+        out = model.model(input_ids=input_ids, use_cache=False)
+        hidden = out.last_hidden_state
+        if use_cached:
+            lp = study.token_logprobs(model.lm_head, hidden, labels)
+        else:
+            def uncached_head(h: torch.Tensor) -> torch.Tensor:
+                return torch.nn.functional.linear(h.float(), model.lm_head.weight.float())
+            lp = study.token_logprobs(uncached_head, hidden, labels)
+        (-lp.mean()).backward()
+        assert model.lm_head.weight.grad is None
+        nonzero = sorted(
+            name
+            for name, p in model.named_parameters()
+            if p.grad is not None and float(p.grad.abs().sum().item()) > 0.0
+        )
+        grads = {name: p.grad.detach().clone() for name, p in model.named_parameters() if p.grad is not None}
+        return nonzero, grads
+
+    off_names, off_grads = run_pass(use_cached=False)
+    on_names, on_grads = run_pass(use_cached=True)
+    assert off_names == on_names and len(on_names) == 6
+    for name in on_names:
+        assert torch.equal(off_grads[name], on_grads[name])
