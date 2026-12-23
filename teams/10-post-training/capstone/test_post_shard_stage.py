@@ -72,7 +72,7 @@ def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, mon
     which folder is given one made from the release's own named markers, so it still exercises everything else; a test that sets `dictionary_dir` in the plan (also to None) is not touched."""
     real = pv.shard_release
 
-    def shard_release(s, path, plan, sft_inputs=None):
+    def shard_release(s, path, plan, *rest, **kw):
         if plan.get("mode") == "production" and "dictionary_dir" not in plan:
             try:
                 markers = json.loads(Path(path).read_text(encoding="utf-8")).get("markers")
@@ -82,7 +82,7 @@ def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, mon
                 folder = tmp_path_factory.mktemp("dictionary")
                 base._dictionary(folder, markers)
                 plan = dict(plan, dictionary_dir=str(folder))
-        return real(s, path, plan, sft_inputs)
+        return real(s, path, plan, *rest, **kw)
     monkeypatch.setattr(pv, "shard_release", shard_release)
 
 
@@ -1170,7 +1170,8 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, enc
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
     plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry(**({"encoder_sha256": base.E} if encoder_pin else {}))]}      # a production run states the encoder pin
-    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), **(env or {})}
+    dictionary = base._dictionary(sub / "dictionary", rel["markers"])                      # the pinned dictionary folder the run reconciles the cut against (the marker ids of the cut)
+    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), "DICT_DIR": str(dictionary), **(env or {})}
     return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
 
 
@@ -1340,7 +1341,7 @@ def _reconcile_with_ledger(tmp_path, recs, digest):
     cols = "\t".join(ps.sha256_file(f) for f in (folder / f"{tp.SET}.PARTS.json", folder / "RUN_STATUS.json", sft / "CURRENT"))
     pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\t{cols}\n{SID}\ts3://b/shard/{SID}\t1" + (f"\t{digest}" if digest is not None else "") + "\n")
     receipt = tmp_path / "RECEIPT.json"
-    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
+    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub), *_dictionary_args(tmp_path)])
     return code, json.loads(receipt.read_text(encoding="utf-8")), digest
 
 
@@ -1373,7 +1374,7 @@ def _reconcile_published_sft_with(tmp_path, recs, change):
     pub = tmp_path / "PUBLISHED.tsv"
     pub.write_text(f"{tp.SET}\ts3://b/sft/{tp.SET}\t1\t" + "\t".join(cols) + f"\n{SID}\ts3://b/shard/{SID}\t1\t{ps.sha256_file(tmp_path / 'cut' / 'release.manifest')}\n")
     receipt = tmp_path / "RECEIPT.json"
-    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub)])
+    code = pp.main(["reconcile", "--plan", str(path), "--out-dir", str(tmp_path), "--receipt", str(receipt), "--mode", "production", "--publication", str(pub), *_dictionary_args(tmp_path)])
     return code, json.loads(receipt.read_text(encoding="utf-8"))
 
 
@@ -1414,6 +1415,12 @@ def _cut_of_two_published_sets(tmp_path, recs, drop_the_second=False, alike=Fals
     publish_parts(tmp_path, tp.SET, [a])
     publish_parts(tmp_path, SET2, [b])
     return two_set_plan(tmp_path, entry(from_sets=[tp.SET, SET2], expected=1, encoder_sha256=base.E))[0]
+
+
+def _dictionary_args(root):
+    """`--dictionary-dir` of a dictionary folder that names the marker ids the cut at `root/cut` was made with (a production reconcile of a shard set needs the pinned dictionary)."""
+    release = json.loads((root / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    return ["--dictionary-dir", str(base._dictionary(root / "dictionary-of-the-run", release["markers"]))]
 
 
 def _production(plan, tmp_path):
