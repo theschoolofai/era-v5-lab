@@ -203,38 +203,48 @@ def swe(s, path, plan):
     return "COMPLETE", f"{len(last)} approved environments", {"sha256": sha256_file(path), "environments": len(last), "ids_sha256": got}
 
 
-def dependencies(s, path):
-    """Relative names (to the artifact's folder) of every file the artifact REFERENCES and a remote reader needs, payloads first. A preference manifest names its shards; the others are one file.
-    A manifest that cannot be read lists no shard file (the `files` command refuses such a set, see post_plan.py)."""
-    if s.get("stage") == "preference":
-        try:
-            m = json.loads(Path(path).read_text(encoding="utf-8"))
-        except (OSError, ValueError, RecursionError):
-            return []
-        shards = m.get("shards") if isinstance(m, dict) else None
-        return [sh["name"] for sh in shards if isinstance(sh, dict) and isinstance(sh.get("name"), str) and sh["name"]] if isinstance(shards, list) else []
-    if s.get("stage") == "shard":                       # a cut is its release plus the five files of every shard it lists; the release goes last (the caller appends it)
-        try:
-            rel = json.loads(Path(path).read_text(encoding="utf-8"))
-            ids = [e["shard_id"] for e in rel["shards"]]
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):
-            return []
-        return [f"{i}.{ext}" for i in ids if isinstance(i, str) for ext in ("bin", "idx.npy", "docs.parquet", "mask", "json")]
-    return []
+def inventory_name_ok(name) -> bool:
+    """A name the publication inventory can carry: non-empty text that is one plain file name (no folder part, no backslash) with no control character (the inventory is one name per
+    line, so a newline would make two entries of one and a tab or a NUL would break the script's reader). Data A's re-review of #2384."""
+    return isinstance(name, str) and name not in ("", ".", "..") and name == Path(name).name and "\\" not in name and all(ord(c) >= 32 and ord(c) != 127 for c in name)
 
 
-def malformed_dependencies(s, path) -> int:
-    """How many entries of the shard list of a preference manifest or a shard release are not usable (not an object, or a name or shard_id that is not non-empty text).
-    `dependencies` leaves them out; the `files` command refuses a manifest that has any, because the inventory it prints would be incomplete (Data A's re-review of #2384)."""
+def read_dependencies(s, path):
+    """(names, malformed): the relative names (to the artifact's folder) of every file the artifact REFERENCES and a remote reader needs, payloads first, and how many entries of its
+    shard list are unusable (not an object, a name or shard_id that is not an inventory name, or one that repeats an earlier entry). One read and one parse of the artifact: the
+    names and the count come from the same snapshot, so a manifest that changes between two reads cannot give an inventory that its own validation did not see. A preference
+    manifest names its shards; a cut is its release plus the five files of every shard it lists (the release goes last, the caller appends it); every other stage is one file,
+    and its artifact (an RL or SWE file may be large) is not opened at all. A manifest that cannot be read lists none (the `files` command refuses such a set, see post_plan.py)."""
+    stage = s.get("stage")
+    if stage not in ("preference", "shard"):
+        return [], 0
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
-        return 0                                           # unreadable: `dependencies` lists none and the `files` command already refuses
-    key, field = ("shards", "name") if s.get("stage") == "preference" else ("shards", "shard_id")
-    entries = doc.get(key) if isinstance(doc, dict) else None
-    if s.get("stage") not in ("preference", "shard") or not isinstance(entries, list):
-        return 0
-    return sum(1 for e in entries if not (isinstance(e, dict) and isinstance(e.get(field), str) and e[field]))
+        return [], 0
+    entries = doc.get("shards") if isinstance(doc, dict) else None
+    if not isinstance(entries, list):
+        return [], 0
+    names, bad = [], 0
+    for e in entries:
+        if stage == "preference":
+            got = [e.get("name")] if isinstance(e, dict) else [None]
+        else:
+            i = e.get("shard_id") if isinstance(e, dict) else None
+            got = [f"{i}.{ext}" for ext in ("bin", "idx.npy", "docs.parquet", "mask", "json")] if inventory_name_ok(i) else [None]
+        if all(inventory_name_ok(n) for n in got) and not set(got) & set(names):
+            names += got
+        else:
+            bad += 1
+    return names, bad
+
+
+def dependencies(s, path):
+    return read_dependencies(s, path)[0]
+
+
+def malformed_dependencies(s, path) -> int:
+    return read_dependencies(s, path)[1]
 
 
 def attribution_problem(s, rel, shards, folder, production, ps):
