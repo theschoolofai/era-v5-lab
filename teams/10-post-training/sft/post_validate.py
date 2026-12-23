@@ -528,14 +528,19 @@ MALFORMED = (TypeError, AttributeError, KeyError, ValueError, IndexError, Overfl
 
 
 def validate(s, path, plan, sft_inputs=None, bind_inputs=True):
-    """(status, why, evidence) of one non-SFT set. `sft_inputs` is, for a shard set, the sha256 of every published part of the SFT sets it is cut from."""
-    f = Path(path)
-    if not f.is_file() or f.stat().st_size == 0:
-        return "MISSING", f"{s['output']} is not there", None
-    old = _fresh(f, plan)
-    if old:
-        return "STALE", old, None
+    """(status, why, evidence) of one non-SFT set. `sft_inputs` is, for a shard set, the sha256 of every published part of the SFT sets it is cut from. Everything it does with the
+    artifact, the existence, size and age checks included, is inside the handler: a path the file system cannot answer for (a name too long, no permission, a file that vanishes
+    between two calls) is a verdict about this set and never stops the reconcile of the others (Data A's re-review of #2382)."""
     try:
+        f = Path(path)
+        try:
+            if not f.is_file() or f.stat().st_size == 0:
+                return "MISSING", f"{s['output']} is not there", None
+            old = _fresh(f, plan)
+        except FileNotFoundError:    # it was there a moment ago: the same verdict as a file that is not there (a file the artifact NAMES that is missing is not this: it is INVALID below)
+            return "MISSING", f"{s['output']} is not there", None
+        if old:
+            return "STALE", old, None
         if s["stage"] == "rl":
             return (rl_graded if s.get("artifact") == "graded" else rl_tasks)(s, f, plan)
         if s["stage"] == "shard":

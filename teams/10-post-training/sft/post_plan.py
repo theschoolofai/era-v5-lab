@@ -216,29 +216,36 @@ def shard_inputs(s, out_dir):
 
 def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False):
     res = {}
+    import post_validate
     for s in plan["sets"]:
-        if s["stage"] == "sft":
-            res[s["id"]] = sft_result(out_dir, s["id"], evidence)
-        elif s["stage"] == "shard":
-            import post_validate
-            target = Path(other_dir or out_dir) / s["output"]
-            shas, early = (None, None) if alone else shard_inputs(s, out_dir)      # alone: one published artifact re-opened without the SFT sets (see --alone)
-            if early and target.is_file() and target.stat().st_size > 0:   # a release that is not there yet is MISSING, whatever the SFT sets are
-                res[s["id"]] = early
-                continue
-            status, why, ev = post_validate.validate(s, target, plan, sft_inputs=shas, bind_inputs=not alone)
-            res[s["id"]] = (status, why)
-            if evidence is not None and ev:
-                evidence[s["id"]] = ev
-        elif s["stage"] == "d3":   # D3 selection: complete only when its published manifest verifies against the fetched shards (d3_select.py verify)
-            res[s["id"]] = d3_result(Path(other_dir or out_dir) / s["output"], s.get("shard_root"))
-        else:
-            import post_validate
-            status, why, ev = post_validate.validate(s, Path(other_dir or out_dir) / s["output"], plan)
-            res[s["id"]] = (status, why)
-            if evidence is not None and ev:
-                evidence[s["id"]] = ev
-    for sid, why in split_overlaps(plan, res, other_dir or out_dir).items():          # a train cut and a validation cut must not share a document (sft_g5 check_shards_disjoint)
+        try:                       # whatever a set's files do to the reader is a verdict about THAT set, never a stop for the others (Data A's re-review of #2382)
+            if s["stage"] == "sft":
+                res[s["id"]] = sft_result(out_dir, s["id"], evidence)
+            elif s["stage"] == "shard":
+                target = Path(other_dir or out_dir) / s["output"]
+                shas, early = (None, None) if alone else shard_inputs(s, out_dir)      # alone: one published artifact re-opened without the SFT sets (see --alone)
+                if early and target.is_file() and target.stat().st_size > 0:   # a release that is not there yet is MISSING, whatever the SFT sets are
+                    res[s["id"]] = early
+                    continue
+                status, why, ev = post_validate.validate(s, target, plan, sft_inputs=shas, bind_inputs=not alone)
+                res[s["id"]] = (status, why)
+                if evidence is not None and ev:
+                    evidence[s["id"]] = ev
+            elif s["stage"] == "d3":   # D3 selection: complete only when its published manifest verifies against the fetched shards (d3_select.py verify)
+                res[s["id"]] = d3_result(Path(other_dir or out_dir) / s["output"], s.get("shard_root"))
+            else:
+                status, why, ev = post_validate.validate(s, Path(other_dir or out_dir) / s["output"], plan)
+                res[s["id"]] = (status, why)
+                if evidence is not None and ev:
+                    evidence[s["id"]] = ev
+        except (OSError, *post_validate.MALFORMED) as e:
+            res[s["id"]] = ("INVALID", f"the set cannot be checked ({type(e).__name__}: {str(e)[:120]})")
+    try:
+        overlaps = split_overlaps(plan, res, other_dir or out_dir)
+    except (OSError, *post_validate.MALFORMED) as e:        # a cut that verified a moment ago cannot be read for the comparison: none of the cuts it could overlap is complete
+        overlaps = {s["id"]: f"the documents of the cut cannot be read for the comparison between the splits ({type(e).__name__})"
+                    for s in plan["sets"] if s["stage"] == "shard" and res.get(s["id"], ("",))[0] in ("COMPLETE", "INCOMPLETE")}
+    for sid, why in overlaps.items():          # a train cut and a validation cut must not share a document (sft_g5 check_shards_disjoint)
         res[sid] = ("INVALID", why)
     return res
 
