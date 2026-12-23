@@ -113,7 +113,7 @@ def test_the_chain_converts_every_set_and_cuts_one_release_that_reads_back_and_r
     folder = Path(rel["folder"])
     assert rel["release_manifest_sha256"] == ps.sha256_file(folder / "release.manifest")
     ids = [r["id"] for r in ps.read_rows(folder, expect_dictionary_sha256=D, expect_encoder_sha256=E, expect_vocab_size=nat.VALID)]
-    assert ids == [f"{s}/{i}" for s in ("set-a", "set-b") for i in range(6)]            # the order of --sets, each set in source order
+    assert ids == [f"{s}/{i}" for s in ("set-a", "set-b") for i in range(6)]            # the canonical order: by set id, each set in source order
     assert not (folder.parent / "post.tmp").exists()
 
 

@@ -139,9 +139,78 @@ def set_description_table(described: dict, set_descriptions: dict | None) -> dic
     return table
 
 
+def stated_split_of(described: dict, table: dict, one_set_per_shard: bool):
+    """The split a record of source set `s` is cut under: the set's own row of the table when each shard has one set, else the cut's description."""
+    return lambda rec_set: (table.get(rec_set, described) if one_set_per_shard else described)["split"]
+
+
+def read_selected(paths, *, pins: dict, file_sets: dict | None, expected_markers: dict | None, stated_split, state: dict):
+    """The ONE reading of the input rows, shared by a fresh cut (`cut_records`) and by the reuse of an existing cut (`row_index`, so `post_pipeline.attribution_problems` and the shard
+    stage of `post_validate`), so the two cannot judge the same inputs differently (Data A's re-reviews of #2330 and #2333). Yields ("left_out", entry) for a record that does not
+    validate (`invalid_record`) or has no usable set (`bad_set`), and ("keep", record, set, split label) for every other. Raises CutError for what a cut refuses outright: a line that is not
+    JSON or not an object, no codec provenance, another dictionary or encoder than `pins`, markers that differ from the dictionary's tokenizer (`expected_markers`) or vocabulary size or
+    markers that differ from the first record's, a split label that is not train/validation/eval or that differs from the split `stated_split(set)` the cut is described as, and a record
+    whose set is not the set of its file (`file_sets`). `state["info"]` is the codec of the first record once one was read."""
+    import native_codec as nc  # noqa: PLC0415  validate_record: the one rule for what a valid record is
+    for path in paths:
+        file_set = None if file_sets is None else file_sets.get(Path(path).name)
+        if file_sets is not None and file_set is None:
+            raise CutError(f"{Path(path).name}: the file is not one of the parts of a planned set (file_sets names no set for it)")
+        for number, line in _lines(Path(path)):
+            where = f"{Path(path).name} line {number}"
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                raise CutError(f"{where}: not JSON") from None
+            if not isinstance(rec, dict):
+                raise CutError(f"{where}: a record must be a JSON object")
+            this = _codec_info(rec, where)
+            if (this["dictionary_sha256"], this["encoder_sha256"]) != (pins["dictionary_sha256"], pins["encoder_sha256"]):
+                raise CutError(f"{where}: the record was made with another dictionary or encoder than the pins given")
+            if state.get("info") is None:
+                differ = sorted(m for m in (expected_markers or {}) if this["markers"].get(m) != expected_markers[m])
+                if differ:
+                    raise CutError(f"{where}: the records' ids for {differ} differ from the dictionary's tokenizer_p1536.json")
+                state["info"] = this
+            elif (this["vocab_size"], this["markers"]) != (state["info"]["vocab_size"], state["info"]["markers"]):
+                raise CutError(f"{where}: the vocabulary size or the markers differ from the first record's")
+            rid = rec.get("id")
+            try:
+                nc.validate_record(rec, expect_codec={"dictionary_sha256": pins["dictionary_sha256"], "encoder_sha256": pins["encoder_sha256"]})
+            except ValueError as exc:
+                yield "left_out", {"id": rid if isinstance(rid, str) else None, "reason": "invalid_record", "detail": str(exc)[:160]}
+                continue
+            rec_set, label = rec.get("set"), rec.get("split")
+            if not isinstance(rec_set, str) or not rec_set.strip():
+                yield "left_out", {"id": rid if isinstance(rid, str) else None, "reason": "bad_set", "detail": f"set is {rec_set!r}"}
+                continue
+            if label is not None:
+                if label not in SPLIT_LABELS:
+                    raise CutError(f"{where}: the record's split is {label!r}, not one of {sorted(SPLIT_LABELS)}")
+                label = SPLIT_LABELS[label]                     # sft_g5's file route calls the evaluation split `eval`, Data A calls it `validation`
+            stated = stated_split(rec_set)
+            if label is not None and stated is not None and label != stated:
+                raise CutError(f"{where}: the record is labelled split {label!r} but the cut is described as split {stated!r}: "
+                               "a cut is one split; cut each split on its own")
+            if file_set is not None and rec_set != file_set:
+                raise CutError(f"{where}: the record's set is {rec_set!r} but this file is a part of set {file_set!r}: a record says which set it is of, "
+                               "and that must be the set whose conversion record lists this file")
+            yield "keep", rec, rec_set, label
+
+
+def document_digest(input_ids, loss_mask, eos_id: int) -> str:
+    """sha256 of a document as the shard stores it: the ids with the one EOS the writer adds, the mask bits with bit 0 on the first token and on that EOS (`post_shard.check_shard`)."""
+    import hashlib
+    ids = list(input_ids) + ([] if input_ids[-1] == eos_id else [eos_id])
+    mask = list(loss_mask) + ([] if input_ids[-1] == eos_id else [0])
+    mask[0] = 0
+    return hashlib.sha256(json.dumps([ids, mask], separators=(",", ":")).encode("ascii")).hexdigest()
+
+
 def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: str, encoder_sha256: str, name: str = "post",
                 max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft", dictionary_dir=None, description: dict | None = None,
-                one_set_per_shard: bool = True, set_descriptions: dict | None = None, require_set_descriptions: bool = False) -> dict:
+                one_set_per_shard: bool = True, set_descriptions: dict | None = None, require_set_descriptions: bool = False,
+                file_sets: dict | None = None) -> dict:
     """Write the shards and `release.manifest`; returns the release dict. `records` are paths (.jsonl or .jsonl.gz).
     One source set and one split per shard (Data A's review of #2101 and #2330, option A): a shard ends when the next record is of another set or
     another split, the shard's `pack_id` is its source set, and the release lists each shard's set, split and pack_id. A record's own `split`
@@ -151,6 +220,8 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     nine keys): they are laid over `description`, a set's own value winning, and are recorded in the release so a resumed cut can be checked against
     them. A set named there that no record has is refused; with `require_set_descriptions` (--require-set-descriptions) so is a set of the records
     that is not named there, which a production cut sets: a field that is not known is `None`, never invented, but not stating a set at all is a mistake.
+    `file_sets` (set by `post_pipeline`, which knows which set each part file belongs to) maps an input file name to its set: a record whose own `set` is another is
+    refused, and each entry of the release's `inputs` says the set of its file, so a cut made from relabelled rows is never written and never reused (Data A's re-review of #2330).
     The cut is staged in `<out_dir>.tmp` and renamed to `out_dir` at the end. `dictionary_dir`, when given, is where the marker ids are checked.
     `description` states the descriptive fields of Team 1's manifest (`post_shard.shard_description`) for every shard of the cut and for the release;
     a field not stated is `None`, and a malformed one stops the run before any file is made."""
@@ -183,7 +254,6 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
         if not out_dir.is_dir() or out_dir.is_symlink() or any(out_dir.iterdir()):
             raise CutError(f"{out_dir} already exists and is not an empty folder: nothing is overwritten")
     expected_markers = _dictionary_marker_ids(dictionary_dir) if dictionary_dir is not None else None
-    import native_codec as nc  # noqa: PLC0415  validate_record: the one rule for what a valid record is
     pins = {"dictionary_sha256": dictionary_sha256, "encoder_sha256": encoder_sha256}
 
     stage = _staging_folder(out_dir, name)
@@ -236,59 +306,35 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
 
         inputs = []
         for path in paths:
-            inputs.append({"file": path.name, "sha256": ps.sha256_file(path)})
-            for number, line in _lines(path):
-                where = f"{path.name} line {number}"
-                try:
-                    rec = json.loads(line)
-                except ValueError:
-                    raise CutError(f"{where}: not JSON") from None
-                if not isinstance(rec, dict):
-                    raise CutError(f"{where}: a record must be a JSON object")
-                records_in += 1
-                this = _codec_info(rec, where)
-                if (this["dictionary_sha256"], this["encoder_sha256"]) != (dictionary_sha256, encoder_sha256):
-                    raise CutError(f"{where}: the record was made with another dictionary or encoder than the pins given")
-                if info is None:
-                    differ = sorted(m for m in (expected_markers or {}) if this["markers"].get(m) != expected_markers[m])
-                    if differ:
-                        raise CutError(f"{where}: the records' ids for {differ} differ from the dictionary's tokenizer_p1536.json")
-                    info = this
-                elif (this["vocab_size"], this["markers"]) != (info["vocab_size"], info["markers"]):
-                    raise CutError(f"{where}: the vocabulary size or the markers differ from the first record's")
-                rid = rec.get("id")
-                try:
-                    nc.validate_record(rec, expect_codec=pins)
-                except ValueError as exc:
-                    left_out.append({"id": rid if isinstance(rid, str) else None, "reason": "invalid_record", "detail": str(exc)[:160]})
-                    continue
-                rec_set, label = rec.get("set"), rec.get("split")
-                if not isinstance(rec_set, str) or not rec_set.strip():
-                    left_out.append({"id": rid if isinstance(rid, str) else None, "reason": "bad_set", "detail": f"set is {rec_set!r}"})
-                    continue
-                if label is not None:
-                    if label not in SPLIT_LABELS:
-                        raise CutError(f"{where}: the record's split is {label!r}, not one of {sorted(SPLIT_LABELS)}")
-                    label = SPLIT_LABELS[label]                     # sft_g5's file route calls the evaluation split `eval`, Data A calls it `validation`
-                stated_split = table.get(rec_set, described)["split"] if one_set_per_shard else described["split"]
-                if label is not None and stated_split is not None and label != stated_split:
-                    raise CutError(f"{where}: the record is labelled split {label!r} but the cut is described as split {stated_split!r}: "
-                                   "a cut is one split; cut each split on its own")
-                set_ids_read.add(rec_set)
-                key = (rec_set if one_set_per_shard else None, label)
-                if group is not None and key != group:
-                    while buffer:                  # the next record is of another set or split: the shard so far ends here
-                        flush()
-                if not buffer:
-                    group = key
-                if rid in seen:
-                    left_out.append({"id": rid, "reason": "duplicate_id"})
-                    continue
-                seen.add(rid)
-                buffer.append({k: rec.get(k) for k in DOC_KEYS})
-                tokens += len(rec["input_ids"]) + 1
-                while tokens >= max_tokens:
+            file_set = None if file_sets is None else file_sets.get(path.name)
+            if file_sets is not None and file_set is None:
+                raise CutError(f"{path.name}: the file is not one of the parts of a planned set (file_sets names no set for it)")
+            inputs.append({"file": path.name, "sha256": ps.sha256_file(path)} | ({} if file_sets is None else {"set": file_set}))
+        state: dict = {}
+        stated_split = stated_split_of(described, table, one_set_per_shard)
+        for kind, *got in read_selected(paths, pins=pins, file_sets=file_sets, expected_markers=expected_markers, stated_split=stated_split, state=state):
+            records_in += 1
+            info = state.get("info")
+            if kind == "left_out":
+                left_out.append(got[0])
+                continue
+            rec, rec_set, label = got
+            rid = rec.get("id")
+            set_ids_read.add(rec_set)
+            key = (rec_set if one_set_per_shard else None, label)
+            if group is not None and key != group:
+                while buffer:                  # the next record is of another set or split: the shard so far ends here
                     flush()
+            if not buffer:
+                group = key
+            if rid in seen:
+                left_out.append({"id": rid, "reason": "duplicate_id"})
+                continue
+            seen.add(rid)
+            buffer.append({k: rec.get(k) for k in DOC_KEYS})
+            tokens += len(rec["input_ids"]) + 1
+            while tokens >= max_tokens:
+                flush()
         while buffer:
             flush()
         seen_sets = {sh["set"] for sh in shards if sh["set"] is not None} | {entry_set for entry_set in set_ids_read}
@@ -325,6 +371,67 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
         out_dir.rmdir()                  # an empty folder that was asked for: the rename needs the name free
     os.replace(stage, out_dir)
     return release
+
+
+def row_index(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None, state: dict | None = None) -> dict:
+    """{record id: {"set", "content_sha256", "digest"}} of the rows a fresh cut would keep an id from: `read_selected`, the cutter's own reading (same refusals, same rows left out, split, markers,
+    vocabulary and dictionary checks), then the first kept row of an id (a later one is a duplicate_id). `digest` is `document_digest` of the row, what its shard document must hold.
+    `post_pipeline.attribution_problems` and the shard stage of `post_validate` use it, so a resumed or published cut and a fresh cut judge the same rows (Data A's re-reviews of #2330 and #2333)."""
+    state = {} if state is None else state                # `state["info"]` is the codec (vocab_size, markers) of the first record, for a caller that compares it
+    out: dict = {}
+    for kind, *got in read_selected([Path(p) for p in paths], pins=pins, file_sets=file_sets, expected_markers=expected_markers,
+                                    stated_split=stated_split or (lambda _set: None), state=state):
+        if kind != "keep" or got[0]["id"] in out:
+            continue
+        rec, rec_set, _label = got
+        out[rec["id"]] = {"set": rec_set, "content_sha256": rec.get("content_sha256"),
+                          "digest": document_digest(rec["input_ids"], rec["loss_mask"], state["info"]["markers"][EOS_NAME])}
+    return out
+
+
+def row_sets(paths, pins: dict, file_sets: dict, **kw) -> dict:
+    """{record id: source set} of `row_index`."""
+    return {k: v["set"] for k, v in row_index(paths, pins, file_sets, **kw).items()}
+
+
+def shard_documents_problem(folder, shard_ids, index: dict) -> str | None:
+    """Whether every document of the listed shards IS the input row `index` (`row_index`) keeps for its id, or the first difference: the `record_id`, `set_id` and `content_sha256`
+    columns of its `.docs.parquet` are text, the set and `content_sha256` are the row's, and the ids and mask bits stored in the shard are the row's (`document_digest`). Metadata
+    that agrees with itself is not enough: a hash rewritten in a sidecar, or a shard kept after its source row changed, is refused (Data A's re-review of #2333 at a65c79f2)."""
+    import pyarrow.parquet as pq
+    folder = Path(folder)
+    for sid in shard_ids:
+        try:
+            table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id", "content_sha256"])
+            ids, sets, hashes = (table.column(c).to_pylist() for c in ("record_id", "set_id", "content_sha256"))
+        except Exception as exc:  # noqa: BLE001  (an unreadable table is a reason to refuse)
+            return f"{sid}: its .docs.parquet cannot be read ({type(exc).__name__})"
+        try:
+            shard = ps.open_shard(folder, sid)
+            if len(shard) != len(ids):
+                return f"{sid}: {len(ids)} rows in .docs.parquet but {len(shard)} documents in the shard"
+        except (ps.ShardError, OSError, ValueError, KeyError) as exc:
+            return f"{sid}: the shard cannot be opened for the input check: {exc}"
+        for n, (rid, sset, chash) in enumerate(zip(ids, sets, hashes)):
+            if not isinstance(rid, str) or not isinstance(sset, str) or not isinstance(chash, str):
+                return f"{sid}: the record_id, set_id and content_sha256 columns hold a value that is not text ({rid!r}, {sset!r}, {chash!r})"
+            row = index.get(rid)
+            if row is None:
+                return f"{sid}: document {rid!r} is not a row the inputs give"
+            if row["set"] != sset:
+                return f"{sid}: document {rid!r} is of set {sset!r} in the shard but the input rows say {row['set']!r}"
+            if row["content_sha256"] != chash:
+                return f"{sid}: document {rid!r} has a content_sha256 that is not its input row's"
+            ids_, bits = shard.doc(n)
+            if _stored_digest(ids_, bits) != row["digest"]:
+                return f"{sid}: document {rid!r} holds ids or mask bits that are not its input row's"
+    return None
+
+
+def _stored_digest(ids, bits) -> str:
+    """`document_digest` of a document as it is stored: the EOS and the first-token bit are already in it."""
+    import hashlib
+    return hashlib.sha256(json.dumps([ids.tolist(), bits.tolist()], separators=(",", ":")).encode("ascii")).hexdigest()
 
 
 def load_set_descriptions(path) -> dict | None:

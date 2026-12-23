@@ -238,7 +238,9 @@ def do_set(set_id: str, a, work: Path, runner=None) -> dict:
 
 
 def stage_files(work: Path, entries: list[dict]) -> list[Path]:
-    return [parts_dir(work, e["set"]) / p["name"] for e in entries for p in e["parts"]]
+    """The part files of the sets in ONE canonical order, by (set id, file name), whatever order the sets were named in: which row of an id the cutter keeps depends on the order it reads
+    the files, so a cut, its reuse and the reconciliation of its release (`post_validate.input_binding_problem`) all read in this order (Data A's re-review of #2333 at a65c79f2)."""
+    return [parts_dir(work, e["set"]) / p["name"] for e in sorted(entries, key=lambda e: e["set"]) for p in sorted(e["parts"], key=lambda p: p["name"])]
 
 
 def _set_ids_of(final: Path, shard_id) -> set | None:
@@ -248,6 +250,25 @@ def _set_ids_of(final: Path, shard_id) -> set | None:
         return set(pq.read_table(final / f"{shard_id}.docs.parquet", columns=["set_id"]).column("set_id").to_pylist())
     except Exception:  # noqa: BLE001  (an unreadable table is a reason to refuse the reuse, not a crash)
         return None
+
+
+def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: dict[str, str], pins: dict, *, expected_markers: dict | None = None, stated_split=None) -> list[str]:
+    """Whether an existing cut's documents ARE what the INPUT ROWS give (Data A's re-reviews of #2330 at 791ca1a7, b8c63e2c and a726431a): the release's own `inputs` and the conversion
+    records can be rewritten together, so the rows themselves are read, with the cutter's own reading (`post_shard_cut.read_selected` through `row_index`: the same refusals, among them
+    the split label against the described split and the vocabulary and markers against the first record and the dictionary's tokenizer, the same rows left out, the first kept row of an id),
+    for a by-set and a mixed-sets cut alike. Every document of every shard must be of the set its input row names, carry its `content_sha256`, and store its ids and mask bits."""
+    try:
+        index = cut.row_index(files, pins, file_sets, expected_markers=expected_markers, stated_split=stated_split)
+    except cut.CutError as exc:
+        return [str(exc)]
+    except (OSError, EOFError, UnicodeDecodeError) as exc:
+        return [f"an input cannot be read ({type(exc).__name__})"]
+    try:
+        import pyarrow.parquet  # noqa: F401
+    except ImportError:
+        return ["pyarrow is not available, so the documents of the existing cut cannot be checked against the input rows"]
+    wrong = cut.shard_documents_problem(final, [sh.get("shard_id") for sh in have.get("shards") or []], index)
+    return [wrong] if wrong else []
 
 
 def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False, planned_sets=()) -> list[str]:
@@ -313,10 +334,21 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
     if len(tokenizers) != 1:
         raise PipelineError(f"the sets' records carry {len(tokenizers)} different tokenizer_sha256 values; every set must use one dictionary")
     tokenizer = tokenizers.pop()
+    for e in entries:
+        for part in e["parts"]:
+            name = part.get("name") if isinstance(part, dict) else None
+            if not isinstance(name, str) or not name or name != Path(name).name or name in (".", ".."):
+                raise PipelineError(f"set {e['set']}: the conversion record lists a part named {name!r}, which is not a plain file name; the parts are read from the set's own folder only")
     files = stage_files(work, entries)
+    file_sets: dict[str, str] = {}
+    for e in entries:
+        for part in e["parts"]:
+            if file_sets.setdefault(part["name"], e["set"]) != e["set"]:
+                raise PipelineError(f"the part name {part['name']!r} is used by sets {file_sets[part['name']]} and {e['set']}: a file name must name one set, "
+                                    "because each record's set is checked against the set of the file it is in")
     final = work / "shards" / a.name
     pins = {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha, "tokenizer_sha256": tokenizer}
-    wanted = [{"file": f.name, "sha256": ps.sha256_file(f)} for f in files]
+    wanted = [{"file": f.name, "sha256": ps.sha256_file(f), "set": file_sets[f.name]} for f in files]      # a cut made before this binding has no `set` here and is not reused
     release_file = final / cut.RELEASE_FILE
     described = ps.shard_description({"split": getattr(a, "split", None)} if getattr(a, "split", None) else None)
     raw_table = cut.load_set_descriptions(getattr(a, "set_descriptions", None))
@@ -335,13 +367,27 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
         if problems:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
+        try:
+            markers = cut._dictionary_marker_ids(a.dictionary_dir) if a.dictionary_dir is not None else None
+        except cut.CutError as exc:
+            raise PipelineError(f"{final} cannot be checked against the dictionary ({exc}); move it away or give another --name (nothing was deleted)") from None
+        wrong = attribution_problems(final, have, files, file_sets, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha},
+                                     expected_markers=markers, stated_split=cut.stated_split_of(described, table, by_set))      # by-set and mixed-sets alike
+        if wrong:
+            raise PipelineError(f"{final} is not what these inputs give ({wrong[0]}); move it away or give another --name (nothing was deleted)")
         release, reused = have, True
     else:
+        if by_set and getattr(a, "require_set_descriptions", False):
+            # The cutter sees only the sets of the records it keeps, so a planned set whose records were all left out (invalid_record, bad_set) was not
+            # checked here while a rerun refuses it (`description_problems`): the same plan gets the same answer fresh or resumed (Data A's review of #2330).
+            unstated = sorted({e["set"] for e in entries if e["set"] not in table})
+            if unstated:
+                raise PipelineError(f"--require-set-descriptions: set_descriptions does not state the planned sets {unstated}; nothing was cut")
         final.parent.mkdir(parents=True, exist_ok=True)
         release = cut.cut_records(files, final, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha,
                                   encoder_sha256=a.expect_encoder_sha, name=a.name, max_tokens=a.max_tokens, dictionary_dir=a.dictionary_dir,
                                   description={"split": a.split} if getattr(a, "split", None) else None, one_set_per_shard=by_set,
-                                  set_descriptions=raw_table, require_set_descriptions=getattr(a, "require_set_descriptions", False))
+                                  set_descriptions=raw_table, require_set_descriptions=getattr(a, "require_set_descriptions", False), file_sets=file_sets)
         reused = False
     expected = sum(e["rows_out"] for e in entries)
     if release["records_in"] != expected:
