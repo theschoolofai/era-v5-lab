@@ -46,6 +46,12 @@ pmap() {
   return $rc
 }
 mkdir -p "$OUT" "$RECORDS"; LEDGER=$OUT/LEDGER.tsv; : > "$LEDGER"; PUB=$OUT/PUBLISHED.tsv; : > "$PUB"
+# the plan and the pins are read ONCE, here: a copy in OUT is what the check of the plan, every step and the receipt use, and what is checked is exactly what is run (Data A's re-review of #2354 at
+# 6aee5716: a plan replaced after the check used to give a complete receipt bound to the replacement). Before the receipt is kept the copies and the files they were made from must still be the same bytes.
+PLAN_SRC=$PLAN; REV_SRC=$REVISIONS; PLAN=$OUT/plan.snapshot.json; REVISIONS=$OUT/revisions.snapshot.json
+snap_sha() { $PY -I -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$1"; }
+{ cp "$PLAN_SRC" "$PLAN" && cp "$REV_SRC" "$REVISIONS" && PLAN_SHA=$(snap_sha "$PLAN") && REV_SHA=$(snap_sha "$REVISIONS"); } 2>/dev/null || { echo "POST_TRAINING_REFUSED: the plan or the pins cannot be read"; exit 2; }
+same_plan() { [ "$(snap_sha "$PLAN")" = "$PLAN_SHA" ] && [ "$(snap_sha "$PLAN_SRC")" = "$PLAN_SHA" ] && [ "$(snap_sha "$REVISIONS")" = "$REV_SHA" ] && [ "$(snap_sha "$REV_SRC")" = "$REV_SHA" ]; } 2>/dev/null
 if [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then
   "$PY" -I -c 'import sys,json
 p=json.load(open(sys.argv[1]))
@@ -57,34 +63,12 @@ SETS=$($PY -I "$TEAM/post_plan.py" check --plan "$PLAN" --revisions "$REVISIONS"
 lim() { $PY -I "$TEAM/post_plan.py" limits --plan "$PLAN" --key "$1"; }
 BUDGET=$(lim budget_gb) && GLOBAL=$(lim global_budget_gb) && HUB=$(lim max_hub_gb) && THREADS=$(lim threads) && ROLL=$(lim roll_mb) || { echo "POST_TRAINING_REFUSED: limits"; exit 2; }
 echo "limits budget_gb=$BUDGET global_budget_gb=$GLOBAL max_hub_gb=$HUB threads=$THREADS roll_mb=$ROLL" | tee "$OUT/LIMITS.txt"
-bad=0
-while IFS= read -r set || [ -n "$set" ]; do
-  [ -n "$set" ] || continue
-  stage=$($PY -I -c "import json,sys;print(next(s['stage'] for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set")
-  if [ "$stage" != sft ]; then
-    # other stages have their own builders; their declared output must exist, and (production) it is published and read back like an SFT set
-    prc=n/a
-    if [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] && [ "$stage" != d3 ]; then
-      outp=$($PY -I -c "import json,sys;print(next(s.get('output','') for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set"); prc=1
-      # the artifact is validated BEFORE anything is published; its referenced payloads are published FIRST and the artifact itself LAST; the whole set is then re-opened from the remote alone
-      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
-        names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
-        adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
-        # POST_UPLOAD_JOBS files at a time (default 1); the artifact is the last name of the list and goes up only after every other file of the set has finished
-        # (a loop and the ${a[@]+"${a[@]}"} form, not mapfile or a slice: they run on bash 3.2 too; the list is read by line)
-        others=(); last=
-        while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
-        up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
-        rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
-        # exact membership (POST_REMOTE_INVENTORY=all, the default and the only value a production run accepts; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
-        # exact, a trailing space is a different key). BEFORE the first upload: no key outside the names of this cut, so a stale shard of an earlier run (one the trainer would read)
-        # is refused while the remote is still as it was (a file of this cut left by an earlier failed run is fine, it is uploaded again). AFTER the read-back: exactly the names.
-        rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}; inv_on=0
-        { [ "$INV" = all ] || [ "$INV" = "$stage" ]; } && inv_on=1
-        inv_check() {   # inv_check before|after
-          local listing
-          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; return 1; }
-          printf '%s' "$listing" | $PY -I -c "
+# inventory_check before|after BUCKET PREFIX ERRFILE name...: the remote prefix (s3api, JSON: the keys are exact, a trailing space is a different key) holds exactly `name...`. `before` (the upload has not
+# started) refuses a key that is not one of them and ignores the missing ones; it returns 3 when the last name is already there (the shell compares it with the local one). `after` (read back) wants the exact set.
+inventory_check() {
+  local mode=$1 bkt=$2 pfx=$3 err=$4 listing; shift 4
+  listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$err") || { echo "cannot list s3://$bkt/$pfx: the remote copy was not inventoried"; return 1; }
+  printf '%s' "$listing" | $PY -I -c "
 import json, sys
 mode, prefix = sys.argv[1], sys.argv[2]
 want = set(sys.argv[3:])
@@ -111,7 +95,34 @@ if mode == 'before':
 if extra or missing:
     print(('remote inventory before the upload of ' if mode == 'before' else 'remote inventory of ') + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted' + ('' if mode != 'before' else ' and nothing was uploaded') + ')')
     sys.exit(1)
-" "$1" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"}
+" "$mode" "$pfx/" "$@"
+}
+bad=0
+while IFS= read -r set || [ -n "$set" ]; do
+  [ -n "$set" ] || continue
+  stage=$($PY -I -c "import json,sys;print(next(s['stage'] for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set")
+  if [ "$stage" != sft ]; then
+    # other stages have their own builders; their declared output must exist, and (production) it is published and read back like an SFT set
+    prc=n/a
+    if [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] && [ "$stage" != d3 ]; then
+      outp=$($PY -I -c "import json,sys;print(next(s.get('output','') for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set"); prc=1
+      # the artifact is validated BEFORE anything is published; its referenced payloads are published FIRST and the artifact itself LAST; the whole set is then re-opened from the remote alone
+      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
+        names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
+        adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
+        # POST_UPLOAD_JOBS files at a time (default 1); the artifact is the last name of the list and goes up only after every other file of the set has finished
+        # (a loop and the ${a[@]+"${a[@]}"} form, not mapfile or a slice: they run on bash 3.2 too; the list is read by line)
+        others=(); last=
+        while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
+        up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
+        rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
+        # exact membership (POST_REMOTE_INVENTORY=all, the default and the only value a production run accepts; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
+        # exact, a trailing space is a different key). BEFORE the first upload: no key outside the names of this cut, so a stale shard of an earlier run (one the trainer would read)
+        # is refused while the remote is still as it was (a file of this cut left by an earlier failed run is fine, it is uploaded again). AFTER the read-back: exactly the names.
+        rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}; inv_on=0
+        { [ "$INV" = all ] || [ "$INV" = "$stage" ]; } && inv_on=1
+        inv_check() {   # inv_check before|after
+          inventory_check "$1" "$bkt" "$pfx" "$OUT/$set.inventory.err" ${others[@]+"${others[@]}"} ${last:+"$last"}
         }
         # a release already published at this destination: the same bytes (a rerun) is fine, other bytes would overwrite files a reader may be using
         live_same() {
@@ -154,10 +165,20 @@ if extra or missing:
       ${LOCAL_ROOT:+--local-root "$LOCAL_ROOT"} > "$OUT/$set.log" 2>&1
   crc=$?; prc=n/a
   if [ $crc -eq 0 ] && [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then
-    folder=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1]))['folder'])" "$OUT/parts/$set/CURRENT") && prc=0
+    # the pointer is read ONCE and what is published is that copy: the generation uploaded and the pointer published are the same, whatever the local CURRENT becomes meanwhile (Data A's
+    # re-review of #2354 at 6aee5716: a pointer switched after the upload used to publish a pointer to a generation that was never uploaded)
+    ptr=$(mktemp) && cp "$OUT/parts/$set/CURRENT" "$ptr" && folder=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1]))['folder'])" "$ptr") && prc=0
     if [ "$prc" = 0 ]; then
       src=$OUT/parts/$set/$folder; dst=$S3_OUT/sft/$set/$folder
+      dpath=${dst#s3://}; dbkt=${dpath%%/*}; dpfx=${dpath#*/}; sinv=0
+      { [ "$INV" = all ] || [ "$INV" = sft ]; } && sinv=1
       names=$($PY -I -c "import json,sys;print(' '.join(p['name'] for p in json.load(open(sys.argv[1]))['parts']))" "$src/$set.PARTS.json") || prc=1
+      # the exact remote inventory of the generation (POST_REMOTE_INVENTORY=all, the default): no key in its folder outside the files of this generation, before anything is uploaded (a file of this
+      # generation left by an earlier failed run is fine, it is uploaded again), and exactly those files after the read-back (Data A's re-review of #2354: an extra key inside the generation was accepted)
+      if [ "$prc" = 0 ] && [ "$sinv" = 1 ]; then
+        inventory_check before "$dbkt" "$dpfx" "$OUT/$set.inventory.err" $names RUN_STATUS.json $set.PARTS.json; irc=$?
+        case "$irc" in 0|3) ;; *) prc=1;; esac
+      fi
       # the same files a remote-only reader needs as a local one: the parts, RUN_STATUS.json, then the manifest, then (last) the pointer
       for f in $names RUN_STATUS.json $set.PARTS.json; do
         [ "$prc" = 0 ] || break
@@ -174,29 +195,57 @@ if extra or missing:
         got=$($AWSB s3 ls "$dst/$f" 2>/dev/null | awk '{print $3}' | head -1)
         [ "$got" = "$want" ] || { echo "publication check failed for $f: remote size '$got', local $want"; prc=1; }
       done
+      if [ "$prc" = 0 ] && ! cmp -s "$ptr" "$OUT/parts/$set/CURRENT"; then
+        echo "the local pointer of $set changed while its generation $folder was uploaded: no pointer is published"; prc=1
+      fi
       if [ "$prc" = 0 ]; then
-        $AWSB s3 cp "$OUT/parts/$set/CURRENT" "$S3_OUT/sft/$set/CURRENT" --only-show-errors || prc=1
+        $AWSB s3 cp "$ptr" "$S3_OUT/sft/$set/CURRENT" --only-show-errors || prc=1
         # read back: the small files by CONTENT (CURRENT, the manifest, RUN_STATUS), the parts were checked by size above
         rb=$(mktemp -d)
-        for pair in "$OUT/parts/$set/CURRENT:$S3_OUT/sft/$set/CURRENT" "$src/$set.PARTS.json:$dst/$set.PARTS.json" "$src/RUN_STATUS.json:$dst/RUN_STATUS.json"; do
+        for pair in "$ptr:$S3_OUT/sft/$set/CURRENT" "$src/$set.PARTS.json:$dst/$set.PARTS.json" "$src/RUN_STATUS.json:$dst/RUN_STATUS.json"; do
           [ "$prc" = 0 ] || break
           $AWSB s3 cp "${pair#*:}" "$rb/$(basename "${pair%%:*}")" --only-show-errors && cmp -s "${pair%%:*}" "$rb/$(basename "${pair%%:*}")" || { echo "readback differs for ${pair#*:}"; prc=1; }
         done
-        # the receipt binds the pointer, the parts manifest and the status of the generation by the sha256 of the copies READ BACK (fields 4 to 6 of PUBLISHED.tsv)
+        [ "$prc" != 0 ] || [ "$sinv" = 0 ] || inventory_check after "$dbkt" "$dpfx" "$OUT/$set.inventory.err" $names RUN_STATUS.json $set.PARTS.json || prc=1
+        # the generation is re-opened from the REMOTE copy alone, as a reader would: the remote pointer, then every file of the generation IT names, into a clean folder, and the same validator
+        # that reconciles the local one is run on it (--alone: the other sets are not there). The pointer is bound to the generation uploaded: it must name it.
+        vb=$(mktemp -d)
         if [ "$prc" = 0 ]; then
-          dig=$($PY -I -c "import hashlib,sys;print('\t'.join(hashlib.sha256(open(f,'rb').read()).hexdigest() for f in sys.argv[1:]))" "$rb/$set.PARTS.json" "$rb/RUN_STATUS.json" "$rb/CURRENT") || prc=1
+          mkdir -p "$vb/parts/$set" && $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$vb/parts/$set/CURRENT" --only-show-errors || prc=1
         fi
-        rm -rf "$rb"
+        if [ "$prc" = 0 ]; then
+          rfolder=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1]))['folder'])" "$vb/parts/$set/CURRENT") || prc=1
+          [ "$prc" != 0 ] || [ "$rfolder" = "$folder" ] || { echo "the remote pointer of $set names $rfolder, not the generation that was uploaded ($folder)"; prc=1; }
+        fi
+        if [ "$prc" = 0 ]; then
+          mkdir -p "$vb/parts/$set/$rfolder"
+          for f in $names RUN_STATUS.json $set.PARTS.json; do
+            $AWSB s3 cp "$S3_OUT/sft/$set/$rfolder/$f" "$vb/parts/$set/$rfolder/$f" --only-show-errors && cmp -s "$src/$f" "$vb/parts/$set/$rfolder/$f" || { echo "the remote copy of $f differs from the generation that was uploaded"; prc=1; break; }
+          done
+        fi
+        if [ "$prc" = 0 ]; then
+          $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$vb/parts" --rl-dir "$vb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published generation of $set does not validate on its own"; prc=1; }
+        fi
+        # the receipt binds the pointer, the parts manifest and the status of the generation by the sha256 of the REMOTE copies (fields 4 to 6 of PUBLISHED.tsv)
+        if [ "$prc" = 0 ]; then
+          dig=$($PY -I -c "import hashlib,sys;print('\t'.join(hashlib.sha256(open(f,'rb').read()).hexdigest() for f in sys.argv[1:]))" "$vb/parts/$set/$rfolder/$set.PARTS.json" "$vb/parts/$set/$rfolder/RUN_STATUS.json" "$vb/parts/$set/CURRENT") || prc=1
+        fi
+        rm -rf "$rb" "$vb"
         [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$dst" "$dig" >> "$PUB"
       fi
     else prc=1; fi
   fi
+  rm -f "${ptr:-}"; ptr=
   printf '%s\tsft\t%s\t%s\n' "$set" "$crc" "$prc" >> "$LEDGER"
   [ $crc -eq 0 ] && { [ "$prc" = n/a ] || [ "$prc" = 0 ]; } || { bad=$((bad+1)); echo "FAILED $set (convert exit $crc, publish $prc): $(tail -c 300 "$OUT/$set.log" | tr '\n' ' ')"; }
 done <<< "$SETS"
 MODE=production; [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] || MODE=rehearsal
 $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --out "$OUT/POST_RESULT.json" --receipt "$OUT/POST_RECEIPT.provisional.json" --mode "$MODE" --publication "$PUB"; rrc=$?
 # the provisional file becomes THE receipt only when every set converted, every SFT set was published and read back, and the plan reconciled; a rehearsal never becomes one
+if ! same_plan; then
+  rm -f "$OUT/POST_RECEIPT.provisional.json"
+  echo "POST_TRAINING_INCOMPLETE: the plan or the pins were replaced during the run (the receipt would not be bound to the plan that was checked); nothing is kept as a receipt"; exit 1
+fi
 if [ $bad -eq 0 ] && [ $rrc -eq 0 ] && [ -s "$OUT/POST_RECEIPT.provisional.json" ]; then
   if [ "$MODE" = production ]; then mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.json"; else mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"; fi || exit 1
   echo "POST_TRAINING_DONE ($MODE)"; exit 0
