@@ -130,13 +130,23 @@ def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: s
     """Why the stored full record of `set_id` cannot be reused (empty list: it can). Reads the part files to check their sha256.
     A record with no `.pipeline.json` next to it was made outside this command (by hand with `sft_v1_records.py full`): the converter's record
     does not carry the row limit, so it is reused only when `adopt` says to take it as a full conversion."""
+    try:
+        return _record_problems(work, set_id, dictionary_sha, encoder_sha, max_rows, adopt)
+    except (OSError, RecursionError, TypeError, AttributeError, KeyError, ValueError, IndexError, OverflowError) as e:
+        # the record, its note and its parts are other programs' files: whatever else they do to the reader is a reason not to reuse them, never an exception out of `run` (Data A's re-review of #2382)
+        return [f"the record cannot be checked ({type(e).__name__})"]
+
+
+def _record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: str, max_rows=None, adopt: bool = False) -> list[str]:
     path = record_path(work, set_id)
     if not path.is_file():
         return ["no record"]
     try:
         rec = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:
+    except (ValueError, RecursionError):
         return ["the record is not JSON"]
+    except OSError:
+        return ["the record cannot be read"]
     if not isinstance(rec, dict):
         return ["the record is not an object"]
     problems = []
@@ -149,7 +159,7 @@ def record_problems(work: Path, set_id: str, dictionary_sha: str, encoder_sha: s
             if note.get("record_sha256") != ps.sha256_file(path):
                 problems.append("the record changed after this pipeline wrote it")
             stored = note.get("max_rows")
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, RecursionError):
             problems.append("the pipeline note is unreadable")
     if stored != max_rows:
         problems.append(f"made with max_rows={stored}, now {max_rows}")
@@ -208,8 +218,21 @@ def convert_command(set_id: str, a, work: Path) -> list[str]:
 
 
 def do_set(set_id: str, a, work: Path, runner=None) -> dict:
-    """Stage 1 for one set. Returns its manifest entry; never raises for a failed conversion (the entry says what failed)."""
+    """Stage 1 for one set. Returns its manifest entry; never raises for a failed conversion (the entry says what failed). The files it reads and writes are other programs'
+    (the converter's record, the parts, this pipeline's note): a file that cannot be read, hashed or written, or is nested beyond what the JSON reader holds, is a failed entry with
+    the name of the exception, so `run` still writes its manifest and names the set (Data A's re-review of #2382: six such cases left a traceback and no manifest)."""
     entry = {"set": set_id}
+    where = ["record_check"]
+    try:
+        return _do_set(set_id, a, work, runner, entry, where)
+    except (OSError, RecursionError, TypeError, AttributeError, KeyError, ValueError, IndexError, OverflowError) as e:
+        for key in ("rows_out", "tokenizer_sha256", "record_sha256", "parts"):
+            entry.pop(key, None)
+        entry.update(status="failed", failed_at=where[0], detail=f"{type(e).__name__}: {str(e)[:160]}")
+        return entry
+
+
+def _do_set(set_id: str, a, work: Path, runner, entry: dict, where: list) -> dict:
     adopt = bool(getattr(a, "adopt_records", False))
     problems = record_problems(work, set_id, a.expect_dictionary_sha, a.expect_encoder_sha, a.max_rows, adopt)
     if not problems:
@@ -217,12 +240,14 @@ def do_set(set_id: str, a, work: Path, runner=None) -> dict:
     else:
         entry["converted_because"] = problems
         started = time.monotonic()
+        where[0] = "convert"
         done = (runner or subprocess.run)(convert_command(set_id, a, work), stdin=subprocess.DEVNULL, capture_output=True, text=True)
         entry["convert_s"] = round(time.monotonic() - started, 1)
         if done.returncode:
             tail = ((done.stderr or "") + (done.stdout or "")).strip().splitlines()[-3:]
             entry.update(status="failed", failed_at="convert", exit_code=done.returncode, detail=" | ".join(tail)[:400])
             return entry
+        where[0] = "record_check"
         if record_path(work, set_id).is_file():                 # the converter wrote a new record: the note is rewritten for it
             note = {"max_rows": a.max_rows, "record_sha256": ps.sha256_file(record_path(work, set_id))}
             limit_path(work, set_id).write_text(json.dumps(note, sort_keys=True) + "\n", encoding="utf-8")
@@ -416,6 +441,8 @@ def run(a) -> int:
             manifest["result"] = "cut"
         except (cut.CutError, PipelineError) as exc:
             manifest["release"], manifest["result"] = None, f"not cut: {exc}"
+        except (OSError, RecursionError) as exc:                 # a file the cut reads or writes gives way: the manifest still says so
+            manifest["release"], manifest["result"] = None, f"not cut: {type(exc).__name__}: {str(exc)[:160]}"
     tmp = work / (MANIFEST_FILE + ".tmp")
     tmp.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, work / MANIFEST_FILE)

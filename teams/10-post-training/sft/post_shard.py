@@ -366,8 +366,11 @@ def open_shard(out_dir, shard_id: str, *, expect_tokenizer_sha256: str | None = 
     tokens = np.memmap(out_dir / f"{shard_id}.bin", dtype="<u4", mode="r", offset=HEADER_BYTES, shape=(count,))
     if sha256_bytes(np.asarray(tokens).tobytes()) != manifest["bin_payload_sha256"]:
         raise ShardError(f"{shard_id}.bin payload does not match the manifest")
-    starts = np.load(out_dir / f"{shard_id}.idx.npy")
-    if starts.dtype != np.int64 or starts[0] != 0 or starts[-1] != count or (np.diff(starts) <= 0).any() or len(starts) != manifest["documents"] + 1:
+    try:                                                    # a hash-consistent index that is empty, a scalar, two-dimensional or a pickle is a refusal, not an exception (Data A's re-review of #2381)
+        starts = np.load(out_dir / f"{shard_id}.idx.npy", allow_pickle=False)
+    except (ValueError, OSError, EOFError) as exc:
+        raise ShardError(f"{shard_id}.idx.npy cannot be read as an index: {exc}") from None
+    if starts.ndim != 1 or starts.size < 1 or starts.dtype != np.int64 or starts[0] != 0 or starts[-1] != count or (np.diff(starts) <= 0).any() or len(starts) != manifest["documents"] + 1:
         raise ShardError(f"{shard_id}.idx.npy does not describe {manifest['documents']} documents ending at {count}")
     if count and int(tokens.max()) >= manifest["vocab_size"]:
         raise ShardError(f"{shard_id}: an id is outside the vocabulary of {manifest['vocab_size']}")

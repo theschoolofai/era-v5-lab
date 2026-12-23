@@ -310,3 +310,94 @@ def test_a_file_that_cannot_be_read_is_invalid_for_that_set_and_names_the_error(
     monkeypatch.setattr(pv, "sha256_file", denied)
     status, why, evidence = pv.validate(s, m, PLAN)
     assert status in ("CORRUPT", "INVALID") and evidence is None and why, (status, why)
+
+
+# ---- Data A's re-review of #2382 at 3a630b1d: the artifact's own existence, size and age checks are inside the handler too ----
+
+def _swe_set(tmp_path, name):
+    s, f, rows = swe_files(tmp_path)
+    s = dict(s, output=name)
+    return s, f, rows
+
+
+def test_an_output_name_the_file_system_cannot_hold_is_a_verdict_not_an_exception(tmp_path):
+    s, f, _ = swe_files(tmp_path)
+    s = dict(s, output="a" * 4096)
+    out, problem = ask(s, tmp_path / ("a" * 4096))
+    assert problem is None and out[0] in ("INVALID", "MISSING"), (out, problem)
+
+
+def test_an_artifact_in_a_folder_that_cannot_be_searched_is_a_verdict_not_an_exception(tmp_path):
+    import os
+    s, f, _ = swe_files(tmp_path)
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    (locked / f.name).write_bytes(f.read_bytes())
+    os.chmod(locked, 0)
+    try:
+        out, problem = ask(s, locked / f.name)
+    finally:
+        os.chmod(locked, 0o755)
+    assert problem is None and out[0] in ("INVALID", "MISSING"), (out, problem)
+
+
+@pytest.mark.parametrize("error, status", [(FileNotFoundError(2, "gone"), "MISSING"), (PermissionError(13, "denied"), "INVALID"), (OSError(5, "I/O error"), "INVALID")])
+def test_a_failure_of_the_age_check_is_a_verdict_for_that_set(tmp_path, monkeypatch, error, status):
+    s, f, _ = swe_files(tmp_path)
+    def broken(path, plan):
+        raise error
+    monkeypatch.setattr(pv, "_fresh", broken)
+    out, problem = ask(s, f)
+    assert problem is None and out[0] == status, (out, problem)
+
+
+def test_a_file_that_vanishes_between_the_existence_and_the_size_check_is_missing(tmp_path, monkeypatch):
+    s, f, _ = swe_files(tmp_path)
+    real = Path.stat
+    def vanishing(self, *a, **k):
+        if self == f:
+            raise FileNotFoundError(2, "gone")
+        return real(self, *a, **k)
+    monkeypatch.setattr(Path, "stat", vanishing)
+    out, problem = ask(s, f)
+    assert problem is None and out[0] == "MISSING", (out, problem)
+
+
+def test_a_file_the_artifact_names_that_is_missing_stays_invalid_not_missing(tmp_path):
+    s, m, rows, man, shard = pref_files(tmp_path)
+    shard.unlink()
+    out, problem = ask(s, m)
+    assert problem is None and out[0] in ("CORRUPT", "INVALID"), (out, problem)
+
+
+def test_a_set_whose_check_raises_is_invalid_and_the_other_sets_still_get_their_verdict(tmp_path, monkeypatch):
+    import post_plan as pp
+    from test_post_plan import write as write_plan
+    out = tmp_path / "out"
+    out.mkdir()
+    sets = [{"id": "swe-1", "stage": "swe", "expected": 2, "output": "j.jsonl"}, {"id": "swe-2", "stage": "swe", "expected": 2, "output": "k.jsonl"}]
+    plan_path, _ = write_plan(tmp_path, sets)
+    for name in ("j.jsonl", "k.jsonl"):
+        write(out / name, [{"id": "a", "status": "approved"}, {"id": "b", "status": "approved"}], jsonl=True)
+    real = pv.validate
+    def flaky(s, path, plan, *a, **k):
+        if s["id"] == "swe-1":
+            raise PermissionError(13, "Permission denied")
+        return real(s, path, plan, *a, **k)
+    monkeypatch.setattr(pv, "validate", flaky)
+    res = pp.reconcile(pp.load(plan_path), out, evidence={})
+    assert res["swe-1"][0] == "INVALID" and "PermissionError" in res["swe-1"][1] and res["swe-2"][0] == "COMPLETE", res
+
+
+def test_an_sft_set_whose_pointer_is_damaged_is_invalid_and_the_other_sets_still_get_their_verdict(tmp_path, monkeypatch):
+    import post_plan as pp
+    from test_post_plan import SET, write as write_plan
+    out = tmp_path / "out"
+    out.mkdir()
+    write(out / "k.jsonl", [{"id": "a", "status": "approved"}, {"id": "b", "status": "approved"}], jsonl=True)
+    plan_path, _ = write_plan(tmp_path, [{"id": SET, "stage": "sft"}, {"id": "swe-2", "stage": "swe", "expected": 2, "output": "k.jsonl"}])
+    def damaged(*a, **k):
+        raise KeyError("folder")
+    monkeypatch.setattr(pp, "sft_result", damaged)
+    res = pp.reconcile(pp.load(plan_path), out, evidence={})
+    assert res[SET][0] == "INVALID" and "KeyError" in res[SET][1] and res["swe-2"][0] == "COMPLETE", res

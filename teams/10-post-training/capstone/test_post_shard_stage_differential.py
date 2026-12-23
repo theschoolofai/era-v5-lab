@@ -19,6 +19,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 pytest.importorskip("torch")
@@ -280,8 +281,8 @@ def test_no_damage_to_a_file_of_a_shard_makes_a_cut_the_stage_completes_and_the_
                 path.write_bytes(b"")
             if hash_fixed and ext != "json" and path.exists():                # make the manifest's hash of this file agree with the damaged file
                 _, m = cut.manifest()
-                key = {"bin": "payload_sha256", "mask": "mask_sha256", "idx.npy": "index_sha256", "docs.parquet": "docs_sha256"}[ext]
-                m[key] = ps.sha256_file(path)
+                for key in {"bin": ("bin_sha256", "payload_sha256"), "mask": ("mask_sha256",), "idx.npy": ("idx_sha256", "index_sha256"), "docs.parquet": ("docs_sha256",)}[ext]:
+                    m[key] = ps.sha256_file(path)          # both pairs: the manifest's own hash and the base field that repeats it (Data A's re-review of #2381)
                 cut.write_manifest(0, m)
             _check(cut, f"{sid}.{ext}: {how} (hash {'fixed' if hash_fixed else 'left'})", results)
     _vacuity(results, 20)
@@ -369,3 +370,160 @@ def test_no_damage_to_one_documents_row_makes_a_cut_the_stage_completes_and_the_
                 cut.write_docs(shard, t)
                 _check(cut, f"shard {shard} row {row} {column} = {value!r}", results)
     _vacuity(results, 100)
+
+
+# ---- explicit verdicts, alongside the differential property (Data A's re-review of #2381 at a17272fa) ----
+
+def _fix_hashes(cut, ext):
+    """Make the manifest's two records of one file's hash agree with the file (`<x>_sha256` and the base field that repeats it)."""
+    sid, m = cut.manifest()
+    path = cut.folder / f"{sid}.{ext}"
+    for key in {"bin": ("bin_sha256", "payload_sha256"), "idx.npy": ("idx_sha256", "index_sha256")}[ext]:
+        m[key] = ps.sha256_file(path)
+    cut.write_manifest(0, m)
+
+
+def _refused(cut, words):
+    verdict = cut.stage()
+    assert verdict[0] in ("INVALID", "CORRUPT") and words in verdict[1], verdict
+    accepted, detail = cut.trainer()
+    assert not accepted and detail.startswith("SystemExit") and words in detail, detail                 # a refusal with the same words, never an exception
+
+
+@pytest.mark.parametrize("what", ["empty", "scalar", "two-dimensional", "float", "one value", "negative"])
+def test_a_hash_consistent_index_that_is_not_a_document_index_is_refused_not_an_exception(cut, what):
+    cut.fresh()
+    sid, m = cut.manifest()
+    count = m["token_count"]
+    index = {"empty": np.array([], dtype=np.int64), "scalar": np.array(count, dtype=np.int64), "two-dimensional": np.array([[0, count]], dtype=np.int64),
+             "float": np.array([0.0, float(count)]), "one value": np.array([0], dtype=np.int64), "negative": np.array([0, -1, count], dtype=np.int64)}[what]
+    with open(cut.folder / f"{sid}.idx.npy", "wb") as handle:
+        np.save(handle, index)
+    _fix_hashes(cut, "idx.npy")
+    verdict = cut.stage()
+    assert verdict[0] in ("INVALID", "CORRUPT") and "idx.npy" in verdict[1], verdict
+    accepted, detail = cut.trainer()
+    assert not accepted and detail.startswith("SystemExit") and "idx.npy" in detail, detail
+
+
+@pytest.mark.parametrize("column, words", [("record_id", "not text"), ("content_sha256", "not text"), ("set_id", "not text"), ("n_trained", "mask bits set")])
+def test_a_docs_column_of_lists_is_refused_by_the_stage_and_the_trainer_not_an_exception(cut, column, words):
+    cut.fresh()
+    _, t = cut.docs(0)
+    t[column] = [[v] for v in t[column]]
+    cut.write_docs(0, t)
+    _refused(cut, words)
+
+
+def _first_token_only(cut):
+    """One document of the first shard supervised on its first token and nowhere else, every hash and count made consistent (the release's, the manifest's, `.docs.parquet`)."""
+    sid, m = cut.manifest()
+    mask = cut.folder / f"{sid}.mask"
+    raw = mask.read_bytes()
+    head, data = raw[:ps.HEADER_BYTES], raw[ps.HEADER_BYTES:]
+    bits = ps.unpack_bits(data, 0, m["token_count"]).copy()
+    starts = np.load(cut.folder / f"{sid}.idx.npy")
+    a, b = int(starts[0]), int(starts[1])
+    bits[a:b] = 0
+    bits[a] = 1
+    mask.write_bytes(head + ps.pack_bits(bits))
+    m["mask_sha256"], m["trained_tokens"] = ps.sha256_file(mask), int(bits.sum())
+    cut.write_manifest(0, m)
+    _, t = cut.docs(0)
+    t["n_trained"] = [1] + list(t["n_trained"][1:])
+    cut.write_docs(0, t)
+    rel = cut.release()
+    rel["shards"][0]["trained_tokens"] = m["trained_tokens"]
+    rel["trained_tokens"] = sum(e["trained_tokens"] for e in rel["shards"])
+    cut.write_release(rel)
+
+
+def test_supervision_only_on_a_documents_first_token_is_refused_by_the_stage_and_the_trainer(cut):
+    cut.fresh()
+    _first_token_only(cut)
+    _refused(cut, "first token")
+
+
+def _release_with(cut, **changes):
+    rel = cut.release()
+    rel.update(changes)
+    cut.write_release(rel)
+
+
+def test_a_wrong_count_of_trained_tokens_is_refused_at_every_level(cut):
+    cut.fresh()
+    _, m = cut.manifest()
+    m["trained_tokens"] += 1                                                   # the shard manifest
+    cut.write_manifest(0, m)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "trained tokens" in verdict[1], verdict
+    cut.fresh()
+    rel = cut.release()
+    rel["shards"][0]["trained_tokens"] += 1                                    # the release's entry for the shard
+    cut.write_release(rel)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "trained tokens" in verdict[1], verdict
+    cut.fresh()
+    _release_with(cut, trained_tokens=cut.release()["trained_tokens"] + 1)     # the release's total
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "trained tokens" in verdict[1], verdict
+
+
+@pytest.mark.parametrize("value", [None, "<delete>"])
+def test_a_release_without_left_out_is_invalid(cut, value):
+    cut.fresh()
+    rel = cut.release()
+    if value == "<delete>":
+        del rel["left_out"]
+    else:
+        rel["left_out"] = None
+    cut.write_release(rel)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "left_out" in verdict[1] and "not a list" in verdict[1], verdict
+
+
+def test_a_fabricated_left_out_entry_is_never_complete(cut, monkeypatch):
+    for entry in ({"id": "ghost", "reason": "zero_targets"}, {"id": "ghost", "reason": "zero_targets", "shard": "x"}, {"id": 7, "reason": "bad_record"}, {"id": "ghost", "reason": "invented"},
+                  {"id": "ghost"}, "ghost"):
+        cut.fresh()
+        rel = cut.release()
+        rel["left_out"] = [*rel["left_out"], entry]
+        rel["records_in"] += 1
+        if isinstance(entry, dict) and isinstance(entry.get("reason"), str):
+            rel["left_out_by_reason"] = {**rel["left_out_by_reason"], entry["reason"]: rel["left_out_by_reason"].get(entry["reason"], 0) + 1}
+        cut.write_release(rel)
+        verdict = cut.stage()
+        assert verdict[0] != "COMPLETE", (entry, verdict)
+    cut.fresh()                                                                # an entry that blames a listed shard for a document its manifest does not list
+    monkeypatch.setattr(st_mod.pv, "input_binding_problem", lambda *a, **k: None)       # the stage's own checks, without the comparison with the inputs that would refuse it first
+    rel = cut.release()
+    sid = rel["shards"][0]["shard_id"]
+    rel["left_out"] = [*rel["left_out"], {"id": "ghost", "reason": "zero_targets", "shard": sid}]
+    rel["records_in"] += 1
+    rel["left_out_by_reason"] = {**rel["left_out_by_reason"], "zero_targets": rel["left_out_by_reason"].get("zero_targets", 0) + 1}
+    cut.write_release(rel)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "manifest lists" in verdict[1], verdict
+
+
+def test_the_reason_totals_of_the_release_must_be_its_entries_counted(cut):
+    cut.fresh()
+    rel = cut.release()
+    _release_with(cut, left_out_by_reason={**rel["left_out_by_reason"], "zero_targets": rel["left_out_by_reason"].get("zero_targets", 0) + 1})
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "left_out_by_reason" in verdict[1], verdict
+    cut.fresh()
+    _release_with(cut, left_out_by_reason=None)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "left_out_by_reason" in verdict[1], verdict
+
+
+def test_a_manifest_whose_records_in_or_left_out_do_not_add_up_is_refused(cut):
+    for change in ({"records_in": 10 ** 6}, {"records_in": None}, {"left_out": [{"id": "ghost", "index": 0, "reason": "zero_targets"}]},
+                   {"left_out": [{"id": "ghost", "index": "0", "reason": "zero_targets"}]}, {"left_out": ["ghost"]}, {"left_out": [{"id": "ghost", "index": 0, "reason": "invented"}]}):
+        cut.fresh()
+        _, m = cut.manifest()
+        m.update(change)
+        cut.write_manifest(0, m)
+        verdict = cut.stage()
+        assert verdict[0] == "INVALID" and ("records in" in verdict[1] or "left_out" in verdict[1]), (change, verdict)
