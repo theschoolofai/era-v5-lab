@@ -144,6 +144,12 @@ def stated_split_of(described: dict, table: dict, one_set_per_shard: bool):
     return lambda rec_set: (table.get(rec_set, described) if one_set_per_shard else described)["split"]
 
 
+def effective_split_of(described: dict, table: dict, one_set_per_shard: bool):
+    """The split a document is cut under: its record's own label when it has one, else the described split of its set (`stated_split_of`). `cut_records` groups on exactly this."""
+    stated = stated_split_of(described, table, one_set_per_shard)
+    return lambda rec_set, label: label if label is not None else stated(rec_set)
+
+
 def read_selected(paths, *, pins: dict, file_sets: dict | None, expected_markers: dict | None, stated_split, state: dict):
     """The ONE reading of the input rows, shared by a fresh cut (`cut_records`) and by the reuse of an existing cut (`row_index`, so `post_pipeline.attribution_problems` and the shard
     stage of `post_validate`), so the two cannot judge the same inputs differently (Data A's re-reviews of #2330 and #2333). Yields ("left_out", entry) for a record that does not
@@ -356,7 +362,8 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
             raise CutError(f"counts do not reconcile: {records_in} records in, {documents} written, {len(left_out)} left out")
         release = {"release_version": 1, "role": role, "record_schema": "sft-record-v1",
                    "pins": {**pins, "tokenizer_sha256": tokenizer_sha256}, "vocab_size": info["vocab_size"], "eos_id": info["markers"][EOS_NAME],
-                   "allowed_special_ids": sorted(info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)), "max_tokens": max_tokens, "description": described,
+                   "allowed_special_ids": sorted(info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)), "markers": {m: info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)},
+                   "max_tokens": max_tokens, "description": described,
                    "one_set_per_shard": one_set_per_shard, "set_descriptions": table, "sets": sorted({sh["set"] for sh in shards if sh["set"] is not None}),
                    "inputs": inputs, "records_in": records_in, "documents": documents, "tokens": sum(s["token_count"] for s in shards),
                    "trained_tokens": sum(s["trained_tokens"] for s in shards), "left_out_by_reason": dict(sorted(reasons.items())),
@@ -373,20 +380,49 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     return release
 
 
-def row_index(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None) -> dict:
-    """{record id: {"set", "content_sha256", "digest"}} of the rows a fresh cut would keep an id from: `read_selected`, the cutter's own reading (same refusals, same rows left out, split, markers,
-    vocabulary and dictionary checks), then the first kept row of an id (a later one is a duplicate_id). `digest` is `document_digest` of the row, what its shard document must hold.
-    `post_pipeline.attribution_problems` and the shard stage of `post_validate` use it, so a resumed or published cut and a fresh cut judge the same rows (Data A's re-reviews of #2330 and #2333)."""
+def cut_population(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None, resolve_split=None,
+                   max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft") -> dict:
+    """WHAT A FRESH CUT OF THESE ROWS WOULD CONTAIN, without writing it: `read_selected` (the cutter's own reading, same refusals) and then, row by row, the writer's own decision
+    (`post_shard.check_document`, the too-long rule, the first row of an id wins). Returns {"info": the codec of the first record, "records_in", "rows": {record id: {"set", "split",
+    "content_sha256", "reason", "digest"}} for the first row of every id (`reason` is the writer's reason to leave it out, else None, and `digest` is `document_digest` of the row), "left_out":
+    [(id, reason)] for every row that is not written: a row that does not validate, has no set, repeats an id, or that the writer refuses}. `resolve_split(set, label)` is the split a document
+    is cut under (`effective_split_of`). The reuse of a cut (`post_pipeline.attribution_problems`) and the release's shard stage (`post_validate`) both compare the cut with this."""
     state: dict = {}
-    out: dict = {}
+    rows: dict = {}
+    left_out: list = []
+    records_in = 0
+    names = (*CHAT_MARKERS, EOS_NAME)
     for kind, *got in read_selected([Path(p) for p in paths], pins=pins, file_sets=file_sets, expected_markers=expected_markers,
                                     stated_split=stated_split or (lambda _set: None), state=state):
-        if kind != "keep" or got[0]["id"] in out:
+        records_in += 1
+        if kind == "left_out":
+            left_out.append((got[0]["id"], got[0]["reason"]))
             continue
-        rec, rec_set, _label = got
-        out[rec["id"]] = {"set": rec_set, "content_sha256": rec.get("content_sha256"),
-                          "digest": document_digest(rec["input_ids"], rec["loss_mask"], state["info"]["markers"][EOS_NAME])}
-    return out
+        rec, rec_set, label = got
+        rid = rec.get("id")
+        if rid in rows:
+            left_out.append((rid, "duplicate_id"))
+            continue
+        info = state["info"]
+        eos = info["markers"][EOS_NAME]
+        allowed = {info["markers"][m] for m in names}
+        doc = {k: rec.get(k) for k in DOC_KEYS}
+        reason = "bad_record" if not isinstance(rid, str) or not rid else ps.check_document(doc, role, info["vocab_size"], allowed, set(info["markers"].values()) | allowed | {eos}, eos)
+        if reason is None and len(doc["input_ids"]) + (0 if doc["input_ids"][-1] == eos else 1) > max_tokens:
+            reason = "too_long_for_a_shard"
+        rows[rid] = {"set": rec_set, "split": (resolve_split or (lambda _s, lab: lab))(rec_set, label), "content_sha256": rec.get("content_sha256"), "reason": reason,
+                     "digest": None if reason else document_digest(rec["input_ids"], rec["loss_mask"], eos)}
+        if reason is not None:
+            left_out.append((rid, reason))
+    return {"info": state.get("info"), "records_in": records_in, "rows": rows, "left_out": left_out}
+
+
+def row_index(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None, state: dict | None = None) -> dict:
+    """{record id: {"set", "content_sha256", "digest"}} of the rows a fresh cut WRITES (`cut_population`: the rows the writer refuses are not in it)."""
+    pop = cut_population(paths, pins, file_sets, expected_markers=expected_markers, stated_split=stated_split)
+    if state is not None:
+        state["info"] = pop["info"]
+    return {k: v for k, v in pop["rows"].items() if v["reason"] is None}
 
 
 def row_sets(paths, pins: dict, file_sets: dict, **kw) -> dict:
@@ -394,12 +430,16 @@ def row_sets(paths, pins: dict, file_sets: dict, **kw) -> dict:
     return {k: v["set"] for k, v in row_index(paths, pins, file_sets, **kw).items()}
 
 
-def shard_documents_problem(folder, shard_ids, index: dict) -> str | None:
-    """Whether every document of the listed shards IS the input row `index` (`row_index`) keeps for its id, or the first difference: the `record_id`, `set_id` and `content_sha256`
-    columns of its `.docs.parquet` are text, the set and `content_sha256` are the row's, and the ids and mask bits stored in the shard are the row's (`document_digest`). Metadata
-    that agrees with itself is not enough: a hash rewritten in a sidecar, or a shard kept after its source row changed, is refused (Data A's re-review of #2333 at a65c79f2)."""
+def shard_documents_problem(folder, shard_ids, index: dict, *, entries: dict | None = None, complete: bool = False) -> str | None:
+    """Whether every document of the listed shards IS the input row `index` (`row_index`, or the `rows` of `cut_population` with `entries` and `complete`) keeps for its id, or the first
+    difference: the `record_id`, `set_id` and `content_sha256` columns of its `.docs.parquet` are text, the set and `content_sha256` are the row's, and the ids and mask bits stored in the
+    shard are the row's (`document_digest`). Metadata that agrees with itself is not enough: a hash rewritten in a sidecar, or a shard kept after its source row changed, is refused.
+    `entries` ({shard id: its release entry}) adds the split: the entry's and the manifest's split are the split of every document in it. `complete` adds the other direction: every row the
+    writer writes is in exactly one shard (an id may not be in two, and a row that is not in any is a missing document), so a cut that was made from other rows is not reused (Data A's
+    re-reviews of #2330 at e65923ac and #2333 at d6dad457)."""
     import pyarrow.parquet as pq
     folder = Path(folder)
+    seen: set = set()
     for sid in shard_ids:
         try:
             table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id", "content_sha256"])
@@ -416,8 +456,11 @@ def shard_documents_problem(folder, shard_ids, index: dict) -> str | None:
             if not isinstance(rid, str) or not isinstance(sset, str) or not isinstance(chash, str):
                 return f"{sid}: the record_id, set_id and content_sha256 columns hold a value that is not text ({rid!r}, {sset!r}, {chash!r})"
             row = index.get(rid)
-            if row is None:
-                return f"{sid}: document {rid!r} is not a row the inputs give"
+            if row is None or row.get("reason") is not None:
+                return f"{sid}: document {rid!r} is not a row the inputs give" + (f" (the writer leaves it out: {row['reason']})" if row else "")
+            if rid in seen:
+                return f"{sid}: document {rid!r} is in the cut more than once"
+            seen.add(rid)
             if row["set"] != sset:
                 return f"{sid}: document {rid!r} is of set {sset!r} in the shard but the input rows say {row['set']!r}"
             if row["content_sha256"] != chash:
@@ -425,7 +468,77 @@ def shard_documents_problem(folder, shard_ids, index: dict) -> str | None:
             ids_, bits = shard.doc(n)
             if _stored_digest(ids_, bits) != row["digest"]:
                 return f"{sid}: document {rid!r} holds ids or mask bits that are not its input row's"
+            if entries is not None:
+                try:
+                    on_disk = json.loads((folder / f"{sid}.json").read_text(encoding="utf-8")).get("split", KeyError)
+                except (OSError, ValueError, AttributeError):
+                    return f"{sid}: its manifest cannot be read for the split"
+                if entries[sid].get("split") != row["split"] or on_disk != row["split"]:
+                    return f"{sid}: document {rid!r} is cut under split {row['split']!r} by the input rows, but the shard says {on_disk!r} (release entry {entries[sid].get('split')!r})"
+    if complete:
+        missing = sorted(k for k, v in index.items() if v.get("reason") is None and k not in seen)
+        if missing:
+            return f"{len(missing)} rows the inputs give are in no shard of the cut (for example {missing[0]!r}): the cut was made from other rows"
     return None
+
+
+def release_binding_problem(rel: dict, folder, paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None) -> str | None:
+    """THE comparison of an existing cut with the cut its input rows give (`cut_population`), shared by the resumption of a cut (`post_pipeline`) and the `shard` stage of the release
+    (`post_validate`), so neither can accept what the other refuses (Data A's re-reviews of #2330 and #2333). The cut is the same cut when, besides what the callers check of its
+    description and inputs:
+    1. the vocabulary size, the EOS id, the allowed ids and the NAMED marker ids of the release, and of every shard manifest, are the first record's (the nine names to ids, not
+       only the sorted ids: a swap of two ids is a different dictionary), and the marker ids are the dictionary's own when `expected_markers` is given;
+    2. every row that the writer leaves out is in `left_out` of the release with the writer's reason, and nothing else is, and `records_in` and `documents` are the rows read and written;
+    3. every row that the writer writes is in exactly one shard, as the same document (its set, content hash, ids and mask bits), under the split the rows give it: the label of the record,
+       else the described split of its set."""
+    desc, table, one = rel.get("description"), rel.get("set_descriptions"), rel.get("one_set_per_shard")
+    if not isinstance(desc, dict) or not isinstance(table, dict) or not isinstance(one, bool):
+        return "the release's description, set_descriptions or one_set_per_shard is missing: the split of its records cannot be checked"
+    max_tokens = rel.get("max_tokens")
+    if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens <= 0:
+        return "the release's max_tokens is not a positive whole number"
+    try:
+        pop = cut_population(paths, pins, file_sets, expected_markers=expected_markers, stated_split=stated_split_of(desc, table, one),
+                             resolve_split=effective_split_of(desc, table, one), max_tokens=max_tokens)
+    except CutError as exc:
+        return f"the input rows do not read as the cutter reads them: {exc}"
+    except (OSError, EOFError, UnicodeDecodeError, KeyError, TypeError, AttributeError) as exc:
+        return f"an input cannot be read to check the cut against it ({type(exc).__name__})"
+    info = pop["info"]
+    if info is None:
+        return "the inputs hold no record, so the cut has nothing it could be made from"
+    names = (*CHAT_MARKERS, EOS_NAME)
+    markers = {m: info["markers"][m] for m in names}
+    ids = sorted(markers.values())
+    if rel.get("vocab_size") != info["vocab_size"] or rel.get("eos_id") != markers[EOS_NAME] or rel.get("allowed_special_ids") != ids:
+        return "the vocabulary size or the marker ids of the input records are not the release's"
+    if rel.get("markers") != markers:
+        return ("the release does not name the marker ids the input records give (the name of every one of the nine to its id)" if isinstance(rel.get("markers"), dict)
+                else "the release names no marker ids (`markers`): it was cut before the names were recorded; cut it again")
+    shards = rel.get("shards") if isinstance(rel.get("shards"), list) else []
+    entries = {}
+    for entry in shards:
+        sid = entry.get("shard_id") if isinstance(entry, dict) else None
+        if not isinstance(sid, str) or sid in entries:
+            return "the release lists a shard without an id, or one shard twice"
+        entries[sid] = entry
+        try:
+            manifest = json.loads((Path(folder) / f"{sid}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return f"{sid}: its manifest cannot be read for the codec"
+        if (manifest.get("vocab_size"), manifest.get("eos_id"), manifest.get("allowed_special_ids")) != (info["vocab_size"], markers[EOS_NAME], ids):
+            return f"{sid}: its manifest's vocabulary size, EOS id or allowed ids are not the input records'"
+    written = [k for k, v in pop["rows"].items() if v["reason"] is None]
+    try:
+        have = sorted((json.dumps(e.get("id")), e.get("reason")) for e in rel.get("left_out") or [])
+    except AttributeError:
+        return "the release's left_out is not a list of entries"
+    want = sorted((json.dumps(i), r) for i, r in pop["left_out"])
+    if have != want:
+        return f"the rows the inputs give that the writer leaves out are not the release's left_out ({len(want)} rows by the inputs, {len(have)} in the release)"
+    if rel.get("records_in") != pop["records_in"] or rel.get("documents") != len(written):
+        return f"the release counts {rel.get('records_in')} rows in and {rel.get('documents')} documents; the inputs give {pop['records_in']} and {len(written)}"
+    return shard_documents_problem(folder, list(entries), pop["rows"], entries=entries, complete=True)
 
 
 def _stored_digest(ids, bits) -> str:
