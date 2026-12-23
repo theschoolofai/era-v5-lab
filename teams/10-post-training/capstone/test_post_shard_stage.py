@@ -78,7 +78,7 @@ def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, mon
                 markers = json.loads(Path(path).read_text(encoding="utf-8")).get("markers")
             except (OSError, ValueError):
                 markers = None
-            if isinstance(markers, dict):
+            if isinstance(markers, dict) and all(isinstance(v, int) and not isinstance(v, bool) for v in markers.values()):
                 folder = tmp_path_factory.mktemp("dictionary")
                 base._dictionary(folder, markers)
                 plan = dict(plan, dictionary_dir=str(folder))
