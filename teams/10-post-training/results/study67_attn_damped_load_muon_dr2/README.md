@@ -43,7 +43,7 @@ Natural IID balanced batches (`2` code + `2` math drawn independently with repla
 ## Lab Rule 6 & Diagnostic Receipts
 
 - **On-Device Lab Rule 6 Gradient-Coverage Parity (`out/run_summary.json` `rule6_grad_coverage`, verified by `verify_s67.py`):** Running forward and backward through the native Dry Run 2 model with the fast path OFF vs ON on the all-active fixture yields identical sorted lists with `416/416` non-zero trainable gradients, `0` `grad is None`, `0` all-zero gradients, and `0` frozen-parameter gradients on both paths. Across all 6 arms (`B0`, `C`, `O`, `P`, `Q`, `U`), OFF vs ON missing and all-zero gradient lists match identically (`0` unexplained entries).
-- **Committed Routing Diagnostics (`routing_diagnostic.json.gz`, verified byte-identically by `verify_s67.py`):** Records per-fit/step SFT routing counts and all `25` evaluations' `8 x 16` held-out Indic passage routing counts (`256` passages, zero text). Because the raw JSON is `10.74 MB` (above the repository's `10 MiB` per-file check), it is committed losslessly compressed as `routing_diagnostic.json.gz`; unpacking it into `out/routing_diagnostic.json` restores the exact byte-identical file verified by `SHA256SUMS.txt` and `run_summary.json["routing_sha256"]`.
+- **Committed Routing Diagnostics (`routing_diagnostic_parts/part_*.txt`, verified byte-identically by `verify_s67.py`):** Records per-fit/step SFT routing counts and all `25` evaluations' `8 x 16` held-out Indic passage routing counts (`256` passages, zero text). Because the raw JSON is `10.74 MB` (above the repository's `5 MB` per-file limit), it is committed losslessly split into three plain-text parts (`<= 3.6 MB` each); concatenating them into `out/routing_diagnostic.json` restores the exact byte-identical file verified by `SHA256SUMS.txt` and `run_summary.json["routing_sha256"]`.
 
 ## Scope Limits & Artifact Notes
 
@@ -55,7 +55,7 @@ Natural IID balanced batches (`2` code + `2` math drawn independently with repla
 ## Reproduction & Verification
 
 ```bash
-gzip -dc teams/10-post-training/results/study67_attn_damped_load_muon_dr2/routing_diagnostic.json.gz \
+cat teams/10-post-training/results/study67_attn_damped_load_muon_dr2/routing_diagnostic_parts/part_*.txt \
   > teams/10-post-training/results/study67_attn_damped_load_muon_dr2/out/routing_diagnostic.json
 python teams/10-post-training/results/study67_attn_damped_load_muon_dr2/verify_s67.py \
   teams/10-post-training/results/study67_attn_damped_load_muon_dr2/out
