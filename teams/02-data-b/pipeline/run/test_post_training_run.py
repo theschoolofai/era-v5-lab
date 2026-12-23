@@ -242,3 +242,9 @@ def test_review_0dbd759c_a_failed_rerun_keeps_the_previous_good_release_receipt_
     assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.json").is_file()
     bad = run(tmp_path, [SET_A], s3=True, plan_extra={"production_ready": False, "production_blockers": ["x"]})
     assert bad.returncode == 2 and not (tmp_path / "out/POST_RECEIPT.json").exists()                         # a refused attempt leaves no receipt that could be mistaken for it
+
+
+def test_every_reconcile_of_the_script_is_given_the_pinned_dictionary_folder():
+    """Data A's re-review of #2333: a production reconcile of a shard set names the cut's marker ids from the pinned dictionary (`post_plan.py reconcile --dictionary-dir`); the script has the folder as DICT_DIR."""
+    calls = [line for line in (FULL / "post_training_run.sh").read_text(encoding="utf-8").splitlines() if 'post_plan.py" reconcile' in line and not line.lstrip().startswith("#")]
+    assert len(calls) == 3 and all('${DICT_DIR:+--dictionary-dir "$DICT_DIR"}' in line for line in calls), calls
