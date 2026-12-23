@@ -136,10 +136,11 @@ def test_only_the_committed_shards_are_checked_never_a_stale_attempt(tmp_path, s
 
 
 def test_the_biggest_shard_is_listed_first(store):
-    ids, dirs, keys, info = cs.find_view_shards(store)
+    ids, dirs, keys, shas, info = cs.find_view_shards(store)
     sizes = {s: (dirs[s] / f"{s}.bin").stat().st_size for s in ids}
     assert ids == sorted(sizes, key=lambda s: (-sizes[s], s)) and len(set(sizes.values())) > 1
     assert info["parts"] == 2 and info["frozen_at"] is None
+    assert shas == {s: _sha(dirs[s] / f"{s}.json") for s in ids}   # the manifest sha256 each done marker lists
 
 
 def test_the_committed_files_pass_the_real_decode_and_checks(tmp_path, store, tok, monkeypatch):
@@ -207,6 +208,122 @@ def test_a_view_changed_after_its_freeze_is_refused(tmp_path, store, tok, seen, 
     marker.write_text(marker.read_text() + "\n")               # the same outputs, not the frozen bytes
     err = refused(tmp_path, tmp_path / "view", tok, capsys)
     assert "the frozen view does not check" in err and "done markers differ from the freeze" in err and not seen
+
+
+def test_a_marker_added_after_the_view_checks_is_refused(tmp_path, store, tok, seen, freeze, capsys, monkeypatch):
+    """A part committed into the view after frozen_store_view.check passes, before the listing: the catalog listed
+    is not the one FROZEN.json records, so the run stops (it would print the new catalog next to the old frozen_at)."""
+    view = tmp_path / "view"
+    freeze(store, view)
+    real = fsv.check
+
+    def check_then_commit(v, notes=None):
+        problems = real(v, notes)
+        if not (Path(v) / "done" / "pk-c--p0.json").exists():
+            commit(v, "pk-c--p0", C, tok, attempt=al.ATTEMPT)    # a marker added right after the check
+        return problems
+
+    monkeypatch.setattr(fsv, "check", check_then_commit)
+    err = refused(tmp_path, view, tok, capsys)
+    assert "is not the one FROZEN.json records" in err and not seen
+
+
+def test_a_frozen_record_swapped_during_the_check_is_refused(tmp_path, store, tok, seen, freeze, capsys, monkeypatch):
+    """FROZEN.json rewritten after the tool read it: its frozen_at and pins would be printed without being checked."""
+    view = tmp_path / "view"
+    freeze(store, view)
+    real = fsv.check
+
+    def check_then_swap(v, notes=None):
+        problems = real(v, notes)
+        rec = Path(v) / "FROZEN.json"
+        r = json.loads(rec.read_text(encoding="utf-8"))
+        r["frozen_at"] = "2000-01-01T00:00:00+00:00"
+        rec.write_text(json.dumps(r, indent=1) + "\n", encoding="utf-8")
+        return problems
+
+    monkeypatch.setattr(fsv, "check", check_then_swap)
+    err = refused(tmp_path, view, tok, capsys)
+    assert "FROZEN.json changed while the view was checked and listed" in err and not seen
+
+
+CHANGED = "pk-b-train-000128"
+
+
+def changed_bytes(manifest):
+    """The manifest with another payload_sha256 at the same size (one-line JSON, so still valid)."""
+    text = manifest.read_text()
+    return text.replace(json.loads(text)["payload_sha256"], "0" * 64).encode()
+
+
+def change_after_listing(monkeypatch):
+    """find_view_shards wrapped: right after it returns, CHANGED's manifest gets other bytes of the same size, in the
+    folder the run reads (the view's own copy of out/ where there are no symlinks)."""
+    real = cs.find_view_shards
+
+    def listing_then_change(view):
+        found = real(view)
+        manifest = found[1][CHANGED] / f"{CHANGED}.json"       # found[1]: {shard_id: folder}
+        new = changed_bytes(manifest)
+        assert len(new) == manifest.stat().st_size
+        manifest.write_bytes(new)
+        return found
+
+    monkeypatch.setattr(cs, "find_view_shards", listing_then_change)
+
+
+def view_of(kind, tmp_path, store, freeze):
+    if kind == "live":
+        return store
+    freeze(store, tmp_path / "view")
+    return tmp_path / "view"
+
+
+@pytest.mark.parametrize("kind", ["live", "frozen"])
+def test_a_manifest_changed_after_the_listing_fails_the_shard(kind, tmp_path, store, tok, seen, freeze, capsys,
+                                                              monkeypatch):
+    """A same-size manifest change after the listing, before the shard's task: the shard fails (exit 1) and no result
+    records the changed manifest. The other shards are checked."""
+    view = view_of(kind, tmp_path, store, freeze)
+    change_after_listing(monkeypatch)
+    assert run_view(tmp_path, view, tok) == 1
+    err = capsys.readouterr().err
+    assert f"{CHANGED}: FAILED: {CHANGED}.json is not the manifest the done marker lists" in err
+    assert CHANGED not in seen and sorted(seen) == sorted(set(A) | set(B) - {CHANGED})
+    assert not (tmp_path / "w" / "results" / f"{CHANGED}.json").exists()
+
+
+@pytest.mark.parametrize("kind", ["live", "frozen"])
+def test_a_resume_keeps_no_result_made_from_another_manifest(kind, tmp_path, store, tok, seen, freeze, capsys,
+                                                             monkeypatch):
+    """An earlier result made from other manifest bytes (the ones on disk now, changed after the listing) is not
+    kept: it is checked again, and fails, because the manifest is not the one the done marker lists."""
+    view = view_of(kind, tmp_path, store, freeze)
+    assert run_view(tmp_path, view, tok) == 0
+    seen.clear()
+    dirs = cs.find_view_shards(view)[1]
+    rp = tmp_path / "w" / "results" / f"{CHANGED}.json"
+    r = json.loads(rp.read_text())
+    r["manifest_sha256"] = hashlib.sha256(changed_bytes(dirs[CHANGED] / f"{CHANGED}.json")).hexdigest()
+    rp.write_text(json.dumps(r))                               # as a run that read the changed manifest wrote it
+    change_after_listing(monkeypatch)
+    capsys.readouterr()
+    assert run_view(tmp_path, view, tok) == 1
+    err = capsys.readouterr().err
+    assert f"{CHANGED}: result kept" not in err
+    assert f"{CHANGED}: FAILED: {CHANGED}.json is not the manifest the done marker lists" in err and seen == {}
+
+
+def test_a_decode_against_another_manifest_fails_the_shard(tmp_path, tok, monkeypatch, capsys):
+    """decode_shard.py reads the manifest itself: a decode that reports another payload_sha256 than the committed
+    manifest's (a manifest changed during the decode and changed back) fails the shard."""
+    s = tmp_path / "s"
+    commit(s, "pk-b--p0", B, tok)
+    monkeypatch.setattr(cs, "check_one", lambda shard_id, a, tok_sha, pool: tcs.result(shard_id, sha="e" * 64))
+    assert run_view(tmp_path, s, tok) == 1
+    assert f"{CHANGED}: FAILED: {CHANGED}: the decode checked payload_sha256 eeeeeeeeeeee..., not the committed " \
+           "manifest's" in capsys.readouterr().err
+    assert not (tmp_path / "w" / "results" / f"{CHANGED}.json").exists()
 
 
 def test_a_listed_file_with_another_size_is_refused(tmp_path, store, tok, seen, capsys):

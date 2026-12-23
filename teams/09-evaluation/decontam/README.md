@@ -258,15 +258,21 @@ python teams/09-evaluation/decontam/check_shards.py --view <store or frozen view
   in the store at its listed size. Each manifest, and its `.bin`, `.idx.npy` and `.docs.parquet`, must have the sha256
   the done marker lists. `decode_shard.py` then hashes the three data files against the manifest. So every file is
   checked against the done marker, and none is hashed twice.
+- **A frozen view is bound to its `FROZEN.json`:** the catalog listed must be the `store_catalog_sha256` it records,
+  and `FROZEN.json` must not change while the view is checked and listed.
+- **Each shard is bound to its committed manifest:** the manifest is read again when the shard's check starts, and
+  must still have the sha256 the done marker lists (else that shard fails, exit 1). A resumed result is kept only if
+  it was made from that manifest.
 - **Refused (exit 2, nothing decoded):** a folder that is not a store, a raw `out/` tree with no done markers, a view
-  changed after its freeze, a missing or resized file, a sha256 that differs, a shard_id in two parts.
+  changed after its freeze or after its check, a missing or resized file, a sha256 that differs, a shard_id in two
+  parts.
 - **A live store** (no `FROZEN.json`) is read as it is at the start. Parts that commit later are not in the run, and
   the run says so.
 - **Output:** as for a folder. Each result also records `store_key`, the `.bin`'s key in the store. The summary
   prints the store catalog sha256 (the value the loader and the token ledger print), and for a frozen view, when it
   was frozen and its loader pins.
 - A store given as the folder stops with "no shards to check" and tells you to use `--view`.
-- **Tests:** `pytest teams/09-evaluation/decontam/tests/test_check_shards_view.py -q` (16 tests). Stores are built as
+- **Tests:** `pytest teams/09-evaluation/decontam/tests/test_check_shards_view.py -q` (26 tests). Stores are built as
   Data A's tests build them, with real shard-v1 files, done markers, Data A's `attempt_layout.py` (stale attempts) and
   `frozen_store_view.freeze`. One test runs `decode_shard.py`'s own checks and the real `decontam_check.py` and
   `canary_scan.py` on the committed files. Where symlinks are not allowed (Windows without Developer Mode), the view's

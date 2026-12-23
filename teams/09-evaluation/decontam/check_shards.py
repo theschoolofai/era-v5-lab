@@ -26,12 +26,15 @@ with FROZEN.json and the parts of one moment.
 
 The shards are read the way the trainer's loader reads them, with Data A's own code (pipeline/store_layout.py, loaded by
 path): only the shard manifests the done markers list, in the folder each marker names, so an orphan or a losing attempt
-is never read. A frozen view must still check (frozen_store_view.check: its markers and store catalog as frozen); a live
-store is read as it is now, and parts that commit later are not in the run (its store catalog sha256 is read before and
+is never read. A frozen view must still check (frozen_store_view.check: its markers and store catalog as frozen), the
+catalog listed must be the store_catalog_sha256 its FROZEN.json records, and FROZEN.json must not change while the view
+is checked and listed (so a done marker added after the check stops the run, exit 2); a live store is read as it is now, and parts that commit later are not in the run (its store catalog sha256 is read before and
 after the listing, and a store that changed in between stops the run, exit 2). Before any shard is decoded, every listed
 file must be in the store at its listed size, and the sha256 of each manifest and of its .bin, .idx.npy and .docs.parquet
 must be the ones the done marker lists. decode_shard.py then hashes the three data files against the manifest, so every
-file is checked against the done marker without hashing it twice. A shard_id in two parts, or a view that does not
+file is checked against the done marker without hashing it twice. Each shard's manifest is read again when its check
+starts and must still be the sha256 the done marker lists (else that shard fails, exit 1), and the decode must report
+that manifest's payload_sha256; a resumed result is kept only if it was made from that manifest. A shard_id in two parts, or a view that does not
 check, stops the run (exit 2) before anything is decoded. Train and validation shards are both checked. Each result
 records store_key (the .bin's key in the store), and the summary prints the store catalog sha256 (the value the loader
 and the token ledger print) and, for a frozen view, when it was frozen and its loader pins.
@@ -432,8 +435,9 @@ def store_hint(folder):
 def find_view_shards(view):
     """The shards a synced store or frozen view commits to, read as the loader reads them (store_layout.committed_manifests:
     only the manifests the done markers list, every listed file at its listed size). Returns (shard IDs biggest .bin
-    first, {shard_id: folder}, {shard_id: the .bin's key}, info for the summary). Raises CheckError, before any shard is
-    decoded, when the folder is not a store, a frozen view does not check, a listed file is missing or has another size,
+    first, {shard_id: folder}, {shard_id: the .bin's key}, {shard_id: the manifest's sha256 in the done marker}, info
+    for the summary). Raises CheckError, before any shard is decoded, when the folder is not a store, a frozen view
+    does not check or lists another catalog than its FROZEN.json records, a listed file is missing or has another size,
     a manifest or one of its .bin, .idx.npy and .docs.parquet is not listed with the sha256 the manifest names, or a
     shard_id is in two parts."""
     fsv = view_tools()
@@ -445,12 +449,22 @@ def find_view_shards(view):
                              "and no done/ markers, so it cannot be told which attempt is committed: give the synced "
                              "store or a frozen view")
         raise CheckError(f"{view} is not a store or a frozen view (no done/<part>.json markers)")
-    notes, frozen = [], None
-    if (view / "FROZEN.json").is_file():
+    notes, frozen, frozen_raw, frozen_catalog = [], None, None, None
+    record_path = view / "FROZEN.json"
+    if record_path.is_file():
+        # The record is read once, before frozen_store_view.check, and must be the same bytes after the listing: the
+        # catalog listed is then bound to the record that was checked, and to its frozen_at and loader pins.
+        try:
+            frozen_raw = record_path.read_bytes()
+            frozen = json.loads(frozen_raw)
+        except (OSError, ValueError) as e:
+            raise CheckError(f"{view}: FROZEN.json cannot be read ({type(e).__name__})") from None
         problems = fsv.check(view, notes)
         if problems:
             raise CheckError("the frozen view does not check: " + "; ".join(problems))
-        frozen = json.loads((view / "FROZEN.json").read_text(encoding="utf-8"))
+        frozen_catalog = (frozen.get("store_catalog_sha256") if isinstance(frozen, dict) else None)
+        if frozen_catalog is None and isinstance(frozen, dict) and frozen.get("schema") in fsv.OLD_SCHEMAS:
+            frozen_catalog = frozen.get("catalog_sha256")
     else:
         notes.append(f"{view} is a live store, not a frozen view: parts that commit after this listing are not checked")
     # store_layout reads the done markers once per call. A part that commits between the calls would be in the catalog
@@ -465,8 +479,18 @@ def find_view_shards(view):
     if after != catalog:
         raise CheckError(f"{view}: the store changed while it was listed (a part committed or a done marker changed; "
                          f"catalog sha256 {catalog[:12]}... then {after[:12]}...): run again, or check a frozen view")
+    if frozen is not None:
+        try:
+            same_record = record_path.read_bytes() == frozen_raw
+        except OSError:
+            same_record = False
+        if not same_record:
+            raise CheckError(f"{view}: FROZEN.json changed while the view was checked and listed")
+        if catalog != frozen_catalog:
+            raise CheckError(f"{view}: the store catalog listed (sha256 {catalog[:12]}...) is not the one FROZEN.json "
+                             f"records ({str(frozen_catalog)[:12]}...): the view changed after it was checked")
     listed = {k: (b, h) for _, k, b, h in objects}
-    dirs, keys, sizes, problems = {}, {}, {}, []
+    dirs, keys, sizes, shas, problems = {}, {}, {}, {}, []
     for path in map(Path, manifests):
         key = path.relative_to(view).as_posix()
         m = json.loads(path.read_text(encoding="utf-8"))
@@ -487,6 +511,7 @@ def find_view_shards(view):
                 problems.append(f"{folder}{shard_id}{ext}: the done marker's sha256 is not the manifest's {field}")
         dirs[shard_id], keys[shard_id] = path.parent, f"{folder}{shard_id}.bin"
         sizes[shard_id] = listed.get(keys[shard_id], (0,))[0]
+        shas[shard_id] = listed[key][1]  # committed_manifests checked the manifest against it
     if problems:
         raise CheckError(f"{view}: " + "; ".join(problems[:5])
                          + (f"; and {len(problems) - 5} more" if len(problems) > 5 else ""))
@@ -494,7 +519,7 @@ def find_view_shards(view):
             "frozen_at": frozen.get("frozen_at") if frozen else None,
             "loader_pins": frozen.get("loader_pins") if frozen else None, "notes": notes}
     ids = sorted(dirs, key=lambda s: (-sizes[s], s))
-    return ids, dirs, keys, info
+    return ids, dirs, keys, shas, info
 
 
 def main(argv=None):
@@ -536,10 +561,10 @@ def main(argv=None):
         ap.error(f"{a.tokenizer} not found")
     if a.shards is not None and not a.shards.is_dir():
         ap.error(f"{a.shards} is not a folder")
-    a.view_info, a.store_keys = None, {}
+    a.view_info, a.store_keys, a.manifest_shas = None, {}, {}
     if a.view is not None:  # listed before the work folder is touched: a store that does not check stops here
         try:
-            a.view_ids, a.shard_dirs, a.store_keys, a.view_info = find_view_shards(a.view)
+            a.view_ids, a.shard_dirs, a.store_keys, a.manifest_shas, a.view_info = find_view_shards(a.view)
         except CheckError as e:
             ap.error(str(e))
     tok_sha = sha256_file(a.tokenizer)
@@ -606,9 +631,11 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
     def task(shard_id, pool):
         rp = a.work / "results" / f"{shard_id}.json"
         folder = a.shard_dirs[shard_id]
+        committed = a.manifest_shas.get(shard_id)  # --view: the manifest's sha256 in the done marker (None otherwise)
         if rp.exists() and not a.force:
             old = json.loads(rp.read_text())
             if (old.get("tokenizer_sha256") == tok_sha and old.get("set_sha256") == set_sha
+                    and (committed is None or old.get("manifest_sha256") == committed)
                     and old.get("dictionary_sha256") == a.dictionary_sha256
                     and old.get("byte_table_sha256") == a.byte_table_sha256
                     and old.get("code_sha256") == code_sha
@@ -633,11 +660,21 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
         try:
             # decode_shard.py hashes the .bin, .idx.npy and .docs.parquet against this manifest. The manifest's own
             # sha256 binds the result to it; a manifest that changes during the check fails the shard.
+            # In a store it must also be the manifest the done marker lists, read again here: it can change after the
+            # listing.
             raw = (folder / f"{shard_id}.json").read_bytes()
             manifest, manifest_sha = json.loads(raw), hashlib.sha256(raw).hexdigest()
+            if committed is not None and manifest_sha != committed:
+                raise CheckError(f"{shard_id}.json is not the manifest the done marker lists (sha256 "
+                                 f"{manifest_sha[:12]}..., the marker's {committed[:12]}...)")
             r = check_one(shard_id, a, tok_sha, pool)
             if sha256_file(folder / f"{shard_id}.json") != manifest_sha:
                 raise CheckError(f"{shard_id}.json changed during the check")
+            if committed is not None and r["payload_sha256"] != manifest.get("payload_sha256"):
+                # decode_shard.py reads the manifest itself: a manifest changed during the decode and changed back
+                # would leave the decode checked against other bytes than the committed manifest.
+                raise CheckError(f"{shard_id}: the decode checked payload_sha256 {r['payload_sha256'][:12]}..., not "
+                                 "the committed manifest's")
             r["manifest_sha256"] = manifest_sha
             r["index_sha256"] = manifest.get("index_sha256")
             r["sample_metadata_sha256"] = manifest.get("sample_metadata_sha256")
