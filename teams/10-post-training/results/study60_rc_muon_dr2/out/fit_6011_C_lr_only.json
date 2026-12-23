@@ -4,7 +4,7 @@
   "completed_steps": 64,
   "drift_token_kl": 0.1357502930445143,
   "drift_token_nll": 12.065059075091984,
-  "fit_seconds": 32.999,
+  "fit_seconds": 32.626,
   "frozen_ok": true,
   "loss_first": 8.47830867767334,
   "loss_last": 7.689641952514648,

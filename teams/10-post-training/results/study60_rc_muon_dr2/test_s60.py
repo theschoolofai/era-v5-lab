@@ -1,6 +1,7 @@
 """Unit tests for Study 60 RC-Muon + zero-master BF16_SR + verifier (CPU, <3s)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -144,12 +145,17 @@ def test_collate_p_excludes_trailing_unused_and_verifier_synthetic() -> None:
                 (out / f"fit_{rk}.json").write_text(json.dumps(ft))
                 fits[rk] = ft
         bs = compute_study60_bootstrap(evals, fits)
+        code_sha = {
+            fn: hashlib.sha256((HERE / fn).read_bytes()).hexdigest()
+            for fn in ("data_s60.py", "rc_muon_s60.py", "study_s60.py", "verify_s60.py")
+        }
         rs = {
             "study": 60,
             "status": "complete",
             "aborted_reason": None,
             "ckpt_sha256": EXPECTED_CKPT_SHA256,
             "tok_sha256": EXPECTED_TOK_SHA256,
+            "code_sha256": code_sha,
             "n_fits": 24,
             "n_evals": 25,
             "bootstrap": bs,
@@ -158,3 +164,15 @@ def test_collate_p_excludes_trailing_unused_and_verifier_synthetic() -> None:
         write_sha256sums(out)
         res = verify_out_dir(out)
         assert res["status"] == "STUDY60_VERIFY_PASS" and res["promote"] is False
+
+        # Verify code_sha256 mismatch is rejected.
+        rs_bad = dict(rs)
+        rs_bad["code_sha256"] = dict(code_sha)
+        rs_bad["code_sha256"]["study_s60.py"] = "0" * 64
+        (out / "run_summary.json").write_text(json.dumps(rs_bad))
+        write_sha256sums(out)
+        try:
+            verify_out_dir(out)
+            raise AssertionError("Expected code_sha256 mismatch to fail")
+        except AssertionError as exc:
+            assert "code_sha256 mismatch" in str(exc)

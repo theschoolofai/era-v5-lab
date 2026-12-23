@@ -2,8 +2,9 @@
 
 Re-verifies:
 1. SHA256SUMS.txt covers every artifact file byte-for-byte.
-2. Complete 24/24 fits and 25/25 evals, all frozen_ok=True, zero aborted_reason, all replay sum checks <= 1% L1.
-3. Exact recomputation of all arm means, paired bootstrap 95% CIs (PCG64 seed 60, 20,000 reps),
+2. run_summary.json code_sha256 matches the committed runner scripts byte-for-byte.
+3. Complete 24/24 fits and 25/25 evals, all frozen_ok=True, zero aborted_reason, all replay sum checks <= 1% L1.
+4. Exact recomputation of all arm means, paired bootstrap 95% CIs (PCG64 seed 60, 20,000 reps),
    and conjunctive promotion gates from raw eval_*.json and fit_*.json files.
 """
 from __future__ import annotations
@@ -44,6 +45,19 @@ def verify_out_dir(out_dir: Path) -> dict:
     assert rs["ckpt_sha256"] == EXPECTED_CKPT_SHA256
     assert rs["tok_sha256"] == EXPECTED_TOK_SHA256
     assert rs["n_fits"] == 24 and rs["n_evals"] == 25
+
+    code_hashes = rs.get("code_sha256")
+    if not isinstance(code_hashes, dict):
+        raise AssertionError("Missing code_sha256 in run_summary.json")
+    for fname in ("data_s60.py", "rc_muon_s60.py", "study_s60.py", "verify_s60.py"):
+        if fname not in code_hashes:
+            raise AssertionError(f"Missing code_sha256 entry for {fname}")
+        disk_path = HERE / fname
+        if not disk_path.exists():
+            raise AssertionError(f"Missing runner script {disk_path}")
+        got_code = hashlib.sha256(disk_path.read_bytes()).hexdigest()
+        if got_code != code_hashes[fname]:
+            raise AssertionError(f"code_sha256 mismatch on {fname}: disk={got_code} != summary={code_hashes[fname]}")
 
     evals = {"base": json.loads((out_dir / "eval_base.json").read_text())}
     fits = {}

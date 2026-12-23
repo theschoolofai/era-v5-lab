@@ -776,7 +776,7 @@
   "drift_token_kl": 0.1275547056661273,
   "drift_token_nll": 12.137112565024507,
   "drift_total_tokens": 62123,
-  "eval_seconds": 9.618,
+  "eval_seconds": 9.719,
   "route_change_frac_vs_base": 0.25977784730913644,
   "test_code_nll": 6.382424473392816,
   "test_math_nll": 7.539295133021547,

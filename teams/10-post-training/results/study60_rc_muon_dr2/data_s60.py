@@ -3,9 +3,10 @@
 Follows the Study 60 locked design with provenance-cleared, firewalled ERA V5 training pools:
 - Target Source A ('code'): firewalled a4_train.jsonl (sft-code-opencodereasoning-2, <=256 tokens,
   prompt-deduplicated).
-- Target Source B ('math'): decontaminated rl-math-hendrycks-math-train.v1.pool.jsonl (Hendrycks MATH,
-  formatted in exact native chat template with <|im_start|>/<|im_end|>/<|endoftext|>, <=256 tokens,
-  prompt-deduplicated, deterministically capped to 500 smallest-H rows).
+- Target Source B ('math'): `sft-math-hendrycks-math-train` (`EleutherAI/hendrycks_math` `train` split
+  at revision `21a5633873b6a120296cce3e2df9d5550074f4a3`, test split and MATH-500 held out; formatted in
+  exact native chat template with `<|im_start|>/<|im_end|>/<|endoftext|>`, <=256 tokens, prompt-deduplicated,
+  deterministically capped to 500 smallest-H rows).
 - Drift/Retention ('indic'): official held-out Indic retention split from heldout_v1.jsonl (256 passages
   balanced across all 11 Indic scripts, <=256 tokens, never trained on).
 Zero closed-model data, zero Dolly, zero MBPP, zero eval-only prompt files.
@@ -131,7 +132,7 @@ def build_study60_data(
             rsha = _row_sha256(ids, mask)
             grouped.setdefault(norm_p, []).append(("code", str(o["id"]), rsha, ids, mask, plen))
 
-    # Source B: math (rl-math-hendrycks-math-train.v1.pool.jsonl)
+    # Source B: math (sft-math-hendrycks-math-train, EleutherAI/hendrycks_math train @ 21a56338; test & MATH-500 held out)
     math_candidates: list[tuple[int, str, str, str, list[int], list[int], int]] = []
     with math_path.open("r", encoding="utf-8") as f:
         for line in f:
