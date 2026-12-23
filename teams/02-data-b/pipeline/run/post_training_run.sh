@@ -11,9 +11,13 @@ set -uo pipefail
 [ -z "${OUT:-}" ] || rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"
 : "${PY:?}" "${PLAN:?}" "${REVISIONS:?}" "${OUT:?}" "${RECORDS:?}"; TEAM=${TEAM:-teams/10-post-training/sft}; AWSB=${AWS_BIN:-aws}
 [ -n "${S3_OUT:-}" ] || [ "${POST_LOCAL_ONLY:-0}" = 1 ] || { echo "POST_TRAINING_REFUSED: S3_OUT is required (a local-only run is a rehearsal: POST_LOCAL_ONLY=1)"; exit 2; }
-# the exact remote inventory of a published shard cut is mandatory; the variable only widens it (`all`: every published stage). Any other value, `off` included, is refused before anything is published.
-INV=${POST_REMOTE_INVENTORY:-shard}
+# the exact remote inventory of a published set is mandatory, and the default is every published stage (`all`, the production run's setting, decided in CAP on 21 Dec: a variable that must be remembered
+# is one a run can forget). `shard` narrows it to the shard cuts; any other value, `off` included, is refused before anything is published.
+INV=${POST_REMOTE_INVENTORY:-all}
 case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=$INV is not shard or all (the exact remote inventory of a published cut cannot be turned off)"; exit 2;; esac
+# a production run (S3_OUT set, not POST_LOCAL_ONLY=1) publishes with `all`: `shard` would let a stale key under a preference, RL or SWE prefix through into a complete receipt (Data A's review of #2386).
+# `shard` stays valid only with POST_LOCAL_ONLY=1, where nothing is published and no inventory runs.
+if [ "$INV" = shard ] && [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=shard narrows the remote inventory and a production run publishes with all (CAP, 21 Dec); shard is accepted only with POST_LOCAL_ONLY=1"; exit 2; fi
 # POST_UPLOAD_JOBS: how many files of a published non-SFT set (shard cut, preference, swe, rl) are uploaded, and read back, at the same time. Default 1 is the one-at-a-time behaviour of before.
 # The artifact itself is always uploaded last, after every other file of its set has finished, whatever the value. A positive integer up to 64; anything else is refused before the first upload.
 JOBS=${POST_UPLOAD_JOBS:-1}
@@ -72,20 +76,18 @@ while IFS= read -r set || [ -n "$set" ]; do
         while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
         up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
         rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
-        [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
-        # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
-        [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
-        # exact membership (POST_REMOTE_INVENTORY=shard|all, default shard; there is no way to turn it off): the read-back above fetched only the files the artifact lists, so a file
-        # of an earlier run under the same prefix (a stale shard the trainer would read) was never looked at. List the remote prefix as structured output (s3api, JSON: the keys
-        # are exact, a trailing space is a different key) and require exactly the listed names.
-        if [ "$prc" = 0 ] && { [ "$INV" = all ] || [ "$INV" = "$stage" ]; }; then
-          rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}
-          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; prc=1; }
-          if [ "$prc" = 0 ]; then
-            printf '%s' "$listing" | $PY -I -c "
+        # exact membership (POST_REMOTE_INVENTORY=all, the default and the only value a production run accepts; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
+        # exact, a trailing space is a different key). BEFORE the first upload: no key outside the names of this cut, so a stale shard of an earlier run (one the trainer would read)
+        # is refused while the remote is still as it was (a file of this cut left by an earlier failed run is fine, it is uploaded again). AFTER the read-back: exactly the names.
+        rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}; inv_on=0
+        { [ "$INV" = all ] || [ "$INV" = "$stage" ]; } && inv_on=1
+        inv_check() {   # inv_check before|after
+          local listing
+          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; return 1; }
+          printf '%s' "$listing" | $PY -I -c "
 import json, sys
-prefix = sys.argv[1]
-want = set(sys.argv[2:])
+mode, prefix = sys.argv[1], sys.argv[2]
+want = set(sys.argv[3:])
 try:
     doc = json.loads(sys.stdin.read() or '{}') or {}
     keys = [c['Key'] for c in (doc.get('Contents') or [])]
@@ -102,12 +104,33 @@ if any(not k.startswith(prefix) for k in keys):
     sys.exit(1)
 have = {k[len(prefix):] for k in keys}
 extra, missing = sorted(have - want), sorted(want - have)
+if mode == 'before':
+    missing = []
+    if not extra and len(sys.argv) > 3 and sys.argv[-1] in have:
+        sys.exit(3)                      # the artifact of this cut is already there: the shell compares it with the local one
 if extra or missing:
-    print('remote inventory of ' + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted)')
+    print(('remote inventory before the upload of ' if mode == 'before' else 'remote inventory of ') + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted' + ('' if mode != 'before' else ' and nothing was uploaded') + ')')
     sys.exit(1)
-" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
+" "$1" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"}
+        }
+        # a release already published at this destination: the same bytes (a rerun) is fine, other bytes would overwrite files a reader may be using
+        live_same() {
+          local lc; lc=$(mktemp -d) || return 1
+          if ! $AWSB s3 cp "$rdst/$last" "$lc/artifact" --only-show-errors; then
+            echo "the release $rdst/$last is already published and could not be read to compare it with this one (nothing was deleted and nothing was uploaded)"; rm -rf "$lc"; return 1
           fi
+          if cmp -s "$adir/$last" "$lc/artifact"; then rm -rf "$lc"; return 0; fi
+          rm -rf "$lc"
+          echo "the release $rdst/$last is already published with other content; publishing over it would overwrite files a reader may be using (publish under another S3_OUT; nothing was deleted and nothing was uploaded)"; return 1
+        }
+        if [ "$prc" = 0 ] && [ "$inv_on" = 1 ]; then
+          inv_check before; irc=$?
+          case "$irc" in 0) ;; 3) live_same || prc=1;; *) prc=1;; esac
         fi
+        [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
+        # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
+        [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
+        [ "$prc" != 0 ] || [ "$inv_on" = 0 ] || inv_check after || prc=1
         # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.
         # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
         # and the final reconcile that writes the receipt binds every set to the others.
