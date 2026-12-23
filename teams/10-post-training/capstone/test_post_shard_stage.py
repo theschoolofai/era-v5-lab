@@ -1313,7 +1313,7 @@ def test_the_pre_upload_and_the_remote_checks_are_run_in_production_mode(tmp_pat
     assert r.returncode == 0, r.stdout
     text = (RUN_DIR / "post_training_run.sh").read_text()
     only_calls = [ln for ln in text.splitlines() if "post_plan.py" in ln and "reconcile" in ln and "--only" in ln]
-    assert len(only_calls) == 2 and all("--mode production" in ln for ln in only_calls), only_calls
+    assert len(only_calls) == 3 and all("--mode production" in ln for ln in only_calls), only_calls                   # the artifact before it is published, the published copy of a non-SFT set, the published generation of an SFT set
 
 
 @pytest.mark.parametrize("env, code", [({"POST_REMOTE_INVENTORY": "off"}, 2), ({"POST_REMOTE_INVENTORY": "shrad"}, 2), ({}, 0)])
