@@ -349,3 +349,9 @@ def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a
     extra, _ = _rl_task(control)
     r = run(control, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all"})
     assert r.returncode == 0 and (control / "out/POST_RECEIPT.json").is_file(), r.stdout                  # the same run with a complete listing
+
+
+def test_every_reconcile_of_the_script_is_given_the_pinned_dictionary_folder():
+    """Data A's re-review of #2333: a production reconcile of a shard set names the cut's marker ids from the pinned dictionary (`post_plan.py reconcile --dictionary-dir`); the script has the folder as DICT_DIR."""
+    calls = [line for line in (FULL / "post_training_run.sh").read_text(encoding="utf-8").splitlines() if 'post_plan.py" reconcile' in line and not line.lstrip().startswith("#")]
+    assert len(calls) == 3 and all('${DICT_DIR:+--dictionary-dir "$DICT_DIR"}' in line for line in calls), calls

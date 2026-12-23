@@ -30,6 +30,7 @@ sys.path.insert(0, str(HERE.parent / "sft"))
 try:
     import test_post_shard_stage as st_mod
     from test_post_shard_stage import SHARD_EXT, SID, base, entry, plan_of, prod_cut, tp  # noqa: F401
+    from test_post_shard_stage import _a_production_reconcile_is_given_the_dictionary_folder  # noqa: F401  (autouse fixture: the pinned dictionary folder of a production reconcile)
     from test_post_shard_cut import native_standin, recs  # noqa: F401  (fixtures)
     from test_sft_g5_resume import deterministic, standin  # noqa: F401  (fixtures)
 except ImportError as exc:
