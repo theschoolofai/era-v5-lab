@@ -31,6 +31,8 @@ gz = folder / f"{sid}.part0000.jsonl.gz"; gz.write_bytes(b"data " + sid.encode()
 rec = {"name": gz.name, "plain_bytes": 1, "plain_sha256": "0" * 64, "gz_bytes": gz.stat().st_size, "gz_sha256": st.sha256_file(gz)}
 st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.json", {"status": "COMPLETE", "complete": True})
 Path(os.environ["OUT"], "limits_seen.txt").write_text(" ".join(a))
+if os.environ.get("SWAP_FILE"):                    # a file (the plan) replaced while the run is going
+    import shutil; shutil.copy(os.environ["SWAP_WITH"], os.environ["SWAP_FILE"])
 '''
 AWS = '''#!/bin/bash
 # a fake bucket in a folder: cp stores the object, ls prints its size
@@ -38,7 +40,7 @@ echo "$@" >> "$AWS_LOG"
 [ -n "${AWS_FAIL:-}" ] && [[ "$*" == *"$AWS_FAIL"* ]] && exit 1
 if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) $$ $*" >> "$AWS_LOG.span"; trap 'echo "E $(date +%s%N) $$" >> "$AWS_LOG.span"' EXIT; sleep "$AWS_SLEEP"; fi
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
-if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; exit 0; fi
+if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; if [ -n "${AWS_SWAP_AFTER:-}" ] && [[ "$d" == *"$AWS_SWAP_AFTER"* ]]; then cp "$AWS_SWAP_WITH" "$AWS_SWAP_FILE"; fi; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_TAMPER_FILE:-}" ] && [ -f "$AWS_ROOT/$AWS_TAMPER_KEY" ]; then cp "$AWS_TAMPER_WITH" "$AWS_TAMPER_FILE"; fi      # the local artifact is replaced once it is on the remote: after the read-back comparison
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ]; then python3 -c "
@@ -354,4 +356,86 @@ def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a
 def test_every_reconcile_of_the_script_is_given_the_pinned_dictionary_folder():
     """Data A's re-review of #2333: a production reconcile of a shard set names the cut's marker ids from the pinned dictionary (`post_plan.py reconcile --dictionary-dir`); the script has the folder as DICT_DIR."""
     calls = [line for line in (FULL / "post_training_run.sh").read_text(encoding="utf-8").splitlines() if 'post_plan.py" reconcile' in line and not line.lstrip().startswith("#")]
-    assert len(calls) == 3 and all('${DICT_DIR:+--dictionary-dir "$DICT_DIR"}' in line for line in calls), calls
+    assert len(calls) == 4 and all('${DICT_DIR:+--dictionary-dir "$DICT_DIR"}' in line for line in calls), calls
+
+
+# ---- Data A's re-review of #2354 at 6aee5716: the pointer is bound to the generation uploaded, the plan to what was checked, and the generation's remote folder is exact ----
+
+def _receipt(tmp_path):
+    f = tmp_path / "out/POST_RECEIPT.json"
+    return json.loads(f.read_text()) if f.is_file() else None
+
+
+def test_a_pointer_switched_after_the_generation_upload_is_never_published(tmp_path):
+    """The generation is uploaded, the local CURRENT then names another folder: the old script uploaded that pointer, and the read-back compared the remote with the same switched local file."""
+    other = tmp_path / "other.json"
+    other.write_text(json.dumps({"folder": "zz"}))
+    control = tmp_path / "control"
+    control.mkdir()
+    ok = run(control, [SET_A], s3=True)
+    assert ok.returncode == 0 and (control / "out/POST_RECEIPT.json").is_file(), ok.stdout                  # the control: the same run without the switch
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_SWAP_AFTER": f"{SET_A}.PARTS.json", "AWS_SWAP_WITH": str(other), "AWS_SWAP_FILE": str(tmp_path / "out/parts" / SET_A / "CURRENT")})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and "changed while its generation" in r.stdout, r.stdout
+    assert _receipt(tmp_path) is None and not (tmp_path / "bucket/bkt/posttrain-v1/sft" / SET_A / "CURRENT").exists()     # no pointer reached the remote
+
+
+def test_the_published_generation_is_reopened_from_the_remote_alone(tmp_path):
+    r = run(tmp_path, [SET_A], s3=True)
+    assert r.returncode == 0, r.stdout
+    assert "COMPLETE" in (tmp_path / "out" / f"{SET_A}.remote.log").read_text()                            # the same validator, on a clean folder built from the remote pointer
+    row = next(line for line in (tmp_path / "out/PUBLISHED.tsv").read_text().splitlines() if line.startswith(SET_A)).split("\t")
+    import hashlib
+    remote = tmp_path / "bucket/bkt/posttrain-v1/sft" / SET_A
+    assert row[5] == hashlib.sha256((remote / "CURRENT").read_bytes()).hexdigest()                         # the receipt binds the remote pointer's bytes
+
+
+def test_a_plan_replaced_after_the_check_gives_no_receipt(tmp_path):
+    """Data A's finding 2: the plan is read once; a replacement (another run id and limits, a revisions hash that does not match) must not be what the receipt binds."""
+    control = tmp_path / "control"
+    control.mkdir()
+    ok = run(control, [SET_A], s3=True)
+    assert ok.returncode == 0
+    import hashlib
+    original = (control / "plan.json").read_bytes()
+    assert _receipt(control)["plan_sha256"] == hashlib.sha256(original).hexdigest()                          # the receipt binds the plan that was checked
+    swap = json.loads(original)
+    swap.update(run_id="other", revisions_sha256="0" * 64, limits={**swap["limits"], "threads": 9})
+    (tmp_path / "swap.json").write_text(json.dumps(swap))
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"SWAP_WITH": str(tmp_path / "swap.json"), "SWAP_FILE": str(tmp_path / "plan.json")})
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and "replaced during the run" in r.stdout, r.stdout
+    assert _receipt(tmp_path) is None and not (tmp_path / "out/POST_RECEIPT.provisional.json").exists()
+    assert "--threads 3" in (tmp_path / "out/limits_seen.txt").read_text()                                    # the run used the plan it checked, not the replacement
+
+
+def test_the_pins_replaced_after_the_check_give_no_receipt(tmp_path):
+    (tmp_path / "other-pins.json").write_text(json.dumps({"datasets": {}}))
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"SWAP_WITH": str(tmp_path / "other-pins.json"), "SWAP_FILE": str(tmp_path / "rev.json")})
+    assert r.returncode == 1 and "replaced during the run" in r.stdout and _receipt(tmp_path) is None, r.stdout
+
+
+def test_an_extra_key_inside_the_published_generation_is_refused_by_default_and_a_file_of_the_same_generation_is_not(tmp_path):
+    """Data A's #2354 policy point: `all` (the default) covers every published stage, the SFT generation included."""
+    gen = tmp_path / "bucket/bkt/posttrain-v1/sft" / SET_A / "ff"
+    gen.mkdir(parents=True)
+    (gen / "stale-part0099.jsonl.gz").write_bytes(b"x")
+    r = run(tmp_path, [SET_A], s3=True)
+    assert r.returncode == 1 and "remote inventory" in r.stdout and "stale-part0099" in r.stdout, r.stdout
+    assert _receipt(tmp_path) is None and not (gen.parent / "CURRENT").exists()                             # nothing was published
+    again = tmp_path / "again"
+    again.mkdir()
+    gen2 = again / "bucket/bkt/posttrain-v1/sft" / SET_A / "ff"
+    gen2.mkdir(parents=True)
+    (gen2 / f"{SET_A}.part0000.jsonl.gz").write_bytes(b"left by an earlier failed run of this generation")
+    ok = run(again, [SET_A], s3=True)
+    assert ok.returncode == 0 and _receipt(again) is not None, ok.stdout                                      # a file of this generation is uploaded again
+
+
+def test_an_extra_key_beside_the_generation_after_the_read_back_is_refused(tmp_path):
+    """A key that appears in the generation's folder while the pointer is published is caught by the inventory after the read-back."""
+    other = tmp_path / "late.bin"
+    other.write_text("late")
+    extra = tmp_path / "bucket/bkt/posttrain-v1/sft" / SET_A / "ff" / "late.bin"
+    extra.parent.mkdir(parents=True)
+    # the extra key lands after the generation is uploaded: the swap hook copies it into the bucket once the manifest is stored
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_SWAP_AFTER": f"{SET_A}.PARTS.json", "AWS_SWAP_WITH": str(other), "AWS_SWAP_FILE": str(extra)})
+    assert r.returncode == 1 and "remote inventory" in r.stdout and "late.bin" in r.stdout, r.stdout
