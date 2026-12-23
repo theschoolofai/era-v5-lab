@@ -207,3 +207,19 @@ def test_verifier(tmp_path):
     summary["code_sha256"]["study_s66.py"] = "0" * 64
     with pytest.raises(ValueError, match="code_sha256"):
         check()
+
+
+def test_committed_routing_diag_and_rule6():
+    import diag_s66 as diag
+
+    res = diag.verify_diagnostics()
+    assert res["status"] == "STUDY66_DIAG_PASS"
+    assert res["routing"]["pearson_sft_indic"] == pytest.approx(0.6222334129793106, abs=1e-12)
+    assert res["routing"]["spearman_sft_indic"] == pytest.approx(0.7240788321787672, abs=1e-12)
+    assert res["routing"]["top25_indic_mean_rel"] == pytest.approx(2.4029063309885226, abs=1e-12)
+    assert res["o_vs_f_step8_mean"] == pytest.approx(0.9956279861139153, abs=1e-12)
+    assert res["o_vs_f_step64_mean"] == pytest.approx(0.9420257028607704, abs=1e-12)
+    assert res["max_mean_error"] <= 1e-15
+
+    r6 = diag.rule6_gradient_coverage_check()
+    assert r6["identical"] and len(r6["fast_on_nonzero_grads"]) == 2

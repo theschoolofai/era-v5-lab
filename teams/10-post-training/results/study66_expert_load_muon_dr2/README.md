@@ -34,10 +34,10 @@ Natural IID balanced batches (`2` code + `2` math drawn independently with repla
 
 ## Key Mechanistic Findings
 
-1. **Pure Load Ordering Drives a `-0.369 nat` SFT Swing Under Muon:** Holding the exact score multiset and active-set mean spectral step `1.000000` (`max_mean_err = 7.77e-16`) fixed, forward load scaling (`F`) beats reverse ordering (`R`) by `-0.36925 nats` and beats `B0` by `-0.22394 nats` across both domains. Causal zero-prepass online EMA (`O`, `128` counters) reaches `-0.24342 nats` vs `B0` at `0.9995x` runtime (`32.99 s` vs `32.98 s`).
-2. **Why Indic KL Rose Under `F`/`O`:** On native Dry Run 2, natural SFT and held-out Indic expert traffic are positively correlated (`Pearson +0.5904`, `Spearman +0.7412`; top-25% SFT experts carry `2.482x` Indic traffic), so boosting hot SFT experts also moves the highest-traffic Indic experts. Study 60's `B1` lowered `K` only because it combined forward load scaling with `-14.8%` Jensen shrinkage (`G: dK = -0.02762`) and `beta^d` (`B2: dK = -0.00914`).
+1. **Pure Load Ordering Drives a `-0.369 nat` SFT Swing Under Muon:** Holding the exact score multiset and active-set mean spectral step `1.000000` (`max_mean_error = 7.77e-16`, recomputed by `diag_s66.py --verify`) fixed, forward load scaling (`F`) beats reverse ordering (`R`) by `-0.36925 nats` and beats `B0` by `-0.22394 nats` across both domains. Causal zero-prepass online EMA (`O`, `128` counters) reaches `-0.24342 nats` vs `B0` at `0.9995x` runtime (`32.99 s` vs `32.98 s`), tracking `F` at `r = 0.9956` by step 8 and `r = 0.9420` by step 64 (`diag_s66.py --verify`).
+2. **Why Indic KL Rose Under `F`/`O` (Committed in `routing_diag.json`, Recomputed by `diag_s66.py --verify`):** Comparing the pooled 4-seed SFT calibration counts (`out/run_summary.json`) against per-expert routed counts on the held-out Indic passages (`routing_diag.json`), natural SFT and held-out Indic expert traffic are positively correlated (`Pearson +0.6222`, `Spearman +0.7241`; top-25% SFT experts carry `2.403x` mean Indic traffic vs `0.145x` for bottom-25% SFT experts), so boosting hot SFT experts also moves the highest-traffic Indic experts. The Indic routing counts in `routing_diag.json` were measured on the same `256` held-out Indic passages (`data_s66.py:209-245`) used to evaluate `K`, so the routing correlation and `K` share their evaluation passages. Study 60's `B1` lowered `K` only because it combined forward load scaling with `-14.8%` Jensen shrinkage (`G: dK = -0.02762`) and `beta^d` (`B2: dK = -0.00914`).
 3. **Attention-vs-Expert Retention Asymmetry (`G - E` vs `E - B0`):** Lowering attention LR by `-14.8%` (`G - E`) delivered `61.8%` of `G`'s Indic KL savings (`-0.01706` vs `-0.01055` for routed experts `E - B0`) at `6.30 nats/KL` vs `9.93 nats/KL` for experts.
-4. **Lab Rule 6 (Kernel Gradient Coverage):** Both the fused Triton `Philox4x32-10 + #2349 BF16_SR` kernel and the per-expert scaling branch in `load_muon_s66.py` run strictly inside `optimizer.step()` after `loss.backward()`, so gradient-coverage lists with the fast path on and off are identical (`416/416` trainable 2D matrices).
+4. **Lab Rule 6 (Kernel Gradient Coverage):** Both the fused Triton `Philox4x32-10 + #2349 BF16_SR` kernel and the per-expert scaling branch in `load_muon_s66.py` run strictly inside `optimizer.step()` after `loss.backward()`. `diag_s66.py --bench` (and `test_s66.py::test_committed_routing_diag_and_rule6`) prints and checks the non-zero gradient parameter lists with the fast path OFF (`B0`) vs ON (`O`), confirming identical lists (`["blocks.0.attn.q.weight", "blocks.0.moe.experts.0.gate.weight"]`, frozen `norm.weight` absent in both).
 
 ## Scope Limits & Artifact Notes
 
@@ -51,7 +51,8 @@ Natural IID balanced batches (`2` code + `2` math drawn independently with repla
 ```bash
 python teams/10-post-training/results/study66_expert_load_muon_dr2/verify_s66.py \
   teams/10-post-training/results/study66_expert_load_muon_dr2/out
+python teams/10-post-training/results/study66_expert_load_muon_dr2/diag_s66.py --verify --bench
 python -m pytest -q teams/10-post-training/results/study66_expert_load_muon_dr2/test_s66.py
 ```
 
-Expected output: `{"status": "STUDY66_VERIFY_PASS", "fits": 24, "evals": 25, "winner": "B0"}` and `6 passed` on `CPU`.
+Expected output: `{"status": "STUDY66_VERIFY_PASS", "fits": 24, "evals": 25, "winner": "B0"}`, `{"status": "STUDY66_DIAG_PASS", ...}` (recomputing `Pearson +0.6222`, `Spearman +0.7241`, `top25_indic_mean_rel = 2.403`, `o_vs_f_step8_mean = 0.9956`, `max_mean_error = 7.77e-16`), exact Rule 6 gradient-coverage + CPU Philox benchmark parity, and `7 passed` on `CPU`.
