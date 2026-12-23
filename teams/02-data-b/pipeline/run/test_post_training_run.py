@@ -54,6 +54,8 @@ if keys:
     if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
     if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
     if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
+    if os.environ.get('AWS_LIST_NEXTTOKEN'): out['NextToken'] = 'tok'
+    if os.environ.get('AWS_LIST_PREFIXES'): out['CommonPrefixes'] = [{'Prefix': 'x/'}]
     print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
@@ -295,9 +297,9 @@ def test_review_0dbd759c_a_failed_rerun_keeps_the_previous_good_release_receipt_
     assert bad.returncode == 2 and not (tmp_path / "out/POST_RECEIPT.json").exists()                         # a refused attempt leaves no receipt that could be mistaken for it
 
 
-@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_BADCOUNT"])
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_BADCOUNT", "AWS_LIST_NEXTTOKEN", "AWS_LIST_PREFIXES"])
 def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a_production_receipt(tmp_path, flag):
-    """Data A's re-review of #2386: a listing that says IsTruncated, carries a continuation token or whose KeyCount is not the number of keys was read as the whole prefix, so a stale
+    """Data A's re-review of #2386: a listing that says IsTruncated, carries a continuation token (NextContinuationToken or the CLI's NextToken), lists CommonPrefixes or whose KeyCount is not the number of keys was read as the whole prefix, so a stale
     key beyond the page passed the inventory."""
     import hashlib
     sys.path.insert(0, str(SFT.parent / "rl-data"))
