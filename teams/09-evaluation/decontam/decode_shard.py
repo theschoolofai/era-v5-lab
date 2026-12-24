@@ -59,9 +59,10 @@ In a folder, a .bin counts as a shard when any of its .idx.npy, .docs.parquet or
 file missing (e.g. an incomplete download) fails. A .bin with none of them (e.g. a model file) is listed and ignored.
 The printed summary and the output's columns name the shard's payload_sha256, dataset_version and split, so the result
 can be tied to the exact shard bytes, and manifest_sha256: the sha256 of the manifest bytes the .bin, .idx.npy and
-.docs.parquet were checked against (the manifest is read once). Memory: about 20 bytes per token at peak (measured
+.docs.parquet were checked against (each file is read once). Memory: about 20 bytes per token at peak (measured
 1.8 GB for a 67M-token shard), fine for the 2^26-token shards of the format; a single oversized document in its own
-shard needs memory in proportion.
+shard needs memory in proportion. The .bin, .idx.npy and .docs.parquet are hashed from the same bytes that are
+decoded, so a file that changes on disk during the run cannot pass with other bytes.
 
 The output holds document text. Do not commit it or paste it anywhere (pr-guard refuses .parquet anyway); the report
 gives only IDs, items, coverage and offsets. Needs numpy, pyarrow and tokenizers (no torch).
@@ -69,6 +70,7 @@ gives only IDs, items, coverage and offsets. Needs numpy, pyarrow and tokenizers
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import re
@@ -108,6 +110,19 @@ def sha256(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def read_exact(path):
+    """The whole file as a bytearray, read once (so the bytes hashed are the bytes decoded, and arrays made on it are
+    writable). A file whose size changes while it is read is refused."""
+    path = Path(path)
+    with open(path, "rb") as f:
+        size = os.fstat(f.fileno()).st_size
+        buf = bytearray(size)
+        got = f.readinto(buf)
+        if got != size or f.read(1):
+            raise ShardError(f"{path.name}: its size changed while it was read")
+    return buf
 
 
 class PlainTable:
@@ -221,8 +236,10 @@ def read_shard(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, diction
 
 
 def check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, dictionary_sha=None):
-    """read_shard, plus the sha256 of the manifest bytes it read: (shard_id, tokens, starts, doc_ids, manifest,
-    manifest_sha256). The manifest is read once, and every check below is against those bytes."""
+    """read_shard, plus the sha256 of the manifest bytes it read and the docs sidecar's n_bytes column (None without
+    one): (shard_id, tokens, starts, doc_ids, manifest, manifest_sha256, n_bytes). Each file is read once: every check
+    below is against those bytes, and the .bin, index and docs sidecar are hashed from the same bytes they are decoded
+    from."""
     eos_id = EOS_ID if eos_id is None else eos_id
     f = shard_files(bin_path)
     for key in ("bin", "idx", "docs", "manifest"):
@@ -234,23 +251,31 @@ def check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, 
     if not isinstance(m, dict):
         raise ShardError(f"{f['manifest'].name}: the manifest is not a JSON object")
 
-    header = np.fromfile(f["bin"], dtype="<i4", count=256)
-    if len(header) != 256 or header[0] != MAGIC or header[1] != VERSION or header[2] <= 0:
+    payload = read_exact(f["bin"])
+    size = len(payload)
+    if size < HEADER_BYTES:
+        raise ShardError(f"{f['bin'].name}: bad header (want magic {MAGIC}, version {VERSION})")
+    header = np.frombuffer(payload, dtype="<i4", count=256)
+    if header[0] != MAGIC or header[1] != VERSION or header[2] <= 0:
         raise ShardError(f"{f['bin'].name}: bad header (want magic {MAGIC}, version {VERSION})")
     n_tok = int(header[2])
-    size = f["bin"].stat().st_size
     if size != HEADER_BYTES + 4 * n_tok:
         raise ShardError(f"{f['bin'].name}: size {size}, header says {HEADER_BYTES + 4 * n_tok}")
-    tokens = np.fromfile(f["bin"], dtype="<u4", offset=HEADER_BYTES)
+    tokens = np.frombuffer(payload, dtype="<u4", offset=HEADER_BYTES)  # a view of the bytes hashed below (writable)
+    payload_sha = hashlib.sha256(payload).hexdigest()
 
-    starts = np.load(f["idx"], allow_pickle=False)
+    raw_idx = read_exact(f["idx"])
+    index_sha = hashlib.sha256(raw_idx).hexdigest()
+    starts = np.load(io.BytesIO(raw_idx), allow_pickle=False)
     if starts.dtype != np.int64 or starts.ndim != 1 or len(starts) < 2:
         raise ShardError(f"{f['idx'].name}: want a 1-D int64 array of doc starts plus the token count")
     if starts[0] != 0 or starts[-1] != n_tok or np.any(np.diff(starts) <= 0):
         raise ShardError(f"{f['idx'].name}: starts must begin at 0, rise, and end at the token count {n_tok}")
     n_docs = len(starts) - 1
 
-    docs = pq.read_table(f["docs"])
+    raw_docs = read_exact(f["docs"])
+    docs_sha = hashlib.sha256(raw_docs).hexdigest()
+    docs = pq.read_table(pa.BufferReader(bytes(raw_docs)))
     for col in ("doc_id", "n_tokens"):
         if col not in docs.column_names:
             raise ShardError(f"{f['docs'].name}: no {col} column")
@@ -267,6 +292,7 @@ def check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, 
     for i, (a, b) in enumerate(zip(n_tokens, lengths)):
         if a != b:
             raise ShardError(f"{f['docs'].name}: row {i} ({doc_ids[i]}) n_tokens {a}, the index gives {b}")
+    n_bytes = docs.column("n_bytes").to_pylist() if "n_bytes" in docs.column_names else None
 
     if m.get("shard_id") != f["shard_id"]:
         raise ShardError(f"{f['manifest'].name}: shard_id is {m.get('shard_id')!r}, the shard gives {f['shard_id']!r}")
@@ -276,8 +302,8 @@ def check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, 
         if not isinstance(uri, str) or PurePosixPath(uri).name != name:  # a *_uri may be a full store path
             raise ShardError(f"{f['manifest'].name}: {key} is {uri!r}, the file is {name!r}")
     want = {"schema_version": "shard-v1", "token_dtype": "uint32", "shard_id": f["shard_id"], "payload_bytes": size,
-            "payload_sha256": sha256(f["bin"]), "index_sha256": sha256(f["idx"]),
-            "sample_metadata_sha256": sha256(f["docs"]), "doc_count": n_docs, "token_count": n_tok,
+            "payload_sha256": payload_sha, "index_sha256": index_sha,
+            "sample_metadata_sha256": docs_sha, "doc_count": n_docs, "token_count": n_tok,
             "eos_token_id": eos_id, "tokenizer_sha256": tokenizer_sha}
     for key, value in want.items():
         if m.get(key) != value:
@@ -310,7 +336,7 @@ def check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, 
         pos = int(np.flatnonzero(hit)[0])
         doc = int(np.searchsorted(starts, pos, side="right") - 1)
         raise ShardError(f"{f['shard_id']}: special id {int(tokens[pos])} inside document {doc_ids[doc]}")
-    return f["shard_id"], tokens, starts, doc_ids, m, manifest_sha
+    return f["shard_id"], tokens, starts, doc_ids, m, manifest_sha, n_bytes
 
 
 def table_texts(table, shard_id, tokens, starts, doc_ids, n_bytes=None):
@@ -346,7 +372,7 @@ def decode_shard(bin_path, tok, tokenizer_sha, eos_id=None, special_from=None, *
     eos_id = EOS_ID if eos_id is None else eos_id
     if (table is None) != (dictionary_sha is None):
         raise ShardError("a dictionary shard needs both the byte table and the dictionary sha256")
-    shard_id, tokens, starts, doc_ids, m, manifest_sha = check_shard_files(
+    shard_id, tokens, starts, doc_ids, m, manifest_sha, n_bytes = check_shard_files(
         bin_path, tokenizer_sha, special_ids(tok, special_from), vocab_end(tok) if table is None else table.rows,
         eos_id, dictionary_sha=dictionary_sha)
     if table is None:
@@ -355,10 +381,6 @@ def decode_shard(bin_path, tok, tokenizer_sha, eos_id=None, special_from=None, *
             seqs = [tokens[starts[j]:starts[j + 1] - 1].tolist() for j in range(i, min(i + BATCH, len(doc_ids)))]
             texts.extend(tok.decode_batch(seqs, skip_special_tokens=False))
     else:
-        docs_path = shard_files(bin_path)["docs"]
-        n_bytes = None
-        if "n_bytes" in pq.read_schema(docs_path).names:
-            n_bytes = pq.read_table(docs_path, columns=["n_bytes"]).column(0).to_pylist()
         texts = table_texts(table, shard_id, tokens, starts, doc_ids, n_bytes)
     n = len(doc_ids)
     return pa.table({"doc_id": doc_ids, "text": texts, "shard_id": [shard_id] * n,

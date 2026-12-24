@@ -62,7 +62,8 @@ sample_metadata_sha256). A second run skips a shard that already has a result fo
 byte table, fingerprint set (set_sha256) and check code (code_sha256: the scripts and the tokenizers version), and
 only when the manifest and the three files on disk still hash to the result's four values (resume after a stop; a
 changed file of the same size is checked again, so a resume reads each .bin once). One run at a time can use a --work folder: a second run stops with an error. Use a local --work folder: the lock is not reliable on a network drive. Use
---force to check again. The decoded text is deleted after the checks unless --keep-text is given.
+--force to check again. The decoded text is deleted after the checks unless --keep-text is given. In a folder too, the
+decode must report the sha256 of the manifest this check read (manifest_sha256), else the shard fails (exit 1).
 
 At the end it prints a markdown table in the format of results/decontam_shards.md, plus the fingerprint set_sha256
 and the canary count. With --only the summary says it is a partial check (N of M shards in the folder or store, not
@@ -697,12 +698,13 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
             if sha256_file(folder / f"{shard_id}.json") != manifest_sha:
                 raise CheckError(f"{shard_id}.json changed during the check")
             got = r.get("manifest_sha256")
-            if committed is not None and got != committed:
+            if got != manifest_sha:
                 # decode_shard.py reads the manifest itself: a manifest changed during the decode and changed back
-                # would leave the .bin, index and docs sidecar checked against other bytes than the committed manifest.
-                # The decode reports the sha256 of the manifest bytes it checked them against; it must be this one.
+                # would leave the .bin, index and docs sidecar checked against other bytes than the manifest read
+                # here (in --view, the committed one). The decode reports the sha256 of the manifest bytes it checked
+                # them against; in both modes it must be this one, and a decode that reports none fails.
                 raise CheckError(f"{shard_id}: the decode checked manifest sha256 {str(got)[:12]}..., not the "
-                                 f"committed manifest's {committed[:12]}...")
+                                 f"manifest this check read ({manifest_sha[:12]}...)")
             r["manifest_sha256"] = manifest_sha
             r["index_sha256"] = manifest.get("index_sha256")
             r["sample_metadata_sha256"] = manifest.get("sample_metadata_sha256")

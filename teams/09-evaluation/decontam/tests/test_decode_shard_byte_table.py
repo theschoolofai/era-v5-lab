@@ -32,7 +32,7 @@ import canary_scan  # noqa: E402
 import check_shards as cs  # noqa: E402
 import decode_shard as ds  # noqa: E402
 from decontam_check import read_docs  # noqa: E402
-from test_check_shards import make_shards, payload_of, result, run_main  # noqa: E402
+from test_check_shards import make_shards, manifest_sha_of, payload_of, result, run_main  # noqa: E402
 from test_decode_shard import EOS, SPECIAL, _sha, _toy  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[4]
@@ -389,7 +389,7 @@ def test_check_shards_passes_the_flags_and_records_the_pins(tmp_path, toy, monke
     assert len(decode) == 1 and decode[0][-6:] == _flags(folder, pin)
 
     def fake(shard_id, a, tok_sha, pool):
-        r = result(shard_id)
+        r = result(shard_id, a=a)
         r.update(tokenizer_sha256=tok_sha, dictionary_sha256=a.dictionary_sha256, byte_table_sha256=a.byte_table_sha256)
         return r
 
@@ -411,7 +411,8 @@ def test_check_one_records_the_pins_from_the_run(tmp_path, toy, monkeypatch):
             pq.write_table(pa.table({"doc_id": ["d1"], "text": ["t"], "n_tokens": [2]}),
                            out / "a-train-000000.text.parquet")
             return 0, json.dumps({"out": str(out / "a-train-000000.text.parquet"), "payload_sha256": "a" * 64,
-                                  "docs": 1, "tokens": 2, "dataset_version": "v0", "split": "train"}), ""
+                                  "manifest_sha256": manifest_sha_of(cmd[2]), "docs": 1, "tokens": 2,
+                                  "dataset_version": "v0", "split": "train"}), ""
         if cmd[1].endswith("decontam_check.py"):
             return 0, "", f"fingerprints v2 set_sha256 {'5' * 64} (full set)\ndocs 1 flagged 0 of 1\n"
         return 0, "", "canaries 4 from lab\ndocs 1 with_canary 0 hits 0\n"
@@ -431,7 +432,7 @@ def test_check_shards_resume_checks_again_for_another_dictionary_or_table(tmp_pa
 
     def fake(shard_id, a, tok_sha, pool):
         calls.append((a.dictionary_sha256, a.byte_table_sha256))
-        r = result(shard_id, sha=payload_of(a, shard_id))
+        r = result(shard_id, sha=payload_of(a, shard_id), a=a)
         r.update(tokenizer_sha256=tok_sha, dictionary_sha256=a.dictionary_sha256, byte_table_sha256=a.byte_table_sha256)
         return r
 

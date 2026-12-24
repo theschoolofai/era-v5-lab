@@ -165,7 +165,8 @@ python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
   fails. A `.bin` with none of the shard files next to it (e.g. a model file) is listed and ignored.
 - **Which shard:** the printed summary and the output's columns give `payload_sha256`, `dataset_version` and `split`, so
   a result can be tied to the exact shard bytes in the run's shard list. They also give `manifest_sha256`: the sha256
-  of the manifest bytes the `.bin`, `.idx.npy` and `.docs.parquet` were checked against (the manifest is read once).
+  of the manifest bytes the `.bin`, `.idx.npy` and `.docs.parquet` were checked against. Each file is read once: the
+  data files are hashed from the same bytes that are decoded, so a file changed on disk during the run cannot pass.
 - **Text:** each document is its tokens minus the final EOS, decoded with the shard's tokenizer, so it is the
   tokenizer-normalized text the model trains on. `--check-text <run_clean.py *_clean.parquet>` (one shard per run)
   compares every decoded document with the normalized source text (round trip).
@@ -220,6 +221,8 @@ set) and `canary_scan.py`. It calls the three scripts unchanged, so the result i
   runner, the three scripts, the modules they import and the tokenizers version) or the manifest's payload changed
   (`--force` checks them again). A shard with a file missing fails and is named. A result with another set_sha256
   than the set of the run fails the run.
+- **Bound to the manifest read:** the decode must report the sha256 of the manifest this check read
+  (`manifest_sha256`), as in `--view`. Another value, or none, fails the shard (exit 1).
 - **One run per work folder:** a lock on `<work>` stops a second run on the same folder at once, so it cannot delete
   the first run's files. The operating system releases the lock when a run ends, also after a crash. Use a local
   `--work` folder: the lock is not reliable on a network drive.

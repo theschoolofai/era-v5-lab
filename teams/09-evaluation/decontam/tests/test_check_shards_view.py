@@ -351,7 +351,7 @@ def test_a_decode_against_another_manifest_fails_the_shard(kind, tmp_path, store
     assert run_view(tmp_path, view, tok) == 1
     assert reported["sha"] != committed
     assert (f"{CHANGED}: FAILED: {CHANGED}: the decode checked manifest sha256 {reported['sha'][:12]}..., not the "
-            f"committed manifest's {committed[:12]}...") in capsys.readouterr().err
+            f"manifest this check read ({committed[:12]}...)") in capsys.readouterr().err
     assert not (tmp_path / "w" / "results" / f"{CHANGED}.json").exists()
     assert sorted(seen) == sorted(set(A) | set(B) - {CHANGED})
 
@@ -363,8 +363,8 @@ def test_a_decode_that_reports_no_manifest_sha256_fails_the_shard(tmp_path, tok,
     monkeypatch.setattr(cs, "check_one",
                         lambda shard_id, a, tok_sha, pool: decoded(a, shard_id, tok_sha, manifest_sha256=None))
     assert run_view(tmp_path, s, tok) == 1
-    assert (f"{CHANGED}: FAILED: {CHANGED}: the decode checked manifest sha256 None..., not the committed "
-            "manifest's") in capsys.readouterr().err
+    assert (f"{CHANGED}: FAILED: {CHANGED}: the decode checked manifest sha256 None..., not the manifest this check "
+            "read") in capsys.readouterr().err
     assert not (tmp_path / "w" / "results" / f"{CHANGED}.json").exists()
 
 
