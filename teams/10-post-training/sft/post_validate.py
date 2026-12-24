@@ -362,6 +362,9 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
         return "INVALID", f"the release's vocab_size {rel.get('vocab_size')!r} is not the plan's {s.get('vocab_size')!r}", None
     if bind_inputs and sft_inputs is None:
         return "INVALID", "the cut is not tied to SFT sets: no input hashes were given to bind the release's inputs to", None
+    if bind_inputs and plan.get("mode") == "production" and not isinstance(sft_inputs, dict):
+        return "INVALID", ("a production check of a cut is given the published parts by file, hash and set (`post_plan.shard_inputs`) and the dictionary folder, so that every document is bound to its input "
+                           "row; the hash-only form is for a rehearsal"), None
     inputs = rel.get("inputs")
     if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) and isinstance(i.get("sha256"), str) for i in inputs):
         return "INVALID", "the release records no inputs with a sha256", None
