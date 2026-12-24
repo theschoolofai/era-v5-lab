@@ -76,6 +76,22 @@ def _dict(folder, markers, **kw):
     return folder
 
 
+def _team_with_a_stubbed_verification(sub):
+    """The run script calls `$TEAM/post_plan.py` in a process of its own, where the test's stub of `native_codec.verify_dictionary` does not reach: a folder with this one `post_plan.py` in it,
+    which stubs the verification and then runs the real `post_plan.py`, is its TEAM. (The folder's payload files are not built here; the verification itself is tested in test_native_codec.)"""
+    sft = Path(pp.__file__).resolve().parent
+    team = Path(sub) / "team-stub"
+    team.mkdir(exist_ok=True)
+    (team / "post_plan.py").write_text(
+        "import runpy, sys\n"
+        f"sys.path.insert(0, {str(sft)!r})\n"
+        "import native_codec\n"
+        "native_codec.verify_dictionary = lambda dd, expect_sha=None: {'dictionary_sha256': expect_sha}\n"
+        f"sys.argv[0] = {str(sft / 'post_plan.py')!r}\n"
+        f"runpy.run_path({str(sft / 'post_plan.py')!r}, run_name='__main__')\n", encoding="utf-8")
+    return team
+
+
 @pytest.fixture(autouse=True)
 def _verify_stub(monkeypatch):
     """The folder's payload files are not built here: `verify_dictionary` is replaced by a recorder, so a test can see that the whole folder was verified against the plan's pin."""
@@ -1188,8 +1204,8 @@ def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, enc
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(data)
     plan_extra = {"sets": [{"id": tp.SET, "stage": "sft"}, entry(**({"encoder_sha256": base.E} if encoder_pin else {}))]}      # a production run states the encoder pin
-    dictionary = base._dictionary(sub / "dictionary", rel["markers"])                      # the pinned dictionary folder the run reconciles the cut against (the marker ids of the cut)
-    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), "DICT_DIR": str(dictionary), **(env or {})}
+    dictionary = _dict(sub / "dictionary", rel["markers"])                                 # the pinned dictionary folder the run reconciles the cut against (the marker ids of the cut)
+    e = {"SFT_CMD": f"{sys.executable} {sub / 'my_sft.py'}", "RECORDS_FILE": str(cut_from or records), "DICT_DIR": str(dictionary), "TEAM": str(_team_with_a_stubbed_verification(sub)), **(env or {})}
     return sub, rel, tr.run(sub, [], plan_extra=plan_extra, s3=s3, extra_env=e)
 
 
@@ -1438,7 +1454,7 @@ def _cut_of_two_published_sets(tmp_path, recs, drop_the_second=False, alike=Fals
 def _dictionary_args(root):
     """`--dictionary-dir` of a dictionary folder that names the marker ids the cut at `root/cut` was made with (a production reconcile of a shard set needs the pinned dictionary)."""
     release = json.loads((root / "cut" / "release.manifest").read_text(encoding="utf-8"))
-    return ["--dictionary-dir", str(base._dictionary(root / "dictionary-of-the-run", release["markers"]))]
+    return ["--dictionary-dir", str(_dict(root / "dictionary-of-the-run", release["markers"]))]
 
 
 def _production(plan, tmp_path):
