@@ -45,7 +45,7 @@ folder may have none.) Needs numpy, pyarrow and tokenizers (no torch).
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json, os, re, shutil
+import argparse, hashlib, json, os, re, shutil, unicodedata
 from pathlib import Path
 from typing import NamedTuple, Optional
 
@@ -466,7 +466,25 @@ REQUIRED_ATTRS = {
     "tokyotech-llm/swallow-code-v2": ("path", "language", "license_type", "detected_licenses", "repo_name", "source_parent"),
     "nvidia/Nemotron-Pretraining-Code-v2": ("language", "seed_source"),
     "OpenCoder-LLM/opc-annealing-corpus": ("lang",),
+    "bigcode/starcoderdata": ("max_stars_repo_name", "max_stars_repo_path", "source_parent"),
+    "bigcode/commitpackft": ("license", "repos", "new_file", "commit"),
+    "nvidia/Nemotron-Pretraining-Specialized-v1": ("license",),     # every subset has a per-row licence column (HF dataset viewer, 19 Dec)
+    "nvidia/Nemotron-Pretraining-Specialized-v1.1": ("license",),
+    "nvidia/Nemotron-Pretraining-Specialized-v1.2": ("license",),
 }
+TEXT_ATTRS = ("license",)   # a required attribute that names the document's licence must hold one: null, "" or only white space is refused (Data A lead, #2169)
+_BLANK_GRAPHIC = frozenset("\u115f\u1160\u3164\uffa0\u2800")   # letters and a symbol that render as blank space: the Hangul fillers and the braille blank
+_ASCII_TEXT = re.compile(r"[!-~]")   # every printable ASCII character but the space is a letter, digit, punctuation mark or symbol
+
+
+def _visible_text(v):
+    """True when v is a text with a letter, digit, punctuation mark or symbol (Unicode categories L, N, P, S) that does not render
+    blank. White space, control and format characters (NUL, the Arabic letter mark, a zero-width space, a BOM) and combining marks
+    alone are not text (Data A lead, #2169). An ASCII letter, digit, punctuation mark or symbol (! to ~) is one, so a real licence is
+    answered by one regular-expression search; only a text without one is scanned character by character."""
+    if not isinstance(v, str):
+        return False
+    return bool(_ASCII_TEXT.search(v)) or any(unicodedata.category(c)[0] in "LNPS" and c not in _BLANK_GRAPHIC for c in v)
 
 
 def lineage_problems(meta, required=False, required_attrs=None):
@@ -475,7 +493,9 @@ def lineage_problems(meta, required=False, required_attrs=None):
     a source_file, a source_row and a source_family. A sidecar that has the column is checked whether required or not: the version
     must be LINEAGE_VERSION, source_file a non-empty text, source_row and source_element null or whole numbers of 0 or more,
     source_id and source_family null or texts, source_attrs null or the JSON of an object. Under `required`, a document of a source in
-    `required_attrs` (default REQUIRED_ATTRS, keyed by source_family) also needs every attribute that source's schema names (V3-PA-001)."""
+    `required_attrs` (default REQUIRED_ATTRS, keyed by source_family) also needs every attribute that source's schema names (V3-PA-001),
+    and a required attribute in TEXT_ATTRS (the licence) must be a text with a visible character (a letter, digit, punctuation mark or
+    symbol): not empty, and not only white space, control or format characters or combining marks."""
     required_attrs = REQUIRED_ATTRS if required_attrs is None else required_attrs
     names = set(meta.column_names)
     if "lineage_version" not in names:
@@ -517,6 +537,9 @@ def lineage_problems(meta, required=False, required_attrs=None):
                 absent = [a for a in need if a not in have]
                 if absent:
                     found.append(f"source_attrs of {cols['source_family'][k]} lacks {', '.join(absent)}")
+                empty = [a for a in need if a in TEXT_ATTRS and a in have and not _visible_text(have[a])]
+                if empty:
+                    found.append(f"source_attrs of {cols['source_family'][k]}: {', '.join(empty)} is not a non-empty text")
         if found:
             out.append(f"row {k}: " + "; ".join(found))
             if len(out) >= 3:
