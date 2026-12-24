@@ -1,0 +1,17 @@
+On main 36a13496, one laptop, CPU, Python 3.12.
+
+Before the fix (main's view_leak_check.py), the new test only:
+$ python3 -I -m pytest -q -k two_committed teams/01-data-a/pipeline/tests/test_view_leak_check.py
+passed: 0 pairs; 2 held-out docs against 1 train shards (2 docs)
+heldout_leak_check: exit 0, 2 shard folders, 0.1 s (record this for the full-scale rehearsal in RUNBOOK_streamed_run.md)
+FAILED teams/01-data-a/pipeline/tests/test_view_leak_check.py::test_two_committed_train_manifests_with_one_shard_id_are_refused[first]
+FAILED teams/01-data-a/pipeline/tests/test_view_leak_check.py::test_two_committed_train_manifests_with_one_shard_id_are_refused[second]
+2 failed, 15 deselected in 4.36s
+
+After the fix, the whole file:
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py
+17 passed in 7.69s
+
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py teams/01-data-a/pipeline/tests/test_finish_freeze.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py
+......................................................                   [100%]
+54 passed in 43.28s

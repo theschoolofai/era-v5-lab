@@ -178,6 +178,22 @@ def test_a_train_shard_the_checker_would_pick_that_is_not_the_committed_one_is_r
     assert PICK[case] in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("incomplete", ["first", "second"])
+def test_two_committed_train_manifests_with_one_shard_id_are_refused(tmp_path, cfg, dic, leak_check, capsys, incomplete):
+    """Data A lead on #2260 (f03c99bf): two parts committed with the same shard numbers give two committed train manifests with one
+    shard_id. When the first lacks a field the checker needs, the checker skips it and picks the second; a {shard_id: manifest} map of
+    the committed manifests kept only the second, so the two agreed and a committed shard went unchecked. Either order is refused."""
+    store, view = tmp_path / "store", tmp_path / "view"
+    lacks = ("sample_metadata_sha256",)
+    a = commit(tmp_path, store, cfg, dic, "pk-a--p0", CLEAN_A, 704, drop=lacks if incomplete == "first" else ())
+    b = commit(tmp_path, store, cfg, dic, "pk-a--p1", CLEAN_B, 704, drop=lacks if incomplete == "second" else ())
+    assert set(a) & set(b)                                                 # one shard_id in both parts
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(view)]) == 0
+    code, s = check_view(dic, view, leak_check, tmp_path / "leak")
+    assert code == 2 and s is None
+    assert "two committed train manifests have shard_id" in capsys.readouterr().out
+
+
 def test_a_second_manifest_for_a_committed_shard_is_refused_before_the_check_runs(tmp_path, cfg, dic, leak_check, capsys):
     """extra.json with a committed manifest's fields and the same shard_id: heldout_leak_check's train_shards() refuses a shard_id
     twice. The wrapper now asks it before the check runs, so it is refused there, with the checker's own words, and the run
