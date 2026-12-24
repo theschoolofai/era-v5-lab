@@ -11,7 +11,8 @@ Numbers compare as exact fractions, so all of these are equal:
 
 Unicode minus (U+2212) and edge punctuation are normalised. Two different
 answers score 0, so a policy cannot hedge. Chained division ("1/2/3") and a
-comma other than a thousands separator ("1,2") do not parse, so they score 0.
+comma other than a digit-group separator ("1,2") do not parse, so they score 0. Both grouping
+styles are read: 1,000,000 and the Indian 10,00,000.
 """
 from __future__ import annotations
 
@@ -83,9 +84,12 @@ def _fracs_to_slash(s: str) -> str:
 _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
 # A mixed number needs whitespace between the whole part and the fraction ("2 1/2"); "12/4" is a plain fraction.
 _MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?")
-# A comma is accepted only as a thousands separator: "1,000" yes, "1,2" (two answers in one) no. Each
-# thousands-shaped number loses its commas ("\\frac{1,000}{3}" stays 1000/3); any comma left refuses the answer.
-_THOUSANDS = re.compile(r"(?<![\d,.])\d{1,3}(?:,\d{3})+(?![\d,])")
+# A comma is accepted only as a digit-group separator, in either of the two grouping styles (the pattern of
+# rl/indic/indic_verifier.py): thousands "1,000" and "1,234,567", or the Indian lakh and crore style "1,00,000" and
+# "12,34,567" (a last group of three digits, the groups before it of two). "1,2" (two answers in one) and "12,34" are
+# not grouped numbers. Each grouped number loses its commas ("\\frac{1,000}{3}" stays 1000/3); any comma left refuses
+# the answer.
+_THOUSANDS = re.compile(r"(?<![\d,.])(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?![\d,])")
 
 
 class _FracParser:

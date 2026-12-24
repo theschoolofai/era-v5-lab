@@ -157,6 +157,31 @@ def test_thousands_separator_is_accepted():
     assert parse_number(r"\boxed{1,000}") == F(1000)
 
 
+def test_indian_digit_grouping_is_accepted_like_the_western_one():
+    """Lakh and crore grouping (1,00,000) is how Hindi, Marathi, Bengali and the other Indic tasks write large numbers; the
+    same two styles are read by rl/indic/indic_verifier.py."""
+    assert parse_number("1,00,000") == F(100000)
+    assert parse_number("10,00,000") == F(1000000)
+    assert parse_number("12,34,567") == F(1234567)
+    assert parse_number("1,23,45,678") == F(12345678)
+    assert parse_number("-1,00,000.5") == F(-200001, 2)
+    assert parse_number(r"\boxed{1,00,000}") == F(100000)
+    assert parse_number("1,00,000/4") == F(25000)
+    assert parse_number(r"\frac{1,00,000}{3}") == F(100000, 3)
+    assert parse_number("12,345") == F(12345) and parse_number("1,234,567") == F(1234567)   # still both styles at once
+
+
+def test_a_comma_that_is_in_neither_grouping_style_is_still_refused():
+    for text in ("1,2", "12,34", "1,00,00", "1,0,000", "1,00,0000", "0,5", "1,00,000,", ",1,00,000", "0.1,00,000", "1.5,00,000"):
+        assert parse_number(text) is None, text
+
+
+def test_an_indian_grouped_answer_scores_and_a_comma_hedge_still_does_not():
+    task = prepare({"answer_type": "number"}, ["100000"], ["99999"])
+    assert score(task, "<answer>1,00,000</answer>")["reward"] == 1
+    assert score(task, "<answer>1,2</answer>")["reward"] == 0
+
+
 def test_a_thousands_separator_inside_a_fraction_is_kept():
     assert parse_number(r"\frac{1,000}{3}") == F(1000, 3)
     assert parse_number("1,000/4") == F(250)
