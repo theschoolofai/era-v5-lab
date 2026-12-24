@@ -291,6 +291,21 @@ def attribution_problems(final: Path, have: dict, files: list[Path], file_sets: 
     return [wrong] if wrong else []
 
 
+def release_shape_problem(have) -> str | None:
+    """None when `have` (a release manifest read from disk) has the shape every later check of a reused cut relies on: an object whose `shards` and `inputs` are lists, each shard an object
+    with a text `shard_id`. What the manifest SAYS is judged by the comparison with the input rows; this only keeps a damaged file from reaching it as an exception."""
+    if not isinstance(have, dict):
+        return f"a {type(have).__name__}, not an object"
+    for key in ("shards", "inputs"):
+        if not isinstance(have.get(key), list):
+            return f"`{key}` is {'missing' if key not in have else type(have[key]).__name__}, not a list"
+    if any(not isinstance(e, dict) for e in have["shards"]) or any(not isinstance(e, dict) for e in have["inputs"]):
+        return "a shard or input entry is not an object"
+    if any(not isinstance(e.get("shard_id"), str) for e in have["shards"]):
+        return "a shard entry has no text shard_id"
+    return None
+
+
 def description_problems(final: Path, have: dict, described: dict, table: dict, by_set: bool, require_table: bool = False, planned_sets=()) -> list[str]:
     """What a cut that already exists would have to say to be the cut this run asks for: the release's own description, set table and set mode, and for
     every shard its release entry and its manifest on disk (Data A's review of #2330: a resumed cut was reused without looking at its description).
@@ -377,8 +392,11 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
     if final.exists():
         try:
             have = json.loads(release_file.read_text(encoding="utf-8"))
+            shape = release_shape_problem(have)
+            if shape:                                         # a release that is not the shape of one is a refusal that names it (Data A's re-review of #2382 at 8a8ce32d), never an AttributeError
+                raise PipelineError(f"{final} holds a release manifest that is not a release ({shape}); move it away or give another --name (nothing was deleted)")
             same = have.get("pins") == pins and have.get("max_tokens") == a.max_tokens and have.get("inputs") == wanted
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             same = False
         if not same:
             raise PipelineError(f"{final} exists and does not hold exactly these inputs under these pins; move it away or give another --name (nothing was deleted)")
@@ -444,6 +462,8 @@ def run(a) -> int:
             manifest["release"], manifest["result"] = None, f"not cut: {exc}"
         except (OSError, RecursionError) as exc:                 # a file the cut reads or writes gives way: the manifest still says so
             manifest["release"], manifest["result"] = None, f"not cut: {type(exc).__name__}: {str(exc)[:160]}"
+        except (TypeError, AttributeError, KeyError, ValueError, IndexError) as exc:      # an existing cut whose files are damaged in a way no check named: a refusal, with the manifest written
+            manifest["release"], manifest["result"] = None, f"not cut: an existing cut cannot be checked ({type(exc).__name__}: {str(exc)[:160]}); move it away or give another --name (nothing was deleted)"
     tmp = work / (MANIFEST_FILE + ".tmp")
     tmp.write_text(json.dumps(manifest, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     os.replace(tmp, work / MANIFEST_FILE)
