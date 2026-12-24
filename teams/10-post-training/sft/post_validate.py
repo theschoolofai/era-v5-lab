@@ -377,8 +377,10 @@ def left_out_problem(rel, shard_left, doc_ids):
     counted: dict = {}
     for e in entries:
         counted[e["reason"]] = counted.get(e["reason"], 0) + 1
-    if rel.get("left_out_by_reason") != counted:
-        return f"the release's left_out_by_reason is {rel.get('left_out_by_reason')!r}, its left_out entries count {dict(sorted(counted.items()))}"
+    by_reason = rel.get("left_out_by_reason")
+    if not isinstance(by_reason, dict) or set(by_reason) != set(counted) or any(not _same_count(by_reason[k], v) for k, v in counted.items()):
+        return (f"the release's left_out_by_reason is {by_reason!r}, its left_out entries count {dict(sorted(counted.items()))} "
+                "(each count a whole number: `True` and `1.0` are not counts, though they equal 1)")
     for sid, listed in shard_left:
         have = sorted((json.dumps(e["id"]), e["reason"]) for e in entries if e.get("shard") == sid)
         want = sorted((json.dumps(e["id"]), e["reason"]) for e in listed if e["reason"] != "does_not_fit")
