@@ -4,11 +4,11 @@
 
 Study 24 measures the Muon-only RLVR operating regime (`100%` Muon on trainable 2D matrices, `0` AdamW states, `R3-idx` exact route replay + `TIS` + `Dr. GRPO`, `12` RL steps, `seed=7777`, `1` seed, `0` MBPP training rows, `64` held-out `rl-code-v1` problems x `4` rollouts = `256` completions per arm, `one cloud GPU`):
 
-1. **The `1e-5` arm stayed close to Base (`1` seed).** At `muon_lr=1e-5` (`Muon_1e5_WithShared`, `168` 2D matrices), `pass@1` stayed at `2.34%` (`6/256`, `+0.39 pp` vs `Base` `1.95%`, 95% CI `[+0.00, +1.17]`, `+1/-0` problems) with `27.34%` extraction and tiny update displacement (`||Delta W||_F=0.008`, `Delta_RMS=3.48e-7`).
-2. **The higher learning rates raised held-out pass@1 in this run.**
-   - `Muon_1e4_WithShared` (`10x`): `7.03%` pass@1 (`18/256`), `14.06%` pass@4 (`9/64`), `83.59%` extraction, `0.00%` truncation (`+5.08 pp` vs `Base`, 95% CI `[+1.95, +8.98]`, `+8/-0`; `+4.69 pp` vs `Muon_1e5`, 95% CI `[+1.56, +8.59]`, `+8/-1`).
-   - `Muon_3e4_WithShared` (`30x`): `7.81%` pass@1 (`20/256`), `15.62%` pass@4 (`10/64`), `94.14%` extraction, `0.00%` truncation (`+5.86 pp` vs `Base`, 95% CI `[+1.95, +10.55]`, `+9/-0`; `+5.47 pp` vs `Muon_1e5`, 95% CI `[+1.56, +10.16]`, `+9/-1`).
-3. **The shared-expert freeze contrast was inconclusive (`1` seed).** `Muon_3e4_FreezeShared` (`96` 2D matrices; all `72` `shared_expert.{gate,up,down}_proj` matrices bit-frozen and SHA-256 verified, `43%` fewer trainable matrices, `45%` smaller `||Delta W||_F` `0.329` vs `0.602`) reached `8.98%` pass@1 (`23/256`), `18.75%` pass@4 (`12/64`), `94.53%` extraction, `0.00%` truncation, and `6` mixed groups / `10` updates (`+7.03 pp` vs `Base`, 95% CI `[+3.12, +11.72]`, `+11/-0`; `+6.64 pp` vs `Muon_1e5`, 95% CI `[+2.73, +11.33]`, `+11/-1`). Against `Muon_3e4_WithShared`, the contrast is `+1.17 pp` (95% CI `[-1.95, +4.30]`, `+5/-3` problems), which includes zero.
+1. **The `1e-5` arm differed from Base by one problem (`1` seed).** At `muon_lr=1e-5` (`Muon_1e5_WithShared`, `168` 2D matrices), `pass@1` was `2.34%` (`6/256`, vs `Base` `1.95%`, `5/256`; `+0.39 pp`, unadjusted 95% problem-bootstrap CI `[+0.00, +1.17]` with lower bound `0.00`, `+1/-0` problems) with `27.34%` extraction, `1.56%` truncation (`4/256`), and tiny update displacement (`||Delta W||_F=0.008`, `Delta_RMS=3.48e-7`).
+2. **In this single training seed, the `10x` and `30x` arms scored higher on the same `64` held-out problems (unadjusted paired problem-bootstrap 95% CI excludes `0`; training-seed variance not measured), driven primarily by extractability.** Extraction rose from `27.3%-28.5%` (`Base`/`1e-5`) to `83.6%-94.5%` (`1e-4`/`3e-4`), while pass rate among extractable completions stayed nearly flat (`Base 5/73 = 6.8%`, `1e-5 6/70 = 8.6%`, `1e-4 18/214 = 8.4%`, `3e-4 20/241 = 8.3%`, `Freeze 23/242 = 9.5%`, assuming `extractable` denotes extracted code in the historical runtime). Truncation also increased on the higher-rate arms relative to `Base` (`0.78%`, `2/256`):
+   - `Muon_1e4_WithShared` (`10x`): `7.03%` pass@1 (`18/256`), `14.06%` pass@4 (`9/64`), `83.59%` extraction, `3.52%` truncation (`9/256`) (`+5.08 pp` vs `Base`, unadjusted 95% CI `[+1.95, +8.98]`, `+8/-0`; `+4.69 pp` vs `Muon_1e5`, unadjusted 95% CI `[+1.56, +8.59]`, `+8/-1`).
+   - `Muon_3e4_WithShared` (`30x`): `7.81%` pass@1 (`20/256`), `15.62%` pass@4 (`10/64`), `94.14%` extraction, `1.17%` truncation (`3/256`) (`+5.86 pp` vs `Base`, unadjusted 95% CI `[+1.95, +10.55]`, `+9/-0`; `+5.47 pp` vs `Muon_1e5`, unadjusted 95% CI `[+1.56, +10.16]`, `+9/-1`).
+3. **The shared-expert freeze contrast was inconclusive (`1` seed).** `Muon_3e4_FreezeShared` (`96` 2D matrices; all `72` `shared_expert.{gate,up,down}_proj` matrices bit-frozen and SHA-256 verified, `43%` fewer trainable matrices, `45%` smaller `||Delta W||_F` `0.329` vs `0.602`) reached `8.98%` pass@1 (`23/256`), `18.75%` pass@4 (`12/64`), `94.53%` extraction, `2.73%` truncation (`7/256`), and `6` mixed groups / `10` updates (`+7.03 pp` vs `Base`, unadjusted 95% CI `[+3.12, +11.72]`, `+11/-0`; `+6.64 pp` vs `Muon_1e5`, unadjusted 95% CI `[+2.73, +11.33]`, `+11/-1`). Against `Muon_3e4_WithShared`, the contrast is `+1.17 pp` (unadjusted 95% CI `[-1.95, +4.30]`, `+5/-3` problems), which includes zero.
 
 ## External-Surrogate Scope and Transfer Limits
 
@@ -18,15 +18,19 @@ Study 24 measures the Muon-only RLVR operating regime (`100%` Muon on trainable 
 
 ## Verified Held-Out Results (`1` Seed `7777`, `64` Problems x `4` = `256` Rollouts per Arm)
 
-| Arm (`12` RL steps, `R3-idx` + `TIS` + `Dr. GRPO`) | `muon_lr` | 2D Matrices in Training | `pass@1` | `pass@4` | Extraction | Trunc | Mixed / Upd | `||Delta W||_F` | `Delta_RMS` | `srank` | Paired vs `Base` (`p@1`, 95% CI, `+g/-l`) |
+| Arm (`12` RL steps, `R3-idx` + `TIS` + `Dr. GRPO`) | `muon_lr` | 2D Matrices in Training | `pass@1` | `pass@4` | Extraction | Trunc (`out/`) | Mixed / Upd | `||Delta W||_F` | `Delta_RMS` | `srank` | Paired vs `Base` (`p@1`, unadj. 95% CI, treatment view `+g/-l`) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| `Base` (pinned anchor) | `0` | `0` | `1.95%` (`5/256`) | `4.69%` (`3/64`) | `28.52%` | `0.00%` | `0 / 0` | `0.000` | `0.00e+00` | `0.00` | - |
-| `Muon_1e5_WithShared` (`1x`) | `1e-5` | `168` | `2.34%` (`6/256`) | `6.25%` (`4/64`) | `27.34%` | `0.00%` | `2 / 4` | `0.008` | `3.48e-07` | `122.23` | `+0.39 pp` `[+0.00, +1.17]` (`+1/-0`) |
-| `Muon_1e4_WithShared` (`10x`) | `1e-4` | `168` | `7.03%` (`18/256`) | `14.06%` (`9/64`) | `83.59%` | `0.00%` | `4 / 8` | `0.212` | `7.62e-06` | `236.21` | `+5.08 pp` `[+1.95, +8.98]` (`+8/-0`) |
-| `Muon_3e4_WithShared` (`30x`) | `3e-4` | `168` | `7.81%` (`20/256`) | `15.62%` (`10/64`) | `94.14%` | `0.00%` | `4 / 8` | `0.602` | `2.17e-05` | `213.00` | `+5.86 pp` `[+1.95, +10.55]` (`+9/-0`) |
-| `Muon_3e4_FreezeShared` (`30x`, shared frozen) | `3e-4` | `96` | `8.98%` (`23/256`) | `18.75%` (`12/64`) | `94.53%` | `0.00%` | `6 / 10` | `0.329` | `3.04e-05` | `135.55` | `+7.03 pp` `[+3.12, +11.72]` (`+11/-0`) |
+| `Base` (pinned anchor) | `0` | `0` | `1.95%` (`5/256`) | `4.69%` (`3/64`) | `28.52%` | `0.78%` (`2/256`) | `0 / 0` | `0.000` | `0.00e+00` | `0.00` | - |
+| `Muon_1e5_WithShared` (`1x`) | `1e-5` | `168` | `2.34%` (`6/256`) | `6.25%` (`4/64`) | `27.34%` | `1.56%` (`4/256`) | `2 / 4` | `0.008` | `3.48e-07` | `122.23` | `+0.39 pp` `[+0.00, +1.17]` (`+1/-0`) |
+| `Muon_1e4_WithShared` (`10x`) | `1e-4` | `168` | `7.03%` (`18/256`) | `14.06%` (`9/64`) | `83.59%` | `3.52%` (`9/256`) | `4 / 8` | `0.212` | `7.62e-06` | `236.21` | `+5.08 pp` `[+1.95, +8.98]` (`+8/-0`) |
+| `Muon_3e4_WithShared` (`30x`) | `3e-4` | `168` | `7.81%` (`20/256`) | `15.62%` (`10/64`) | `94.14%` | `1.17%` (`3/256`) | `4 / 8` | `0.602` | `2.17e-05` | `213.00` | `+5.86 pp` `[+1.95, +10.55]` (`+9/-0`) |
+| `Muon_3e4_FreezeShared` (`30x`, shared frozen) | `3e-4` | `96` | `8.98%` (`23/256`) | `18.75%` (`12/64`) | `94.53%` | `2.73%` (`7/256`) | `6 / 10` | `0.329` | `3.04e-05` | `135.55` | `+7.03 pp` `[+3.12, +11.72]` (`+11/-0`) |
 
-## Key Paired Contrasts (`10,000` Problem-Cluster Bootstrap Resamples, `1` Seed `7777`)
+*Sign convention:* `+g/-l` in the table is written from the treatment arm's perspective; in `out/paired.json`, `gained` and `lost` are counted from the first-listed arm (for example, `Base vs Muon_1e4_WithShared` records `gained=0, lost=8`).
+
+## Key Paired Contrasts (`10,000` Problem-Cluster Bootstrap Resamples, Unadjusted, `1` Seed `7777`)
+
+*Multiplicity note:* Ten pairwise contrasts are reported in `out/paired.json` without multiplicity adjustment (training-seed variance is not measured). Exact two-sided problem-discordance sign tests against `Base` give `p = 0.0078` (`1e-4`), `p = 0.0039` (`3e-4`), and `p = 0.00098` (`FreezeShared`), which survive Holm correction across the four vs-Base comparisons; `1e-5` vs `1e-4` (`p = 0.039`) and `1e-5` vs `3e-4` (`p = 0.021`) do not survive Holm across all ten pairs.
 
 - `Muon_1e4_WithShared` vs `Muon_1e5_WithShared`: `+4.69 pp` pass@1 (`[+1.56, +8.59]`, `+8/-1` problems), `+7.81 pp` pass@4 (`[+0.00, +15.62]`).
 - `Muon_3e4_WithShared` vs `Muon_1e5_WithShared`: `+5.47 pp` pass@1 (`[+1.56, +10.16]`, `+9/-1` problems), `+9.38 pp` pass@4 (`[+1.56, +18.75]`).
