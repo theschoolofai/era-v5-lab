@@ -81,7 +81,7 @@ def _fracs_to_slash(s: str) -> str:
 
 _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
 _MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?|\d\(\s*-?\d+\s*/\s*\d+\s*\)|\d\s*\\(?:d|t)?frac\b")
-_THOUSANDS = re.compile(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+)(?![\d,])")
+_THOUSANDS = re.compile(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?![\d,])")
 
 
 def _strip_valid_commas(s: str) -> str | None:
