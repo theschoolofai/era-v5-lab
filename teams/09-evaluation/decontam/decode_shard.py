@@ -11,8 +11,8 @@ A shard (teams/01-data-a/shards/shard_format_v1.md) holds token IDs, not text:
   <shard_id>.json          the manifest (shard_id, file names, sha256 of each file, counts, EOS id, tokenizer sha256)
 
 This script checks a shard against its manifest and against the rules shard_writer.py asserts, then writes
-<out>/<shard_id>.text.parquet with the columns doc_id, text, shard_id, n_tokens, payload_sha256, dataset_version and
-split. decontam_check.py and canary_scan.py read that file as it is (doc_id and text columns).
+<out>/<shard_id>.text.parquet with the columns doc_id, text, shard_id, n_tokens, payload_sha256, manifest_sha256,
+dataset_version and split. decontam_check.py and canary_scan.py read that file as it is (doc_id and text columns).
 
 Each document is its tokens minus the final EOS (<|endoftext|> id 130822), decoded with a frozen tokenizer:
   - p1536: frozen at Gate 3 (sha256 P1536_SHA256); the first training shards use it;
@@ -58,8 +58,10 @@ is refused without the three flags, and a shard without one is refused with them
 In a folder, a .bin counts as a shard when any of its .idx.npy, .docs.parquet or .json is next to it; a shard with a
 file missing (e.g. an incomplete download) fails. A .bin with none of them (e.g. a model file) is listed and ignored.
 The printed summary and the output's columns name the shard's payload_sha256, dataset_version and split, so the result
-can be tied to the exact shard bytes. Memory: about 20 bytes per token at peak (measured 1.8 GB for a 67M-token shard),
-fine for the 2^26-token shards of the format; a single oversized document in its own shard needs memory in proportion.
+can be tied to the exact shard bytes, and manifest_sha256: the sha256 of the manifest bytes the .bin, .idx.npy and
+.docs.parquet were checked against (the manifest is read once). Memory: about 20 bytes per token at peak (measured
+1.8 GB for a 67M-token shard), fine for the 2^26-token shards of the format; a single oversized document in its own
+shard needs memory in proportion.
 
 The output holds document text. Do not commit it or paste it anywhere (pr-guard refuses .parquet anyway); the report
 gives only IDs, items, coverage and offsets. Needs numpy, pyarrow and tokenizers (no torch).
@@ -215,12 +217,20 @@ def read_shard(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, diction
     the byte table's rows for a dictionary shard. dictionary_sha: the --dictionary-sha256 of a dictionary shard (its
     manifest and header stamp must name it), None for a tokenizer shard (its manifest must name no dictionary).
     Return (shard_id, tokens, starts, doc_ids, manifest)."""
+    return check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id, dictionary_sha=dictionary_sha)[:5]
+
+
+def check_shard_files(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, dictionary_sha=None):
+    """read_shard, plus the sha256 of the manifest bytes it read: (shard_id, tokens, starts, doc_ids, manifest,
+    manifest_sha256). The manifest is read once, and every check below is against those bytes."""
     eos_id = EOS_ID if eos_id is None else eos_id
     f = shard_files(bin_path)
     for key in ("bin", "idx", "docs", "manifest"):
         if not f[key].exists():
             raise ShardError(f"{f['shard_id']}: missing {f[key].name}")
-    m = json.loads(f["manifest"].read_text(encoding="utf-8"))
+    raw = f["manifest"].read_bytes()
+    manifest_sha = hashlib.sha256(raw).hexdigest()
+    m = json.loads(raw.decode("utf-8"))
     if not isinstance(m, dict):
         raise ShardError(f"{f['manifest'].name}: the manifest is not a JSON object")
 
@@ -300,7 +310,7 @@ def read_shard(bin_path, tokenizer_sha, specials, vocab, eos_id=None, *, diction
         pos = int(np.flatnonzero(hit)[0])
         doc = int(np.searchsorted(starts, pos, side="right") - 1)
         raise ShardError(f"{f['shard_id']}: special id {int(tokens[pos])} inside document {doc_ids[doc]}")
-    return f["shard_id"], tokens, starts, doc_ids, m
+    return f["shard_id"], tokens, starts, doc_ids, m, manifest_sha
 
 
 def table_texts(table, shard_id, tokens, starts, doc_ids, n_bytes=None):
@@ -330,14 +340,15 @@ def table_texts(table, shard_id, tokens, starts, doc_ids, n_bytes=None):
 
 def decode_shard(bin_path, tok, tokenizer_sha, eos_id=None, special_from=None, *, table=None, dictionary_sha=None):
     """Return a pyarrow table: doc_id, text, shard_id, n_tokens (with the final EOS), payload_sha256,
-    dataset_version, split. table and dictionary_sha (both or neither): a final-dictionary shard, decoded through
-    the plain byte table (load_byte_table); ids then run up to table.rows, and the specials stay the tokenizer's."""
+    manifest_sha256 (of the manifest bytes the shard was checked against), dataset_version, split. table and
+    dictionary_sha (both or neither): a final-dictionary shard, decoded through the plain byte table
+    (load_byte_table); ids then run up to table.rows, and the specials stay the tokenizer's."""
     eos_id = EOS_ID if eos_id is None else eos_id
     if (table is None) != (dictionary_sha is None):
         raise ShardError("a dictionary shard needs both the byte table and the dictionary sha256")
-    shard_id, tokens, starts, doc_ids, m = read_shard(bin_path, tokenizer_sha, special_ids(tok, special_from),
-                                                      vocab_end(tok) if table is None else table.rows, eos_id,
-                                                      dictionary_sha=dictionary_sha)
+    shard_id, tokens, starts, doc_ids, m, manifest_sha = check_shard_files(
+        bin_path, tokenizer_sha, special_ids(tok, special_from), vocab_end(tok) if table is None else table.rows,
+        eos_id, dictionary_sha=dictionary_sha)
     if table is None:
         texts = []
         for i in range(0, len(doc_ids), BATCH):
@@ -352,7 +363,7 @@ def decode_shard(bin_path, tok, tokenizer_sha, eos_id=None, special_from=None, *
     n = len(doc_ids)
     return pa.table({"doc_id": doc_ids, "text": texts, "shard_id": [shard_id] * n,
                      "n_tokens": np.diff(starts).astype(np.int64),
-                     "payload_sha256": [m["payload_sha256"]] * n,
+                     "payload_sha256": [m["payload_sha256"]] * n, "manifest_sha256": [manifest_sha] * n,
                      "dataset_version": [str(m.get("dataset_version"))] * n, "split": [str(m.get("split"))] * n})
 
 
@@ -443,6 +454,7 @@ def main(argv=None):
             out.unlink(missing_ok=True)  # never leave an old output next to a shard that now fails
             table = decode_shard(path, tok, tok_sha, table=plain, dictionary_sha=a.dictionary_sha256)
             summary = {"shard_id": shard_id, "payload_sha256": table.column("payload_sha256")[0].as_py(),
+                       "manifest_sha256": table.column("manifest_sha256")[0].as_py(),
                        "dataset_version": table.column("dataset_version")[0].as_py(),
                        "split": table.column("split")[0].as_py(), "docs": table.num_rows,
                        "tokens": int(sum(table.column("n_tokens").to_pylist())),

@@ -34,8 +34,9 @@ file must be in the store at its listed size, and the sha256 of each manifest an
 must be the ones the done marker lists. decode_shard.py then hashes the three data files against the manifest, so every
 file is checked against the done marker without hashing it twice. Each shard's manifest is read again when its check
 starts and must still be the sha256 the done marker lists (else that shard fails, exit 1), and the decode must report
-that manifest's payload_sha256; a resumed result is kept only if it was made from that manifest. A shard_id in two parts, or a view that does not
-check, stops the run (exit 2) before anything is decoded. Train and validation shards are both checked. Each result
+that manifest's sha256 (manifest_sha256: the manifest bytes it checked the .bin, index and docs sidecar against); a
+resumed result is kept only if it was made from that manifest. A shard_id in two parts, or a view that does not check,
+stops the run (exit 2) before anything is decoded. Train and validation shards are both checked. Each result
 records store_key (the .bin's key in the store), and the summary prints the store catalog sha256 (the value the loader
 and the token ledger print) and, for a frozen view, when it was frozen and its loader pins.
 
@@ -332,6 +333,7 @@ def check_one(shard_id, a, tok_sha, pool):
     return {
         "shard_id": shard_id,
         "payload_sha256": summary["payload_sha256"],
+        "manifest_sha256": summary.get("manifest_sha256"),  # the manifest bytes decode_shard.py checked against
         "docs": summary["docs"],
         "tokens": summary["tokens"],
         "dataset_version": summary["dataset_version"],
@@ -670,11 +672,13 @@ def run_checks(a, tok_sha, set_sha, code_sha, ap):
             r = check_one(shard_id, a, tok_sha, pool)
             if sha256_file(folder / f"{shard_id}.json") != manifest_sha:
                 raise CheckError(f"{shard_id}.json changed during the check")
-            if committed is not None and r["payload_sha256"] != manifest.get("payload_sha256"):
+            got = r.get("manifest_sha256")
+            if committed is not None and got != committed:
                 # decode_shard.py reads the manifest itself: a manifest changed during the decode and changed back
-                # would leave the decode checked against other bytes than the committed manifest.
-                raise CheckError(f"{shard_id}: the decode checked payload_sha256 {r['payload_sha256'][:12]}..., not "
-                                 "the committed manifest's")
+                # would leave the .bin, index and docs sidecar checked against other bytes than the committed manifest.
+                # The decode reports the sha256 of the manifest bytes it checked them against; it must be this one.
+                raise CheckError(f"{shard_id}: the decode checked manifest sha256 {str(got)[:12]}..., not the "
+                                 f"committed manifest's {committed[:12]}...")
             r["manifest_sha256"] = manifest_sha
             r["index_sha256"] = manifest.get("index_sha256")
             r["sample_metadata_sha256"] = manifest.get("sample_metadata_sha256")

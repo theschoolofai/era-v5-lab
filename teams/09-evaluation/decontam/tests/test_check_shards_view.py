@@ -90,6 +90,16 @@ def freeze(tmp_path, monkeypatch):
     return lambda s, view: fsv.freeze(s, view)
 
 
+def decoded(a, shard_id, tok_sha, **changes):
+    """A stub decode's result for the manifest on disk where the run reads it: its payload_sha256, and the sha256 of
+    its bytes (manifest_sha256, what decode_shard.py reports). changes: fields to report instead (None: left out)."""
+    raw = (a.shard_dirs[shard_id] / f"{shard_id}.json").read_bytes()
+    r = tcs.result(shard_id, sha=json.loads(raw)["payload_sha256"])
+    r.update(tokenizer_sha256=tok_sha, manifest_sha256=hashlib.sha256(raw).hexdigest())
+    r.update(changes)
+    return {k: v for k, v in r.items() if v is not None}
+
+
 @pytest.fixture
 def seen(monkeypatch):
     """check_one replaced by a stub: {shard_id: the .bin path the run gave it}."""
@@ -97,10 +107,7 @@ def seen(monkeypatch):
 
     def fake(shard_id, a, tok_sha, pool):
         calls[shard_id] = a.shard_dirs[shard_id] / f"{shard_id}.bin"
-        manifest = json.loads((a.shard_dirs[shard_id] / f"{shard_id}.json").read_text())
-        r = tcs.result(shard_id, sha=manifest["payload_sha256"])
-        r["tokenizer_sha256"] = tok_sha
-        return r
+        return decoded(a, shard_id, tok_sha)
 
     monkeypatch.setattr(cs, "check_one", fake)
     return calls
@@ -167,6 +174,7 @@ def test_the_committed_files_pass_the_real_decode_and_checks(tmp_path, store, to
         pq.write_table(table, path)
         decoded.append(bin_path)
         return 0, json.dumps({"out": str(path), "payload_sha256": table.column("payload_sha256")[0].as_py(),
+                              "manifest_sha256": table.column("manifest_sha256")[0].as_py(),
                               "docs": table.num_rows, "tokens": int(sum(table.column("n_tokens").to_pylist())),
                               "dataset_version": "test", "split": table.column("split")[0].as_py()}), ""
 
@@ -314,15 +322,49 @@ def test_a_resume_keeps_no_result_made_from_another_manifest(kind, tmp_path, sto
     assert f"{CHANGED}: FAILED: {CHANGED}.json is not the manifest the done marker lists" in err and seen == {}
 
 
-def test_a_decode_against_another_manifest_fails_the_shard(tmp_path, tok, monkeypatch, capsys):
-    """decode_shard.py reads the manifest itself: a decode that reports another payload_sha256 than the committed
-    manifest's (a manifest changed during the decode and changed back) fails the shard."""
+def index_changed_and_back(monkeypatch):
+    """CHANGED's decode checks a manifest whose index_sha256 was changed during the decode (and changed back before
+    the check ends): the same payload_sha256, other manifest bytes. Returns {"sha": the manifest_sha256 reported}."""
+    real, reported = cs.check_one, {}
+
+    def check_one(shard_id, a, tok_sha, pool):
+        if shard_id != CHANGED:
+            return real(shard_id, a, tok_sha, pool)
+        m = json.loads((a.shard_dirs[shard_id] / f"{shard_id}.json").read_text())
+        m["index_sha256"] = "0" * 64
+        reported["sha"] = hashlib.sha256(json.dumps(m).encode()).hexdigest()
+        return decoded(a, shard_id, tok_sha, manifest_sha256=reported["sha"])
+
+    monkeypatch.setattr(cs, "check_one", check_one)
+    return reported
+
+
+@pytest.mark.parametrize("kind", ["live", "frozen"])
+def test_a_decode_against_another_manifest_fails_the_shard(kind, tmp_path, store, tok, seen, freeze, capsys,
+                                                           monkeypatch):
+    """decode_shard.py reads the manifest itself. A manifest whose index_sha256 is changed during the decode and
+    changed back has the committed payload_sha256 but other bytes: the decode reports their sha256, and the shard
+    fails (exit 1, no result). The other shards are checked."""
+    view = view_of(kind, tmp_path, store, freeze)
+    committed = cs.find_view_shards(view)[3][CHANGED]
+    reported = index_changed_and_back(monkeypatch)
+    assert run_view(tmp_path, view, tok) == 1
+    assert reported["sha"] != committed
+    assert (f"{CHANGED}: FAILED: {CHANGED}: the decode checked manifest sha256 {reported['sha'][:12]}..., not the "
+            f"committed manifest's {committed[:12]}...") in capsys.readouterr().err
+    assert not (tmp_path / "w" / "results" / f"{CHANGED}.json").exists()
+    assert sorted(seen) == sorted(set(A) | set(B) - {CHANGED})
+
+
+def test_a_decode_that_reports_no_manifest_sha256_fails_the_shard(tmp_path, tok, monkeypatch, capsys):
+    """A decode summary without manifest_sha256 (an older decode_shard.py) does not bind the check: the shard fails."""
     s = tmp_path / "s"
     commit(s, "pk-b--p0", B, tok)
-    monkeypatch.setattr(cs, "check_one", lambda shard_id, a, tok_sha, pool: tcs.result(shard_id, sha="e" * 64))
+    monkeypatch.setattr(cs, "check_one",
+                        lambda shard_id, a, tok_sha, pool: decoded(a, shard_id, tok_sha, manifest_sha256=None))
     assert run_view(tmp_path, s, tok) == 1
-    assert f"{CHANGED}: FAILED: {CHANGED}: the decode checked payload_sha256 eeeeeeeeeeee..., not the committed " \
-           "manifest's" in capsys.readouterr().err
+    assert (f"{CHANGED}: FAILED: {CHANGED}: the decode checked manifest sha256 None..., not the committed "
+            "manifest's") in capsys.readouterr().err
     assert not (tmp_path / "w" / "results" / f"{CHANGED}.json").exists()
 
 

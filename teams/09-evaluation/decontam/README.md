@@ -164,7 +164,8 @@ python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
   shards still run; the exit code is 1 if any shard failed. A shard with a file missing (e.g. an incomplete download)
   fails. A `.bin` with none of the shard files next to it (e.g. a model file) is listed and ignored.
 - **Which shard:** the printed summary and the output's columns give `payload_sha256`, `dataset_version` and `split`, so
-  a result can be tied to the exact shard bytes in the run's shard list.
+  a result can be tied to the exact shard bytes in the run's shard list. They also give `manifest_sha256`: the sha256
+  of the manifest bytes the `.bin`, `.idx.npy` and `.docs.parquet` were checked against (the manifest is read once).
 - **Text:** each document is its tokens minus the final EOS, decoded with the shard's tokenizer, so it is the
   tokenizer-normalized text the model trains on. `--check-text <run_clean.py *_clean.parquet>` (one shard per run)
   compares every decoded document with the normalized source text (round trip).
@@ -261,8 +262,10 @@ python teams/09-evaluation/decontam/check_shards.py --view <store or frozen view
 - **A frozen view is bound to its `FROZEN.json`:** the catalog listed must be the `store_catalog_sha256` it records,
   and `FROZEN.json` must not change while the view is checked and listed.
 - **Each shard is bound to its committed manifest:** the manifest is read again when the shard's check starts, and
-  must still have the sha256 the done marker lists (else that shard fails, exit 1). A resumed result is kept only if
-  it was made from that manifest.
+  must still have the sha256 the done marker lists (else that shard fails, exit 1). `decode_shard.py` reads the
+  manifest itself, so it reports the sha256 of the manifest bytes it checked the `.bin`, index and docs sidecar
+  against, and that must be the committed one (else that shard fails, exit 1). A manifest changed during the decode
+  and changed back fails. A resumed result is kept only if it was made from that manifest.
 - **Refused (exit 2, nothing decoded):** a folder that is not a store, a raw `out/` tree with no done markers, a view
   changed after its freeze or after its check, a missing or resized file, a sha256 that differs, a shard_id in two
   parts.

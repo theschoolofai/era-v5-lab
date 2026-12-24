@@ -157,6 +157,21 @@ def test_output_names_the_exact_shard(tmp_path, toy_tokenizer):
     assert set(table.column("split").to_pylist()) == {"None"}
 
 
+def test_output_and_summary_name_the_manifest_bytes_checked(tmp_path, toy_tokenizer, capsys):
+    """manifest_sha256 (column and printed summary) is the sha256 of the manifest file's bytes: the manifest the .bin,
+    .idx.npy and .docs.parquet were checked against. read_shard still returns its 5 values."""
+    files = write_shard(tmp_path, toy_tokenizer)
+    want = _sha(files["manifest"])
+    assert set(_decode(files, toy_tokenizer).column("manifest_sha256").to_pylist()) == {want}
+    assert _run_cli([str(files["bin"]), "--tokenizer", str(toy_tokenizer), "--out", str(tmp_path / "out"),
+                     "--any-tokenizer"]) == 0
+    summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert summary["manifest_sha256"] == want
+    tok, sha = ds.load_tokenizer(toy_tokenizer, any_tokenizer=True)
+    got = ds.read_shard(files["bin"], sha, ds.special_ids(tok, SPECIAL), ds.vocab_end(tok), EOS)
+    assert len(got) == 5 and got[4]["payload_sha256"] == _sha(files["bin"])
+
+
 def test_int_doc_ids_are_accepted_as_strings(tmp_path, toy_tokenizer):
     def int_ids(files):
         pq.write_table(pa.table({"doc_id": [11, 12, 13], "n_tokens": [3, 4, 2]}), files["docs"])
