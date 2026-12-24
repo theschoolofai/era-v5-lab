@@ -1853,7 +1853,8 @@ def _train(cfg: dict, exposure=None) -> dict:
         c0_ = time.time()
         pop_reasons(task)  # start this evaluation's reason counts from zero
         samples: list | None = [] if pass_ks else None
-        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, heldout_max_new, temperature, gen, reward_workers, sample_rewards=samples)
+        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, heldout_max_new, temperature, gen, reward_workers,
+                                 **({"sample_rewards": samples} if samples is not None else {}))      # the default call is the call it always was
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
