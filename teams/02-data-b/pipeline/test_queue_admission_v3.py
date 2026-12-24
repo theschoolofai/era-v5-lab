@@ -446,6 +446,13 @@ class PK001Launcher(Fixture):
         self.assertTrue((base / "STATE").read_text().startswith("failed"))
         self.assertFalse((base / "queue.jsonl").exists())                              # no half-made queue
 
+    def test_a_real_wrapper_run_keeps_worker_events_in_its_own_folder(self):
+        # V5_EVENTS_DIR unset: the rehearsal must not fall back to /var/log/v5, which a test box often cannot write (Keshava, #2125)
+        run_id, r = self.wrapper()
+        base = REPO / "out" / "second_pack" / run_id
+        self.assertNotIn("cannot be written", r.stdout + r.stderr)
+        self.assertTrue((base / "events").is_dir(), r.stdout + r.stderr)
+
     def test_the_wrapper_has_no_unadmitted_path(self):
         text = (HERE / "upload" / "run_second_pack.sh").read_text()
         self.assertNotIn("--allow-unadmitted", text)

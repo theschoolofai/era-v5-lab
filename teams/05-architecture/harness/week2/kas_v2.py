@@ -103,6 +103,12 @@ class KASInput(nn.Module):
 
 
 class KASHead(nn.Module):
+    # [positions, V] fp32 tensors alive at the peak of one head chunk's forward, recompute and backward (#2050):
+    # `scores`, `scores * beta`, `+ unigram`, the correction term and the sum, the log-softmax and the gradients. Team 4
+    # counted 8 with the CPU profiler; process memory grows by about 5 such copies on a CPU. The larger count is used until
+    # a GPU measurement replaces it. run.head_chunk: auto divides its budget by this (train_week2.head_chunk_size).
+    CHUNK_COPIES = 8
+
     def __init__(self, rows, lengths, width, codec, tok_dropout=0.05):
         super().__init__()
         rows, lengths = checked_rows(rows, lengths)

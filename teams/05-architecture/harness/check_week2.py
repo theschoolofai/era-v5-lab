@@ -16,6 +16,8 @@ def main():
     p.add_argument("--lr", type=float)
     p.add_argument("--tokenizer", type=Path)
     p.add_argument("--byte-table", type=Path)
+    p.add_argument("--duplicate-rows", type=Path,
+                   help="With a plain byte table folder as --byte-table: its duplicate_rows.tsv, as train_week2.py takes it")
     p.add_argument("--tokenizer-release", choices=sorted(TOKENIZER_RELEASES), default="v0")
     a = p.parse_args()
     try:
@@ -55,6 +57,10 @@ def main():
                 a.tokenizer,
                 a.byte_table,
                 expected_tokenizer_sha=TOKENIZER_RELEASES[a.tokenizer_release],
+                # Read as train_week2.py reads it (#1867): a folder is the final dictionary's plain table.
+                expected_vocab=m["vocab_size"],
+                duplicate_rows=a.duplicate_rows,
+                pos_dim=m["ke_max_pos"] if a.byte_table.is_dir() else None,
             )
             if (
                 len(artifacts.lengths) != m["vocab_size"]

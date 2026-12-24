@@ -111,6 +111,9 @@ class LegacyRoute:
     def check_files(self, paths, batch: int = 64) -> dict:
         return check_files(paths, self.a.tokenizer, batch)
 
+    def check_one(self, path, batch: int = 64) -> dict:
+        return check_part(Path(path), load_tok(self.a.tokenizer), sha256_file(Path(self.a.tokenizer)), batch)
+
     def record_fields(self) -> dict:
         return {"route": self.kind, "tokenizer_sha256": self.tokenizer_sha256}
 
@@ -145,6 +148,9 @@ class NativeRoute:
 
     def check_files(self, paths, batch: int = 64) -> dict:
         return merge_parts([check_part_native(Path(p), self.codec, self.block, batch) for p in paths])
+
+    def check_one(self, path, batch: int = 64) -> dict:
+        return check_part_native(Path(path), self.codec, self.block, batch)
 
     def record_fields(self) -> dict:
         return {"route": self.kind, "tokenizer_sha256": self.tokenizer_sha256, "dictionary_sha256": self.block["dictionary_sha256"],
@@ -202,6 +208,17 @@ def percentile(sorted_vals: np.ndarray, q: float) -> int | None:
     """Same rule as mix_inventory.percentile: the value at index int(q * n), clipped."""
     n = len(sorted_vals)
     return int(sorted_vals[min(n - 1, int(q * n))]) if n else None
+
+
+def _assistant_spans(text):
+    """Every assistant turn of a rendered text as a (start, end) character span: its body through its <|im_end|>, in order (trained or not)."""
+    head, end, spans, pos = f"{T['im_start']}assistant\n", T["im_end"], [], 0
+    while (start := text.find(head, pos)) >= 0:
+        start += len(head)
+        stop = text.index(end, start) + len(end)
+        spans.append((start, stop))
+        pos = stop
+    return spans
 
 
 def _ranges(text: str, open_tag: str, close_tag: str) -> list[tuple[int, int]]:
@@ -322,7 +339,10 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
             starts, ends = offsets[:, 0], offsets[:, 1]
             spans = [tuple(s) for s in r["train_spans"]]
             spans_n += len(spans)
-            if len(spans) != n_assistant:
+            every = _assistant_spans(text)
+            # a source target mask may train only some assistant turns (the others are context): every span must BE one assistant turn, in order, and none may repeat
+            it = iter(every)
+            if not spans or len(every) != n_assistant or not all(sp in it for sp in spans):
                 fail["spans_not_one_per_assistant_turn"] += 1
             head = f"{T['im_start']}assistant\n"
             for a, b in spans:
@@ -338,7 +358,7 @@ def check_part(path: Path, tok, tokenizer_sha256: str, batch: int = 64) -> dict:
             tool_rows += bool(results or calls)
             if (m & _overlaps(starts, ends, results)).any():
                 fail["tool_result_token_trained"] += 1
-            if calls and not all(any(a <= ca and cb <= b for a, b in spans) for ca, cb in calls):
+            if calls and not all(any(a <= ca and cb <= b for a, b in every) for ca, cb in calls):   # a call lies inside an assistant turn; if that turn is trained it is inside its span
                 fail["tool_call_outside_span"] += 1
             # a tool call's own tokens must be trained, except a token that straddles the block edge
             if calls:
@@ -373,6 +393,14 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
     import unicodedata
 
     vocab, eos_id = codec.provenance["vocab_size"], codec.markers[T["endoftext"]]
+    # the dictionary's own normalizer (NFC plus its Replace rules, e.g. nukta and chillu forms): the ids decode to the text it produces,
+    # the same normalizer verify_shards uses for the pre-training shards
+    if block.get("dictionary_dir"):
+        from tokenizers import Tokenizer
+        _n = Tokenizer.from_file(str(Path(block["dictionary_dir"]) / "tokenizer_p1536.json")).normalizer
+        dict_norm = _n.normalize_str if _n is not None else (lambda t: t)
+    else:   # a block without a dictionary folder (a check on records only): plain NFC, as before 16 Dec
+        dict_norm = lambda t: unicodedata.normalize("NFC", t)
     fail: Counter = Counter()
     info: Counter = Counter()
     lengths = array("I")
@@ -415,7 +443,7 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
                 continue
             d = codec.splicer.decode(ids)
             if d != text:
-                if d == unicodedata.normalize("NFC", text):
+                if d == dict_norm(text):
                     info["decode_equals_normalised_text_only"] += 1
                 else:
                     fail["decode_differs_from_text"] += 1
@@ -431,7 +459,11 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
             shifted += int(m[1:].sum())
             spans = [tuple(x) for x in r["train_spans"]]
             spans_n += len(spans)
-            if len(spans) != n_assistant:
+            every = _assistant_spans(text)
+            table = [t for t in r["turns"] if t.get("role") == "assistant"]
+            if len(every) != n_assistant or len(table) != n_assistant:
+                fail["assistant_turns_differ_from_turn_table"] += 1
+            elif spans != [sp for sp, t in zip(every, table) if t["train"]]:   # the spans are EXACTLY the turns the source mask trains; context-only assistant turns have none (POST-003)
                 fail["spans_not_one_per_assistant_turn"] += 1
             head = f"{T['im_start']}assistant\n"
             for a, b in spans:
@@ -450,13 +482,13 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
                     fail["block_not_on_segment_edge"] += 1
                 elif m[ta:tb].any():
                     fail["tool_result_token_trained"] += 1
-            if calls and not all(any(a <= ca and cb <= b for a, b in spans) for ca, cb in calls):
+            if calls and not all(any(a <= ca and cb <= b for a, b in every) for ca, cb in calls):   # context-only assistant turns may hold tool calls; they are not trained
                 fail["tool_call_outside_span"] += 1
             for a, b in calls:
                 ta, tb = tok_range(edge, a, b)
                 if ta is None or tb is None:
                     fail["block_not_on_segment_edge"] += 1
-                else:
+                elif any(sa <= a and b <= sb for sa, sb in spans):   # a call of a trained turn must be trained; a call of a context-only assistant turn is not counted
                     untrained_in_calls += int((~m[ta:tb]).sum())
 
     plain_h, plain_bytes = hashlib.sha256(), 0
@@ -480,6 +512,11 @@ def check_part_native(path: Path, codec, block: dict, batch: int = 64) -> dict:
             "lengths": lengths.tolist(), "ids": ids_in_order}
 
 
+def st_hist_percentile(hist, q):
+    import sft_run_state
+    return sft_run_state.hist_percentile(hist, q)
+
+
 def merge_parts(parts: list[dict]) -> dict:
     """Combine per-part results, in file order, into the result `check_files` has always returned.
 
@@ -492,10 +529,18 @@ def merge_parts(parts: list[dict]) -> dict:
         info.update(p["info"])
         efforts.update(p["efforts"])
     n = sum(p["rows"] for p in parts)
-    union: set[str] = set()
-    for p in parts:
-        union.update(p["ids"])
-    dup = n - len(union)
+    slim = bool(parts) and all("len_hist" in p for p in parts)   # per-part results made by the bounded verification: ids are in the on-disk index, lengths in a histogram
+    if slim:
+        dup = sum(p.get("dup_ids", 0) for p in parts)
+        hist: dict = {}
+        for p in parts:
+            for k, v in p["len_hist"].items():
+                hist[k] = hist.get(k, 0) + v
+    else:
+        union: set[str] = set()
+        for p in parts:
+            union.update(p["ids"])
+        dup = n - len(union)
     if dup:
         fail["duplicate_id"] = dup
     else:
@@ -504,18 +549,25 @@ def merge_parts(parts: list[dict]) -> dict:
     if untrained_calls:
         fail["tool_call_token_untrained"] = untrained_calls
     tokens, trained = sum(p["tokens"] for p in parts), sum(p["trained"] for p in parts)
-    arr = np.sort(np.concatenate([np.asarray(p["lengths"], dtype=np.uint32) for p in parts])) if n else np.zeros(0, dtype=np.uint32)
+    if slim:
+        arr = None
+        length = {"p50": st_hist_percentile(hist, 0.5), "p95": st_hist_percentile(hist, 0.95), "max": max((int(k) for k in hist), default=None), "min": min((int(k) for k in hist), default=None)}
+        over = sum(v for k, v in hist.items() if int(k) > MAX_LEN)
+    else:
+        arr = np.sort(np.concatenate([np.asarray(p["lengths"], dtype=np.uint32) for p in parts])) if n else np.zeros(0, dtype=np.uint32)
+        length = {"p50": percentile(arr, 0.5), "p95": percentile(arr, 0.95), "max": int(arr[-1]) if n else None, "min": int(arr[0]) if n else None}
+        over = int((arr > MAX_LEN).sum())
     return {
         "rows": n, "files": [p["file"] for p in parts], "checks_failed": dict(fail), "checks_ok": not fail, "info": dict(info),
         "tokens": tokens, "trained_tokens": trained, "trained_share": round(trained / tokens, 6) if tokens else None,
         "shifted_supervised_targets": sum(p["shifted"] for p in parts),
-        "length": {"p50": percentile(arr, 0.5), "p95": percentile(arr, 0.95), "max": int(arr[-1]) if n else None, "min": int(arr[0]) if n else None},
-        "rows_over_max_len": int((arr > MAX_LEN).sum()), "max_len": MAX_LEN,
+        "length": length,
+        "rows_over_max_len": over, "max_len": MAX_LEN,
         "effort_rows": {k: efforts.get(k, 0) for k in ("1k", "4k", "16k", "64k")},
         "train_spans": sum(p["spans"] for p in parts), "tool_call_blocks": sum(p["calls"] for p in parts),
         "tool_result_blocks": sum(p["results"] for p in parts), "rows_with_tool_blocks": sum(p["tool_rows"] for p in parts),
         "tool_call_tokens_untrained": untrained_calls,
-        "unique_ids": len(union) == n,
+        "unique_ids": dup == 0,
     }
 
 
@@ -634,69 +686,145 @@ def first_lines_sha256(gz_parts: list[Path], n: int) -> str:
     return h.hexdigest()
 
 
+def run_identity(a, route) -> dict:
+    """Everything that changes what a full run writes. A different value is a different namespace (POST-004)."""
+    revisions = None
+    if getattr(a, "revisions_json", None):
+        revisions = hashlib.sha256(Path(a.revisions_json).read_bytes()).hexdigest()
+    # convert.py loads these by path at run time (convert.py: render, hindi_text_prep, env_identity, post_adapters, native_codec, source_index, ocr2_questions,
+    # acquisition, heldout_registry): a change to any of them changes what a run writes, so each is part of the identity (test_sft_run_identity.py keeps the list whole)
+    code = {n: sha256_file(HERE / n) for n in ("convert.py", "sft_v1_records.py", "native_codec.py", "native_route.py", "sft_run_state.py",
+                                               "acquisition.py", "env_identity.py", "heldout_registry.py", "ocr2_questions.py", "source_index.py") if (HERE / n).exists()}
+    for rel in ("chat-format/render.py", "chat-format/splice_encode.py", "chat-format/chat_template.jinja", "swe-task/hindi_text_prep.py"):     # the renderer the run really loads and what it splices with: a change to any of them is another namespace
+        if (TEAM / rel).is_file():
+            code[rel] = sha256_file(TEAM / rel)
+    for f in sorted((TEAM / "adapters").glob("*.py")):
+        code[f"adapters/{f.name}"] = sha256_file(f)
+    try:
+        route_id = route.record_fields()
+    except OSError:   # a tokenizer file that is not there: the run will refuse later; the budget gates before it still answer
+        route_id = {"route": route.kind, "tokenizer_unreadable": True}
+    return {"set": a.set, "route": route_id, "revisions_json_sha256": revisions, "roll_mb": getattr(a, "roll_mb", None), "max_rows": getattr(a, "max_rows", None), "local_root": str(a.local_root) if getattr(a, "local_root", None) else None,
+            "acquisition_receipt_sha256": (sha256_file(Path(os.environ["G10_ACQ_RECEIPT"])) if os.environ.get("G10_ACQ_RECEIPT") and Path(os.environ["G10_ACQ_RECEIPT"]).is_file() else None), "code": code, "contract": "sft-run/2"}
+
+
+def check_one_part(a, st, gz: Path, index) -> dict:
+    """The verified check result of ONE committed part, stored beside it and reused while the part, the checker and the codec are unchanged (the part is not re-encoded on a restart).
+    Row ids go to the on-disk index and the lengths to a histogram, so the state kept per part is small."""
+    side = Path(f"{gz}.check.json")
+    ident = a.route.record_fields()
+    if side.is_file():
+        try:
+            part = json.loads(side.read_text(encoding="utf-8"))
+            if (part.get("file", {}).get("sha256") == sha256_file(gz) and part.get("run_identity") == ident and part.get("checker_version") == checker_version()
+                    and part.get("slim") and index.count_part(gz.name) == part["rows"] - part.get("dup_ids", 0)):
+                return part
+        except ValueError:
+            pass
+    res = a.route.check_one(gz)
+    res["dup_ids"] = index.add(gz.name, res.pop("ids"))
+    res["len_hist"] = st.length_hist(res.pop("lengths"))
+    res.update(slim=True, run_identity=ident, checker_version=checker_version())
+    st.write_json(side, res)
+    return res
+
+
 def cmd_full(a) -> int:
     import shutil
+
+    import sft_run_state as st
 
     os.environ.setdefault("RAYON_NUM_THREADS", str(a.threads))  # the check pass runs in this process
     a.route = resolve_route(a)
     label = a.route.label
-
-    out_dir = Path(a.out_dir) / a.set
+    ident = run_identity(a, a.route)
+    fp = st.fingerprint(ident)
+    owner = f"{a.set}/{fp[:16]}"
+    out_dir = Path(a.out_dir) / a.set / fp[:16]      # the namespace of THIS input, config and codec; another one never reuses these files
     out_dir.mkdir(parents=True, exist_ok=True)
     prefix = out_dir / a.set
     budget = int(a.budget_gb * 2**30)
     global_budget = int(a.global_budget_gb * 2**30)
-    already = sum(f.stat().st_size for f in Path(a.out_dir).rglob("*") if f.is_file())
-    if already + budget > global_budget:
-        raise SystemExit(f"{already / 2**30:.1f} GiB already under {a.out_dir} plus this set's {a.budget_gb} GiB budget is over "
-                         f"the {a.global_budget_gb} GiB global budget")
-    free0 = shutil.disk_usage(out_dir).free
-    if free0 < budget + (20 << 30):
-        raise SystemExit(f"free disk {free0 / 2**30:.0f} GiB is below budget + 20 GiB reserve")
-    cmd = [sys.executable, str(HERE / "convert.py"), "--set", a.set, "--hf-file", str(10**12), *a.route.convert_args(), "--no-length-gate",
-           "--out", str(prefix), "--roll-mb", str(a.roll_mb), "--progress", str(out_dir / "progress.json")]
-    if a.revisions_json:
-        cmd += ["--revisions-json", str(a.revisions_json)]
-    if a.max_rows:
-        cmd += ["--limit", str(a.max_rows)]
-    env = dict(os.environ, G10_MAX_HUB_BYTES=str(int(a.max_hub_gb * 1e9)), RAYON_NUM_THREADS=str(a.threads))
-    if a.local_root:  # a staged copy of the Hub repo at the pinned revision: <root>/<dataset id>/<file>; no network is used
-        env["G10_LOCAL_ROOT"] = str(a.local_root)
-    before = resource.getrusage(resource.RUSAGE_CHILDREN)
-    t0 = time.monotonic()
-    log = open(out_dir / "convert.log", "w", encoding="utf-8")  # a file, not a pipe: nothing can fill and block the run
-    proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
-    running, parts, done_names = hashlib.sha256(), [], set()
-    aborted = None
-    while True:
-        finished = proc.poll() is not None
-        for part in sorted(out_dir.glob(f"{a.set}.part*.jsonl")):
-            if part.name not in done_names:
-                done_names.add(part.name)
-                parts.append(compress_part(part, running))
-        used = sum(f.stat().st_size for f in out_dir.iterdir() if f.is_file())
-        total = sum(f.stat().st_size for f in Path(a.out_dir).rglob("*") if f.is_file())  # every full run under --out-dir
-        if (used > budget or total > global_budget) and not finished:
-            proc.kill()
-            aborted = (f"output reached {used / 2**30:.1f} GiB, over the {a.budget_gb} GiB per-set budget" if used > budget else
-                       f"all outputs under {a.out_dir} reached {total / 2**30:.1f} GiB, over the {a.global_budget_gb} GiB global budget")
-            break
-        if finished:
-            break
-        time.sleep(3)
-    proc.wait()
-    log.close()
-    wall = time.monotonic() - t0
-    after = resource.getrusage(resource.RUSAGE_CHILDREN)
-    if aborted or proc.returncode:
-        raise SystemExit(aborted or f"convert.py failed ({proc.returncode}): {(out_dir / 'convert.log').read_text(encoding='utf-8')[-800:]}")
-    manifest = json.loads(Path(f"{prefix}.manifest.json").read_text(encoding="utf-8"))
-    if running.hexdigest() != manifest["content_sha256"]:
-        raise SystemExit("sha256 of the plain parts differs from convert.py's content_sha256")
-    gz_paths = [out_dir / p["name"] for p in parts]
-    t1 = time.monotonic()
-    checks = a.route.check_files(gz_paths)
-    check_s = time.monotonic() - t1
+    quota = st.Quota(a.out_dir, global_budget)       # ONE ledger for every set under --out-dir (POST-005)
+    with st.RunLock(out_dir, fp):
+        st.write_json(out_dir / "fingerprint.json", ident)
+        receipts = st.committed_parts(out_dir, a.set)
+        gone = st.remove_uncommitted(out_dir, a.set, keep=len(receipts))
+        if gone:
+            print(json.dumps({"set": a.set, "uncommitted_tail_removed": gone}), flush=True)
+        if not quota.reserve(owner, budget):
+            raise SystemExit(f"this set's {a.budget_gb} GiB budget does not fit under the {a.global_budget_gb} GiB global budget with what the other sets hold or have reserved")
+        free0 = shutil.disk_usage(out_dir).free
+        if free0 < budget + (20 << 30):
+            raise SystemExit(f"free disk {free0 / 2**30:.0f} GiB is below budget + 20 GiB reserve")
+        cursor = receipts[-1].get("cursor") if receipts else None
+        manifest_path = Path(f"{prefix}.manifest.json")
+        t0 = time.monotonic()
+        before = resource.getrusage(resource.RUSAGE_CHILDREN)
+        aborted, proc_rc = None, 0
+        if not (cursor and cursor.get("finished") and manifest_path.is_file()):
+            cmd = [sys.executable, str(HERE / "convert.py"), "--set", a.set, "--hf-file", str(10**12), *a.route.convert_args(), "--no-length-gate",
+                   "--out", str(prefix), "--roll-mb", str(a.roll_mb), "--progress", str(out_dir / "progress.json")]
+            if receipts:   # resume at the first source row after the last committed part, with its exact counters and the committed bytes in the content hash
+                if not cursor:
+                    raise SystemExit("a committed part has no cursor: the namespace cannot be resumed; use a new --out-dir")
+                st.write_json(out_dir / "cursor.carry.json", cursor)
+                cmd += ["--part-start", str(len(receipts)), "--hf-offset", str(cursor["next_index"]), "--index-base", str(cursor["next_index"]),
+                        "--carry", str(out_dir / "cursor.carry.json"), "--carry-parts", *[str(out_dir / r["name"]) for r in receipts]]
+            if a.revisions_json:
+                cmd += ["--revisions-json", str(a.revisions_json)]
+            if a.max_rows:
+                cmd += ["--limit", str(a.max_rows)]
+            env = dict(os.environ, G10_MAX_HUB_BYTES=str(int(a.max_hub_gb * 1e9)), RAYON_NUM_THREADS=str(a.threads))
+            if a.local_root:  # a staged copy of the Hub repo at the pinned revision: <root>/<dataset id>/<file>; no network is used
+                env["G10_LOCAL_ROOT"] = str(a.local_root)
+            log = open(out_dir / "convert.log", "a", encoding="utf-8")  # a file, not a pipe: nothing can fill and block the run
+            proc = subprocess.Popen(cmd, env=env, stdout=log, stderr=subprocess.STDOUT, text=True)
+            index = st.IdIndex(out_dir / "ids.sqlite")
+            while True:
+                finished = proc.poll() is not None
+                for part in sorted(out_dir.glob(f"{a.set}.part*.jsonl")):
+                    receipts.append(st.commit_part(part, Path(f"{part}.cursor.json")))
+                    check_one_part(a, st, out_dir / receipts[-1]["name"], index)    # verified as produced: one part in memory at a time
+                if quota.headroom(owner) <= 0 and not finished:
+                    proc.kill()
+                    aborted = f"CAP_STOP: output reached the budget of {a.budget_gb} GiB for this set or {a.global_budget_gb} GiB for all sets under {a.out_dir}"
+                    break
+                if finished:
+                    if quota.headroom_signed(owner) < 0:     # the LAST chunk (or a temporary file of it) may pass the reservation: a finished run is not exempt from the cap (review a91c74fc POST-004)
+                        aborted = (f"CAP_STOP: the final output passed the budget of {a.budget_gb} GiB for this set or {a.global_budget_gb} GiB for all sets under {a.out_dir} "
+                                   f"(over by {-quota.headroom_signed(owner)} bytes)")
+                    break
+                time.sleep(3)
+            proc.wait()
+            log.close()
+            index.close()
+            proc_rc = proc.returncode
+        wall = time.monotonic() - t0
+        after = resource.getrusage(resource.RUSAGE_CHILDREN)
+        if aborted or proc_rc:
+            status = {"status": "CAP_STOP" if aborted else "FAILED", "reason": aborted or f"convert.py exit {proc_rc}", "committed_parts": len(receipts),
+                      "resume_from": (receipts[-1].get("cursor") or {}).get("next_index") if receipts else 0, "complete": False}
+            st.write_json(out_dir / "RUN_STATUS.json", status)
+            quota.release(owner) if aborted else None
+            raise SystemExit(f"{status['status']}: {status['reason']} ({len(receipts)} parts are committed; run the same command again to resume at source row {status['resume_from']}): "
+                             + (out_dir / "convert.log").read_text(encoding="utf-8")[-500:])
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        running = hashlib.sha256()                       # the content hash over every committed part's plain bytes, in order
+        for r in receipts:
+            with gzip.open(out_dir / r["name"], "rb") as f:
+                for block in iter(lambda: f.read(1 << 22), b""):
+                    running.update(block)
+        if running.hexdigest() != manifest["content_sha256"]:
+            raise SystemExit("sha256 of the plain parts differs from convert.py's content_sha256")
+        parts = receipts
+        gz_paths = [out_dir / p["name"] for p in parts]
+        t1 = time.monotonic()
+        index = st.IdIndex(out_dir / "ids.sqlite")
+        partials = [check_one_part(a, st, g, index) for g in gz_paths]       # already stored for committed parts: nothing is re-encoded
+        index.close()
+        checks = merge_parts(partials)
+        check_s = time.monotonic() - t1
     # determinism: rerun the first rows from the same pinned source and compare with the first lines of the full output
     rerun_hash = rerun_rows = None
     if a.rerun_rows:
@@ -736,6 +864,11 @@ def cmd_full(a) -> int:
     rd.mkdir(parents=True, exist_ok=True)
     (rd / f"{a.set}.full.record.json").write_text(json.dumps(record, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     ok = checks["checks_ok"] and deterministic is not False
+    import sft_run_state as st
+    if ok:   # the manifest of exactly the committed parts, then the CURRENT pointer: only now is the set a release (POST-004); the reservation of its budget ends
+        st.publish(out_dir, a.set, parts, fp, extra={"content_sha256": manifest["content_sha256"], "rows": manifest["rows"]})
+        st.write_json(out_dir / "RUN_STATUS.json", {"status": "COMPLETE", "committed_parts": len(parts), "complete": True})
+        st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")
     print(json.dumps({"set": a.set, "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
                       "over": checks["rows_over_max_len"], "gz_GiB": round(gz / 2**30, 2), "ok": ok, "failed": checks["checks_failed"],
                       "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic}))

@@ -82,13 +82,13 @@ def gb(n):
 def local_ready(u):
     """True when the unit's file is in the local copy (G10_LOCAL_ROOT) and the downloader marked it complete (`<file>.ok`,
     written after the Hub sha256 matched). A file that is still downloading has no marker, so it is never read half-way."""
-    path = convert.local_path(u["dataset"], u["file"])
+    path = convert.raw_local_path(u["dataset"], u["file"])
     return path is not None and path.is_file() and Path(str(path) + ".ok").exists()
 
 
 def delete_local_source(u):
     """Remove the unit's source file and marker once its converter has read all of it (frees the disk for the next file)."""
-    path = convert.local_path(u["dataset"], u["file"])
+    path = convert.raw_local_path(u["dataset"], u["file"])
     for f in (path, Path(str(path) + ".ok")) if path is not None else ():
         f.unlink(missing_ok=True)
 

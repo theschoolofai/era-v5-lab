@@ -1,0 +1,8 @@
+{
+ "schema": "era-stage-allocation/1",
+ "authority": "TEN_T_LEDGER.md (unit confirmed by Rohan 15 Dec 2026; post-training ceiling 0.06T per Rohan, taken from D1 so the total stays 10.00T). This file is the one machine-readable copy; any README that states other numbers is superseded by it.",
+ "unit": "approximate p1536 tokens, in trillions (planning unit). Measured native tokens of the final dictionary are a separate meter and are never added to these ceilings.",
+ "stages_t": {"D1": 8.29, "D2": 1.5, "D3": 0.15, "post_training": 0.06},
+ "total_t": 10.0,
+ "counters_kept_separate": ["planned_p1536", "acquisition", "transformation", "native_supply", "sft", "preference", "rl", "resource_spend", "exposure_planning"]
+}

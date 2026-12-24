@@ -1,4 +1,1667 @@
-# Easy-rung task templates. Written by people on the team only, never by a model (TSAI 3 Nov rule):
-# these statements become RL training text. See easy_rung.py for the format.
-# Empty on purpose until TSAI answers whether this design is allowed.
-[]
+# Easy-rung task templates. The 3 Nov rule says people write these. On 17 Dec 2026 Rohan instructed the TSAI lead (Claude) to write them; the author
+# field records that. Each statement fixes its own input and output format; the answers come from the reference solution, run on the generated
+# inputs (execution-verified), never from a model's say-so. Two range variants per task (-s small numbers, -l large numbers). See easy_rung.py.
+- id: sum2-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print a + b.
+  solution: 'a,b=map(int,input().split())
+
+    print(a+b)
+
+    '
+  params:
+    a:
+      int:
+      - -100
+      - 100
+    b:
+      int:
+      - -100
+      - 100
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: sum2-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print a + b.
+  solution: 'a,b=map(int,input().split())
+
+    print(a+b)
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: absdiff-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print the absolute value of a - b.
+  solution: 'a,b=map(int,input().split())
+
+    print(abs(a-b))
+
+    '
+  params:
+    a:
+      int:
+      - -100
+      - 100
+    b:
+      int:
+      - -100
+      - 100
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: absdiff-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print the absolute value of a - b.
+  solution: 'a,b=map(int,input().split())
+
+    print(abs(a-b))
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: max3-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers on one line. Print the largest of them.
+  solution: 'print(max(map(int,input().split())))
+
+    '
+  params:
+    a:
+      int:
+      - -100
+      - 100
+    b:
+      int:
+      - -100
+      - 100
+    c:
+      int:
+      - -100
+      - 100
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: max3-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers on one line. Print the largest of them.
+  solution: 'print(max(map(int,input().split())))
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+    c:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: min3-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers on one line. Print the smallest of them.
+  solution: 'print(min(map(int,input().split())))
+
+    '
+  params:
+    a:
+      int:
+      - -100
+      - 100
+    b:
+      int:
+      - -100
+      - 100
+    c:
+      int:
+      - -100
+      - 100
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: min3-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers on one line. Print the smallest of them.
+  solution: 'print(min(map(int,input().split())))
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+    c:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: median3-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers on one line. Print the middle one when the three are sorted in increasing order.
+  solution: 'print(sorted(map(int,input().split()))[1])
+
+    '
+  params:
+    a:
+      int:
+      - -100
+      - 100
+    b:
+      int:
+      - -100
+      - 100
+    c:
+      int:
+      - -100
+      - 100
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: median3-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers on one line. Print the middle one when the three are sorted in increasing order.
+  solution: 'print(sorted(map(int,input().split()))[1])
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+    c:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: parity-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n on one line. Print even if n is even and odd if n is odd.
+  solution: 'n=int(input())
+
+    print(''even'' if n%2==0 else ''odd'')
+
+    '
+  params:
+    n:
+      int:
+      - -100
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: parity-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n on one line. Print even if n is even and odd if n is odd.
+  solution: 'n=int(input())
+
+    print(''even'' if n%2==0 else ''odd'')
+
+    '
+  params:
+    n:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: digitsum-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print the sum of its decimal digits.
+  solution: 'print(sum(int(c) for c in input().strip()))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 999
+  input: '{n}
+
+    '
+  tests: 15
+- id: digitsum-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print the sum of its decimal digits.
+  solution: 'print(sum(int(c) for c in input().strip()))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: digitsq-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print the sum of the squares of its decimal digits.
+  solution: 'print(sum(int(c)**2 for c in input().strip()))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 999
+  input: '{n}
+
+    '
+  tests: 15
+- id: digitsq-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print the sum of the squares of its decimal digits.
+  solution: 'print(sum(int(c)**2 for c in input().strip()))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: revdigits-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Write its decimal digits in reverse order and print the resulting number. Leading zeros of the result are dropped, so 120 gives 21.
+  solution: 'print(int(input().strip()[::-1]))
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 999
+  input: '{n}
+
+    '
+  tests: 15
+- id: revdigits-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Write its decimal digits in reverse order and print the resulting number. Leading zeros of the result are dropped, so 120 gives 21.
+  solution: 'print(int(input().strip()[::-1]))
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: bitlen-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print how many digits n has when it is written in binary without leading zeros.
+  solution: 'print(len(bin(int(input()))[2:]))
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000
+  input: '{n}
+
+    '
+  tests: 15
+- id: bitlen-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print how many digits n has when it is written in binary without leading zeros.
+  solution: 'print(len(bin(int(input()))[2:]))
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: gcd-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print their greatest common divisor.
+  solution: 'import math
+
+    a,b=map(int,input().split())
+
+    print(math.gcd(a,b))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 100
+    b:
+      int:
+      - 1
+      - 100
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: gcd-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print their greatest common divisor.
+  solution: 'import math
+
+    a,b=map(int,input().split())
+
+    print(math.gcd(a,b))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 1000000000
+    b:
+      int:
+      - 1
+      - 1000000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: lcm-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print their least common multiple.
+  solution: 'import math
+
+    a,b=map(int,input().split())
+
+    print(a*b//math.gcd(a,b))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 100
+    b:
+      int:
+      - 1
+      - 100
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: lcm-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print their least common multiple.
+  solution: 'import math
+
+    a,b=map(int,input().split())
+
+    print(a*b//math.gcd(a,b))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 1000000
+    b:
+      int:
+      - 1
+      - 1000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: sum1n-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print 1 + 2 + ... + n.
+  solution: 'n=int(input())
+
+    print(n*(n+1)//2)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: sum1n-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print 1 + 2 + ... + n.
+  solution: 'n=int(input())
+
+    print(n*(n+1)//2)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: sumsq-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print 1*1 + 2*2 + ... + n*n.
+  solution: 'n=int(input())
+
+    print(n*(n+1)*(2*n+1)//6)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: sumsq-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print 1*1 + 2*2 + ... + n*n.
+  solution: 'n=int(input())
+
+    print(n*(n+1)*(2*n+1)//6)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: oddsum-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print the sum of the first n odd positive integers (1 + 3 + 5 + ...).
+  solution: 'n=int(input())
+
+    print(n*n)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: oddsum-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print the sum of the first n odd positive integers (1 + 3 + 5 + ...).
+  solution: 'n=int(input())
+
+    print(n*n)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: factmod-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (0 <= n) on one line. Print n! (the product 1*2*...*n, with 0! = 1) modulo 1000007.
+  solution: "n=int(input())\nr=1\nfor i in range(2,n+1):\n    r=r*i%1000007\nprint(r)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 20
+  input: '{n}
+
+    '
+  tests: 15
+- id: factmod-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (0 <= n) on one line. Print n! (the product 1*2*...*n, with 0! = 1) modulo 1000007.
+  solution: "n=int(input())\nr=1\nfor i in range(2,n+1):\n    r=r*i%1000007\nprint(r)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 100000
+  input: '{n}
+
+    '
+  tests: 15
+- id: fib-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Let F(0) = 0, F(1) = 1 and F(k) = F(k-1) + F(k-2). Print F(n) modulo 1000000007.
+  solution: "n=int(input())\na,b=0,1\nfor _ in range(n):\n    a,b=b,(a+b)%1000000007\nprint(a)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 30
+  input: '{n}
+
+    '
+  tests: 15
+- id: fib-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Let F(0) = 0, F(1) = 1 and F(k) = F(k-1) + F(k-2). Print F(n) modulo 1000000007.
+  solution: "n=int(input())\na,b=0,1\nfor _ in range(n):\n    a,b=b,(a+b)%1000000007\nprint(a)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 100000
+  input: '{n}
+
+    '
+  tests: 15
+- id: nextprime-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print the smallest prime number that is not smaller than n.
+  solution: "n=int(input())\ndef p(k):\n    if k<2:\n        return False\n    i=2\n    while i*i<=k:\n        if k%i==0:\n            return False\n        i+=1\n    return True\nwhile not p(n):\n    n+=1\n\
+    print(n)\n"
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: nextprime-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print the smallest prime number that is not smaller than n.
+  solution: "n=int(input())\ndef p(k):\n    if k<2:\n        return False\n    i=2\n    while i*i<=k:\n        if k%i==0:\n            return False\n        i+=1\n    return True\nwhile not p(n):\n    n+=1\n\
+    print(n)\n"
+  params:
+    n:
+      int:
+      - 1
+      - 1000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: divcount-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print how many positive integers divide n.
+  solution: "n=int(input())\nc=0\ni=1\nwhile i*i<=n:\n    if n%i==0:\n        c+=1 if i*i==n else 2\n    i+=1\nprint(c)\n"
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: divcount-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print how many positive integers divide n.
+  solution: "n=int(input())\nc=0\ni=1\nwhile i*i<=n:\n    if n%i==0:\n        c+=1 if i*i==n else 2\n    i+=1\nprint(c)\n"
+  params:
+    n:
+      int:
+      - 1
+      - 1000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: collatz-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: 'Read one integer n (n >= 1) on one line. Repeat this step until n equals 1: if n is even replace it with n/2, otherwise replace it with 3n+1. Print how many steps were needed. For n = 1 the
+    answer is 0.'
+  solution: "n=int(input())\ns=0\nwhile n!=1:\n    n=n//2 if n%2==0 else 3*n+1\n    s+=1\nprint(s)\n"
+  params:
+    n:
+      int:
+      - 1
+      - 50
+  input: '{n}
+
+    '
+  tests: 15
+- id: collatz-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: 'Read one integer n (n >= 1) on one line. Repeat this step until n equals 1: if n is even replace it with n/2, otherwise replace it with 3n+1. Print how many steps were needed. For n = 1 the
+    answer is 0.'
+  solution: "n=int(input())\ns=0\nwhile n!=1:\n    n=n//2 if n%2==0 else 3*n+1\n    s+=1\nprint(s)\n"
+  params:
+    n:
+      int:
+      - 1
+      - 100000
+  input: '{n}
+
+    '
+  tests: 15
+- id: powmod-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers a, b and m on one line (a >= 0, b >= 0, m >= 1). Print a raised to the power b, modulo m.
+  solution: 'a,b,m=map(int,input().split())
+
+    print(pow(a,b,m))
+
+    '
+  params:
+    a:
+      int:
+      - 0
+      - 50
+    b:
+      int:
+      - 0
+      - 50
+    m:
+      int:
+      - 1
+      - 1000
+  input: '{a} {b} {m}
+
+    '
+  tests: 15
+- id: powmod-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three integers a, b and m on one line (a >= 0, b >= 0, m >= 1). Print a raised to the power b, modulo m.
+  solution: 'a,b,m=map(int,input().split())
+
+    print(pow(a,b,m))
+
+    '
+  params:
+    a:
+      int:
+      - 0
+      - 1000000000
+    b:
+      int:
+      - 0
+      - 1000000000
+    m:
+      int:
+      - 1
+      - 1000000000
+  input: '{a} {b} {m}
+
+    '
+  tests: 15
+- id: multcount-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers n and k on one line. Print how many integers from 1 to n are divisible by k.
+  solution: 'n,k=map(int,input().split())
+
+    print(n//k)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+    k:
+      int:
+      - 1
+      - 20
+  input: '{n} {k}
+
+    '
+  tests: 15
+- id: multcount-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers n and k on one line. Print how many integers from 1 to n are divisible by k.
+  solution: 'n,k=map(int,input().split())
+
+    print(n//k)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000
+    k:
+      int:
+      - 1
+      - 1000
+  input: '{n} {k}
+
+    '
+  tests: 15
+- id: multsum-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers n and k on one line. Print the sum of all integers from 1 to n that are divisible by k.
+  solution: 'n,k=map(int,input().split())
+
+    m=n//k
+
+    print(k*m*(m+1)//2)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+    k:
+      int:
+      - 1
+      - 20
+  input: '{n} {k}
+
+    '
+  tests: 15
+- id: multsum-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers n and k on one line. Print the sum of all integers from 1 to n that are divisible by k.
+  solution: 'n,k=map(int,input().split())
+
+    m=n//k
+
+    print(k*m*(m+1)//2)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000
+    k:
+      int:
+      - 1
+      - 1000
+  input: '{n} {k}
+
+    '
+  tests: 15
+- id: pow2-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print the largest power of two that is not larger than n.
+  solution: 'n=int(input())
+
+    print(1<<(n.bit_length()-1))
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: pow2-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print the largest power of two that is not larger than n.
+  solution: 'n=int(input())
+
+    print(1<<(n.bit_length()-1))
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: popcount-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print how many ones its binary representation has.
+  solution: 'print(bin(int(input())).count(''1''))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: popcount-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print how many ones its binary representation has.
+  solution: 'print(bin(int(input())).count(''1''))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: binary-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print n written in binary, without leading zeros. Print 0 for n = 0.
+  solution: 'print(bin(int(input()))[2:])
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: binary-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print n written in binary, without leading zeros. Print 0 for n = 0.
+  solution: 'print(bin(int(input()))[2:])
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: leap-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer y (y >= 1) on one line. Print yes if year y is a leap year in the Gregorian calendar and no otherwise. A year is a leap year if it is divisible by 4, except years divisible
+    by 100, which are leap years only when divisible by 400.
+  solution: 'y=int(input())
+
+    print(''yes'' if (y%4==0 and y%100!=0) or y%400==0 else ''no'')
+
+    '
+  params:
+    y:
+      int:
+      - 1
+      - 3000
+  input: '{y}
+
+    '
+  tests: 15
+- id: leap-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer y (y >= 1) on one line. Print yes if year y is a leap year in the Gregorian calendar and no otherwise. A year is a leap year if it is divisible by 4, except years divisible
+    by 100, which are leap years only when divisible by 400.
+  solution: 'y=int(input())
+
+    print(''yes'' if (y%4==0 and y%100!=0) or y%400==0 else ''no'')
+
+    '
+  params:
+    y:
+      int:
+      - 1
+      - 1000000
+  input: '{y}
+
+    '
+  tests: 15
+- id: fizz-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print FizzBuzz if n is divisible by both 3 and 5, Fizz if it is divisible by 3 only, Buzz if it is divisible by 5 only, and the number n itself otherwise.
+  solution: 'n=int(input())
+
+    print(''FizzBuzz'' if n%15==0 else ''Fizz'' if n%3==0 else ''Buzz'' if n%5==0 else n)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: fizz-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print FizzBuzz if n is divisible by both 3 and 5, Fizz if it is divisible by 3 only, Buzz if it is divisible by 5 only, and the number n itself otherwise.
+  solution: 'n=int(input())
+
+    print(''FizzBuzz'' if n%15==0 else ''Fizz'' if n%3==0 else ''Buzz'' if n%5==0 else n)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: triangle-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three positive integers on one line, the lengths of three sides. Print invalid if no triangle with a positive area has these sides. Otherwise print equilateral if all three are equal,
+    isosceles if exactly two are equal, and scalene if all three differ.
+  solution: "a,b,c=sorted(map(int,input().split()))\nif a+b<=c:\n    print('invalid')\nelif a==c:\n    print('equilateral')\nelif a==b or b==c:\n    print('isosceles')\nelse:\n    print('scalene')\n"
+  params:
+    a:
+      int:
+      - 1
+      - 6
+    b:
+      int:
+      - 1
+      - 6
+    c:
+      int:
+      - 1
+      - 6
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: triangle-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three positive integers on one line, the lengths of three sides. Print invalid if no triangle with a positive area has these sides. Otherwise print equilateral if all three are equal,
+    isosceles if exactly two are equal, and scalene if all three differ.
+  solution: "a,b,c=sorted(map(int,input().split()))\nif a+b<=c:\n    print('invalid')\nelif a==c:\n    print('equilateral')\nelif a==b or b==c:\n    print('isosceles')\nelse:\n    print('scalene')\n"
+  params:
+    a:
+      int:
+      - 1
+      - 1000000
+    b:
+      int:
+      - 1
+      - 1000000
+    c:
+      int:
+      - 1
+      - 1000000
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: isqrt-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print the largest integer r with r*r <= n.
+  solution: 'import math
+
+    print(math.isqrt(int(input())))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 1000
+  input: '{n}
+
+    '
+  tests: 15
+- id: isqrt-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print the largest integer r with r*r <= n.
+  solution: 'import math
+
+    print(math.isqrt(int(input())))
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: trailzero-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print how many zeros n! (the factorial) ends with in decimal.
+  solution: "n=int(input())\nc=0\nwhile n:\n    n//=5\n    c+=n\nprint(c)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: trailzero-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print how many zeros n! (the factorial) ends with in decimal.
+  solution: "n=int(input())\nc=0\nwhile n:\n    n//=5\n    c+=n\nprint(c)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: ceildiv-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print a divided by b, rounded up to the next integer.
+  solution: 'a,b=map(int,input().split())
+
+    print(-(-a//b))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 100
+    b:
+      int:
+      - 1
+      - 20
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: ceildiv-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print a divided by b, rounded up to the next integer.
+  solution: 'a,b=map(int,input().split())
+
+    print(-(-a//b))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 1000000000
+    b:
+      int:
+      - 1
+      - 100000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: sign-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n on one line. Print -1 if n is negative, 0 if n is zero and 1 if n is positive.
+  solution: 'n=int(input())
+
+    print((n>0)-(n<0))
+
+    '
+  params:
+    n:
+      int:
+      - -5
+      - 5
+  input: '{n}
+
+    '
+  tests: 15
+- id: sign-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n on one line. Print -1 if n is negative, 0 if n is zero and 1 if n is positive.
+  solution: 'n=int(input())
+
+    print((n>0)-(n<0))
+
+    '
+  params:
+    n:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: coins-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line, an amount of money in cents. Print the smallest number of coins that add up to n using coins of 1, 5, 10 and 25 cents.
+  solution: "n=int(input())\nc=0\nfor v in (25,10,5,1):\n    c+=n//v\n    n%=v\nprint(c)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: coins-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line, an amount of money in cents. Print the smallest number of coins that add up to n using coins of 1, 5, 10 and 25 cents.
+  solution: "n=int(input())\nc=0\nfor v in (25,10,5,1):\n    c+=n//v\n    n%=v\nprint(c)\n"
+  params:
+    n:
+      int:
+      - 0
+      - 1000000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: hms-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer s (s >= 0) on one line, a number of seconds. Print it as h:mm:ss, where h is the number of whole hours without padding, and mm and ss are the remaining minutes and seconds
+    written with two digits.
+  solution: 's=int(input())
+
+    print(''%d:%02d:%02d''%(s//3600,s%3600//60,s%60))
+
+    '
+  params:
+    s:
+      int:
+      - 0
+      - 7200
+  input: '{s}
+
+    '
+  tests: 15
+- id: hms-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer s (s >= 0) on one line, a number of seconds. Print it as h:mm:ss, where h is the number of whole hours without padding, and mm and ss are the remaining minutes and seconds
+    written with two digits.
+  solution: 's=int(input())
+
+    print(''%d:%02d:%02d''%(s//3600,s%3600//60,s%60))
+
+    '
+  params:
+    s:
+      int:
+      - 0
+      - 1000000000
+  input: '{s}
+
+    '
+  tests: 15
+- id: palin-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print yes if the decimal digits of n read the same forwards and backwards, and no otherwise.
+  solution: 's=input().strip()
+
+    print(''yes'' if s==s[::-1] else ''no'')
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 30
+  input: '{n}
+
+    '
+  tests: 15
+- id: palin-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 0) on one line. Print yes if the decimal digits of n read the same forwards and backwards, and no otherwise.
+  solution: 's=input().strip()
+
+    print(''yes'' if s==s[::-1] else ''no'')
+
+    '
+  params:
+    n:
+      int:
+      - 0
+      - 40
+  input: '{n}
+
+    '
+  tests: 15
+- id: rangesum-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print the sum of all integers from min(a, b) to max(a, b), both ends included.
+  solution: 'a,b=map(int,input().split())
+
+    l,r=min(a,b),max(a,b)
+
+    print((l+r)*(r-l+1)//2)
+
+    '
+  params:
+    a:
+      int:
+      - -50
+      - 50
+    b:
+      int:
+      - -50
+      - 50
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: rangesum-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print the sum of all integers from min(a, b) to max(a, b), both ends included.
+  solution: 'a,b=map(int,input().split())
+
+    l,r=min(a,b),max(a,b)
+
+    print((l+r)*(r-l+1)//2)
+
+    '
+  params:
+    a:
+      int:
+      - -1000000
+      - 1000000
+    b:
+      int:
+      - -1000000
+      - 1000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: avg4-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read four integers on one line. Print their sum divided by 4, rounded down to the next smaller integer (for example, a sum of -3 gives -1).
+  solution: 'v=list(map(int,input().split()))
+
+    print(sum(v)//4)
+
+    '
+  params:
+    a:
+      int:
+      - -100
+      - 100
+    b:
+      int:
+      - -100
+      - 100
+    c:
+      int:
+      - -100
+      - 100
+    d:
+      int:
+      - -100
+      - 100
+  input: '{a} {b} {c} {d}
+
+    '
+  tests: 15
+- id: avg4-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read four integers on one line. Print their sum divided by 4, rounded down to the next smaller integer (for example, a sum of -3 gives -1).
+  solution: 'v=list(map(int,input().split()))
+
+    print(sum(v)//4)
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+    c:
+      int:
+      - -1000000000
+      - 1000000000
+    d:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b} {c} {d}
+
+    '
+  tests: 15
+- id: spf-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 2) on one line. Print the smallest prime number that divides n.
+  solution: "n=int(input())\ni=2\nwhile n%i:\n    i+=1\nprint(i)\n"
+  params:
+    n:
+      int:
+      - 2
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: spf-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 2) on one line. Print the smallest prime number that divides n.
+  solution: "n=int(input())\ni=2\nwhile n%i:\n    i+=1\nprint(i)\n"
+  params:
+    n:
+      int:
+      - 2
+      - 1000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: modrem-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print the remainder when a is divided by b.
+  solution: 'a,b=map(int,input().split())
+
+    print(a%b)
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 1000
+    b:
+      int:
+      - 1
+      - 50
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: modrem-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two positive integers a and b on one line. Print the remainder when a is divided by b.
+  solution: 'a,b=map(int,input().split())
+
+    print(a%b)
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 1000000000000000000
+    b:
+      int:
+      - 1
+      - 1000000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: lastdigit-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line (a >= 0, b >= 1). Print the last decimal digit of a raised to the power b.
+  solution: 'a,b=map(int,input().split())
+
+    print(pow(a,b,10))
+
+    '
+  params:
+    a:
+      int:
+      - 0
+      - 50
+    b:
+      int:
+      - 1
+      - 20
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: lastdigit-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line (a >= 0, b >= 1). Print the last decimal digit of a raised to the power b.
+  solution: 'a,b=map(int,input().split())
+
+    print(pow(a,b,10))
+
+    '
+  params:
+    a:
+      int:
+      - 0
+      - 1000000000
+    b:
+      int:
+      - 1
+      - 1000000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: cmp3-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print less if a < b, equal if a == b and greater if a > b.
+  solution: 'a,b=map(int,input().split())
+
+    print(''less'' if a<b else ''equal'' if a==b else ''greater'')
+
+    '
+  params:
+    a:
+      int:
+      - -5
+      - 5
+    b:
+      int:
+      - -5
+      - 5
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: cmp3-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers a and b on one line. Print less if a < b, equal if a == b and greater if a > b.
+  solution: 'a,b=map(int,input().split())
+
+    print(''less'' if a<b else ''equal'' if a==b else ''greater'')
+
+    '
+  params:
+    a:
+      int:
+      - -1000000000
+      - 1000000000
+    b:
+      int:
+      - -1000000000
+      - 1000000000
+  input: '{a} {b}
+
+    '
+  tests: 15
+- id: clock-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers h and m on one line, a time of day with 0 <= h <= 23 and 0 <= m <= 59. Print how many minutes have passed since 00:00.
+  solution: 'h,m=map(int,input().split())
+
+    print(h*60+m)
+
+    '
+  params:
+    h:
+      int:
+      - 0
+      - 23
+    m:
+      int:
+      - 0
+      - 59
+  input: '{h} {m}
+
+    '
+  tests: 15
+- id: clock-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read two integers h and m on one line, a time of day with 0 <= h <= 23 and 0 <= m <= 59. Print how many minutes have passed since 00:00.
+  solution: 'h,m=map(int,input().split())
+
+    print(h*60+m)
+
+    '
+  params:
+    h:
+      int:
+      - 0
+      - 23
+    m:
+      int:
+      - 0
+      - 59
+  input: '{h} {m}
+
+    '
+  tests: 15
+- id: cubesum-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print 1*1*1 + 2*2*2 + ... + n*n*n.
+  solution: 'n=int(input())
+
+    print((n*(n+1)//2)**2)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 100
+  input: '{n}
+
+    '
+  tests: 15
+- id: cubesum-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read one integer n (n >= 1) on one line. Print 1*1*1 + 2*2*2 + ... + n*n*n.
+  solution: 'n=int(input())
+
+    print((n*(n+1)//2)**2)
+
+    '
+  params:
+    n:
+      int:
+      - 1
+      - 1000000
+  input: '{n}
+
+    '
+  tests: 15
+- id: boxarea-s
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three positive integers a, b and c on one line, the lengths of the edges of a box. Print the surface area of the box with edges a, b and c.
+  solution: 'a,b,c=map(int,input().split())
+
+    print(2*(a*b+b*c+a*c))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 50
+    b:
+      int:
+      - 1
+      - 50
+    c:
+      int:
+      - 1
+      - 50
+  input: '{a} {b} {c}
+
+    '
+  tests: 15
+- id: boxarea-l
+  author: theschoolofai (written by the TSAI lead on Rohan's instruction of 17 Dec 2026)
+  statement: Read three positive integers a, b and c on one line, the lengths of the edges of a box. Print the surface area of the box with edges a, b and c.
+  solution: 'a,b,c=map(int,input().split())
+
+    print(2*(a*b+b*c+a*c))
+
+    '
+  params:
+    a:
+      int:
+      - 1
+      - 1000000
+    b:
+      int:
+      - 1
+      - 1000000
+    c:
+      int:
+      - 1
+      - 1000000
+  input: '{a} {b} {c}
+
+    '
+  tests: 15

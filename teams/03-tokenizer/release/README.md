@@ -2,6 +2,8 @@
 
 The tokenizer for training is **p1536**, frozen by TSAI on 16 Nov 2026. From week 3 on, all numbers use p1536.
 
+> **15 Dec:** the main run uses the final dictionary **indic3** (1,287,967 rows, dictionary_sha256 `12940dda…9584`, encoder v2 `f88045b1…1b44`), not this file alone. Its rows 0 to 131,071 are this p1536, unchanged, so p1536 ids keep their meaning. The dictionary is not in this folder: see `../TOKENIZER_CARD.md`, section 0, and `../encoder_checks/README_indic3_validation.md`.
+
 p1536 is C3 sample-v0 plus 1,536 extra merges per Indic script, on more unused o200k base ids (#414, v2_spec idea 1). It replaces C3 sample-v0 (`15468e66…`, #340), which is archived in `archive/c3-sample-v0/`.
 
 | Field | Value |

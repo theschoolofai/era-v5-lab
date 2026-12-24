@@ -98,6 +98,11 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
+try:
+    from train_bpe_rs import learn_merges_rs as _learn_merges_rs
+except ImportError:
+    _learn_merges_rs = None
+
 MAX_BYTES = 32
 
 # Script ranges and name prefixes: the union of the classifiers in
@@ -336,6 +341,25 @@ def mixed_counts(units, script, pattern, norm=None):
 def learn_merges(words, freqs, id_bytes, vocab_bytes, script, n_merges, first_id, extra_ids=()):
     """Step 2: continue BPE on `words` (lists of ids) for exactly n_merges new tokens. The ids are
     first_id, first_id + 1, ... and then extra_ids for the last len(extra_ids) merges."""
+    if _learn_merges_rs is not None:
+        id_list = [*range(first_id, first_id + n_merges - len(extra_ids)), *extra_ids]
+        try:
+            merges, new_id_bytes = _learn_merges_rs(
+                words,
+                freqs,
+                list(id_bytes.items()),
+                list(vocab_bytes),
+                script,
+                MAX_BYTES,
+                id_list,
+                lambda b: bool(scripts_of(b) - {script}),
+            )
+        except RuntimeError as exc:
+            sys.exit(str(exc))
+        for nid, tok in new_id_bytes:
+            id_bytes[nid] = tok
+            vocab_bytes.add(tok)
+        return merges
     new_ids = iter([*range(first_id, first_id + n_merges - len(extra_ids)), *extra_ids])
     pair_count = defaultdict(int)
     pair_words = defaultdict(set)

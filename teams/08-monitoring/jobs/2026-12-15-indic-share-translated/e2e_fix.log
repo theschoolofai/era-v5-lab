@@ -1,0 +1,9 @@
+# this branch (main 33f1b039 with the change); one laptop, CPU; 2026-12-15 16:37 UTC
+$ /usr/bin/time -p python3 teams/08-monitoring/jobs/2026-12-15-indic-share-translated/e2e_loader_to_alarm.py --work WORK --batches 200
+loader weights: Indic 8.000%, of it the sangraha-s packs 1.278 points
+200 batches of 16 x 1024: indic_share mean 8.000% (min 7.991%, max 8.007%); native part mean 6.598%
+indic_share pages: 0
+time: corpus and loader 0.11 s; 200 batches with composition and alarm 3.66 s
+real 5.06
+user 4.81
+sys 0.21

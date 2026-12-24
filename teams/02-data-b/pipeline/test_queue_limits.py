@@ -125,6 +125,39 @@ class QueueLimits(unittest.TestCase):
         self.assertEqual(len(sv.read_queue(q)), 4)
         self.assertIn("pack pk-core: kept 4 file(s), 160 bytes, ceiling none (CORE)", out)
 
+    def _caps_with_supply(self, supply):
+        rows = list(csv.DictReader(open(self.caps, encoding="utf-8")))
+        with open(self.caps, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=CAPS_HEAD + ["supply_tokens_b"])
+            w.writeheader()
+            for r in rows:
+                w.writerow(dict(r, supply_tokens_b=supply.get(r["pack_id"], "")))
+
+    def test_root_001_a_cap_below_the_supply_queues_only_its_share_and_records_it(self):
+        self._caps_with_supply({"pk-core": "2"})                  # cap 1 of a supply of 2: half of the four files
+        rc, out, err, q = self.queue(["pk-core"], extra=["--materialize"])
+        self.assertEqual(rc, 0, err)
+        parts = sv.read_queue(q)
+        self.assertEqual(len(parts), 2)
+        m = admission.load(str(q) + ".admission.json")
+        rec = m["inputs"]["materialization"]["pk-core"]
+        self.assertEqual((rec["selected_files"], rec["supply_files"], rec["selected_bytes"], rec["supply_bytes"], rec["fraction"]), (2, 4, 80, 160, 0.5))
+        self.assertIn("pack pk-core: kept 2 file(s), 80 bytes", out)
+
+    def test_root_001_without_the_flag_the_whole_pack_is_queued_as_before_and_the_release_profile_refuses_that(self):
+        self._caps_with_supply({"pk-core": "2"})
+        rc, _, _, q = self.queue(["pk-core"])
+        self.assertEqual((rc, len(sv.read_queue(q))), (0, 4))
+        rc, _, err, _ = self.queue(["pk-core"], out="q2.jsonl", extra=["--release-profile"])
+        self.assertEqual(rc, 2)
+        self.assertIn("--release-profile needs --materialize", err)
+
+    def test_root_001_a_cap_that_cannot_be_turned_into_a_selection_is_refused(self):
+        self._caps_with_supply({})                                 # no supply for the pack
+        rc, _, err, _ = self.queue(["pk-core"], extra=["--materialize"])
+        self.assertEqual(rc, 2)
+        self.assertIn("supply_tokens_b is missing or zero", err)
+
     def test_a_held_pack_is_refused(self):
         for pack, status in (("pk-held", "active='no'"), ("pk-off", "active='no'")):
             rc, _, err, q = self.queue([pack])
@@ -349,3 +382,18 @@ class WrongSourceList(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_data_b_review_an_infinite_or_nan_cap_or_supply_is_refused_and_zero_byte_strata_are_refused(tmp_path):
+    import pytest
+    import csv
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from registry import limits
+    rows = [{"pack_id": "p", "path": "d/a", "bytes": "100", "stage": "s", "learner": "l", "event": "e"}]
+    for cap, supply in (("inf", "100"), ("nan", "100"), ("10", "inf"), ("10", "nan")):
+        f = tmp_path / f"caps_{cap}_{supply}.csv"
+        f.write_text(f"pack_id,cap_tokens_b,supply_tokens_b\np,{cap},{supply}\n")
+        with pytest.raises(limits.PackRefused, match="finite"):
+            limits.materialize_rows(rows, f)
+    with pytest.raises(limits.PackRefused, match="no bytes"):
+        limits.stratified_take([{"path": "d/a", "bytes": "0"}], 5)

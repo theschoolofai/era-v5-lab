@@ -1,0 +1,52 @@
+# Step 9 (extra): the west packs into an S3 store; finish with the S3 read-back, rehearsal then production profile (UNMANAGED_RUN=1)
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 09-s3-workers-ind-brx-indiccorp.txt
+region west pack ind-brx-indiccorp workers 2 threads 4 store s3://<bucket>/era-v5-rehearsal/rs-7915bc99/store_west_s3/corpus/shared
+[supervisor] ind-brx-indiccorp round 1: starting workers for 1 pending part(s)
+[supervisor] ind-brx-indiccorp round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/s3sup_ind-brx-indiccorp/round-001
+[supervisor] ind-brx-indiccorp round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	1m40.604s
+user	0m0.413s
+sys	0m0.086s
+
+===== 09-s3-workers-ind-sa-fw2.txt
+region west pack ind-sa-fw2 workers 2 threads 4 store s3://<bucket>/era-v5-rehearsal/rs-7915bc99/store_west_s3/corpus/shared
+[supervisor] ind-sa-fw2 round 1: starting workers for 1 pending part(s)
+[supervisor] ind-sa-fw2 round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/s3sup_ind-sa-fw2/round-001
+[supervisor] ind-sa-fw2 round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	3m50.647s
+user	0m0.425s
+sys	0m0.075s
+
+===== 09a-s3-done-markers.txt
+['ind-brx-indiccorp--data__bd.txt--p00000.json', 'ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json']
+
+===== 09b-s3-finish-rehearsal.txt
+FINISH_OK ind-brx-indiccorp (s3_verified)
+FINISH_OK ind-sa-fw2 (s3_verified)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=rehearsal
+
+real	0m15.866s
+user	0m17.862s
+sys	0m1.642s
+
+===== 09c-s3-finish-production.txt
+FINISH_OK ind-brx-indiccorp (s3_verified)
+FINISH_OK ind-sa-fw2 (s3_verified)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=production
+
+real	0m15.535s
+user	0m18.047s
+sys	0m1.631s
+
+===== 09d-s3-readback.txt   (per receipt: status, completion, s3_readback)
+finish_s3_production ind-brx-indiccorp complete s3_verified passed
+finish_s3_production ind-sa-fw2 complete s3_verified passed
+finish_s3_rehearsal ind-brx-indiccorp complete s3_verified passed
+finish_s3_rehearsal ind-sa-fw2 complete s3_verified passed
+
