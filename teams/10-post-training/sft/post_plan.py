@@ -1,6 +1,6 @@
 """post_plan.py - ONE frozen plan for the post-training data, checked before work starts and reconciled when it ends (review POST-001, POST-002, POST-005, G1/G5).
 
-The plan names every selected set with its stage (sft, preference, rl, swe), the limits the whole run uses, and the sets that are excluded on purpose. A registered adapter that is not
+The plan names every selected set with its stage (sft, preference, rl, swe, d3, shard), the limits the whole run uses, and the sets that are excluded on purpose. A registered adapter that is not
 in the plan is not part of the run; a set in the plan that is unknown, unpinned, refused by the licence gate, repeated or unsupported stops the run BEFORE any conversion.
 
   post_plan.py check     --plan P --revisions R              exit 0 only when every selected set is runnable; prints the sets, one per line, newline-terminated (the last line too)
@@ -15,6 +15,11 @@ Plan file (JSON):
    "frozen_at": 1766000000}
 Every non-SFT set needs `output` (used by no other set) and `expected`; a preference set also `revision` (40 hex) and `dictionary_sha256`; a graded rl set (`"artifact": "graded"`) also `model_id` and `k`.
    "excluded": {"sft-x": "licence row refused"}}
+A `shard` set is a cut of trainer shards: `output` is the cutter's `release.manifest` (sft/post_shard_cut.py), `expected` the fewest documents, `dictionary_sha256`, `tokenizer_sha256`, `vocab_size` (and
+optionally `encoder_sha256`) the pins its shards must carry: the release's own pins are checked against these, never trusted for the check. `from_sets` names the SFT sets
+the cut is made from: the release's `inputs` must be exactly the published parts of those sets (by sha256), and each of those sets must itself be COMPLETE. It is COMPLETE only when every shard of the release opens with all of post_shard's checks (hashes, headers, mask
+binding, ids inside the vocabulary) under those pins and the counts reconcile (post_validate.shard_release).
+A shard set may state `split` (`train` or `validation`; a production check requires it): every shard of the cut must carry it, and `reconcile` marks a train cut and a validation cut that share a document id or a source content hash INVALID (split_overlaps).
 A completed SFT set is the CURRENT pointer of its folder: its PARTS.json lists the parts, each part's sha256 equals the file, and RUN_STATUS.json says complete.
 """
 import argparse
@@ -26,7 +31,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-STAGES = ("sft", "preference", "rl", "swe", "d3")
+STAGES = ("sft", "preference", "rl", "swe", "d3", "shard")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 LIMITS = ("budget_gb", "global_budget_gb", "max_hub_gb", "threads", "roll_mb")
 
@@ -49,8 +54,8 @@ def load(path):
     return plan
 
 
-def check(plan, revisions_path, convert=None):
-    """Raise PlanRefused with every problem; return the selected set ids in plan order."""
+def check(plan, revisions_path, convert=None, mode=None):
+    """Raise PlanRefused with every problem; return the selected set ids in plan order. `mode="production"` also requires the encoder pin of every shard set."""
     if convert is None:
         import convert as convert
     ids = [s.get("id") for s in plan["sets"]]
@@ -65,6 +70,7 @@ def check(plan, revisions_path, convert=None):
         problems.append("the plan has no revisions_sha256: the pin file it converts from is not frozen, a hand edit could change which pins are converted")
     elif want_rev != got_rev:
         problems.append(f"the revisions file is not the one the plan froze (plan {str(want_rev)[:12]}, file {got_rev[:12]}): a different valid pin would change what is converted")
+    sft_ids = {s.get("id") for s in plan["sets"] if s.get("stage") == "sft"}
     for s in plan["sets"]:
         sid, stage = s.get("id"), s.get("stage")
         if not isinstance(sid, str) or not sid:
@@ -104,6 +110,28 @@ def check(plan, revisions_path, convert=None):
                     pass
                 if not HEX40.fullmatch(s.get("revision") or "") or not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
                     problems.append(f"{sid}: a preference set needs a 40-hex revision and the 64-hex dictionary_sha256")
+            if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("dictionary_sha256") or ""):
+                problems.append(f"{sid}: a shard set needs the 64-hex dictionary_sha256 its shards must carry")
+            if stage == "shard" and s.get("encoder_sha256") is not None and not re.fullmatch(r"[0-9a-f]{64}", s["encoder_sha256"]):
+                problems.append(f"{sid}: encoder_sha256 of a shard set must be 64 hex when given")
+            if stage == "shard" and mode == "production" and s.get("encoder_sha256") is None:
+                problems.append(f"{sid}: a production check needs the 64-hex encoder_sha256 of the shard set (the trainer's encoder pin), else the shards' encoder is not compared")
+            if stage == "shard" and s.get("split") is not None and s["split"] not in ("train", "validation"):
+                problems.append(f"{sid}: the split of a shard set is `train` or `validation` when stated (not {s['split']!r})")
+            if stage == "shard" and mode == "production" and s.get("split") not in ("train", "validation"):
+                problems.append(f"{sid}: a production check needs the split of the shard set (`train` or `validation`): the trainer reads a folder as one role and the cut is bound to it")
+            if stage == "shard" and s.get("role", "sft") != "sft":
+                problems.append(f"{sid}: the shard stage cuts SFT trainer shards, so its role is `sft` (not {s.get('role')!r})")
+            if stage == "shard" and not re.fullmatch(r"[0-9a-f]{64}", s.get("tokenizer_sha256") or ""):
+                problems.append(f"{sid}: a shard set needs the 64-hex tokenizer_sha256 its shards must carry (the sha256 of the dictionary's tokenizer_p1536.json)")
+            if stage == "shard":
+                src = s.get("from_sets")
+                if not isinstance(src, list) or not src or not all(isinstance(x, str) for x in src) or len(set(src)) != len(src):
+                    problems.append(f"{sid}: a shard set names the SFT sets it is cut from (`from_sets`, a non-empty list of distinct ids)")
+                else:
+                    problems.extend(f"{sid}: from_sets names {x!r}, which is not an sft set of this plan" for x in src if x not in sft_ids)
+            if stage == "shard" and (not isinstance(s.get("vocab_size"), int) or isinstance(s.get("vocab_size"), bool) or s["vocab_size"] <= 0):
+                problems.append(f"{sid}: a shard set needs the vocab_size its shards must carry (a positive integer)")
             if stage == "rl" and s.get("artifact") == "graded" and (not s.get("model_id") or s["model_id"] == "unknown" or not isinstance(s.get("k"), int)):
                 problems.append(f"{sid}: a graded rl set needs an immutable model_id (not 'unknown') and k")
             if stage == "rl" and s.get("artifact") not in ("tasks", "graded"):
@@ -152,6 +180,7 @@ def sft_result(out_dir, sid, evidence=None):
         return "INCOMPLETE", "PARTS.json lists no part"
     if evidence is not None:
         evidence[sid] = {"fingerprint": man["fingerprint"], "parts": [[p["name"], p["gz_sha256"]] for p in man["parts"]],
+                         "current_sha256": hashlib.sha256(cur.read_bytes()).hexdigest(),
                          "parts_manifest_sha256": hashlib.sha256((folder / f"{sid}.PARTS.json").read_bytes()).hexdigest(),
                          "run_status_sha256": hashlib.sha256((folder / "RUN_STATUS.json").read_bytes()).hexdigest()}
     return "COMPLETE", f"{len(man['parts'])} parts"
@@ -171,11 +200,36 @@ def d3_result(folder, shard_root):
     return "COMPLETE", f"{m['selection']['rows']} documents, {len(m['shards'])} shards"
 
 
-def reconcile(plan, out_dir, other_dir=None, evidence=None):
+def shard_inputs(s, out_dir):
+    """({sha256: {file, set, path}}, None) of every published part of the SFT sets a shard set is cut from, or (None, (status, why)) when one of those sets is not COMPLETE.
+    The sets are read from out_dir by id, so `reconcile --only <shard set>` still binds the cut to them."""
+    shas, ev = {}, {}
+    for sid in s.get("from_sets") or []:
+        status, why = sft_result(out_dir, sid, ev)
+        if status != "COMPLETE":
+            return None, ("INCOMPLETE", f"the SFT set {sid} that this cut is made from is {status}: {why}")
+        folder = Path(out_dir) / sid / json.loads((Path(out_dir) / sid / "CURRENT").read_text())["folder"]
+        for name, h in ev[sid]["parts"]:
+            shas[h] = {"file": name, "set": sid, "path": str(folder / name)}      # the file name and the set each published hash belongs to: the release's inputs are bound to them
+    return shas, None
+
+
+def reconcile(plan, out_dir, other_dir=None, evidence=None, alone=False):
     res = {}
     for s in plan["sets"]:
         if s["stage"] == "sft":
             res[s["id"]] = sft_result(out_dir, s["id"], evidence)
+        elif s["stage"] == "shard":
+            import post_validate
+            target = Path(other_dir or out_dir) / s["output"]
+            shas, early = (None, None) if alone else shard_inputs(s, out_dir)      # alone: one published artifact re-opened without the SFT sets (see --alone)
+            if early and target.is_file() and target.stat().st_size > 0:   # a release that is not there yet is MISSING, whatever the SFT sets are
+                res[s["id"]] = early
+                continue
+            status, why, ev = post_validate.validate(s, target, plan, sft_inputs=shas, bind_inputs=not alone)
+            res[s["id"]] = (status, why)
+            if evidence is not None and ev:
+                evidence[s["id"]] = ev
         elif s["stage"] == "d3":   # D3 selection: complete only when its published manifest verifies against the fetched shards (d3_select.py verify)
             res[s["id"]] = d3_result(Path(other_dir or out_dir) / s["output"], s.get("shard_root"))
         else:
@@ -184,7 +238,33 @@ def reconcile(plan, out_dir, other_dir=None, evidence=None):
             res[s["id"]] = (status, why)
             if evidence is not None and ev:
                 evidence[s["id"]] = ev
+    for sid, why in split_overlaps(plan, res, other_dir or out_dir).items():          # a train cut and a validation cut must not share a document (sft_g5 check_shards_disjoint)
+        res[sid] = ("INVALID", why)
     return res
+
+
+def split_overlaps(plan, res, base) -> dict:
+    """{shard set id: reason} for every shard set whose documents (by id or by source content hash) are also in a shard set of the other split. The trainer refuses
+    that overlap between the training and the evaluation shards, so neither cut is complete. Only cuts that verified (COMPLETE or INCOMPLETE) are read; a set that
+    states no split is not compared (a rehearsal may leave it out; a production check requires it)."""
+    import post_validate
+    seen = {}
+    for s in plan["sets"]:
+        if s["stage"] != "shard" or s.get("split") not in ("train", "validation") or res.get(s["id"], ("",))[0] not in ("COMPLETE", "INCOMPLETE"):
+            continue
+        seen[s["id"]] = (s["split"], *post_validate.cut_documents(Path(base) / s["output"]))
+    out = {}
+    for a in seen:
+        for b in seen:
+            if a < b and seen[a][0] != seen[b][0]:
+                ids, hashes = seen[a][1] & seen[b][1], seen[a][2] & seen[b][2]
+                if ids or hashes:
+                    def why(other, osplit, ids=ids, hashes=hashes):
+                        return (f"{len(ids)} document id(s) and {len(hashes)} source content hash(es) are also in {other}, the {osplit} cut (the trainer refuses "
+                                "an overlap between the training and the evaluation shards)")
+                    out.setdefault(a, why(b, seen[b][0]))
+                    out.setdefault(b, why(a, seen[a][0]))
+    return out
 
 
 def main(argv=None):
@@ -193,15 +273,19 @@ def main(argv=None):
     c = sub.add_parser("check")
     c.add_argument("--plan", required=True)
     c.add_argument("--revisions", required=True)
+    c.add_argument("--mode", choices=["production", "rehearsal"], default="rehearsal", help="production also requires the encoder_sha256 of every shard set")
     r = sub.add_parser("reconcile")
     r.add_argument("--plan", required=True)
     r.add_argument("--out-dir", required=True)
     r.add_argument("--rl-dir")
     r.add_argument("--out")
     r.add_argument("--only", help="check just this set id (used before its artifact is published); writes no receipt")
+    r.add_argument("--alone", action="store_true", help="with --only: re-open one published artifact on its own (the run script's check of the remote copy, where the other sets are absent): "
+                   "a shard set is not tied to its SFT sets here. The receipt always is, so this is refused without --only and with --receipt")
+    r.add_argument("--dictionary-dir", help="the pinned dictionary folder (its tokenizer_p1536.json is the plan's tokenizer_sha256): a production reconcile of a shard set names the marker ids from it")
     r.add_argument("--receipt")
     r.add_argument("--mode", choices=["production", "rehearsal"], default="rehearsal", help="production only with a verified remote publication of every SFT set (--publication)")
-    r.add_argument("--publication", help="TSV from the wrapper: set<TAB>remote prefix<TAB>verified (1 or 0)")
+    r.add_argument("--publication", help="TSV from the wrapper: set<TAB>remote prefix<TAB>verified (1 or 0)[<TAB>sha256 of the artifact read back]")
     fl = sub.add_parser("files", help="print the files to publish for one set, one relative name per line: referenced payloads first, the artifact itself LAST")
     fl.add_argument("--plan", required=True)
     fl.add_argument("--rl-dir", required=True)
@@ -228,18 +312,20 @@ def main(argv=None):
                 print(name)
             return 0
         if a.cmd == "check":
-            for i in check(plan, a.revisions):
+            for i in check(plan, a.revisions, mode=a.mode):
                 print(i)
             return 0
         ev = {}
+        if a.alone and (not a.only or a.receipt):
+            raise SystemExit("POST_TRAINING_REFUSED: --alone re-opens one set (--only) and writes no receipt: a receipt binds every set to the others")
         if a.only:
             if a.receipt:
                 raise SystemExit("POST_TRAINING_REFUSED: --only writes no receipt (a receipt must cover every set of the plan)")
             plan = dict(plan, sets=[x for x in plan["sets"] if x["id"] == a.only])
             if not plan["sets"]:
                 raise SystemExit(f"POST_TRAINING_REFUSED: --only {a.only!r} is not a set of the plan (nothing would be checked)")
-        plan = dict(plan, mode=a.mode)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
-        res = reconcile(plan, a.out_dir, a.rl_dir, ev)
+        plan = dict(plan, mode=a.mode, dictionary_dir=a.dictionary_dir)                       # the validators know whether this is a production reconcile (it needs approved thresholds and immutable roots)
+        res = reconcile(plan, a.out_dir, a.rl_dir, ev, alone=a.alone)
         bad = {k: v for k, v in res.items() if v[0] != "COMPLETE"}
         out = {"run_id": plan.get("run_id"), "sets": {k: {"status": v[0], "why": v[1]} for k, v in res.items()}, "excluded": plan.get("excluded", {}), "complete": not bad}
         if a.out:
@@ -249,13 +335,24 @@ def main(argv=None):
             pub = {}
             if a.publication and Path(a.publication).is_file():
                 for line in Path(a.publication).read_text().splitlines():
-                    f = (line.split("\t") + ["", ""])[:3]
+                    f = (line.split("\t") + [""] * 6)[:6]
                     if f[0]:
-                        pub[f[0]] = {"remote": f[1], "verified": f[2] == "1"}
+                        pub[f[0]] = {"remote": f[1], "verified": f[2] == "1", "artifact_sha256": f[3] or None}
+                        if f[4] or f[5]:                     # an SFT generation: the parts manifest (field 4), the run status and the pointer, each as read back
+                            pub[f[0]].update(run_status_sha256=f[4] or None, current_sha256=f[5] or None)
             pub_ids = [s["id"] for s in plan["sets"] if s["stage"] != "d3"]       # every selected stage is published; D3 is verified at the global release
             gaps = [k for k in res if res[k][0] == "COMPLETE" and not ev.get(k)]                                   # a complete set must carry evidence
             if a.mode == "production":
                 gaps += [f"{k}: not published and read back" for k in pub_ids if not (pub.get(k) or {}).get("verified")]
+                stage_of = {x["id"]: x["stage"] for x in plan["sets"]}
+                bound = {"shard": {"artifact_sha256": "release_sha256"}, "preference": {"artifact_sha256": "manifest_sha256"}, "rl": {"artifact_sha256": "sha256"},
+                         "swe": {"artifact_sha256": "sha256"}, "sft": {"artifact_sha256": "parts_manifest_sha256", "run_status_sha256": "run_status_sha256", "current_sha256": "current_sha256"}}
+                for k in pub_ids:       # every published stage: the verified remote copy read back is the artifact this reconcile validated (the wrapper writes the sha256 of what it read back)
+                    if res[k][0] == "COMPLETE" and (ev.get(k) or {}) and (pub.get(k) or {}).get("verified"):
+                        for pub_key, ev_key in bound.get(stage_of[k], {}).items():
+                            have, want = pub[k].get(pub_key), ev[k].get(ev_key)
+                            if have != want:
+                                gaps.append(f"{k}: the published copy read back ({pub_key}) is {have or 'not bound to a digest'}, not the one reconciled ({want})")
             body = {"schema": "era-post-receipt/1", "mode": a.mode, "run_id": plan.get("run_id"), "plan_sha256": hashlib.sha256(Path(a.plan).read_bytes()).hexdigest(),
                     "sets": {k: {"status": v[0], "stage": next(x["stage"] for x in plan["sets"] if x["id"] == k), "evidence": ev.get(k), "publication": pub.get(k)} for k, v in sorted(res.items())}, "gaps": gaps, "complete": not bad and not gaps}
             body["digest"] = receipt_digest(body)
