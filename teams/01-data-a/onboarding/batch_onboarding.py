@@ -395,6 +395,9 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
     available = {p['pack_id'] for s in catalog['sources'] for p in s['packs']}
     if set(packs) - available:
         raise ValueError('requested pack absent from catalog')
+    for pack_id in available:  # the id becomes a folder and a file name below: check it before anything is made or written
+        if not (isinstance(pack_id, str) and b2.PACK.fullmatch(pack_id)):
+            raise ValueError(f'invalid pack_id in the catalog: {pack_id!r}; refused before any folder is made')
     cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
     shared = TransferBudget(total_mib * 1024 * 1024)
     output.mkdir(parents=True)

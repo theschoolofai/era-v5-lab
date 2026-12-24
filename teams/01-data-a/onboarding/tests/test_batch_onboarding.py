@@ -253,3 +253,20 @@ def test_batch_reports_adapter_failure_and_never_calls_it_for_blocked_pack(tmp_p
     assert summary['fully_executed_source_rows'] == 0
     with pytest.raises(ValueError, match='absent'):
         batch.run(catalog, tmp_path / 'fresh', tmp_path / 'fresh-evidence', packs=['b2-unknown'])
+
+
+@pytest.mark.parametrize("bad", ["../../escaped", "../escaped", "a/b", "/abs", "UPPER", "", "x" * 81, ".hidden"])
+def test_an_invalid_pack_id_is_refused_before_any_folder_or_file_is_made(tmp_path, monkeypatch, bad):
+    """A pack_id becomes output/<id> and evidence/<id>.json: a '../' id used to write outside both before it was rejected."""
+    monkeypatch.setattr(batch, 'remote_rows', lambda *a, **k: ([{'text': 'ordinary text for the sample'}], {
+        'asset_path': 'data/train.parquet', 'remote_bytes_read': 1, 'remote_asset_bytes': 1, 'selection': 'synthetic'}))
+    catalog = unit_catalog()
+    catalog['sources'][0]['packs'][0]['pack_id'] = bad
+    work = tmp_path / 'work'
+    work.mkdir()
+    (work / 'catalog.json').write_text(json.dumps(catalog))
+    with pytest.raises(ValueError, match='invalid pack_id'):
+        batch.run(work / 'catalog.json', work / 'out', work / 'evidence', limit=1)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['work']
+    assert sorted(p.name for p in work.iterdir()) == ['catalog.json']
+
