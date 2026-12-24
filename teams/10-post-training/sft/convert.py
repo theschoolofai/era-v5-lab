@@ -2344,12 +2344,19 @@ def hf_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]
 
     A connection reset in the middle of a file is retried from the row where it stopped.
     """
+    if offset < 0:
+        raise ValueError(f"offset must be >= 0, got {offset}")
+    if n < 0:
+        raise ValueError(f"n must be >= 0, got {n}")
+    if n == 0:
+        return
     skipped = left = 0
     for each in expand_paths(dataset, path):
         done = 0
         for attempt in range(8):
             try:
-                for row in _one_file_rows(dataset, each, done, n):
+                need = (offset - skipped) + (n - left)
+                for row in _one_file_rows(dataset, each, done, need):
                     done += 1
                     if skipped < offset:
                         skipped += 1
