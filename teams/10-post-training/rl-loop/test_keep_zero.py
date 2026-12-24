@@ -289,3 +289,63 @@ def test_resume_checks_baked_artifacts_and_restored_deletions(tmp_path):
     train.save_state(state_dir, restored["step"], restored)
     with pytest.raises(RuntimeError, match="restored checkpoint: .* deleted weights are nonzero"):
         train.train(cfg)
+
+
+def test_empty_or_all_true_mask_allows_non_adam_optimizer_without_enforce():
+    class Muonish(torch.optim.Optimizer):
+        def __init__(self, params):
+            super().__init__(params, {"lr": 0.01})
+
+    w, free, keep = _toy_params()
+    empty_kz = keep_zero.KeepZero([("w", w), ("free", free)], {}, enforce=False)
+    empty_kz.check_optimizer(Muonish([w, free]))
+    assert empty_kz.n_masked == 0 and empty_kz.n_deleted0 == 0
+    assert empty_kz.deleted_nonzero() == 0 and empty_kz.deleted_zero() == 0
+    empty_kz.enforce()
+
+    all_true = torch.ones_like(keep, dtype=torch.bool)
+    w_before = w.detach().clone()
+    noop_kz = keep_zero.KeepZero([("w", w), ("free", free)], {"w": all_true}, enforce=False)
+    noop_kz.check_optimizer(Muonish([w, free]))
+    assert noop_kz.n_masked == all_true.numel() and noop_kz.n_deleted0 == 0
+    assert noop_kz.deleted_nonzero() == 0 and noop_kz.deleted_zero() == 0
+    noop_kz.enforce()
+    assert torch.equal(w.detach(), w_before)
+
+    # Non-empty deleted mask still refuses Muonish when enforce is False
+    active_kz = keep_zero.KeepZero([("w", w), ("free", free)], {"w": keep}, enforce=False)
+    with pytest.raises(ValueError, match="needs Adam/AdamW"):
+        active_kz.check_optimizer(Muonish([w, free]))
+
+
+def test_enforce_reuses_cached_cast_and_tracks_dtype_change():
+    w, free, keep = _toy_params()
+    kz = keep_zero.KeepZero([("w", w), ("free", free)], {"w": keep}, enforce=True)
+    cached_ref = kz.keep_cast["w"]
+    with torch.no_grad():
+        w.fill_(2.5)
+    assert kz.deleted_nonzero() == kz.n_deleted0
+    kz.enforce()
+    assert kz.deleted_nonzero() == 0
+    assert kz.keep_cast["w"] is cached_ref
+    assert (w.detach()[keep] == 2.5).all() and (w.detach()[~keep] == 0).all()
+
+    with torch.no_grad():
+        w.data = torch.full_like(w.data, 1.5, dtype=torch.bfloat16)
+    kz.enforce()
+    assert kz.keep_cast["w"].dtype == torch.bfloat16
+    assert kz.deleted_nonzero() == 0
+    assert (w.detach()[~keep] == 0).all()
+
+
+def test_trainer_log_zero_share_without_keep_zero_allows_muon(tmp_path):
+    cfg = _cfg(tmp_path / "run", steps=2)
+    cfg["train"]["optimizer"] = "hybrid_muon"
+    cfg["train"]["muon_lr"] = 1e-4
+    cfg["train"]["log_zero_share"] = True
+    s = train.train(cfg)
+    kz = s["keep_zero"]
+    assert kz["masked_entries"] == 0 and kz["deleted_at_start"] == 0
+    assert kz["enforce"] is None and kz["deleted_nonzero_end"] is None
+    recs = [json.loads(line) for line in (tmp_path / "run" / "metrics.jsonl").read_text().splitlines()]
+    assert recs and all("zero_share" in r for r in recs)
