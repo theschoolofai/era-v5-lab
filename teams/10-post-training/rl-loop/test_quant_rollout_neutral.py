@@ -90,13 +90,22 @@ def test_copy_matches_learner_logprobs_even_with_non_neutral_generation_config()
     assert sampler.last["entropy"] > 0
 
 
-def test_logprob_recorder_handles_neg_inf_logits_without_nan():
+def test_logprob_recorder_handles_neg_inf_logits_and_preserves_nonfinite_nan():
     rec = qr._LogprobRecorder()
-    scores = torch.tensor([[0.0, float("-inf"), 1.0], [float("-inf"), 2.0, float("-inf")]])
-    rec(torch.tensor([[0], [0]]), scores)
+    scores = torch.tensor(
+        [
+            [0.0, float("-inf"), 1.0],
+            [float("-inf"), 2.0, float("-inf")],
+            [0.0, float("nan"), 1.0],
+            [0.0, float("inf"), 1.0],
+            [float("-inf"), float("-inf"), float("-inf")],
+        ]
+    )
+    rec(torch.zeros((5, 1), dtype=torch.long), scores)
     ent = rec.entropy[0]
-    assert torch.isfinite(ent).all()
+    assert torch.isfinite(ent[:2]).all()
     probs = torch.softmax(scores[0], dim=-1)
     expected0 = -(probs[0] * probs[0].log() + probs[2] * probs[2].log())
     torch.testing.assert_close(ent[0], expected0)
     torch.testing.assert_close(ent[1], torch.tensor(0.0))
+    assert torch.isnan(ent[2:]).all(), f"expected NaN on corrupt rows, got {ent[2:]}"

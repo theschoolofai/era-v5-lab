@@ -169,7 +169,7 @@ class _LogprobRecorder:
         self.take(input_ids[:, -1])
         self.prev = torch.log_softmax(scores.float(), -1)
         probs = self.prev.exp()
-        self.entropy.append(-torch.where(probs > 0, probs * self.prev, 0.0).sum(-1))
+        self.entropy.append(-torch.where(self.prev.isneginf(), 0.0, probs * self.prev).sum(-1))
         return scores
 
 
