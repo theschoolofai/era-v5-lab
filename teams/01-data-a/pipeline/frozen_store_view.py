@@ -52,6 +52,17 @@ class ViewError(ValueError):
     """The store cannot be frozen as it is, or a view no longer reads as it did."""
 
 
+def refuse_bad_shard_ids(paths):
+    """StoreLayoutError when a committed shard manifest of `paths` has a shard_id that is not a nonempty string. Team 6's read_shards
+    keys and sorts the shards by shard_id, so a list or an object stops it with a TypeError and any other value makes a view the
+    loader cannot read: freeze refuses such a store and check reports such a view, each with the manifest's name."""
+    for p in paths:
+        m = json.loads(Path(p).read_text(encoding="utf-8"))
+        sid = m.get("shard_id") if isinstance(m, dict) else None
+        if not isinstance(sid, str) or not sid:
+            raise sl.StoreLayoutError(f"the committed shard manifest {p} has shard_id {sid!r}, not a nonempty string")
+
+
 def _sha256(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -105,8 +116,9 @@ def freeze(store, view, now=None):
         (view / "done" / f"{pid}.json").write_bytes(data)
     os.symlink(store / "out", view / "out", target_is_directory=True)
     try:
-        sl.committed_manifests(view, sl.is_shard_manifest)    # every listed object present, sizes and sha256 as listed
+        paths = sl.committed_manifests(view, sl.is_shard_manifest)    # every listed object present, sizes and sha256 as listed
         catalog = sl.committed_catalog_sha256(view)
+        refuse_bad_shard_ids(paths)
     except sl.StoreLayoutError as e:
         raise ViewError(f"the store does not check, so no view was made usable: {e}") from e
     try:
@@ -143,8 +155,9 @@ def check(view, notes=None):
         changed = sorted(p for p in set(have) & set(record.get("markers_sha256", {})) if have[p] != record["markers_sha256"][p])
         problems.append(f"{view}: the view's done markers differ from the freeze (added {added[:3]}, gone {gone[:3]}, changed {changed[:3]})")
     try:
-        sl.committed_manifests(view, sl.is_shard_manifest)
+        paths = sl.committed_manifests(view, sl.is_shard_manifest)
         catalog = sl.committed_catalog_sha256(view)
+        refuse_bad_shard_ids(paths)
     except sl.StoreLayoutError as e:
         return problems + [f"{view}: {e}"]
     if catalog != frozen_catalog:
