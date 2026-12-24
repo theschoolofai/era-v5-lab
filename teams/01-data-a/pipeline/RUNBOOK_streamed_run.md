@@ -1,16 +1,13 @@
 # Data A runbook: the streamed production run
 
-> **How the production run uses this runbook (since #2343).** The run's procedure is
-> [`teams/02-data-b/pipeline/run/README.md`](../../02-data-b/pipeline/run/README.md), and its finish works per pack:
-> `finish_fetch.py` fetches that pack's winning objects (not the whole store, as step 4 says), and `finish_all.sh` runs
-> `finish_pack.sh`, which writes the config and runs `finish_data_a.py` (steps 5 to 8) for that one pack, with one receipt
-> and one acceptance record per pack. MinHash is off, so the store has no `minhash/` signature files. The run ends with a
-> finished store; step 9's hand-over to Team 6 is not part of it.
-
 Data A's steps of a streamed production run, in order: what to run, what it needs, what it writes, and the check before
 moving on. Team 2's and the workers' steps are referenced, not repeated. Every value written `$LIKE_THIS` is a variable
 TSAI fills in at run time (TSAI's rule: stage values are variables, no defaults in code). Commands run from the
 repository root.
+
+**The run's procedure is `teams/02-data-b/pipeline/run/README.md` (#2343).** Steps 1 to 3 here are its steps 1 to 5, and
+steps 4 to 8 its step 6, the finish, which runs one pack at a time. The run ends with every pack accepted and the release
+record (step 8). The training hand-over (step 9) needs a release-wide view, and where that view is made is TSAI's to decide.
 
 **Shard check against the cleaned data (TSAI on #1546, 7 Dec):** the production stages keep one cleaned part per pack,
 chosen by a fixed rule (the first part by id), `verify_shards.py --final` runs on that sample, and the choice and the
@@ -20,256 +17,241 @@ result are written in the receipt (steps 2, 3 and 8).
 
 | Variable | What | Example / where it comes from |
 |---|---|---|
-| `$RUN` | the run folder `prepare_run.py` writes (holds `cfg/clean.json`, `pipeline_manifest.json`) | `out/pipeline/<run id>` |
-| `$QUEUE` | the stream's queue | `queue.jsonl` from step 2 |
-| `$S3_STORE` | the store prefix the workers upload to | `s3://<bucket>/<prefix>/corpus/shared/<run>` |
-| `$STORE` | a local copy of the store (`out/<part id>/`, `done/`, `queue.jsonl`) | synced down in step 4 |
-| `$PINS` | the approved run's pins, JSON `{pin: value}`. To require one code commit for the whole run, name `script_commit` here and start every worker with `--script-commit` that commit | TSAI |
-| `$RUN_OF_RECORD` | the run of record (its `cfg/clean.json` gives the cleaner pins) | TSAI |
-| `$R2B_CONFIG` | a copy of `teams/01-data-a/jobs/2026-12-05-r2b-global-dedup-sharded/global_dedup_sharded.json` with this run's `store`, `queue`, `out` | step 6 |
-| `$R2B_OUT` | R2b's output folder (inside `out/`) | the config's `out` |
+| `$RUN_DIR` | the run folder `prepare_run.py` writes (holds `cfg/clean.json`, `pipeline_manifest.json`); not `RUN`, which `start_workers.sh` refuses since #2343 | `out/pipeline/<run id>` |
+| `$QUEUE` | one pack's queue | `$CONTROL/<pack>/queue.jsonl`, from step 2 |
+| `$S3_STORE` | the store the workers upload to: one region and class | `s3://<bucket>/<prefix>/<run id>/corpus/shared`, or `/corpus/private` for the tsai-only packs (`finish_all.sh` refuses any other ending) |
+| `$STORE` | in the finish, one pack's copy of its winning objects (`done/`, `out/`), fetched into `$WORK/<pack>` | step 4 |
+| `$PINS` | the run's pins, JSON `{pin: value}`: `finish_pack.sh` writes each pack's `expect_pins.json` from `teams/02-data-b/pipeline/pins_v1.json` with `script_commit`, the code the nodes ran | step 4 |
+| `$RUN_OF_RECORD` | the pinned run of record (its `cfg/clean.json` gives the cleaner pins): `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` | `verify_release.py env` |
+| `$R2B_CONFIG`, `$R2B_OUT` | R2b's config and output folder (MinHash on only): `finish_pack.sh` writes the config per pack, from `teams/01-data-a/jobs/2026-12-05-r2b-global-dedup-sharded/global_dedup_sharded.json` | steps 6 and 7 |
 | `$TOKENIZER`, `$TOKENIZER_SHA256`, `$VOCAB_SIZE`, `$EOS_ID`, `$SPECIAL_START`, `$SPECIAL_END` | the shard tokenizer's values | p1536 (`--tokenizer`) |
 | `$DICT_DIR`, `$ENCODER_BINARY`, `$THREADS`, `$BYTE_TABLE_DIR`, `$BYTE_TABLE_SHA256`, `$DICTIONARY_SHA256` | dictionary mode (#1540, #1566): the top-1M dictionary folder, the `supertok_enc` binary, its threads, the plain byte table folder and its pin; `--tokenizer-sha256` is then the dictionary's sha256 | indic3, as `stages_top1m.json` passes them (V = 1,287,967, EOS 130,822, specials 130,725 to 131,072, 12 forced rows from 1,131,072, placeholders in `$DICT_DIR/MANIFEST.json`) |
 | `$FORCED_ROWS`, `$FORCED_START`, `$FORCED_PLACEHOLDERS` | the forced placeholder rows (#1522) | indic3: 12, 1131072, the dictionary's `spec.json` or `MANIFEST.json`; p1536: leave all three out |
-| `$PACK_TABLE` | the pack metadata table | the run's `pack_metadata.json` |
-| `$SAMPLE` | the verify sample: one part per pack whose cleaned part is kept | a file made in step 2, e.g. `out/<run>/verify_sample.json`; `VERIFY_SAMPLE` for `start_workers.sh` |
-| `$FINISH_CONFIG` | `finish_data_a.py`'s config: the values above as JSON | steps 5 to 8 |
-| `$LINEAGE_PACKS` | the packs whose shards stage runs the writer with `--require-lineage`, space-separated (their converters write lineage) | `LINEAGE_PACKS=$(grep -l -- --require-lineage teams/02-data-b/pipeline/stages_packs/stages_top1m_*.json \| sed -E 's\|.*/stages_top1m_(.*)\.json$\|\1\|' \| tr '\n' ' ')`: 58 of the 76 on 17 Dec |
+| `$PACK_TABLE` | the pack metadata table | `teams/01-data-a/shards/pack_table.json` (`finish_pack.sh`) |
+| `$SAMPLE` | the verify sample: one part per pack whose cleaned part is kept | `$CONTROL/<pack>/verify_sample.json`, made with the queue in step 2; `VERIFY_SAMPLE` for `start_workers.sh` |
+| `$LINEAGE_PACKS` | the packs whose shards stage runs the writer with `--require-lineage`, space-separated (their converters write lineage) | `LINEAGE_PACKS=$(grep -l -- --require-lineage teams/02-data-b/pipeline/stages_packs/stages_top1m_*.json \| sed -E 's\|.*/stages_top1m_(.*)\.json$\|\1\|' \| tr '\n' ' ')`: 58 of the 87 on 24 Dec |
+| `$MANIFEST`, `$MANIFEST_SHA256` | the frozen run manifest (`run_manifest.py`) and its trusted pin | TSAI's release record |
+| `$PY` | the Python that runs the finish: one where Team 6's loader imports, which until #2274 merges is the trainer environment (torch). The CPU worker requirements have no torch | the node |
+| `$REGION`, `$CLASS`, `$CONTROL`, `$WORK`, `$RECEIPTS`, `$FLEET_SPEC` | the store's region (`east`, `west`) and class (`shared`, or `tsai-only` for a `/corpus/private` store), the folder of its extracted control bundle (`<pack>/queue.jsonl`, `<pack>/verify_sample.json`), the finish's scratch folder, its kept receipts folder, and the frozen fleet spec of a managed run | the node, per store |
+| `$CHECKS` | one pack's finish folder, `$RECEIPTS/<pack>/finish`: the receipt, each step's report and log | step 4 |
+| `$RELEASE` | the release record that `finish_fetch.py release` writes | step 8 |
+| `$TRAIN_STORE`, `$VIEW`, `$LEAK_OUT` | the lasting copy of the store (`done/`, `out/`) that the release-wide view is frozen from, the view folder, and the leak check's output folder | where TSAI decides (step 9) |
 
 ## 0. Before the run: everything pinned
 
-- Cleaner: `pins_v1.json` and `clean.json` at the approved version: cleaner v1.5, the pin in `pins_v1.json`. The run of record
-  `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` keeps its v1.4 folder name and pins v1.5 (#1590).
-- Tokenizer, dictionary and encoder: the shards stage's values above (indic3 integration: #1519 part 2).
+- Cleaner: cleaner v1.5, the pin in `pins_v1.json`. The run of record
+  `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` keeps its v1.4 folder name, pins v1.5 (#1590) and
+  has `"minhash": false` (#1582). The run manifest records both (`cleaner_sha256`, `clean_config_sha256`).
+- Tokenizer, dictionary and encoder: the shards stage's values above, which the run manifest also records (its
+  `dictionary_sha256`, `encoder_sha256` and `byte_table_sha256`).
 - Stages file: one per pack, `teams/02-data-b/pipeline/stages_packs/stages_top1m_<pack>.json`, made by `make_pack_stages.py` from the
-  converter table and `stages_top1m_v14.json`; `run_second_pack.sh` picks it (#1534: every tokenizer value is a placeholder;
-  #1546: its last stage, `keep_sample`, keeps one cleaned part per pack, the first part by id).
-- Caps table: `teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1406).
-- R2b config: 21×6, `lanes_file` = the caps table (#1492, #1513).
+  converter table and `stages_top1m_v14.json` (#1534: every tokenizer value is a placeholder; #1546: its last stage,
+  `keep_sample`, keeps one cleaned part per pack, the first part by id).
+- Caps file: `teams/02-data-b/supply/source_list_v1_caps_10t.csv`, with the packs this run does not build listed in
+  `teams/02-data-b/supply/run_exclusions_10t.tsv` (`run/README.md`, "Deliberate exclusions").
 
-## 1. Prepare the run folder (Team 1, once)
+## 1. The run of record (Team 1, pinned)
 
+The production run prepares no run folder: the stages and the finish name the pinned run of record above. Its
+`cfg/clean.json` gives the cleaner and its settings, and its `pipeline_manifest.json` the shard values. It is
+`start_workers.sh`'s default `RUN_OF_RECORD`, and the one `verify_release.py env` exports. On each node,
+`verify_release.py config` checks that its `cfg/clean.json` is the manifest's `clean_config_sha256`, and
+`verify_release.py stages` renders every stage file of the region and checks its cleaner configuration.
+**Check:** both pass (step 3).
+
+A new run of record (not this run) is made with `prepare_run.py`:
 ```bash
 python -I teams/01-data-a/pipeline/prepare_run.py --bundle $BUNDLE --input-root $INPUT_ROOT \
     --tokenizer $TOKENIZER --run-id $RUN_ID [--require-url-source] [--text-hash]
 ```
-Writes `$RUN/cfg/clean.json` (pinned cleaner, input manifest) and `$RUN/pipeline_manifest.json` (the tokenizer values).
-**Check:** both exist; `prepare_run.py` has already checked the tokenizer file against its values before writing.
+It writes `$RUN_DIR/cfg/clean.json` (pinned cleaner, input manifest) and `$RUN_DIR/pipeline_manifest.json` (the tokenizer values).
 
-## 2. Queue (Team 2)
+## 2. Queues, verify samples and the run manifest (Team 2 and TSAI)
 
-`stream_v1.py make-queue … --registry teams/02-data-b/registry/source_registry_v1.csv --lanes teams/02-data-b/supply/source_list_v1_caps_1t.csv` (#1471).
-Since V2-PK-005 `make-queue` needs `--registry` and `--lanes`, and writes the sealed admission sidecar `<queue>.admission.json` next to
-the queue: a worker refuses a queue line that is not in it. `teams/02-data-b/pipeline/second_pack_queue.sh` is the supported
-one-command way (the queue, the bounded queue and the verify sample together, one pack per call; set `SOURCE_LIST` to the file that
-holds the pack): see `stream_v1.md`, "One launch makes queue, admission and sample".
-**Check:** every queue line has `lane` and `lane_cap_b` from the caps table (R2b refuses a queue without lanes, and with
-`lanes_file` a lane or cap that differs from the table).
+`teams/02-data-b/pipeline/run/README.md`, steps 1 to 3:
+- `make_queues.sh` builds one sealed queue per queued pack of the caps file, 8 at a time, with `EXCLUDE_FILE` set to the
+  exclusions file. It runs `make_queue_one.sh` for each pack: `second_pack_queue.sh` for a pack of files,
+  `make_stream_queue.py` for the eight IndicCorpV2 stream packs. Each pack gets its queue, the sealed admission sidecar
+  `<queue>.admission.json` (a worker refuses a queue line that is not in it) and its verify sample. A queued pack that is
+  neither built nor excluded stops the build.
+- `split_control.py` splits the queues between the two regions, `run_manifest.py compile` makes the frozen run
+  manifest from the two bundles, and `check_control.py` checks each bundle against it.
 
-Then, once, before the stream (Team 1; `second_pack_queue.sh` already does it): the verify sample.
-
+The verify sample is Team 1's rule (TSAI on #1546, 7 Dec): one part per pack, the first part by id, the only parts whose
+cleaned output is kept, for step 8's `verify_shards.py --final`. Both queue builders make it with
+`teams/01-data-a/pipeline/verify_sample.py` (`plan`, then `check`), as `verify_sample.json` next to the queue:
 ```bash
 python -I teams/01-data-a/pipeline/verify_sample.py plan --queue $QUEUE --out $SAMPLE
 ```
-One part per pack, the first part by id (TSAI on #1546, 7 Dec): the only parts whose cleaned output is kept, for step 8's
-`verify_shards.py --final`. Every worker needs the file: `start_workers.sh` takes it as `VERIFY_SAMPLE=$SAMPLE` (required,
-no default) and fills the stages file's `<VERIFY_SAMPLE>` with it; `finish_data_a.py` checks that it is still the rule's
-choice for the queue. **Check:** one part for every pack of the queue.
+The manifest needs every pack's verify sample, each worker gets it as `VERIFY_SAMPLE=$SAMPLE` (`start_workers.sh`
+checks it is this queue's sample and fills the stages file's `<VERIFY_SAMPLE>` with it), and the finish checks it again (`run_manifest.py queue-ok`, then
+`finish_data_a.py`: still the rule's choice for the queue).
+**Check:** `make_queues.sh` ends with `QUEUES_COMPLETE`, and `check_control.py` passes for both bundles.
 
 ## 3. Stream the parts (workers; TSAI / Team 7)
 
-The workers' boot command (`stream_v1.py run --queue $QUEUE --stages $STAGES_FILE --worker-class … --store $S3_STORE …`):
-per part, part (the converter), clean (MinHash signatures only if the run of record says `"minhash": true`; off for
-the v1.4 run, #1582), then shards (`run_shards.py --no-f2` with the tokenizer values), then `keep_sample`
-(`verify_sample.py keep`: the shards output passed on unchanged, plus, for a sampled part only, the Parquet the shards
-stage read as `final_sample/`; its `--final` is that stage's input folder, `{in}/../01-clean` in the production stages
-files), upload (`*.parquet` and `*.dump.md` included), and the `done/` marker last. Every worker's `run_shards.py` runs
-`verify_shards.py` on its part's shards against its cleaned part before the upload. Nothing for Data A to run here.
+On each node, `verify_release.py` checks the manifest, the code, control and dictionary archives, the locked
+requirements, the cleaner configuration and the stage files before anything fetched is extracted or run (`run/README.md`,
+step 4). Then `access_check.py`, `node_supervisor.py` and the workers (`teams/02-data-b/pipeline/start_workers.sh`), step 5.
+A start takes one pack's queue (`QUEUE`) and the run's store (`STORE`, `$S3_STORE`), and each worker runs `stream_v1.py run`
+on that queue. Per part: part (the converter), clean
+(no MinHash signatures: the run of record has `"minhash": false`), then shards (`run_shards.py --no-f2` with the
+tokenizer values), then `keep_sample` (`verify_sample.py keep`: the shards output passed on unchanged, plus, for a sampled
+part only, the Parquet the shards stage read as `final_sample/`; its `--final` is that stage's input folder,
+`{in}/../01-clean` in the production stages files), upload (`*.parquet` and `*.dump.md` included), and the `done/` marker
+last. Every worker's `run_shards.py` runs `verify_shards.py` on its part's shards against its cleaned part before the
+upload. Nothing for Data A to run here.
 
-## 4. Sync the store down (TSAI)
+## 4. The finish, one pack at a time (TSAI's run glue; Team 1's finisher)
 
-Copy `$S3_STORE` to `$STORE`: every `out/<part id>/` (shards, part manifests under `parts/`, `shards_summary.json`,
-signature files under `minhash/`) and `done/`, plus `queue.jsonl`.
-
-## Steps 5 to 9 as one command (Team 1)
+Since #2343 the finish runs per pack, on a scratch copy of that pack's winning objects only: the store is not copied down
+whole, and no config is written by hand. `teams/02-data-b/pipeline/run/finish_all.sh` finishes every pack of one store (one
+region and class) that the run manifest names (`teams/02-data-b/pipeline/run/README.md`, step 6), on the node, after
+`verify_release.py env` has exported `SCRIPT_COMMIT`, `BYTE_TABLE_SHA256` and the run's other pins:
 
 ```bash
-python -I teams/01-data-a/pipeline/finish_data_a.py --config $FINISH_CONFIG --plan   # check the config, print the commands
-python -I teams/01-data-a/pipeline/finish_data_a.py --config $FINISH_CONFIG
+env PY=$PY DICT_DIR=$DICT_DIR ENCODER=$ENCODER_BINARY BYTE_TABLE_DIR=$BYTE_TABLE_DIR \
+    MANIFEST=$MANIFEST MANIFEST_SHA256=$MANIFEST_SHA256 REGION=$REGION S3_STORE=$S3_STORE \
+    CONTROL=$CONTROL WORK=$WORK RECEIPTS=$RECEIPTS FLEET_SPEC=$FLEET_SPEC \
+    bash teams/02-data-b/pipeline/run/finish_all.sh
 ```
-It runs the store check (step 5's `part_invariants.py`), R2b, the reconcile check and stamp, the stamped check,
-`verify_shards.py --final` on the sampled parts, and last the sync of the stamped part manifests back up with the S3
-read-back of the whole store (`s3_readback.py --sync-stamped`, steps 7 and 8), and last the freeze of the verified store
-into the training view (`frozen_store_view.py`, step 9: TSAI's row 28a ruling on #1996), in that order. It stops at the first failure, checks that each step follows
-from the one before (the parts count, the queue's sha256, the drop list's sha256 in every report), and writes one receipt,
-`<out>/finish_receipt.json`, for the run record (rewritten after every step; `status` `complete` or `failed` with the step
-and the reason). Resume: run the same command again (the sync uploads only the stamped manifests, whose bytes differ
-from the upload list; a second run uploads the same bytes again). The bucket's credentials come from boto3's own chain. With `"s3": null` the
-last step does not run (the receipt records it as `skipped`): then sync `parts/**` up and run step 8's `s3_readback.py` by
-hand. Step 5's read-back before dedup is not in it. Run it where Team 6's loader imports: the store
-check reads every shard header with Team 6's loader, and the freeze's two loader pins are Team 6's own values (step 9).
-Until #2274 merges that is the trainer environment (torch); after it, the loader's pin code imports without torch.
-Without it the finish refuses before any step, with exit 2. The config (every key required, no defaults; a relative path is from
-the repository root):
 
-```json
-{"store": "$STORE", "queue": "$QUEUE", "r2b_config": "$R2B_CONFIG", "run_of_record": "$RUN_OF_RECORD",
- "expect_pins": "$PINS", "pack_table": "$PACK_TABLE", "verify_sample": "$SAMPLE", "out": "$CHECKS", "view": "$RUN/train_view",
- "s3": "$S3_STORE",
- "shards": {"tokenizer": null, "dictionary": "$DICT_DIR", "encoder": "$ENCODER_BINARY", "threads": $THREADS,
-            "byte_table": "$BYTE_TABLE_DIR", "byte_table_sha256": "$BYTE_TABLE_SHA256",
-            "tokenizer_sha256": "$DICTIONARY_SHA256", "vocab_size": 1287967, "eos_id": 130822,
-            "special_start": 130725, "special_end": 131072,
-            "forced_rows": 12, "forced_start": 1131072, "forced_placeholders": "$DICT_DIR/MANIFEST.json"}}
-```
-That is indic3 in dictionary mode, the values `stages_top1m.json` passes to `run_shards.py`. With p1536 instead:
-`"tokenizer": "$TOKENIZER"`, `"dictionary"`, `"encoder"`, `"threads"`, `"byte_table"` and `"byte_table_sha256"` `null`, `"tokenizer_sha256": "$TOKENIZER_SHA256"`,
-and the three forced values `null`. Exactly one of `tokenizer` and `dictionary` is set. `special_start`, `special_end`
-and the three forced values may be `null` (not passed). The steps below say what each step runs and checks.
+For each pack of the manifest (this region, this class), in order:
 
-## 5. Store checks, before dedup (Team 1)
+1. `run_manifest.py queue-ok`: the pack's queue and verify sample in `$CONTROL/<pack>/` are the manifest's.
+2. `finish_fetch.py check-accepted`: a pack whose `ACCEPTED.json` still passes against this manifest is skipped, so a retry
+   never finishes a pack twice.
+3. `finish_fetch.py plan`: the exact winning objects (key, bytes, sha256) from the pack's done markers. It refuses before any
+   transfer when a queued part has no marker, or the scratch disk cannot hold the objects plus a margin. With `FLEET_SPEC`,
+   every winner must name an attempt its slot's fence record knows.
+4. `finish_fetch.py fetch`: each object into `$WORK/<pack>`, hashed while it streams and checked against the marker. A
+   verified object gets a receipt and is not fetched again on a retry.
+5. `finish_pack.sh`: writes the pack's config, `$RECEIPTS/<pack>/finish.json`: this pack's copy and queue, the run of record,
+   `expect_pins.json` (`pins_v1.json` with `script_commit`), the pack table, the verify sample, the dictionary-mode shard
+   values, `"s3": "$S3_STORE"` and `"view": null`. It then runs `finish_data_a.py --config <that file> --plan` and
+   `finish_data_a.py --config <that file>`: steps 5 to 9 below, on this pack's copy.
+6. `finish_fetch.py receipt`: the pack's `finish/finish_receipt.json` says `complete` and, in production, `completion`
+   `s3_verified`.
+7. `finish_fetch.py accept`: writes `$RECEIPTS/<pack>/ACCEPTED.json` and `d3_catalog.json` (the winning objects with their
+   store, region and class), then deletes the scratch copy.
+
+A pack that fails keeps its scratch copy with its per-object receipts, so the retry fetches only what is missing, and the
+run exits 1. At the end `finish_fetch.py summary` writes `$RECEIPTS/FINISH_RESULT_<region>_<class>.json`.
+
+The production profile is the default. It needs `FLEET_SPEC` (a managed run) or `UNMANAGED_RUN=1`, and it refuses
+`NO_S3_READBACK`. `FINISH_PROFILE=rehearsal` also accepts `local_only` receipts and `NO_S3_READBACK=1`.
+**Check:** `FINISH_OK <pack> (s3_verified)` for every pack, and `FINISH_SUMMARY ok=<packs> failed=0`.
+
+**What `finish_data_a.py` runs for one pack.** The store check (step 5), R2b, the reconcile check and stamp and the
+stamped check (steps 6 and 7, skipped with MinHash off), `verify_shards.py --final` on the sampled part and `s3_readback.py`
+(step 8), and the freeze (step 9, skipped with `"view": null`), in that order. It stops at the first failure, checks that
+each step follows from the one before (the parts count, the queue's sha256, the drop list's sha256 in every report), and
+writes one receipt, `$CHECKS/finish_receipt.json` (rewritten after every step; `status` `complete` or `failed` with the step
+and the reason). A retry of `finish_all.sh` runs it again on the kept copy. **Where it runs:** where Team 6's loader
+imports. The store check reads every shard header with Team 6's `dataio.loader.open_shard`, and before any step the finish
+checks that `dataio.loader` and `dataio.mixture.shards` import (`python -I`), and refuses with exit 2 if not. Until #2274
+merges, the loader imports torch, so `$PY` is the trainer environment's Python.
+
+## 5. Store check (the finish's first step, per pack)
+
+`finish_data_a.py` runs the store check on the pack's copy (`$STORE` is `$WORK/<pack>`, `$QUEUE` the pack's queue, `$PINS`
+its `expect_pins.json`, and `$CHECKS` its `$RECEIPTS/<pack>/finish`, where each step writes `<step>/` and `logs/<step>.log`):
 
 ```bash
 python -I teams/01-data-a/pipeline/part_invariants.py --store $STORE --queue $QUEUE \
-    --run-of-record $RUN_OF_RECORD --expect-pins $PINS --out $CHECKS/invariants_before
-python -I teams/01-data-a/pipeline/s3_readback.py --store $STORE --queue $QUEUE --s3 $S3_STORE --out $CHECKS/readback.json
+    --run-of-record $RUN_OF_RECORD --expect-pins $PINS --out $CHECKS/store_check
 ```
 **Check:** no problems. `part_invariants.py` checks coverage (every queued part done and uploaded, nothing extra), the
-pins (present, one value across the run, the approved ones; `script_commit` is listed, and checked only when `$PINS` names one), the balances and links, and every uploaded file's sha256.
-`s3_readback.py` reads every uploaded object back from S3 and compares sha256. Before the stamp, a part manifest may name
-no drop list yet, but never another one.
+pins (present, one value across the pack, the approved ones; `script_commit` is checked against `expect_pins.json`), the
+balances and links, and every uploaded file's sha256. Each object was already checked against its done marker as it was
+fetched (step 4).
 
-## 6. Global dedup, R2b (Team 1 config; TSAI runs it, once)
+## 6 and 7. Dedup and reconcile: not in this run
 
-```bash
-python -I teams/01-data-a/dedup/global_dedup_sharded.py --config $R2B_CONFIG
-```
-Reads only the signature files; writes `$R2B_OUT/drop_list.csv` and `$R2B_OUT/global_dedup_summary.json`.
-- **Machine (estimates, first 1T at 21×6):** 16 GB of memory, about 30 GB of scratch next to the store; 18 to 22 h with
-  one worker, 1.2 to 1.4 h with 16 (`workers` in the config) if the store keeps up. The dedup step fits about 5 M
-  documents in pairs on 16 GB.
-- **Resume:** every job writes a `.done` file; rerun the same command and finished jobs are skipped. Another run's work
-  folder is refused.
-- **Check:** the summary's `status` is `complete` and every `invariants` value is true; `lanes_file` names the caps table;
-  `per_lane` lists the queue's lanes; note `documents_dropped` and the share of documents in pairs (the sample's was
-  0.17%: above about 1% at the first 1T, raise the connected-component split, `r2_scale_plan.md` stage 6).
+The run of record has `"minhash": false` (#1582), so the workers write no signature files, and every pack's finish receipt
+lists `r2b`, `reconcile_check`, `reconcile_stamp` and `stamped_check` as `skipped`, with the reason. With MinHash on,
+`finish_pack.sh` gives R2b (`teams/01-data-a/dedup/global_dedup_sharded.py`) the pack's own copy and queue, so the dedup is
+within one pack, and `reconcile_drop_list.py` then checks and stamps that pack's part manifests.
 
-## 7. Reconcile (Team 1)
+## 8. Final checks, acceptance and the release
 
-```bash
-python -I teams/01-data-a/shards/reconcile_drop_list.py --parts $STORE/out --drop-list $R2B_OUT/drop_list.csv \
-    --global-summary $R2B_OUT/global_dedup_summary.json --out $R2B_OUT/reconcile_check.json
-python -I teams/01-data-a/shards/reconcile_drop_list.py --parts $STORE/out --drop-list $R2B_OUT/drop_list.csv \
-    --global-summary $R2B_OUT/global_dedup_summary.json --out $R2B_OUT/reconcile.json --stamp
-```
-The first run only checks; the second writes the drop list's sha256 (and the rows it drops in that part) into every
-part manifest. Then the stamped part manifests go back up to `$S3_STORE`, nothing else: `finish_data_a.py`'s last step
-does it (`s3_readback.py --sync-stamped` uploads only the manifests whose bytes the stamp changed, then reads everything
-back, step 8). Each stamped manifest goes to a new key, `<committed folder>/stamped/<drop list sha256>/parts/...`; the
-committed manifest the done marker lists is never overwritten, so the marker stays true and `stream_v1.py` still reuses
-the part on a resume. The receipt binds each stamped key to its original manifest key and sha256, the done marker's sha256
-and the drop list's sha256 (`stamped_manifests`). By hand, only with `"s3": null`: upload `parts/**` to that `stamped/`
-key, never over the original.
-**Check:** both exit 0. Exit 1 means the drop list and the parts disagree (a part the drop list did not read, a part
-with no shards, a cleaned sha256 the drop list did not sign, another drop list already named): stop and report, do not
-stamp.
-
-## 8. Final checks (Team 1)
-
-```bash
-python -I teams/01-data-a/pipeline/part_invariants.py --store $STORE --queue $QUEUE --drop-list $R2B_OUT/drop_list.csv \
-    --stamped --run-of-record $RUN_OF_RECORD --expect-pins $PINS --out $CHECKS/invariants_after
-for p in <the sample's parts>; do
-  up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir_strict(sys.argv[1], sys.argv[2]))' "$STORE" "$p")
-  python -I teams/01-data-a/shards/verify_shards.py --out "$up" --final "$up/final_sample" \
-      --dictionary $DICT_DIR --encoder $ENCODER_BINARY --threads $THREADS \
-      --byte-table $BYTE_TABLE_DIR --byte-table-sha256 $BYTE_TABLE_SHA256 --tokenizer-sha256 $DICTIONARY_SHA256 \
-      --vocab-size 1287967 --eos-id 130822 --special-start 130725 --special-end 131072 \
-      --forced-rows 12 --forced-start 1131072 --forced-placeholders $DICT_DIR/MANIFEST.json \
-      --pack-table $PACK_TABLE
-done
-```
-(`up` is the part's committed upload folder, `store_layout.upload_dir`: since #1604 a part is published under
-`out/<part id>/<attempt>/`, and the done marker names the attempt; a stale attempt's folder next to it is never checked.
-indic3, dictionary mode. With p1536: `--tokenizer $TOKENIZER --tokenizer-sha256 $TOKENIZER_SHA256` and its own vocabulary,
-EOS and special values, no forced rows.)
-Then, after the stamped manifests are synced up (`finish_data_a.py` does both in its last step):
-```bash
-python -I teams/01-data-a/pipeline/s3_readback.py --store $STORE --queue $QUEUE --s3 $S3_STORE --sync-stamped --out $CHECKS/s3_readback/receipt.json
-```
-With MinHash off (the run of record's `"minhash": false`, #1582) there is no stamp: steps 6 and 7's dedup commands do not
-run, and the read-back is strictly read-only: `finish_data_a.py` does not pass `--sync-stamped`, so nothing is written
-to S3, and it expects 0 restamped and 0 synced part manifests. In both modes `s3_readback.py` checks the local store
-first (store_plan) and writes nothing to S3 when that check fails.
-
-`s3_readback.py`: `verified` true and every queued part covered, and the stamp's counts for the run's mode:
-
-| MinHash (run of record) | `--sync-stamped` | `counts.synced` | `counts.restamped` |
-|---|---|---|---|
-| on | passed | the queue's part count | the queue's part count (every stamped part manifest in S3 with its new bytes) |
-| off (#1582) | not passed: read-only | 0 | 0 |
-
-**Handover:** the receipt's `completion` is `s3_verified` only when this read-back passed; with `"s3": null` it is
-`local_only` (the checks saw the local copy of the store, not S3). Only `s3_verified` is a production handover to Team 6. It reads every object on each done marker's upload list, and the
-marker, back from S3. `stream_v1.py`'s read-back checks each object once, at upload; this one catches a later overwrite or
-delete.
+The finish's last steps, per pack:
+- `verify_shards.py --final` on the pack's sampled part: its committed upload folder (`store_layout.upload_dir`, since #1604
+  `out/<part id>/<attempt>/`) against the cleaned part kept in `final_sample/` (step 3), with the dictionary-mode values.
+  A sampled part that the cleaner or F2 emptied has no shard: `run_shards.py` lists it in `shards_summary.json` as `empty`
+  (no rows) or `all_left_out` (the writer left every document out), and `verify_shards.py` passes a folder that holds no
+  shard file at all and lists only such parts (#2263). The store check counts both as done.
+- `s3_readback.py`: reads every object on each done marker's upload list, and the marker, back from S3. With MinHash off it
+  is read-only (no `--sync-stamped`, 0 restamped and 0 synced manifests). Production needs it: the receipt's `completion`
+  is `s3_verified` only when it passed.
 
 **Why a sample (TSAI on #1546, 7 Dec).** A streamed shard folder is checked against the data it was made from (`--final`),
-and `stream_v1.py` deletes a part's local folders after the upload, so the cleaned parts are not in the store. The full
-check is skipped: each worker already verifies its shards before the upload, and #1540 re-encodes the first and last
-document of every piece. The cleaned parts are not all kept. One part per pack, the first part by id, is kept
-(`final_sample/`, step 3) and checked here. `finish_data_a.py` writes the choice (the rule, the sample file's sha256,
-`{pack: part}`) and each sampled part's result in the receipt. **If any sampled part fails, the stage stops: tell the
-team channel which part and why** (the receipt's `reason`, `logs/verify_shards.log`).
+and `stream_v1.py` deletes a part's local folders after the upload, so the cleaned parts are not in the store. Each worker
+already verifies its shards before the upload, and #1540 re-encodes the first and last document of every piece. One part
+per pack, the first part by id, is kept (`final_sample/`, step 3) and checked here. `finish_data_a.py` writes the choice (the
+rule, the sample file's sha256, `{pack: part}`) and the result in the pack's receipt. **If a sampled part fails, the pack
+fails: tell the team channel which part and why** (the receipt's `reason`, `$CHECKS/logs/verify_shards.log`).
 
-**The independent audit (Team 1, by hand, after `finish_data_a.py`).** The shard auditor checks the same sampled parts
-with code that imports nothing from `shards/` or `pipeline/`: every shard, the part's shard map, and each `.docs.parquet`'s
-lineage. `--require-lineage` adds the release profile (every document names its source, with the attributes its source's
-schema needs). Pass it for the packs in `$LINEAGE_PACKS` only: the other packs' converters write no lineage, so the
-profile would fail them.
+**The independent audit (Team 1, by hand, per pack).** The shard auditor checks the same sampled part with code that
+imports nothing from `shards/` or `pipeline/`: every shard, the part's shard map, and each `.docs.parquet`'s lineage.
+`--require-lineage` adds the release profile (every document names its source, with the attributes its source's schema
+needs). Pass it for the packs in `$LINEAGE_PACKS` only: the other packs' converters write no lineage, so the profile would
+fail them. `finish_all.sh` deletes a pack's scratch copy once the pack is accepted, so the audit fetches the pack again into
+a folder of its own, with step 4's plan and fetch (the plan refuses when the disk cannot hold the pack):
 
 ```bash
-mkdir -p "$CHECKS/audit"
-for p in <the sample's parts>; do
-  up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir_strict(sys.argv[1], sys.argv[2]))' "$STORE" "$p")
-  pack=${p%%--*}
-  lineage=; case " $LINEAGE_PACKS " in *" $pack "*) lineage=--require-lineage ;; esac
-  python -I teams/01-data-a/audit/check_dictionary_shard.py "$up" --dictionary $DICT_DIR $lineage --json "$CHECKS/audit/$p.json"
-done
+A=$WORK/audit/$PACK; mkdir -p "$A" "$CHECKS/audit"
+python -I teams/02-data-b/pipeline/run/finish_fetch.py plan --store $S3_STORE --queue $CONTROL/$PACK/queue.jsonl --local "$A" \
+    --region $REGION --class $CLASS
+python -I teams/02-data-b/pipeline/run/finish_fetch.py fetch --store $S3_STORE --local "$A"
+p=$(python -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["parts"][sys.argv[2]])' $CONTROL/$PACK/verify_sample.json $PACK)
+up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir_strict(sys.argv[1], sys.argv[2]))' "$A" "$p")
+lineage=; case " $LINEAGE_PACKS " in *" $PACK "*) lineage=--require-lineage ;; esac
+python -I teams/01-data-a/audit/check_dictionary_shard.py "$up" --dictionary $DICT_DIR $lineage --json "$CHECKS/audit/$p.json"
 ```
-(The pack is the part id's text before its first `--`, as in `verify_sample.py`. With p1536, the same command without
-`--dictionary`: `check_dictionary_shard.py` gives a tokenizer shard `check_shard.py`'s rows unchanged.)
-**Check:** exit 0 for every sampled part. A FAIL row stops the hand-over, as a failed `verify_shards.py` does: tell the
+(`$PACK` is the pack, and `$CHECKS` its `$RECEIPTS/$PACK/finish`. With p1536, the same command without `--dictionary`:
+`check_dictionary_shard.py` gives a tokenizer shard `check_shard.py`'s rows unchanged.) Delete `$A` afterwards.
+**Check:** exit 0 for the sampled part. A FAIL row stops the hand-over, as a failed `verify_shards.py` does: tell the
 team channel which part and which row (`$CHECKS/audit/<part id>.json`).
+
+Two cases do not meet that check yet:
+- **Until #2090 merges, every shard of this run FAILs three rows.** The auditor knows only the v1 and v1.1 cleaners and
+  the F2 v2 set, so cleaner v1.5 and the empty set of a run without F2 fail `cleaning_pipeline clean.py is a clean.py in
+  this checkout`, `decontam_set_sha256 is F2 v2` and `no empty or placeholder values`.
+- **A sampled part that the cleaner or F2 emptied has no shard.** Until #2413 merges, the auditor stops on it with
+  `no shard manifest` (exit 1), though step 8's `verify_shards.py` passes it (#2263).
+
+Then the release, once, after `finish_all.sh` has run for every store of the run:
+
+```bash
+python -I teams/02-data-b/pipeline/run/finish_fetch.py release --scope pretraining --manifest $MANIFEST \
+    --trusted-sha256 $MANIFEST_SHA256 --result $RECEIPTS_EAST/FINISH_RESULT_east_shared.json \
+    --result $RECEIPTS_WEST/FINISH_RESULT_west_shared.json --out $RELEASE
+```
+One `--result` for each store (region and class) of the run. **Check:** `RELEASE_COMPLETE accepted <packs> of <packs>`:
+every pack of the manifest accepted. The release of the whole run (`--scope all`) also needs the D3 selection (`--d3`) and the post-training
+receipt (`--post`, `--post-plan`, `--trusted-post-plan-sha256`): `run/README.md`, steps 7 and 8.
 
 ## 9. Hand over to Team 6
 
-In both modes: `finish_receipt.json` with `status` `complete` and `completion` `s3_verified` (step 8), and the
-`store_check` report.
+For each pack: `finish_receipt.json` with `status` `complete` and `completion` `s3_verified` (step 8), the `store_check`
+report and `ACCEPTED.json`; for the run, the release record (step 8).
 
 **The training view (TSAI on #1996, row 28a: "complete release. The finish step freezes the verified store once and writes
-the view path and both pins into the finish receipt. Later parts at a stage boundary are not used.").** The finish's last
-step freezes the store it has just checked into `view` (`$RUN/train_view`) with `frozen_store_view.py freeze`, then
-`check`s it, and links the view to the steps before: `FROZEN.json` names this store, its parts are the queue's, every copied
-done marker is the store's byte for byte, and both loader pins are there. The receipt's `training_view` is the hand-over:
-`view`, `split`, `shards`, `shard_list_sha256`, `catalog_sha256` (the stage config's `shards:` block: `roots: [<view>]` and
-the two pins) and `frozen_sha256`. Team 6 points `shards.roots` at the view, never at the store. On a resume, a view this
-store already froze is only checked, never frozen again; parts committed later are not in it.
+the view path and both pins into the finish receipt. Later parts at a stage boundary are not used.").** The per-pack finish
+cannot make it: it runs on a scratch copy of one pack that is deleted once the pack is accepted, so a view frozen there
+would link to a deleted `out/` and would not be the release's view. `finish_pack.sh` therefore writes `"view": null`, and
+every pack's receipt lists `freeze` as `skipped` with the reason, `training_view` `null` and `training_handover` `blocked`.
+The release-wide view is frozen from a lasting copy of the store, `$TRAIN_STORE`, into `$VIEW`. Where that runs, which
+classes it covers and who runs it are TSAI's to decide (the proposal and its three questions are on #2267, 20 Dec).
 
-The step runs for the main run's case, MinHash off and dictionary mode (indic3). Otherwise the receipt lists `freeze` as
-`skipped` with the reason, and `training_view` is `null`: with MinHash on, the stamp rewrites the part manifests in place,
-so they no longer match their done markers and `frozen_store_view.py` refuses the store; in p1536 tokenizer mode the shards
-name no `dictionary_sha256`, and Team 6's loader reads only dictionary shards.
-
-With `"view": null` the step does not run either, and the receipt says why. That is the per-pack finish (#2309's
-`finish_pack.sh`): it runs on a local copy of one pack's store, deleted after its receipt, so a view frozen there would link
-to a deleted `out/` and would not be the release's view. The key stays required: a config that leaves the choice out is
-refused. Where the release-wide view is made after #2309 is TSAI's to decide.
-
-**The training handover is blocked until a valid frozen view with both loader pins exists.** On a complete run the receipt's
-`training_handover` is `ready` only when `training_view` is set (step 8 froze or checked a view of this store, with both
+**The training handover is blocked until a valid frozen view with both loader pins exists.** A receipt's
+`training_handover` is `ready` only when `training_view` is set (its finish froze or checked a view of this store, with both
 pins); otherwise it is `blocked`, with `training_handover_reason`. A blocked receipt can still be a data handover
-(`completion`), never a training one: do not point `shards.roots` at a store or a per-pack copy instead.
+(`completion`), never a training one: do not point `shards.roots` at a store or a per-pack copy instead. `finish_data_a.py`
+freezes only with MinHash off and in dictionary mode (indic3): with MinHash on, the stamp rewrites the part manifests in
+place, so they no longer match their done markers and `frozen_store_view.py` refuses the store; in p1536 tokenizer mode the
+shards name no `dictionary_sha256`, and Team 6's loader reads only dictionary shards.
 
 | MinHash (run of record) | Also handed over | Team 6's loader |
 |---|---|---|
@@ -284,21 +266,20 @@ the first step (`frozen_store_view.py`: copies of the done markers at that momen
 applies):
 
 ```bash
-python3 teams/01-data-a/pipeline/frozen_store_view.py freeze --store "$STORE" --view "$RUN/train_view"
-python3 teams/01-data-a/pipeline/frozen_store_view.py check --view "$RUN/train_view"    # also after every later sync of the store;
-                                                                                         # without torch it says "loader pins not checked"
+python3 teams/01-data-a/pipeline/frozen_store_view.py freeze --store "$TRAIN_STORE" --view "$VIEW"
+python3 teams/01-data-a/pipeline/frozen_store_view.py check --view "$VIEW"    # also after every later sync of the store;
+                                                                              # without torch it says "loader pins not checked"
 ```
 
-`shards.roots` names `$RUN/train_view`, not the store. With `V5_PRODUCTION=1` (the main run, #1866) the loader also needs a pin of the
+`shards.roots` names `$VIEW`, not the store. With `V5_PRODUCTION=1` (the main run, #1866) the loader also needs a pin of the
 shard set (#1939): `freeze` prints the stage config's `shards:` block with the view's two loader pins, `shard_list_sha256` and
 `catalog_sha256` (also in `FROZEN.json` under `loader_pins`). Copy those; `store_catalog_sha256` in `FROZEN.json` is the store-level value
 that `check` uses, not a loader pin, and the loader refuses it. Computing the pins needs Team 6's loader importable (the trainer
-environment, torch, until #2274 merges): where it is missing, `freeze` still makes the view and says so, and `frozen_store_view.py pins --view "$RUN/train_view"` prints the block later.
+environment, torch, until #2274 merges): where it is missing, `freeze` still makes the view and says so, and `frozen_store_view.py pins --view "$VIEW"` prints the block later.
 
 Freeze once per stage, and let every restart reuse the same view folder. A freeze on restart (for example in a node's start-up script) makes
 a new, larger view, and the resume is refused again. A launch script should freeze only when the view folder does not exist yet:
-`freeze` refuses a folder that is not empty, so a second freeze into the same path fails instead of making a new view. For the
-main run the finish makes this view (step 9, the receipt's `training_view`): use it, do not freeze another. Parts committed
+`freeze` refuses a folder that is not empty, so a second freeze into the same path fails instead of making a new view. Parts committed
 later join only through a new view and a new loader configuration at a planned point (as a drop list does); when is TSAI's and Team 6's
 decision.
 
@@ -313,14 +294,14 @@ lists them (the done markers' committed manifests), in one process, so a full ru
 the length of a command line:
 
 ```bash
-python3 -I teams/01-data-a/pipeline/view_leak_check.py --view "$RUN/train_view" \
+python3 -I teams/01-data-a/pipeline/view_leak_check.py --view "$VIEW" \
   --heldout teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --tokenizer "$TOKENIZER" \
-  --byte-table "$BYTE_TABLE_DIR" --out "$RUN/train_view_leak"
+  --byte-table "$BYTE_TABLE_DIR" --out "$LEAK_OUT"
 # exit 0: no leak; 1: a leak (leaks.csv names each pair); 2: refused (not a frozen view, the view changed since its freeze,
 # or a shard folder holds a manifest, or a JSON file with a manifest's fields under any name, that no done marker lists)
 ```
 
-Then add `--leak-check=$RUN/train_view_leak/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, next to `--mixture-config`.
+Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, next to `--mixture-config`.
 
 - Run it on the view the loader reads, after `freeze`: the summary covers that view's shards. A new view (later parts joining) needs a
   new check and a new `--leak-check`. It refuses the live store (no `FROZEN.json`) and a view that no longer checks as
@@ -343,20 +324,25 @@ Then add `--leak-check=$RUN/train_view_leak/leak_summary.json` to `V5_TRAIN_ARGS
 
 | Where | What it means | What to do |
 |---|---|---|
-| 5, `part_invariants` (before) | a part missing, not uploaded, or with other pins | fix the stream (rerun the part); do not dedup a store that fails |
-| 5, `s3_readback` | an uploaded object differs from its manifest | re-upload that part |
-| 6, R2b refuses at plan | the store or queue is not complete, a lane or cap differs from the caps table, a signature file's sha256 is wrong | fix the input; rerun the same command (finished jobs are kept) |
-| 6, `failed_invariants` | the drop list breaks an invariant | report it with the summary; do not reconcile |
-| 7, exit 1 | the drop list and the parts disagree | report; do not stamp |
-| 8, `part_invariants --stamped` | a stamped manifest not synced up | rerun `finish_data_a.py` (it uploads to the `stamped/` keys) |
-| 8, `s3_readback` after the sync | an object in S3 differs from the upload list, is missing, or a stamped manifest is not there with its stamped bytes (`restamped` below the part count with MinHash on; above 0 with MinHash off) | rerun `finish_data_a.py` (the sync uploads the stamped manifests again); an object other than a part manifest that differs: re-upload that part's object from the worker's record, and report |
-| 8, `verify_shards` on the sample | a sampled part's shards do not match its kept part, or a sampled part has no `final_sample/` | stop; tell the team channel which part (the receipt's `reason`); do not hand over |
+| 4, `queue-ok` | the pack's queue or verify sample in `$CONTROL` is not the manifest's | stop: the control bundle is not this run's; do not finish the pack |
+| 4, `finish_fetch.py plan` refuses | a queued part has no done marker, a winner is unknown to its fence record, or the scratch disk is too small | finish the stream (rerun the part) or give `$WORK` more space; rerun `finish_all.sh` (accepted packs are skipped) |
+| 4, `finish_fetch.py fetch` fails | an object differs from its done marker | rerun `finish_all.sh`: verified objects are kept, only the failed ones are fetched again; if it fails again, report the object |
+| 4, `finish_data_a.py` exit 2: Team 6's loader does not import | `$PY` has no torch (until #2274 merges, the loader needs it) | rerun `finish_all.sh` with `PY` set to the trainer environment's Python |
+| 4, `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |
+| 4, `accept` refused | the receipt or the winning objects do not match the manifest, queue or store | report it with `$RECEIPTS/<pack>.log`; the pack's copy is kept |
+| 5, `store_check` | a part missing, not uploaded, or with other pins | fix the stream (rerun the part); do not accept a pack that fails |
+| 6 and 7 (MinHash on only) | R2b refuses at plan, `failed_invariants`, or reconcile exit 1 | report it with the summary; do not stamp |
+| 8, `verify_shards` on the sample | the sampled part's shards do not match its kept part, or it has no `final_sample/` (a part with no shard, listed `empty` or `all_left_out`, passes: #2263) | stop; tell the team channel which part (the receipt's `reason`); the pack is not accepted |
+| 8, `s3_readback` | an object in S3 differs from the upload list, or is missing | re-upload that part's object from the worker's record, rerun `finish_all.sh`, and report |
+| 8, the audit: a FAIL row | the sampled part's shards, shard map or lineage do not pass the auditor | do not hand over; tell the team channel which part and which row (`$CHECKS/audit/<part id>.json`) |
+| 8, the audit: FAIL on `cleaning_pipeline clean.py ...`, `decontam_set_sha256 is F2 v2` and `no empty or placeholder values` only | the auditor on main knows only the v1 and v1.1 cleaners and F2 v2; #2090 adds v1.5 and the rows for a run without F2 | not a fault of the shards; report any other FAIL row, and these three with the receipt |
+| 8, the audit: `no shard manifest` on a sampled part | the cleaner or F2 emptied that part (`shards_summary.json` lists it `empty` or `all_left_out`), and #2413 has not merged | nothing to audit in that part; step 8's `verify_shards.py` has passed it (#2263) |
+| 8, the release refuses | a pack of the manifest is not accepted, or an acceptance record no longer matches | finish that pack (rerun `finish_all.sh` for its store), then run the release again |
+| 9, `freeze` skipped: `view is null`, `training_handover` `blocked` | a per-pack finish, as intended: no view is frozen from a per-pack copy | none for the pack; the training view comes from the release-wide freeze (TSAI, #2267). Do not hand a training view over from this receipt |
+| 9, `freeze`: the view has no loader pins | Team 6's loader did not import where the freeze ran (no torch, until #2274 merges), or it cannot read the view's train shards | run `frozen_store_view.py pins --view "$VIEW"` where the loader imports (the trainer environment, until #2274 merges) |
+| 9, `freeze`: exit 2, the view folder is not empty | a freeze stopped before it wrote `FROZEN.json` | remove the view folder (copies of done markers and a link to `out/`) and run the same command again |
+| 9, `freeze`: the view holds other parts, another store, or a done marker differs from the store's | the view is not the store the steps before checked | do not hand it over; report it |
 | training, loader refuses at start: `shards.catalog_sha256 pins ...` or `shards.shard_list_sha256 pins ...` | the pin is not this root's: the roots are the live store and another part committed, or the pin was copied from `store_catalog_sha256` | point `shards.roots` at the frozen view and copy the pins from `loader_pins` (`frozen_store_view.py pins --view ...` prints them); do not change a pin to whatever the live store gives |
 | training, `mainrun.sbatch` holds: `--mixture-config needs --leak-check` | the job has no leak summary | run `view_leak_check.py` on the view the loader reads (section "The leak check the trainer needs") and add `--leak-check=` to `V5_TRAIN_ARGS_FILE` |
 | training, `train_week2.py` refuses `--leak-check: ...` | the summary is for another view or held-out file, was read without the byte table, or has a leak | a new view needs a new check; `--heldout` must be the run's `--heldout-data`; a leak goes to TSAI with `leaks.csv` (#1990) |
 | training, loader refuses the resume: `state manifest ... is not this loader's shard list` | the loader read the live store and another part committed since the state was saved, or the view was frozen again on restart | do not change the state; point the run at the frozen view the state was saved on (step 9, "Training while the stream still commits parts"); report which run and when |
-| 9, `freeze`: the view has no loader pins | Team 6's loader did not import where the finish ran (no torch, until #2274 merges), or it cannot read the view's train shards (the receipt's `reason` says which) | run the finish where the loader imports (the trainer environment, until #2274 merges); remove the view folder (copies of done markers and a link to `out/`) and run the same command again |
-| 9, `freeze` skipped: `view is null`, `training_handover` `blocked` | a per-pack finish (#2309's `finish_pack.sh`), as intended: no view is frozen from a per-pack copy | none for the pack; the release's training view comes from the release-wide freeze (TSAI, #2309). Do not hand a training view over from this receipt |
-| 9, `freeze`: exit 2, the view folder is not empty | a freeze stopped before it wrote `FROZEN.json` | remove the view folder and run the same command again |
-| 9, `freeze`: the view holds other parts, another store, or a done marker differs from the store's | the view is not the store the steps before checked | do not hand it over; report it with the receipt |
-| `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |
