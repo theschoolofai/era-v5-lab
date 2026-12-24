@@ -1,0 +1,4 @@
+...........................                                              [100%]
+27 passed in 3.38s
+python3 -I -m pytest -q -p no:cacheprovider  2>&1  2.49s user 1.10s system 85% cpu 4.183 total
+tail -2  0.00s user 0.00s system 0% cpu 4.183 total

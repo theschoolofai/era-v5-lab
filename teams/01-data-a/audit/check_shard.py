@@ -21,7 +21,10 @@ every shard the summary lists is in the folder and every shard in the folder is 
 (first_row 0, each next first_row = the previous rows_read, the last rows_read = rows_in_part); the summary's docs,
 tokens, rows and left-out counts are the shards' own; each shard's .docs.parquet rows come from its part, inside its
 row range; no doc_id is in two shards of a pack. With --subset (an auditor's few shards), the listed shards that are
-not in the folder are NOT CHECKED instead of FAIL.
+not in the folder are NOT CHECKED instead of FAIL. A folder with no shard manifest is refused, unless it is a part folder
+with no shard: it holds no shard file and no JSON file but the summary and the record, and its summary lists every part as
+empty or all_left_out (run_shards.py writes no shard for those and counts them done; verify_shards.py passes the folder,
+#2263). Then only the map is checked.
 
 Lineage (audit V2, PA-003; V3-PA-001), the release profile of verify_shards.py --require-lineage, which the streamed
 pack stages of every converter that writes lineage pass: a .docs.parquet with a lineage_version column must have every
@@ -52,6 +55,8 @@ REPO = Path(__file__).resolve().parents[3]
 TEMPLATE = REPO / "teams/01-data-a/shards/shard_manifest_v1.template.json"
 CLEAN_PYS = (REPO / "teams/01-data-a/spec_v1_1/clean.py", REPO / "teams/01-data-a/spec_v1/clean.py")  # v1.1 (#595), v1
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
+NO_SHARD = ("empty", "all_left_out")  # the part statuses run_shards.py writes no shard for (verify_shards.NO_SHARD, #2263)
+SHARD_FILES = (".bin", ".idx.npy", ".docs.parquet", ".quality_report.json")  # what shard_writer.py writes beside each manifest
 DEDUP_FIELDS = ("remove_list_sha256", "remove_list_rows", "overlap", "settings")  # cleaning_pipeline.json "dedup" (#56)
 STREAMED_DEDUP = ("overlap", "dedup", "apply", "drop_list_sha256")  # its "dedup" in a streamed run ("mode": "streaming")
 STREAMED_STATES = ("deferred to the global drop list", "minhash_disabled")  # provenance.py DEFERRED, MINHASH_DISABLED
@@ -559,6 +564,20 @@ def tally(rows):
     return {s: sum(r["status"] == s for r in rows) for s in (PASS, FAIL, NOT_CHECKED)}
 
 
+def no_shard_folder(folder, summary_path):
+    """True for a part folder with no shard (#2263): no shard file and no JSON file but the summary and the record are in it,
+    and the summary lists at least one part, every one as empty or all_left_out."""
+    folder = Path(folder)
+    if not folder.is_dir() or any(p.is_file() and (p.name.endswith(SHARD_FILES) or (p.suffix == ".json" and p.name not in (SUMMARY, RECORD)))
+                                  for p in folder.iterdir()):
+        return False
+    try:
+        parts = json.loads(Path(summary_path).read_text(encoding="utf-8")).get("parts")
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(parts, dict) and bool(parts) and all(isinstance(e, dict) and e.get("status") in NO_SHARD for e in parts.values())
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("folder", type=Path)
@@ -593,9 +612,11 @@ def main(argv=None):
         return 1 if counts[FAIL] else 0
 
     ids = shard_ids_in(a.folder)
-    if not ids:
+    if not ids and not no_shard_folder(a.folder, a.summary or a.folder / SUMMARY):
         print(f"no shard manifest in {a.folder}")
         return 1
+    if not ids:
+        print(f"no shard in {a.folder}: its summary lists every part as {' or '.join(NO_SHARD)}")
     result, total = {"shards": {}, "map": None}, {PASS: 0, FAIL: 0, NOT_CHECKED: 0}
     for sid in ids:
         rows = run_checks(a.folder, sid, require_files=True, **kw)
