@@ -1,1 +1,185 @@
-9 failed, 56 passed in 6.18s
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+_ test_a_count_that_is_true_or_a_float_fails_the_counts_check[failed 0.0-check_shard] _
+request = <FixtureRequest for <Function test_a_count_that_is_true_or_a_float_fails_the_counts_check[failed 0.0-check_shard]>>
+made = 'emptied', counts = {'failed': 0.0}, auditor = 'check_shard'
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+_ test_a_count_that_is_true_or_a_float_fails_the_counts_check[failed 0.0-check_dictionary_shard] _
+request = <FixtureRequest for <Function test_a_count_that_is_true_or_a_float_fails_the_counts_check[failed 0.0-check_dictionary_shard]>>
+made = 'emptied', counts = {'failed': 0.0}, auditor = 'check_dictionary_shard'
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+                                             ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                             ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+        counts = {"written": value, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0}
+        counts = {"written": value, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 0, "all_left_out": 1, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+{"written": 0, "empty": 1, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+FAILED test_a_folder_whose_parts_have_no_shard_passes[emptied-check_shard]
+FAILED test_a_folder_whose_parts_have_no_shard_passes[emptied-check_dictionary_shard]
+FAILED test_a_folder_whose_parts_have_no_shard_passes[left_out-check_shard]
+FAILED test_a_folder_whose_parts_have_no_shard_passes[left_out-check_dictionary_shard]
+FAILED test_the_json_names_no_shard_and_the_map_checks[check_shard]
+FAILED test_the_json_names_no_shard_and_the_map_checks[check_dictionary_shard]
+FAILED test_the_auditor_lists_the_same_statuses_and_files_as_verify_shards
+FAILED test_the_decision_and_the_map_checks_read_the_summary_once[check_shard]
+FAILED test_the_decision_and_the_map_checks_read_the_summary_once[check_dictionary_shard]
+FAILED test_the_auditor_lists_the_same_left_out_reasons_as_shard_writer
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[empty true-check_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[empty true-check_dictionary_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[empty 1.0-check_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[empty 1.0-check_dictionary_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[written false-check_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[written false-check_dictionary_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[failed 0.0-check_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[failed 0.0-check_dictionary_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[all_left_out true-check_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[all_left_out true-check_dictionary_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[all_left_out 1.0-check_shard]
+FAILED test_a_count_that_is_true_or_a_float_fails_the_counts_check[all_left_out 1.0-check_dictionary_shard]
+FAILED test_the_counts_check_of_a_written_run_takes_only_whole_numbers[True-FAIL]
+FAILED test_the_counts_check_of_a_written_run_takes_only_whole_numbers[1.0-FAIL]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[no left_out_docs-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[no left_out_docs-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out_docs a list-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out_docs a list-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out_docs without a reason-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out_docs without a reason-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out_docs with another reason-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out_docs with another reason-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a reason that is not a list-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a reason that is not a list-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[an empty doc_id-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[an empty doc_id-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a doc_id that is a number-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a doc_id that is a number-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[an empty doc as an object-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[an empty doc as an object-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[an oversize doc as a bare doc_id-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[an oversize doc as a bare doc_id-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a special doc with no doc_id-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a special doc with no doc_id-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[no left_out-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[no left_out-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out a list-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out a list-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out without a reason-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out without a reason-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out with another reason-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[left_out with another reason-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a count above its list-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a count above its list-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a count that is a float-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a count that is a float-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a count that is true-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a count that is true-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[not_in_slice below 0-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[not_in_slice below 0-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[not_in_slice a float-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[not_in_slice a float-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a row not accounted for-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a row not accounted for-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a row too many, not in the slice-check_shard]
+FAILED test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused[a row too many, not in the slice-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a sliced part-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a sliced part-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[not_in_slice 0-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[not_in_slice 0-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a secret doc-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a secret doc-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a roundtrip doc-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a roundtrip doc-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[an oversize doc, by tokens-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[an oversize doc, by tokens-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[an oversize doc, by bytes-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[an oversize doc, by bytes-check_dictionary_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a special doc-check_shard]
+FAILED test_left_out_lists_and_counts_the_writer_can_write_pass[a special doc-check_dictionary_shard]
+FAILED test_an_empty_part_that_left_docs_out_is_refused[an empty part that lists a doc-check_shard]
+FAILED test_an_empty_part_that_left_docs_out_is_refused[an empty part that lists a doc-check_dictionary_shard]
+FAILED test_an_empty_part_that_left_docs_out_is_refused[an empty part with docs outside the slice-check_shard]
+FAILED test_an_empty_part_that_left_docs_out_is_refused[an empty part with docs outside the slice-check_dictionary_shard]
+84 failed, 58 passed in 9.21s

@@ -10,7 +10,9 @@ its documents encode to no tokens, so the writer leaves every one out (`all_left
 The summary must be the one run_shards.py writes for such parts (no_shard_entry: no shard, 0 docs and tokens, not truncated,
 rows_read = rows_in_part, 0 rows for `empty` and some for `all_left_out`; counts with 0 shards and 0 truncated). A summary that
 contradicts that, or is not well formed, is refused with the reason, never an exception. The decision and the map checks read
-the summary once (Data A lead on #2413).
+the summary once (Data A lead on #2413). Its left_out_docs and left_out are no_shard_entry's too: the doc_ids per reason and
+their counts, which with not_in_slice (a sliced part's docs outside the slice) make up every row. A count in the summary is a
+whole number: true and 1.0 fail the map's counts check (Data A lead, second review).
 
   python -I -m pytest teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py
 """
@@ -225,3 +227,121 @@ def test_the_decision_and_the_map_checks_read_the_summary_once(emptied, auditor,
     assert AUDITORS[auditor]([str(emptied)]) == 0
     assert len(reads) == 1
 
+
+def test_the_auditor_lists_the_same_left_out_reasons_as_shard_writer():
+    """check_shard.py's LEFT_OUT is its own copy (it imports nothing from shards/): it must be shard_writer.py's."""
+    import ast
+    tree = ast.parse((TEAM / "shards/shard_writer.py").read_text(encoding="utf-8"))
+    lits = [ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign) for t in n.targets
+            if isinstance(t, ast.Name) and t.id == "LEFT_OUT"]
+    assert lits == [cs.LEFT_OUT] and sorted(cs.LISTED_AS) == sorted(cs.LEFT_OUT)
+
+
+# --- counts are whole numbers, and left_out and left_out_docs are no_shard_entry's (Data A lead, second review of #2413)
+
+@pytest.mark.parametrize("auditor", AUDITORS)
+@pytest.mark.parametrize("made,counts", [("emptied", {"empty": True}), ("emptied", {"empty": 1.0}), ("emptied", {"written": False}),
+                                         ("emptied", {"failed": 0.0}), ("left_out", {"all_left_out": True}),
+                                         ("left_out", {"all_left_out": 1.0})],
+                         ids=["empty true", "empty 1.0", "written false", "failed 0.0", "all_left_out true", "all_left_out 1.0"])
+def test_a_count_that_is_true_or_a_float_fails_the_counts_check(request, made, counts, auditor, capsys):
+    folder = request.getfixturevalue(made)
+    edit(folder, counts=counts)
+    assert AUDITORS[auditor]([str(folder)]) == 1
+    fails = [line for line in capsys.readouterr().out.splitlines() if line.startswith("FAIL")]
+    assert len(fails) == 1 and "run: summary counts = its parts" in fails[0]
+
+
+@pytest.mark.parametrize("value,status", [(1, "PASS"), (True, "FAIL"), (1.0, "FAIL"), (-1, "FAIL")])
+def test_the_counts_check_of_a_written_run_takes_only_whole_numbers(tmp_path, value, status):
+    """The same check in the map checks of a run with shards (run_map_checks), not only of a folder with none."""
+    shard = {"shard_id": "pk-a-train-000000", "docs": 1, "tokens": 2, "first_row": 0, "rows_read": 1}   # listed, not in the folder
+    parts = {PART: {"status": "written", "shards": [shard], "docs": 1, "tokens": 2, "rows_read": 1, "rows_in_part": 1, "truncated": False}}
+    counts = {"written": value, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0}
+    rows = cs.run_map_checks(tmp_path, {"parts": parts, "counts": counts})
+    assert [r["status"] for r in rows if r["check"] == "run: summary counts = its parts"] == [status]
+
+
+def change_entry(folder, fn):
+    p = folder / cs.SUMMARY
+    s = json.loads(p.read_text(encoding="utf-8"))
+    fn(s["parts"][PART])
+    p.write_text(json.dumps(s), encoding="utf-8")
+
+
+def move(e, reason, item=None):
+    """Move one doc the writer left out as empty to another reason (as item, made from its doc_id), counts kept in step."""
+    doc_id = e["left_out_docs"]["empty"].pop()
+    e["left_out"]["empty"] -= 1
+    if reason == "not_in_slice":
+        e["left_out"]["not_in_slice"] = e["left_out"].get("not_in_slice", 0) + 1
+        return
+    e["left_out_docs"][reason].append(item(doc_id) if item else doc_id)
+    e["left_out"][reason] += 1
+
+
+LEFT_OUT_REFUSED = {   # on the all_left_out folder: the change, and the words of the reason
+    "no left_out_docs": (lambda e: e.pop("left_out_docs"), "left_out_docs None"),
+    "left_out_docs a list": (lambda e: e.update(left_out_docs=[]), "left_out_docs []"),
+    "left_out_docs without a reason": (lambda e: e["left_out_docs"].pop("secret"), "not a list for each of"),
+    "left_out_docs with another reason": (lambda e: e["left_out_docs"].update(other=[]), "not a list for each of"),
+    "a reason that is not a list": (lambda e: e["left_out_docs"].update(secret="x"), "left_out_docs.secret 'x', not a list"),
+    "an empty doc_id": (lambda e: e["left_out_docs"]["empty"].__setitem__(0, ""), "left_out_docs.empty holds a doc_id that is empty"),
+    "a doc_id that is a number": (lambda e: e["left_out_docs"]["empty"].__setitem__(0, 7), "left_out_docs.empty holds a value of type int, not a doc_id"),
+    "an empty doc as an object": (lambda e: e["left_out_docs"]["empty"].__setitem__(0, {"doc_id": "a0"}), "holds a value of type dict, not a doc_id"),
+    "an oversize doc as a bare doc_id": (lambda e: move(e, "oversize"), "left_out_docs.oversize holds a value of type str, not an object with its doc_id"),
+    "a special doc with no doc_id": (lambda e: move(e, "special", lambda d: {"ids": [3]}), "left_out_docs.special holds a doc_id of type NoneType"),
+    "no left_out": (lambda e: e.pop("left_out"), "left_out None"),
+    "left_out a list": (lambda e: e.update(left_out=[]), "left_out [], not a count"),
+    "left_out without a reason": (lambda e: e["left_out"].pop("secret"), "not a count for each of"),
+    "left_out with another reason": (lambda e: e["left_out"].update(other=0), "not a count for each of"),
+    "a count above its list": (lambda e: e["left_out"].__setitem__("empty", e["left_out"]["empty"] + 1), "left_out.empty"),
+    "a count that is a float": (lambda e: e["left_out"].__setitem__("empty", float(e["left_out"]["empty"])), "left_out.empty"),
+    "a count that is true": (lambda e: (move(e, "secret"), e["left_out"].__setitem__("secret", True)), "left_out.secret True"),
+    "not_in_slice below 0": (lambda e: e["left_out"].update(not_in_slice=-1), "left_out.not_in_slice -1"),
+    "not_in_slice a float": (lambda e: e["left_out"].update(not_in_slice=0.0), "left_out.not_in_slice 0.0"),
+    "a row not accounted for": (lambda e: (e["left_out_docs"]["empty"].pop(), e["left_out"].__setitem__("empty", e["left_out"]["empty"] - 1)),
+                                "not the part's"),
+    "a row too many, not in the slice": (lambda e: e["left_out"].update(not_in_slice=1), "1 not in the slice, not the part's"),
+}
+
+
+@pytest.mark.parametrize("auditor", AUDITORS)
+@pytest.mark.parametrize("case", LEFT_OUT_REFUSED)
+def test_left_out_lists_and_counts_that_are_not_no_shard_entrys_are_refused(left_out, auditor, case, capsys):
+    change, words = LEFT_OUT_REFUSED[case]
+    change_entry(left_out, change)
+    assert AUDITORS[auditor]([str(left_out)]) == 1
+    out = capsys.readouterr().out
+    assert "no shard manifest" in out and words in out and "0 shard(s)" not in out
+
+
+LEFT_OUT_PASSES = {   # what the writer can write for an all_left_out part, other than the test's own
+    "a sliced part": lambda e: move(e, "not_in_slice"),
+    "not_in_slice 0": lambda e: e["left_out"].update(not_in_slice=0),
+    "a secret doc": lambda e: move(e, "secret"),
+    "a roundtrip doc": lambda e: move(e, "roundtrip"),
+    "an oversize doc, by tokens": lambda e: move(e, "oversize", lambda d: {"doc_id": d, "n_tokens": 9}),
+    "an oversize doc, by bytes": lambda e: move(e, "oversize", lambda d: {"doc_id": d, "n_bytes": 99}),
+    "a special doc": lambda e: move(e, "special", lambda d: {"doc_id": d, "ids": [3]}),
+}
+
+
+@pytest.mark.parametrize("auditor", AUDITORS)
+@pytest.mark.parametrize("case", LEFT_OUT_PASSES)
+def test_left_out_lists_and_counts_the_writer_can_write_pass(left_out, auditor, case, capsys):
+    change_entry(left_out, LEFT_OUT_PASSES[case])
+    assert AUDITORS[auditor]([str(left_out)]) == 0
+    assert "0 FAIL" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("auditor", AUDITORS)
+@pytest.mark.parametrize("change,words", [
+    (lambda e: (e["left_out_docs"]["empty"].append("a0"), e["left_out"].__setitem__("empty", 1)), "1 doc(s) left out and 0 not in the slice"),
+    (lambda e: e["left_out"].update(not_in_slice=2), "2 not in the slice, not the part's 0 row(s)")],
+    ids=["an empty part that lists a doc", "an empty part with docs outside the slice"])
+def test_an_empty_part_that_left_docs_out_is_refused(emptied, auditor, change, words, capsys):
+    change_entry(emptied, change)
+    assert AUDITORS[auditor]([str(emptied)]) == 1
+    out = capsys.readouterr().out
+    assert "no shard manifest" in out and words in out

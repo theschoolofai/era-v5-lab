@@ -25,8 +25,10 @@ not in the folder are NOT CHECKED instead of FAIL. A folder with no shard manife
 with no shard: it holds no shard file and no JSON file but the summary and the record, and its summary is the one
 run_shards.py writes for parts it wrote no shard for (no_shard_entry): at least one part, every one empty or all_left_out
 with no shard, 0 docs and tokens, not truncated and rows_read = rows_in_part (0 rows for empty, some for all_left_out),
-and counts with 0 shards and 0 truncated (verify_shards.py passes the folder, #2263). Then only the map is checked, on the
-summary as it was read for that decision. Any other such folder is refused with the reason.
+left_out_docs the doc_ids per reason and left_out their counts, which with not_in_slice (a sliced part's docs outside the
+slice, counted but not listed) make up every row, and counts with 0 shards and 0 truncated (verify_shards.py passes the
+folder, #2263). Then only the map is checked, on the summary as it was read for that decision. Any other such folder is
+refused with the reason. Every count in the summary's counts is a whole number, never true or 1.0.
 
 Lineage (audit V2, PA-003; V3-PA-001), the release profile of verify_shards.py --require-lineage, which the streamed
 pack stages of every converter that writes lineage pass: a .docs.parquet with a lineage_version column must have every
@@ -59,6 +61,8 @@ CLEAN_PYS = (REPO / "teams/01-data-a/spec_v1_1/clean.py", REPO / "teams/01-data-
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
 NO_SHARD = ("empty", "all_left_out")  # the part statuses run_shards.py writes no shard for (verify_shards.NO_SHARD, #2263)
 SHARD_FILES = (".bin", ".idx.npy", ".docs.parquet", ".quality_report.json")  # what shard_writer.py writes beside each manifest
+LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")  # why shard_writer.py leaves a doc out (shard_writer.LEFT_OUT)
+LISTED_AS = {"secret": "id", "empty": "id", "roundtrip": "id", "special": "object", "oversize": "object"}  # how it lists each doc
 DEDUP_FIELDS = ("remove_list_sha256", "remove_list_rows", "overlap", "settings")  # cleaning_pipeline.json "dedup" (#56)
 STREAMED_DEDUP = ("overlap", "dedup", "apply", "drop_list_sha256")  # its "dedup" in a streamed run ("mode": "streaming")
 STREAMED_STATES = ("deferred to the global drop list", "minhash_disabled")  # provenance.py DEFERRED, MINHASH_DISABLED
@@ -478,7 +482,7 @@ def run_map_checks(folder, summary, subset=False):
     check("run: no part failed or skipped", not bad, "0", bad or "0")
     counts = summary.get("counts", {})
     listed_counts = {k: statuses.get(k, 0) for k in ("written", "empty", "all_left_out", "failed", "skipped", "not_sharded")}
-    check("run: summary counts = its parts", all(counts.get(k) == v for k, v in listed_counts.items()), listed_counts,
+    check("run: summary counts = its parts", all(whole(counts.get(k)) and counts.get(k) == v for k, v in listed_counts.items()), listed_counts,
           {k: counts.get(k) for k in listed_counts})
     check("run: run_shards verified the folder", summary.get("verified") is True if summary.get("verified") is not None else None,
           True, summary.get("verified"))
@@ -566,9 +570,49 @@ def tally(rows):
     return {s: sum(r["status"] == s for r in rows) for s in (PASS, FAIL, NOT_CHECKED)}
 
 
+def whole(v):
+    """A count: a whole number, 0 or more (not true, which equals 1, nor 1.0)."""
+    return type(v) is int and v >= 0
+
+
+def left_out_problem(e, rows):
+    """Why a no-shard entry's left_out and left_out_docs are not no_shard_entry's, or None. left_out_docs lists the docs the
+    writer left out under each of its reasons (shard_writer.LEFT_OUT): a doc_id, or an object with the doc_id for special and
+    oversize. left_out counts each list, plus not_in_slice when the part was sliced (its docs outside the validation slice,
+    counted but not listed). With no doc written, those are every row of the part."""
+    docs, left = e.get("left_out_docs"), e.get("left_out")
+    if not isinstance(docs, dict) or sorted(docs) != sorted(LEFT_OUT):
+        return f"left_out_docs {sorted(docs) if isinstance(docs, dict) else docs!r}, not a list for each of {', '.join(LEFT_OUT)}"
+    if not isinstance(left, dict) or sorted(set(left) - {"not_in_slice"}) != sorted(LEFT_OUT):
+        return f"left_out {sorted(left) if isinstance(left, dict) else left!r}, not a count for each of {', '.join(LEFT_OUT)}"
+    from operator import methodcaller
+    for k in LEFT_OUT:
+        items, objects = docs[k], LISTED_AS[k] == "object"
+        if not isinstance(items, list):
+            return f"left_out_docs.{k} {items!r}, not a list"
+        # map() and set() go over a part's left-out docs in C, with no Python loop over them
+        kinds = set(map(type, items)) - {dict if objects else str}
+        if kinds:
+            return (f"left_out_docs.{k} holds a value of type {' or '.join(sorted(x.__name__ for x in kinds))}, "
+                    f"not {'an object with its doc_id' if objects else 'a doc_id'}")
+        ids = list(map(methodcaller("get", "doc_id"), items)) if objects else items
+        kinds = set(map(type, ids)) - {str}
+        if kinds or "" in ids:
+            return f"left_out_docs.{k} holds a doc_id {'of type ' + ' or '.join(sorted(x.__name__ for x in kinds)) if kinds else 'that is empty'}"
+        if not whole(left[k]) or left[k] != len(items):
+            return f"left_out.{k} {left[k]!r}, not the {len(items)} doc(s) in left_out_docs.{k}"
+    sliced = left.get("not_in_slice", 0)
+    if not whole(sliced):
+        return f"left_out.not_in_slice {sliced!r}, not a whole number"
+    if sum(left[k] for k in LEFT_OUT) + sliced != rows:
+        return f"{sum(left[k] for k in LEFT_OUT)} doc(s) left out and {sliced} not in the slice, not the part's {rows} row(s)"
+    return None
+
+
 def no_shard_problem(e):
     """Why a summary entry is not run_shards.py's no_shard_entry, or None: status empty or all_left_out, no shard, 0 docs and
-    tokens, not truncated, rows_read = rows_in_part (whole numbers), 0 rows for empty and some for all_left_out."""
+    tokens, not truncated, rows_read = rows_in_part (whole numbers), 0 rows for empty and some for all_left_out, and
+    left_out and left_out_docs as left_out_problem() checks them."""
     if not isinstance(e, dict):
         return "the entry is not an object"
     if e.get("status") not in NO_SHARD:
@@ -585,7 +629,7 @@ def no_shard_problem(e):
         return f"rows_read {read!r} and rows_in_part {rows!r}, not one whole number"
     if (rows == 0) != (e["status"] == "empty"):
         return f"{e['status']} with {rows} row(s)"
-    return None
+    return left_out_problem(e, rows)
 
 
 def no_shard_summary(folder, summary_path):
@@ -617,7 +661,7 @@ def no_shard_summary(folder, summary_path):
     if not isinstance(counts, dict):
         return None, f"{summary_path.name}'s counts are {counts!r}, not an object"
     for k in ("shards", "truncated"):
-        if type(counts.get(k)) is not int or counts[k] != 0:
+        if not whole(counts.get(k)) or counts[k] != 0:
             return None, f"counts.{k} {counts.get(k)!r}, not 0"
     return summary, None
 

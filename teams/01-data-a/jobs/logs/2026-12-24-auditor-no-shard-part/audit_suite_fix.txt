@@ -1,3 +1,4 @@
+{"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
 FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes
 FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
-2 failed, 401 passed in 22.43s
+2 failed, 478 passed in 26.34s

@@ -1,0 +1,17 @@
+Each check commit 3 adds, removed or weakened in turn; the new tests (teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py, 142 cases):
+  whole() takes true: 9 failed, 133 passed in 8.46s
+  whole() takes 1.0: 11 failed, 131 passed in 8.20s
+  whole() takes a count below 0: 2 failed, 140 passed in 7.89s
+  the map's counts check without whole(): 14 failed, 128 passed in 8.45s
+  left_out_docs need not have each reason: 4 failed, 138 passed in 8.21s
+  left_out need not have each reason: 4 failed, 138 passed in 8.29s
+  a reason's docs need not be a list: 2 failed, 140 passed in 7.71s
+  no check of what a list holds: 6 failed, 136 passed in 8.16s
+  special and oversize read as bare doc_ids: 10 failed, 132 passed in 8.35s
+  no check of the doc_ids: 4 failed, 138 passed in 8.25s
+  an empty doc_id passes: 2 failed, 140 passed in 7.91s
+  a count need not be its list's length: 2 failed, 140 passed in 7.96s
+  not_in_slice need not be a whole number: 4 failed, 138 passed in 8.05s
+  the left-out docs need not make up the rows: 8 failed, 134 passed in 8.36s
+  not_in_slice left out of the rows: 6 failed, 136 passed in 8.21s
+  left_out not checked at all: 46 failed, 96 passed in 7.74s

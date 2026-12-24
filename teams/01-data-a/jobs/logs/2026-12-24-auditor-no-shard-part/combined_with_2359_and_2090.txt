@@ -1,13 +1,13 @@
-main 36a13496 with #2359 (head 05906536) and this PR merged (git merge-file), one laptop, CPU, Python 3.12:
+main 36a13496 with #2359 (head 32abb41e) and this PR merged (git merge-file), one laptop, CPU, Python 3.12:
 $ python3 -I -m pytest -q teams/01-data-a/tests/audit/ teams/01-data-a/shards/tests/test_verify_shards_role.py
 {"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
 FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes
 FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
-2 failed, 557 passed in 59.95s
+2 failed, 637 passed in 59.24s
 
 main 36a13496 with #2090 (head 255c160c) and this PR merged (git merge-file):
 $ python3 -I -m pytest -q teams/01-data-a/tests/audit/
 {"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
 FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes
 FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
-2 failed, 418 passed in 25.39s
+2 failed, 495 passed in 25.86s

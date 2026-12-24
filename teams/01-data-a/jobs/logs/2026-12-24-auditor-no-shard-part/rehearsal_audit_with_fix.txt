@@ -1,6 +1,6 @@
-fix2 pk-a: exit 0; FAIL rows: none; last line: 0 shard(s): {'PASS': 5, 'FAIL': 0, 'NOT CHECKED': 1}
-fix2 pk-b: exit 1; FAIL rows: no empty or placeholder values;decontam_set_sha256 is F2 v2;created_by is a full git commit hash;cleaning_pipeline clean.py is a clean.py in this checkout; last line: 1 shard(s): {'PASS': 64, 'FAIL': 4, 'NOT CHECKED': 2}
-fix2 pk-c: exit 1; FAIL rows: no empty or placeholder values;decontam_set_sha256 is F2 v2;created_by is a full git commit hash;cleaning_pipeline clean.py is a clean.py in this checkout; last line: 1 shard(s): {'PASS': 64, 'FAIL': 4, 'NOT CHECKED': 2}
-pr2090fix2 pk-a: exit 0; FAIL rows: none; last line: 0 shard(s): {'PASS': 5, 'FAIL': 0, 'NOT CHECKED': 1}
-pr2090fix2 pk-b: exit 1; FAIL rows: no empty or placeholder values;created_by is a full git commit hash; last line: 1 shard(s): {'PASS': 66, 'FAIL': 2, 'NOT CHECKED': 2}
-pr2090fix2 pk-c: exit 1; FAIL rows: no empty or placeholder values;created_by is a full git commit hash; last line: 1 shard(s): {'PASS': 66, 'FAIL': 2, 'NOT CHECKED': 2}
+fix3 pk-a: exit 0; FAIL rows: none; last line: 0 shard(s): {'PASS': 5, 'FAIL': 0, 'NOT CHECKED': 1}
+fix3 pk-b: exit 1; FAIL rows: no empty or placeholder values;decontam_set_sha256 is F2 v2;created_by is a full git commit hash;cleaning_pipeline clean.py is a clean.py in this checkout; last line: 1 shard(s): {'PASS': 64, 'FAIL': 4, 'NOT CHECKED': 2}
+fix3 pk-c: exit 1; FAIL rows: no empty or placeholder values;decontam_set_sha256 is F2 v2;created_by is a full git commit hash;cleaning_pipeline clean.py is a clean.py in this checkout; last line: 1 shard(s): {'PASS': 64, 'FAIL': 4, 'NOT CHECKED': 2}
+pr2090fix3 pk-a: exit 0; FAIL rows: none; last line: 0 shard(s): {'PASS': 5, 'FAIL': 0, 'NOT CHECKED': 1}
+pr2090fix3 pk-b: exit 1; FAIL rows: no empty or placeholder values;created_by is a full git commit hash; last line: 1 shard(s): {'PASS': 66, 'FAIL': 2, 'NOT CHECKED': 2}
+pr2090fix3 pk-c: exit 1; FAIL rows: no empty or placeholder values;created_by is a full git commit hash; last line: 1 shard(s): {'PASS': 66, 'FAIL': 2, 'NOT CHECKED': 2}
