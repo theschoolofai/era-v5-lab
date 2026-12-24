@@ -352,3 +352,71 @@ def test_clip_eps_high_equal_to_clip_eps_is_the_same_run_and_a_larger_one_reache
     _inject(monkeypatch, clip_eps_high=0.28)
     s2, _, r2, _ = base._run(monkeypatch, tmp_path, "high", SCRIPTS(base), steps=2)
     assert set(seen) == {0.28} and all(math.isfinite(r["loss"]) for r in r2) and s2["algo"] == "grpo"
+
+
+# --- Team 12's and Team 10's reviews of #2319 at 46a69c19: a resumed run reads each held-out evaluation at its own k, and partial credit is judged per sample ---
+
+def test_coverage_judges_partial_credit_on_the_samples_when_it_knows_them():
+    assert heldout.correct_counts([0.5, 0.5], 2) == [1, 1]                       # the means alone look like whole counts ...
+    assert heldout.coverage([0.5, 0.5], 2, [1])["binary"] is True                # ... so without the samples they are read as binary (documented), as before
+    assert heldout.coverage([0.5, 0.5], 2, [1], rewards_binary=False) == {"n": 2, "problems": 2, "binary": False}      # with them, partial credit is named
+    ok = heldout.coverage([0.5, 0.5], 2, [1], rewards_binary=True)
+    assert ok["binary"] is True and ok["pass_at_k"]["1"]["mean"] == 0.5
+    assert heldout.coverage([0.3, 1.0], 4, [1], rewards_binary=True) == {"n": 4, "problems": 2, "binary": False}      # a mean that is not a whole count is never binary
+
+
+def test_step_coverage_reads_scores_at_the_k_they_were_measured_at():
+    scores = [0.25, 0.5, 1.0, 0.0]
+    right = train.step_coverage(scores, 4, True, [1], 0)
+    assert right["n"] == 4 and right["pass_at_k"]["1"]["mean"] == 0.4375          # the mean of the means, which is pass@1 at any n
+    full = train.step_coverage(scores, 4, True, [1, 2, 4], 0)
+    assert full["pass_at_k"]["4"]["mean"] == 0.75 and "skipped_ks" not in full
+    cut = train.step_coverage(scores, 4, True, [1, 4, 32], 0)                     # a k above the n of the record cannot be estimated from it
+    assert cut["n"] == 4 and cut["skipped_ks"] == [32] and set(cut["pass_at_k"]) == {"1", "4"}
+    only = train.step_coverage(scores, 4, True, [8, 32], 0)
+    assert only == {"n": 4, "problems": 4, "skipped_ks": [8, 32]}
+    wrong = heldout.coverage(scores, 32, [1, 4], seed=0)                          # the old reading: n=4 scores taken as n=32
+    assert wrong["pass_at_k"]["4"]["mean"] != full["pass_at_k"]["4"]["mean"]
+
+
+def _held(tmp_path, name):
+    return [json.loads(x) for x in (tmp_path / name / "evals.jsonl").read_text().splitlines() if json.loads(x)["name"] == "heldout"]
+
+
+def test_a_resume_with_another_eval_k_reads_the_start_scores_at_the_k_they_were_measured_at(tmp_path):
+    """The case both reviews describe, run for real: step 0 measured at eval_k 2, the run stopped and resumed with eval_k 4 and the report switched on.
+    The summary's `start` must say n = 2 (its own k), name the k it cannot give, and `end` is read at 4."""
+    import copy
+    import test_resume_state as rs
+
+    cfg = rs.base_cfg(tmp_path / "split", 4)
+    cfg["train"]["eval_k"] = 2
+    cfg["train"]["max_steps_this_call"] = 2
+    first = train.train(copy.deepcopy(cfg))
+    assert first["status"] == "PAUSED_AT_DEADLINE"
+    cfg["train"].pop("max_steps_this_call")
+    cfg["train"].update(eval_k=4, heldout_pass_at_k=[1, 4])                      # neither key is in the run identity: a resume may take both
+    summary = train.train(copy.deepcopy(cfg))
+    held = [json.loads(x) for x in (tmp_path / "split" / "evals.jsonl").read_text().splitlines() if json.loads(x)["name"] == "heldout"]
+    assert [h["k"] for h in held][0] == 2 and held[-1]["k"] == 4                 # step 0 was measured at 2, the last evaluation at 4
+    hc = summary["heldout_coverage"]
+    assert hc["start"]["n"] == 2 and hc["start"]["skipped_ks"] == [4] and set(hc["start"]["pass_at_k"]) == {"1"}
+    assert hc["end"]["n"] == 4 and set(hc["end"]["pass_at_k"]) == {"1", "4"} and "skipped_ks" not in hc["end"]
+    old = heldout.coverage(held[0]["scores"], 4, [1, 4], seed=cfg["seed"])        # what the summary said before: the n=2 scores read as n=4
+    assert old["n"] == 4 != hc["start"]["n"]
+
+
+def test_a_real_run_records_whether_every_sample_scored_zero_or_one_and_names_partial_credit_the_means_hide(monkeypatch, tmp_path):
+    import test_rl_loop as base
+
+    flips = iter([0.5, 0.5, 0.5, 0.5])                                            # four samples of one problem, each half a point: the mean is 0.5, a whole count of 2 over 4
+    real = base.ScriptedTask.reward
+    monkeypatch.setattr(base.ScriptedTask, "reward",
+                        lambda self, prompt, completion: next(flips, 0.5) if tuple(prompt) not in self.scripts else real(self, prompt, completion))
+    _inject(monkeypatch, eval_k=4, heldout_pass_at_k="1,2")
+    s, _, _, _ = base._run(monkeypatch, tmp_path, "means", SCRIPTS(base), steps=1)
+    held = _held(tmp_path, "means")
+    assert held[0]["scores"] == [0.5] and held[0]["binary_rewards"] is False                  # the mean 0.5 x 4 = 2 passes the old check
+    assert held[0]["coverage"] == {"n": 4, "problems": 1, "binary": False}
+    assert s["heldout_coverage"]["start"] == {"n": 4, "problems": 1, "binary": False}
+
