@@ -1,4 +1,4 @@
-check_dictionary_shard.py <the emptied part's upload folder>, 3 cold runs:
+check_dictionary_shard.py <the emptied part's upload folder>, with commit 2, 3 cold runs:
+real 0.15
 real 0.11
-real 0.11
-real 0.11
+real 0.10

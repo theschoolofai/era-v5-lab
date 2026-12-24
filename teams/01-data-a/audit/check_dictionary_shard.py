@@ -312,11 +312,8 @@ def main(argv=None):
         return 1 if counts[FAIL] else 0
 
     ids = cs.shard_ids_in(a.folder)
-    if not ids and not cs.no_shard_folder(a.folder, a.summary or a.folder / cs.SUMMARY):  # as in check_shard.py (#2263)
-        print(f"no shard manifest in {a.folder}")
-        return 1
-    if not ids:
-        print(f"no shard in {a.folder}: its summary lists every part as {' or '.join(cs.NO_SHARD)}")
+    if not ids:  # as in check_shard.py (#2263): a part folder with no shard passes on its summary, any other is refused
+        return cs.no_shard_audit(a.folder, a.summary or a.folder / cs.SUMMARY, a.json, a.verbose, a.subset)
     result, total = {"shards": {}, "map": None}, {PASS: 0, FAIL: 0, NOT_CHECKED: 0}
     for sid in ids:
         rows = run_checks(a.folder, sid, require_files=True, **kw)

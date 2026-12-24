@@ -1,10 +1,15 @@
-Added lines of the fix (check_shard.py, check_dictionary_shard.py): 24
+Commit 2 against commit 1 (b5c4ff90), check_shard.py and check_dictionary_shard.py: 79 added lines.
 grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
   no hits
 grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
   no hits
 grep -nE 'for .* in .*(experts|tokens|docs|rows)'
-  no hits
-Loops in the added code (two generator expressions, over the folder's own files and the summary's parts):
-12:+                                  for p in folder.iterdir()):
-18:+    return isinstance(parts, dict) and bool(parts) and all(isinstance(e, dict) and e.get("status") in NO_SHARD for e in parts.values())
+15:+    for k in ("docs", "tokens"):
+The one hit is a loop over two field names of a summary entry, "docs" and "tokens", not over documents or tokens.
+
+Every loop in the added code (none over documents or tokens):
+15:+    for k in ("docs", "tokens"):
+33:+    stray = sorted(p.name for p in folder.iterdir()
+47:+    for name, e in sorted(parts.items()):
+53:+    for k in ("shards", "truncated"):
+  the folder's own files (one directory listing), the summary's parts (one per part in the folder), and two field names twice

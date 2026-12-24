@@ -22,9 +22,11 @@ every shard the summary lists is in the folder and every shard in the folder is 
 tokens, rows and left-out counts are the shards' own; each shard's .docs.parquet rows come from its part, inside its
 row range; no doc_id is in two shards of a pack. With --subset (an auditor's few shards), the listed shards that are
 not in the folder are NOT CHECKED instead of FAIL. A folder with no shard manifest is refused, unless it is a part folder
-with no shard: it holds no shard file and no JSON file but the summary and the record, and its summary lists every part as
-empty or all_left_out (run_shards.py writes no shard for those and counts them done; verify_shards.py passes the folder,
-#2263). Then only the map is checked.
+with no shard: it holds no shard file and no JSON file but the summary and the record, and its summary is the one
+run_shards.py writes for parts it wrote no shard for (no_shard_entry): at least one part, every one empty or all_left_out
+with no shard, 0 docs and tokens, not truncated and rows_read = rows_in_part (0 rows for empty, some for all_left_out),
+and counts with 0 shards and 0 truncated (verify_shards.py passes the folder, #2263). Then only the map is checked, on the
+summary as it was read for that decision. Any other such folder is refused with the reason.
 
 Lineage (audit V2, PA-003; V3-PA-001), the release profile of verify_shards.py --require-lineage, which the streamed
 pack stages of every converter that writes lineage pass: a .docs.parquet with a lineage_version column must have every
@@ -564,18 +566,81 @@ def tally(rows):
     return {s: sum(r["status"] == s for r in rows) for s in (PASS, FAIL, NOT_CHECKED)}
 
 
-def no_shard_folder(folder, summary_path):
-    """True for a part folder with no shard (#2263): no shard file and no JSON file but the summary and the record are in it,
-    and the summary lists at least one part, every one as empty or all_left_out."""
-    folder = Path(folder)
-    if not folder.is_dir() or any(p.is_file() and (p.name.endswith(SHARD_FILES) or (p.suffix == ".json" and p.name not in (SUMMARY, RECORD)))
-                                  for p in folder.iterdir()):
-        return False
+def no_shard_problem(e):
+    """Why a summary entry is not run_shards.py's no_shard_entry, or None: status empty or all_left_out, no shard, 0 docs and
+    tokens, not truncated, rows_read = rows_in_part (whole numbers), 0 rows for empty and some for all_left_out."""
+    if not isinstance(e, dict):
+        return "the entry is not an object"
+    if e.get("status") not in NO_SHARD:
+        return f"status {e.get('status')!r}, not {' or '.join(NO_SHARD)}"
+    if e.get("shards") != []:
+        return f"shards {e.get('shards')!r}, not []"
+    for k in ("docs", "tokens"):
+        if type(e.get(k)) is not int or e[k] != 0:
+            return f"{k} {e.get(k)!r}, not 0"
+    if e.get("truncated") is not False:
+        return f"truncated {e.get('truncated')!r}, not false"
+    rows, read = e.get("rows_in_part"), e.get("rows_read")
+    if type(rows) is not int or type(read) is not int or rows < 0 or read != rows:
+        return f"rows_read {read!r} and rows_in_part {rows!r}, not one whole number"
+    if (rows == 0) != (e["status"] == "empty"):
+        return f"{e['status']} with {rows} row(s)"
+    return None
+
+
+def no_shard_summary(folder, summary_path):
+    """(summary, None) for a part folder with no shard (#2263): no shard file and no JSON file but the summary and the record
+    are in it, and its summary is run_shards.py's for parts it wrote no shard for (at least one part, each no_shard_entry's,
+    and counts with 0 shards and 0 truncated). Else (None, the reason). The summary is read here once."""
+    folder, summary_path = Path(folder), Path(summary_path)
+    if not folder.is_dir():
+        return None, "not a folder"
+    stray = sorted(p.name for p in folder.iterdir()
+                   if p.is_file() and (p.name.endswith(SHARD_FILES) or (p.suffix == ".json" and p.name not in (SUMMARY, RECORD))))
+    if stray:
+        return None, f"it holds {stray[0]}"
     try:
-        parts = json.loads(Path(summary_path).read_text(encoding="utf-8")).get("parts")
-    except (OSError, ValueError, AttributeError):
-        return False
-    return isinstance(parts, dict) and bool(parts) and all(isinstance(e, dict) and e.get("status") in NO_SHARD for e in parts.values())
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    except OSError:
+        return None, f"no readable {summary_path.name}"
+    except ValueError:
+        return None, f"{summary_path.name} is not JSON"
+    if not isinstance(summary, dict):
+        return None, f"{summary_path.name} is not an object"
+    parts, counts = summary.get("parts"), summary.get("counts")
+    if not isinstance(parts, dict) or not parts:
+        return None, f"{summary_path.name} lists no part"
+    for name, e in sorted(parts.items()):
+        why = no_shard_problem(e)
+        if why:
+            return None, f"{name}: {why}"
+    if not isinstance(counts, dict):
+        return None, f"{summary_path.name}'s counts are {counts!r}, not an object"
+    for k in ("shards", "truncated"):
+        if type(counts.get(k)) is not int or counts[k] != 0:
+            return None, f"counts.{k} {counts.get(k)!r}, not 0"
+    return summary, None
+
+
+def no_shard_audit(folder, summary_path, json_out=None, verbose=False, subset=False):
+    """Folder mode on a folder with no shard manifest. A part folder with no shard (no_shard_summary) gets the map checks, on
+    the summary object it was decided on (Data A lead on #2413); any other such folder is refused, with the reason. Returns
+    main()'s exit code."""
+    summary, why = no_shard_summary(folder, summary_path)
+    if why:
+        print(f"no shard manifest in {folder} ({why})")
+        return 1
+    name = Path(summary_path).name
+    print(f"no shard in {folder}: {name} lists every part as {' or '.join(NO_SHARD)}")
+    rows = run_map_checks(folder, summary, subset=subset)
+    counts = tally(rows)
+    print(f"map ({name}): {counts[PASS]} PASS, {counts[FAIL]} FAIL, {counts[NOT_CHECKED]} NOT CHECKED")
+    print_rows(rows, verbose)
+    print(f"0 shard(s): {counts}")
+    if json_out:
+        Path(json_out).write_text(json.dumps({"shards": {}, "map": {"summary": str(summary_path), "checks": rows, "counts": counts},
+                                              "counts": counts}, indent=2) + "\n")
+    return 1 if counts[FAIL] else 0
 
 
 def main(argv=None):
@@ -612,11 +677,8 @@ def main(argv=None):
         return 1 if counts[FAIL] else 0
 
     ids = shard_ids_in(a.folder)
-    if not ids and not no_shard_folder(a.folder, a.summary or a.folder / SUMMARY):
-        print(f"no shard manifest in {a.folder}")
-        return 1
-    if not ids:
-        print(f"no shard in {a.folder}: its summary lists every part as {' or '.join(NO_SHARD)}")
+    if not ids:  # a part folder with no shard passes on its summary (#2263); any other folder with no shard manifest is refused
+        return no_shard_audit(a.folder, a.summary or a.folder / SUMMARY, a.json, a.verbose, a.subset)
     result, total = {"shards": {}, "map": None}, {PASS: 0, FAIL: 0, NOT_CHECKED: 0}
     for sid in ids:
         rows = run_checks(a.folder, sid, require_files=True, **kw)

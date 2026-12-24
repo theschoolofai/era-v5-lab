@@ -1,6 +1,16 @@
-Each condition of no_shard_folder removed in turn; the new tests (teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py):
-  no check for stray shard files: 6 failed, 21 passed in 2.90s
-  no check for other JSON files: 2 failed, 25 passed in 2.97s
-  any part status passes: 4 failed, 23 passed in 3.36s
-  a summary with no parts passes: 2 failed, 25 passed in 2.89s
-  no guard for a missing folder: 2 failed, 25 passed in 3.01s
+Each check of no_shard_problem, no_shard_summary and no_shard_audit removed in turn; the new tests
+(teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py, 65 cases):
+  no check for stray shard files: 6 failed, 59 passed in 5.13s
+  no check for other JSON files: 2 failed, 63 passed in 4.82s
+  no guard for a missing folder: 2 failed, 63 passed in 4.76s
+  a summary with no parts passes: 2 failed, 63 passed in 4.84s
+  an entry that is not an object passes: 2 failed, 63 passed in 4.55s
+  any part status passes: 2 failed, 63 passed in 4.79s
+  a shard list passes: 4 failed, 61 passed in 4.60s
+  docs or tokens above 0 pass: 8 failed, 57 passed in 4.45s
+  a truncated part passes: 2 failed, 63 passed in 4.61s
+  rows_read and rows_in_part may differ: 2 failed, 63 passed in 5.07s
+  the status need not match the rows: 4 failed, 61 passed in 4.29s
+  counts need not be an object: 4 failed, 61 passed in 4.48s
+  counts.shards and counts.truncated may be above 0: 4 failed, 61 passed in 5.24s
+  the map checks read the summary again: 2 failed, 63 passed in 4.41s

@@ -1,8 +1,12 @@
-#2090 check_shard.py: with the fix 0 conflict(s); main alone 0
-#2090 check_dictionary_shard.py: with the fix 0 conflict(s); main alone 0
-#2137 check_shard.py: with the fix 0 conflict(s); main alone 0
-#2137 check_dictionary_shard.py: with the fix 0 conflict(s); main alone 0
-#2141 check_shard.py: with the fix 0 conflict(s); main alone 0
-#2141 check_dictionary_shard.py: with the fix 0 conflict(s); main alone 0
-#2359 check_shard.py: with the fix 4 conflict(s); main alone 4
-#2359 check_dictionary_shard.py: with the fix 2 conflict(s); main alone 2
+git merge-file of check_shard.py and check_dictionary_shard.py: main 36a13496 with this PR's two commits, against each open PR that
+edits them (its merge base and its head), and main alone against the same PR.
+#2090 (head 255c160c, base 47b0d28a) check_shard.py: with this PR 0 conflict(s); main alone 0
+#2090 (head 255c160c, base 47b0d28a) check_dictionary_shard.py: with this PR 0 conflict(s); main alone 0
+#2137 (head 918a352c, base 33f1b039) check_shard.py: with this PR 0 conflict(s); main alone 0
+#2137 (head 918a352c, base 33f1b039) check_dictionary_shard.py: with this PR 0 conflict(s); main alone 0
+#2141 (head b64b7107, base 33f1b039) check_shard.py: with this PR 0 conflict(s); main alone 0
+#2141 (head b64b7107, base 33f1b039) check_dictionary_shard.py: with this PR 0 conflict(s); main alone 0
+#2227 (head 20bba186, base 5f5e5d46) check_shard.py: with this PR 0 conflict(s); main alone 0
+#2227 (head 20bba186, base 5f5e5d46) check_dictionary_shard.py: with this PR 0 conflict(s); main alone 0
+#2359 (head 05906536, base 36a13496) check_shard.py: with this PR 0 conflict(s); main alone 0
+#2359 (head 05906536, base 36a13496) check_dictionary_shard.py: with this PR 0 conflict(s); main alone 0

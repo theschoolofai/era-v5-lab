@@ -1,10 +1,1 @@
-teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py:119: AttributeError
-=========================== short test summary info ============================
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_a_folder_whose_parts_have_no_shard_passes[empty-check_shard]
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_a_folder_whose_parts_have_no_shard_passes[empty-check_dictionary_shard]
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_a_folder_whose_parts_have_no_shard_passes[all_left_out-check_shard]
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_a_folder_whose_parts_have_no_shard_passes[all_left_out-check_dictionary_shard]
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_the_json_names_no_shard_and_the_map_checks[check_shard]
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_the_json_names_no_shard_and_the_map_checks[check_dictionary_shard]
-FAILED teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py::test_the_auditor_lists_the_same_statuses_and_files_as_verify_shards
-7 failed, 20 passed in 3.01s
+9 failed, 56 passed in 6.18s
