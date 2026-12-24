@@ -337,6 +337,8 @@ def main(argv=None):
     ap.add_argument("--require-lineage", action="store_true",
                     help="the release profile, as in check_shard.py: every .docs.parquet carries each document's lineage")
     a = ap.parse_args(argv)
+    if a.role and a.require_lineage:
+        ap.error("--role cannot be combined with --require-lineage: the lineage profile is a rule of pretraining shards (source_file, source_row, source_family) and a post-training shard carries none, so it would be skipped without a word; check the folder with --role alone, or a pretraining folder with --require-lineage alone")
     if a.role and a.dictionary is None and a.specials_from is None:
         ap.error("--role needs --dictionary <folder> or --specials-from <tokenizer.json> (the allow-list is derived from the tokenizer)")
     try:

@@ -737,8 +737,10 @@ def main(argv=None):
     ap.add_argument("--role", action="store_true",
                     help="post-training shards (SFT, RL prompt pool, DPO): the role-aware checks of audit/post_training_role.py on every "
                          "shard in --out, with the chat-marker allow-list derived from --tokenizer. No --manifest, summary or pack table "
-                         "is read. Without it a manifest that has a role is named as a post-training shard")
+                         "is read. Without it a manifest that has a role is named as a post-training shard. Not with --require-lineage: that profile is a rule of pretraining shards and the combination is refused")
     a = ap.parse_args(argv)
+    if a.role and a.require_lineage:
+        sys.exit("verify_shards: --role cannot be combined with --require-lineage: the lineage profile is a rule of pretraining shards (source_file, source_row, source_family) and a post-training shard carries none, so it would be skipped without a word; check the folder with --role alone, or a pretraining folder with --require-lineage alone")
     if bool(a.tokenizer) == bool(a.dictionary):
         sys.exit("verify_shards: give exactly one of --tokenizer and --dictionary")
     if a.role:

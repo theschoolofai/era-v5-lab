@@ -594,11 +594,13 @@ def main(argv=None):
                     help="shards written before R5 (no tokenizer sha256 in header slots 3-10): NOT CHECKED there, not FAIL")
     ap.add_argument("--role", action="store_true",
                     help="post-training shards (SFT, RL prompt pool, DPO): the role-aware checks of post_training_role.py, with the allow-list "
-                         "derived from --specials-from (required). Without it a manifest that has a role is refused")
+                         "derived from --specials-from (required). Without it a manifest that has a role is refused. Not with --require-lineage: that profile is a rule of pretraining shards and the combination is refused")
     ap.add_argument("--require-lineage", action="store_true",
                     help="the release profile (verify_shards.py --require-lineage): every .docs.parquet carries the lineage of each "
                          "document and the attributes REQUIRED_ATTRS names for its source")
     a = ap.parse_args(argv)
+    if a.role and a.require_lineage:
+        ap.error("--role cannot be combined with --require-lineage: the lineage profile is a rule of pretraining shards (source_file, source_row, source_family) and a post-training shard carries none, so it would be skipped without a word; check the folder with --role alone, or a pretraining folder with --require-lineage alone")
     if a.role and a.specials_from is None:
         ap.error("--role needs --specials-from <tokenizer.json> (the allow-list of chat markers is derived from it)")
     expect = {v: k for k, v in FROZEN_TOKENIZERS.items()}.get(a.expect_tokenizer)
