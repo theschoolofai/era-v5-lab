@@ -519,3 +519,74 @@ def test_dictionary_checker_command_line(tmp_path, dictionary, capsys):
     with pytest.raises(SystemExit) as stop:
         cds.main([str(shard), SID, "--role"])
     assert stop.value.code == 2 and "--dictionary" in capsys.readouterr().err
+
+
+# ---- the reserved keys decide, as the mixture loader decides (Team 1's note and Data A's review on #2359; #2391 reserves role, mask_uri and mask_sha256) ----
+
+import itertools  # noqa: E402
+
+RESERVED_VALUES = {"role": "sft", "mask_uri": "x.mask", "mask_sha256": "0" * 64}
+COMBOS = [c for n in range(4) for c in itertools.combinations(ptr.POST_TRAINING_KEYS, n)]      # all eight: none, each alone, each pair, all three
+
+
+def pretraining_shard_naming(d, combo):
+    """A good pretraining shard whose manifest also names the reserved keys of `combo` (a hand-made manifest: the real writer always writes a role)."""
+    d.mkdir(parents=True, exist_ok=True)
+    fx.write_shard(d)
+    path = d / f"{fx.SID}.json"
+    m = json.loads(path.read_text())
+    m.update({k: RESERVED_VALUES[k] for k in combo})
+    path.write_text(json.dumps(m))
+    return d
+
+
+def test_the_reserved_keys_are_the_ones_the_mixture_loader_refuses():
+    assert ptr.POST_TRAINING_KEYS == ("role", "mask_uri", "mask_sha256")          # teams/06-performance/dataio/mixture/shards.py POST_TRAINING_KEYS (#2379)
+    for value in (None, [], "role", 3, [{"role": "sft"}]):
+        assert ptr.reserved_keys(value) == [] and ptr.is_post_training(value) is False
+    assert ptr.reserved_keys({"mask_sha256": "0" * 64, "role": None}) == ["role", "mask_sha256"]      # the loader's order; a key named with a null value is still named
+
+
+@pytest.mark.parametrize("combo", COMBOS, ids=lambda c: "+".join(c) or "none")
+@pytest.mark.parametrize("checker", ["check_shard", "check_dictionary_shard"])
+def test_flag_off_a_manifest_naming_any_reserved_key_is_refused_by_name_and_one_naming_none_is_checked_as_before(tmp_path, checker, combo):
+    mod = cs if checker == "check_shard" else cds
+    clean = mod.run_checks(pretraining_shard_naming(tmp_path / "clean", ()), fx.SID)
+    rows = mod.run_checks(pretraining_shard_naming(tmp_path / "keys", combo), fx.SID)
+    if not combo:
+        assert rows == clean and not any("--role" in r["observed"] for r in rows)
+        return
+    assert len(rows) == 1 and rows[0]["status"] == cs.FAIL and "--role" in rows[0]["observed"]
+    named = rows[0]["observed"].split("named: ")[1].split(": a post-training")[0].split(", ")
+    assert named == list(combo)                                                         # exactly the keys that are there, in the loader's order
+
+
+@pytest.mark.parametrize("combo", [c for c in COMBOS if c and "role" not in c], ids=lambda c: "+".join(c))
+@pytest.mark.parametrize("checker", ["check_shard", "check_dictionary_shard"])
+def test_flag_on_a_manifest_naming_a_mask_and_no_role_is_post_training_and_fails_on_its_role_by_name(tmp_path, checker, combo):
+    mod = cs if checker == "check_shard" else cds
+    rows = mod.run_checks(pretraining_shard_naming(tmp_path, combo), fx.SID, role=True, tokenizer_json=P1536, require_files=True)
+    assert not (len(rows) == 1 and rows[0]["check"] == "manifest has a role (--role)")        # it is not read as a pretraining manifest
+    role_row = next(r for r in rows if r["check"] == "role is sft, rl_prompt, dpo_chosen or dpo_rejected")
+    assert role_row["status"] == cs.FAIL and "no role" in role_row["observed"] and all(k in role_row["observed"] for k in combo)
+
+
+def test_flag_on_a_manifest_naming_none_of_the_reserved_keys_is_refused_and_says_so(tmp_path):
+    for mod in (cs, cds):
+        rows = mod.run_checks(pretraining_shard_naming(tmp_path / mod.__name__, ()), fx.SID, role=True, tokenizer_json=P1536)
+        assert len(rows) == 1 and rows[0]["check"] == "manifest has a role (--role)" and rows[0]["status"] == cs.FAIL
+        assert "mask_uri" in rows[0]["observed"] and "mask_sha256" in rows[0]["observed"]
+
+
+@pytest.mark.parametrize("checker", ["check_shard", "check_dictionary_shard"])
+def test_flag_on_a_good_post_training_shard_still_needs_a_valid_role_and_passes_with_one(tmp_path, checker):
+    mod = cs if checker == "check_shard" else cds
+    good = mod.run_checks(write_post_shard(tmp_path / "ok"), SID, role=True, tokenizer_json=P1536, require_files=True)
+    assert failing(good) == set()
+    bad_dir = write_post_shard(tmp_path / "bad")
+    m = json.loads((bad_dir / f"{SID}.json").read_text())
+    m["role"] = "chat"                                                              # a role that is none of the four
+    (bad_dir / f"{SID}.json").write_text(json.dumps(m))
+    rows = mod.run_checks(bad_dir, SID, role=True, tokenizer_json=P1536, require_files=True)
+    assert "role is sft, rl_prompt, dpo_chosen or dpo_rejected" in failing(rows)
+

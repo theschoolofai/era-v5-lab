@@ -118,3 +118,49 @@ def test_a_dictionary_shard_is_sent_to_the_dictionary_checker(tmp_path):
     with pytest.raises(SystemExit) as stop:
         vs.main(args)
     assert "check_dictionary_shard.py --role" in str(stop.value)
+
+
+# ---- the reserved keys decide, as the mixture loader decides (Team 1's note and Data A's review on #2359) ----
+
+import json  # noqa: E402
+
+COMBOS = audit.COMBOS
+
+
+def _problems_flag_off(folder, sid):
+    problems = []
+    m = json.loads((folder / f"{sid}.json").read_text())
+    vs.check_shard(folder, sid, m, {}, lambda s_, msg: problems.append((s_, msg)), {})
+    return problems
+
+
+@pytest.mark.parametrize("combo", [c for c in COMBOS if c], ids=lambda c: "+".join(c))
+def test_flag_off_a_manifest_naming_any_reserved_key_is_named_as_post_training_with_its_keys(tmp_path, combo):
+    """`m['role']` raised a KeyError on a manifest that names only a mask key; it must be one named problem that lists the keys found."""
+    audit.pretraining_shard_naming(tmp_path, combo)
+    problems = _problems_flag_off(tmp_path, audit.fx.SID)
+    assert len(problems) == 1 and problems[0][0] == audit.fx.SID and "post-training shard: verify it with --role" in problems[0][1]
+    named = problems[0][1].split("named: ")[1].split(")")[0].split(", ")
+    assert named == list(combo)
+
+
+def test_flag_off_a_manifest_naming_none_of_them_is_not_taken_for_a_post_training_one(tmp_path):
+    audit.pretraining_shard_naming(tmp_path, ())
+    m = json.loads((tmp_path / f"{audit.fx.SID}.json").read_text())
+    assert vs.post_role.is_post_training(m) is False and vs.post_role.reserved_keys(m) == []
+
+
+@pytest.mark.parametrize("combo", [c for c in COMBOS if c], ids=lambda c: "+".join(c))
+def test_flag_on_a_manifest_naming_any_reserved_key_is_verified_as_post_training_and_needs_a_valid_role(tmp_path, combo):
+    audit.pretraining_shard_naming(tmp_path, combo)
+    got = verify(tmp_path)
+    assert got and not any("a pretraining manifest" in p for p in got)                  # it is not named as a pretraining manifest
+    if "role" not in combo:
+        role_problem = [p for p in got if "role is sft, rl_prompt, dpo_chosen or dpo_rejected" in p]
+        assert len(role_problem) == 1 and "no role" in role_problem[0] and all(k in role_problem[0] for k in combo)
+
+
+def test_flag_on_a_manifest_naming_none_of_them_is_still_named_a_pretraining_manifest(tmp_path):
+    audit.pretraining_shard_naming(tmp_path, ())
+    assert verify(tmp_path) == [f"{audit.fx.SID}: a pretraining manifest (it has no role): verify it without --role"]
+
