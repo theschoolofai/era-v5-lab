@@ -66,6 +66,24 @@ def cutdir(tmp_path, recs, name="cut", publish=True, **over):
     return rel, tmp_path / name
 
 
+VERIFIED: list = []                      # (folder, expect_sha) of every `native_codec.verify_dictionary` call of a test
+
+
+def _dict(folder, markers, **kw):
+    """A dictionary folder as a production reconcile needs it: the tokenizer with the nine markers AND a MANIFEST.json (`native_codec.verify_dictionary` is stubbed, see `_verify_stub`)."""
+    base._dictionary(folder, markers, **kw)
+    (Path(folder) / "MANIFEST.json").write_text("{}", encoding="utf-8")
+    return folder
+
+
+@pytest.fixture(autouse=True)
+def _verify_stub(monkeypatch):
+    """The folder's payload files are not built here: `verify_dictionary` is replaced by a recorder, so a test can see that the whole folder was verified against the plan's pin."""
+    import native_codec
+    VERIFIED.clear()
+    monkeypatch.setattr(native_codec, "verify_dictionary", lambda dd, expect_sha=None: VERIFIED.append((str(dd), expect_sha)))
+
+
 @pytest.fixture(autouse=True)
 def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, monkeypatch):
     """A production reconcile of a shard set names the marker ids from the pinned dictionary folder (`--dictionary-dir`, Data A's re-review of #2333 at d6dad457). A test that does not say
@@ -80,7 +98,7 @@ def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, mon
                 markers = None
             if isinstance(markers, dict):
                 folder = tmp_path_factory.mktemp("dictionary")
-                base._dictionary(folder, markers)
+                _dict(folder, markers)
                 plan = dict(plan, dictionary_dir=str(folder))
         return real(s, path, plan, sft_inputs)
     monkeypatch.setattr(pv, "shard_release", shard_release)
@@ -1434,9 +1452,9 @@ def test_a_production_reconcile_of_a_shard_set_needs_the_pinned_dictionary_and_i
     release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
     status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=None), tmp_path, evidence={})[SID]
     assert status == "INVALID" and "--dictionary-dir" in why, (status, why)                  # a production reconcile that was not given it does not skip the check
-    good = base._dictionary(tmp_path / "dict-good", release["markers"])
+    good = _dict(tmp_path / "dict-good", release["markers"])
     assert pp.reconcile(dict(plan, mode="production", dictionary_dir=str(good)), tmp_path, evidence={})[SID][0] == "COMPLETE"
-    other = base._dictionary(tmp_path / "dict-other", release["markers"], shift="<|im_end|>")
+    other = _dict(tmp_path / "dict-other", release["markers"], shift="<|im_end|>")
     status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(other)), tmp_path, evidence={})[SID]
     assert status == "INVALID" and "dictionary" in why, (status, why)
     status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(tmp_path / "nowhere")), tmp_path, evidence={})[SID]
@@ -1448,7 +1466,7 @@ def test_a_dictionary_folder_that_is_not_the_plans_pinned_tokenizer_gives_no_com
     receipt under the original tokenizer pin, because the folder was not hashed. The plan's tokenizer_sha256 is the sha256 of the folder's tokenizer_p1536.json."""
     plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
     release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
-    good = base._dictionary(tmp_path / "dict-good", release["markers"])
+    good = _dict(tmp_path / "dict-good", release["markers"])
     assert pp.reconcile(dict(plan, mode="production", dictionary_dir=str(good)), tmp_path, evidence={})[SID][0] == "COMPLETE"       # control
     sub = tmp_path / "dict-substituted"
     sub.mkdir()
@@ -1456,6 +1474,60 @@ def test_a_dictionary_folder_that_is_not_the_plans_pinned_tokenizer_gives_no_com
     (sub / "tokenizer_p1536.json").write_text(json.dumps(dict(doc, note="another tokenizer file with the same marker ids"), indent=1), encoding="utf-8")
     status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(sub)), tmp_path, evidence={})[SID]
     assert status == "INVALID" and "tokenizer_sha256" in why, (status, why)
+
+
+def test_a_production_reconcile_verifies_the_whole_pinned_dictionary_not_only_its_tokenizer(tmp_path, recs):
+    """Data A's re-review of #2333 at 185f7ed0: a folder with the correctly pinned tokenizer but no MANIFEST.json gave COMPLETE, because `native_codec.verify_dictionary` was only called when
+    the manifest was there. A production reconcile now refuses such a folder, calls the verification with the plan's dictionary_sha256 and refuses what does not verify."""
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    bare = base._dictionary(tmp_path / "dict-bare", release["markers"])                    # the pinned tokenizer, nothing else
+    assert not (bare / "MANIFEST.json").exists()
+    status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(bare)), tmp_path, evidence={})[SID]
+    assert status == "INVALID" and "MANIFEST.json" in why, (status, why)
+    assert VERIFIED == []
+    good = _dict(tmp_path / "dict-good", release["markers"])
+    assert pp.reconcile(dict(plan, mode="production", dictionary_dir=str(good)), tmp_path, evidence={})[SID][0] == "COMPLETE"        # control
+    assert VERIFIED and set(VERIFIED) == {(str(good), base.D)}, VERIFIED                   # verified against the plan's dictionary pin
+
+    def refuse(dd, expect_sha=None):
+        raise RuntimeError("payload file differs from MANIFEST.json")
+    import native_codec
+    native_codec.verify_dictionary = refuse                                                # restored by the fixture's monkeypatch
+    status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(good)), tmp_path, evidence={})[SID]
+    assert status == "INVALID" and "does not verify" in why, (status, why)
+
+
+@pytest.mark.parametrize("key", ["records_in", "documents"])
+def test_a_production_reconcile_refuses_a_float_count_of_the_release_that_equals_the_true_one(tmp_path, recs, key):
+    """Data A's re-review of #2333 at 185f7ed0: `3.0 == 3`, so a float `records_in` still gave COMPLETE. The shard stage and the reuse of a cut share one comparison (`release_binding_problem`)."""
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    assert _production(plan, tmp_path)[0] == "COMPLETE"                                         # control
+    edit_release(tmp_path, **{key: float})
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID", (status, why)
+
+
+def test_a_production_reconcile_refuses_a_sidecar_whose_doc_id_was_rewritten(tmp_path, recs):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    rel = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    sid = rel["shards"][0]["shard_id"]
+    path = tmp_path / "cut" / f"{sid}.docs.parquet"
+    table = pq.read_table(path)
+    table = table.set_column(table.schema.get_field_index("doc_id"), "doc_id", pa.array([f"x{n}" for n in range(table.num_rows)]))
+    pq.write_table(table, path)
+    _rewrite_a_shard_manifest(tmp_path, lambda m: m.update(docs_sha256=ps.sha256_file(path)))
+    status, why = _production(plan, tmp_path)
+    assert status == "INVALID" and "doc_id" in why, (status, why)
+
+
+def test_a_rehearsal_reconcile_still_takes_a_tokenizer_only_dictionary_folder(tmp_path, recs):
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    bare = base._dictionary(tmp_path / "dict-bare", release["markers"])
+    assert pp.reconcile(dict(plan, mode="rehearsal", dictionary_dir=str(bare)), tmp_path, evidence={})[SID][0] == "COMPLETE"
 
 
 def _rewrite_a_shard_manifest(root, change):
