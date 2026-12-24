@@ -443,3 +443,51 @@ def test_files_refuses_an_output_name_the_inventory_cannot_carry(tmp_path, capsy
     with pytest.raises(SystemExit, match="cannot be carried"):
         pp.main(["files", "--plan", str(p), "--rl-dir", str(tmp_path), "--set", "swe-1"])
     assert capsys.readouterr().out == ""
+
+
+# ---- Data A's re-review of #2384 at fc8226ba ----
+
+def test_files_refuses_a_dependency_named_like_the_artifact_itself(tmp_path, capsys, name_of="preference"):
+    """Finding 1: the artifact is one of the files of the inventory too, so a dependency with its own name printed the same file name twice."""
+    sets = [{"id": SET, "stage": "sft"}, {"id": "pref-1", "stage": "preference", "expected": 1, "output": "m.json", "revision": "a" * 40, "dictionary_sha256": "d" * 64}, SETS[3]]
+    p, _ = write_plan(tmp_path, sets)
+    out = tmp_path / "out"
+    (out / "cut").mkdir(parents=True)
+    path, set_id, key = ((out / "cut" / "release.manifest", "shards-1", "shard_id") if name_of == "shard" else (out / "m.json", "pref-1", "name"))
+    for entries in ([{key: path.name}], [{key: "post-000000"}, {key: path.name}], [{key: path.name}, {key: "post-000000"}]):
+        path.write_text(json.dumps({"release_version": 1, "shards": entries}), encoding="utf-8")
+        with pytest.raises(SystemExit, match="more than once"):
+            pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id])
+        assert capsys.readouterr().out == ""
+    path.write_text(json.dumps({"release_version": 1, "shards": [{key: "post-000000"}]}), encoding="utf-8")
+    assert pp.main(["files", "--plan", str(p), "--rl-dir", str(out), "--set", set_id]) == 0              # the control: distinct names
+    assert capsys.readouterr().out.split() == ["post-000000", path.name]
+
+
+BAD_COUNTS = [True, False, 0, -1, 3.0, 2.5, float("nan"), float("inf"), "3", None, [3], {"n": 3}]
+
+
+@pytest.mark.parametrize("set_id", ["swe-1", "rl-x", "shards-1"])
+@pytest.mark.parametrize("bad", BAD_COUNTS, ids=repr)
+def test_an_expected_count_that_is_not_a_positive_whole_number_is_refused_by_check_and_by_every_reconcile(plan, set_id, bad):
+    """Finding 2: `True` passed both `check` and the production reconcile; `3.0` was refused by `check` but accepted by the production reconcile, where it equals 3. One rule for both."""
+    doc = json.loads(json.dumps(plan.doc))
+    next(x for x in doc["sets"] if x["id"] == set_id)["expected"] = bad
+    plan.damage(json.dumps(doc, allow_nan=True))
+    with pytest.raises(pp.PlanRefused, match="expects"):
+        pp.check(pp.load(plan.path), plan.rev)
+    for mode in ("rehearsal", "production"):
+        for only in (None, set_id):
+            loaded = dict(pp.load(plan.path), mode=mode)
+            res = pp.reconcile(loaded if only is None else dict(loaded, sets=[x for x in loaded["sets"] if x["id"] == only]), plan.out, evidence={}, full_plan=loaded)
+            status, why = res[set_id][:2]
+            assert status == "INVALID" and "expected" in why, (mode, only, status, why)
+
+
+@pytest.mark.parametrize("set_id", ["swe-1", "rl-x", "shards-1"])
+def test_the_control_a_positive_whole_expected_is_accepted_by_check(plan, set_id):
+    doc = json.loads(json.dumps(plan.doc))
+    next(x for x in doc["sets"] if x["id"] == set_id)["expected"] = 3
+    plan.damage(doc)
+    pp.check(pp.load(plan.path), plan.rev)
+
