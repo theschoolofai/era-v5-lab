@@ -400,6 +400,72 @@ def test_a_docs_file_that_is_not_the_manifests_is_refused(tmp_path, tok, seen, c
     assert "the done marker's sha256 is not the manifest's sample_metadata_sha256" in err and not seen
 
 
+def store_with_manifest(tmp_path, tok, change):
+    """A one-part store (B) whose manifest change(manifest, folder) rewrote, its done marker written again after."""
+    s = tmp_path / "s"
+    commit(s, "pk-b--p0", B, tok)
+    folder = s / "out" / "pk-b--p0"
+    mpath = folder / "pk-b-train-000128.json"
+    m = json.loads(mpath.read_text())
+    change(m, folder)
+    mpath.write_text(json.dumps(m))
+    write_marker(s, "pk-b--p0", folder)
+    return s
+
+
+@pytest.mark.parametrize("ext,uri_field", [(".bin", "payload_uri"), (".idx.npy", "index_uri"),
+                                           (".docs.parquet", "sample_metadata_uri")])
+def test_a_manifest_that_names_its_files_otherwise_is_refused_for_that_reason(tmp_path, tok, seen, capsys, ext,
+                                                                              uri_field):
+    """Soma's repro: the file renamed to other<ext>, the manifest naming it, the marker listing it. The loader reads it
+    (committed_manifests accepts it), but decode_shard.py reads <shard_id><ext>: refused, with that as the reason."""
+    def rename(m, folder):
+        (folder / f"pk-b-train-000128{ext}").rename(folder / f"other{ext}")
+        m[uri_field] = f"other{ext}"
+
+    s = store_with_manifest(tmp_path, tok, rename)
+    sl.committed_manifests(s, sl.is_shard_manifest)  # the loader's own listing accepts the store
+    err = refused(tmp_path, s, tok, capsys)
+    assert f"its {uri_field} is 'other{ext}'" in err and "decode_shard.py reads a shard by the writer's names" in err
+    assert "not listed by the done marker" not in err and not seen
+
+
+def test_a_manifest_without_an_index_uri_is_refused_before_any_decode(tmp_path, tok, seen, capsys):
+    """The loader falls back to <shard_id>.idx.npy, but decode_shard.py needs every *_uri: refused here, not after
+    the work folder is made."""
+    s = store_with_manifest(tmp_path, tok, lambda m, folder: m.pop("index_uri"))
+    sl.committed_manifests(s, sl.is_shard_manifest)
+    err = refused(tmp_path, s, tok, capsys)
+    assert "its index_uri is None" in err and not seen
+
+
+def test_a_store_whose_listing_crashes_is_refused(tmp_path, tok, seen, capsys):
+    """An index_uri that is not a string makes store_layout raise TypeError, not StoreLayoutError: exit 2, no
+    traceback."""
+    s = store_with_manifest(tmp_path, tok, lambda m, folder: m.update(index_uri=5))
+    err = refused(tmp_path, s, tok, capsys)
+    assert "the store cannot be listed (TypeError" in err and not seen
+
+
+def test_a_frozen_record_that_is_not_an_object_is_refused(tmp_path, store, tok, seen, freeze, capsys):
+    freeze(store, tmp_path / "view")
+    rec = tmp_path / "view" / "FROZEN.json"
+    rec.write_text(json.dumps([json.loads(rec.read_text())]))
+    err = refused(tmp_path, tmp_path / "view", tok, capsys)
+    assert "FROZEN.json is not a JSON object" in err and not seen
+
+
+def test_a_frozen_record_that_crashes_the_view_check_is_refused(tmp_path, store, tok, seen, freeze, capsys):
+    """markers_sha256 as a list of the part ids: frozen_store_view.check indexes it by part id (TypeError)."""
+    freeze(store, tmp_path / "view")
+    rec = tmp_path / "view" / "FROZEN.json"
+    r = json.loads(rec.read_text())
+    r["markers_sha256"] = sorted(r["markers_sha256"])
+    rec.write_text(json.dumps(r))
+    err = refused(tmp_path, tmp_path / "view", tok, capsys)
+    assert "the frozen view cannot be checked (TypeError" in err and not seen
+
+
 def test_a_part_that_commits_while_the_store_is_listed_is_refused(tmp_path, store, tok, seen, capsys, monkeypatch):
     """A part that commits between store_layout's reads would be in the printed catalog and not checked: the
     catalog is read before and after the listing, and the run stops."""

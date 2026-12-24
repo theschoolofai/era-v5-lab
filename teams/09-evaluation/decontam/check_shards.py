@@ -404,6 +404,8 @@ def find_shards(folder):
     return [s for _, s in sorted(ids, key=lambda x: (-x[0], x[1]))], sorted(incomplete)
 
 
+VIEW_FILES = ((".bin", "payload_uri", "payload_sha256"), (".idx.npy", "index_uri", "index_sha256"),
+              (".docs.parquet", "sample_metadata_uri", "sample_metadata_sha256"))  # (file, its name, its sha256)
 DATA_A_PIPELINE = HERE.parents[1] / "01-data-a" / "pipeline"
 VIEW_MODULE = "_g9_frozen_store_view"
 
@@ -438,10 +440,11 @@ def find_view_shards(view):
     """The shards a synced store or frozen view commits to, read as the loader reads them (store_layout.committed_manifests:
     only the manifests the done markers list, every listed file at its listed size). Returns (shard IDs biggest .bin
     first, {shard_id: folder}, {shard_id: the .bin's key}, {shard_id: the manifest's sha256 in the done marker}, info
-    for the summary). Raises CheckError, before any shard is decoded, when the folder is not a store, a frozen view
-    does not check or lists another catalog than its FROZEN.json records, a listed file is missing or has another size,
-    a manifest or one of its .bin, .idx.npy and .docs.parquet is not listed with the sha256 the manifest names, or a
-    shard_id is in two parts."""
+    for the summary). Raises CheckError, before any shard is decoded, when the folder is not a store, a FROZEN.json is
+    not a JSON object or its view does not check or lists another catalog than it records, a listed file is missing or
+    has another size, a manifest names its .bin, .idx.npy or .docs.parquet other than the writer's <shard_id>.* (the
+    names decode_shard.py reads) or one of them is not listed with the sha256 the manifest names, or a shard_id is in
+    two parts."""
     fsv = view_tools()
     sl, view = fsv.sl, Path(view)
     if not sl.is_store(view):
@@ -461,11 +464,16 @@ def find_view_shards(view):
             frozen = json.loads(frozen_raw)
         except (OSError, ValueError) as e:
             raise CheckError(f"{view}: FROZEN.json cannot be read ({type(e).__name__})") from None
-        problems = fsv.check(view, notes)
+        if not isinstance(frozen, dict):
+            raise CheckError(f"{view}: FROZEN.json is not a JSON object")
+        try:
+            problems = fsv.check(view, notes)
+        except Exception as e:  # Team 1's check reads the record's fields without checking their types
+            raise CheckError(f"{view}: the frozen view cannot be checked ({type(e).__name__}: {e})") from None
         if problems:
             raise CheckError("the frozen view does not check: " + "; ".join(problems))
-        frozen_catalog = (frozen.get("store_catalog_sha256") if isinstance(frozen, dict) else None)
-        if frozen_catalog is None and isinstance(frozen, dict) and frozen.get("schema") in fsv.OLD_SCHEMAS:
+        frozen_catalog = frozen.get("store_catalog_sha256")
+        if frozen_catalog is None and frozen.get("schema") in fsv.OLD_SCHEMAS:
             frozen_catalog = frozen.get("catalog_sha256")
     else:
         notes.append(f"{view} is a live store, not a frozen view: parts that commit after this listing are not checked")
@@ -478,6 +486,8 @@ def find_view_shards(view):
         after = sl.committed_catalog_sha256(view)
     except sl.StoreLayoutError as e:
         raise CheckError(f"{view}: {e}") from None
+    except (TypeError, ValueError, OSError) as e:  # e.g. an index_uri that is not a string
+        raise CheckError(f"{view}: the store cannot be listed ({type(e).__name__}: {e})") from None
     if after != catalog:
         raise CheckError(f"{view}: the store changed while it was listed (a part committed or a done marker changed; "
                          f"catalog sha256 {catalog[:12]}... then {after[:12]}...): run again, or check a frozen view")
@@ -495,7 +505,14 @@ def find_view_shards(view):
     dirs, keys, sizes, shas, problems = {}, {}, {}, {}, []
     for path in map(Path, manifests):
         key = path.relative_to(view).as_posix()
-        m = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            m = json.loads(path.read_bytes())  # bytes, as committed_manifests reads it
+        except (OSError, ValueError) as e:
+            problems.append(f"{key}: cannot be read again after the listing ({type(e).__name__})")
+            continue
+        if not isinstance(m, dict):
+            problems.append(f"{key}: is not a JSON object")
+            continue
         shard_id = m.get("shard_id")
         if path.name != f"{shard_id}.json":
             problems.append(f"{key}: names shard_id {shard_id!r}, not its file name")
@@ -504,8 +521,15 @@ def find_view_shards(view):
             problems.append(f"{shard_id} is in two parts: {keys[shard_id]} and {key}")
             continue
         folder = key[: -len(path.name)]
-        for ext, field in ((".bin", "payload_sha256"), (".idx.npy", "index_sha256"),
-                           (".docs.parquet", "sample_metadata_sha256")):
+        for ext, uri_field, field in VIEW_FILES:
+            # The loader opens the file the manifest names. decode_shard.py opens <shard_id><ext> and requires every
+            # *_uri to name it, so a manifest that names another file (or none) is refused here, before any decode.
+            uri = m.get(uri_field)
+            if uri != f"{shard_id}{ext}":
+                problems.append(f"{key}: its {uri_field} is {uri!r}. The loader reads the name the manifest gives, but "
+                                f"decode_shard.py reads a shard by the writer's names ({shard_id}.bin, .idx.npy, "
+                                ".docs.parquet) and needs every *_uri, so this tool cannot check it")
+                continue
             got = listed.get(f"{folder}{shard_id}{ext}")
             if got is None:
                 problems.append(f"{folder}{shard_id}{ext} is not listed by the done marker")
