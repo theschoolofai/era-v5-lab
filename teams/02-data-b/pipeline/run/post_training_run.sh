@@ -198,41 +198,43 @@ while IFS= read -r set || [ -n "$set" ]; do
       if [ "$prc" = 0 ] && ! cmp -s "$ptr" "$OUT/parts/$set/CURRENT"; then
         echo "the local pointer of $set changed while its generation $folder was uploaded: no pointer is published"; prc=1
       fi
+      # THE POINTER MOVES LAST (Data A's re-review of #2354 at 536cd123: CURRENT used to be published before the final inventory and the remote-only validation, so a failed check left a
+      # pointer to an unvalidated generation). Everything a reader of the generation needs is checked first, from the REMOTE copy alone: the folder holds exactly the files of this generation, every file
+      # is the one uploaded, and the same validator that reconciles the local generation is run on a clean folder built from them with the pointer that is about to be published (--alone: the
+      # other sets are not there). Only then is CURRENT written, and a failure after that puts the previous pointer back.
+      rb=$(mktemp -d); vb=$(mktemp -d)
+      [ "$prc" != 0 ] || [ "$sinv" = 0 ] || inventory_check after "$dbkt" "$dpfx" "$OUT/$set.inventory.err" $names RUN_STATUS.json $set.PARTS.json || prc=1
+      if [ "$prc" = 0 ]; then
+        mkdir -p "$vb/parts/$set/$folder" && cp "$ptr" "$vb/parts/$set/CURRENT" || prc=1
+        for f in $names RUN_STATUS.json $set.PARTS.json; do
+          [ "$prc" = 0 ] || break
+          $AWSB s3 cp "$dst/$f" "$vb/parts/$set/$folder/$f" --only-show-errors && cmp -s "$src/$f" "$vb/parts/$set/$folder/$f" || { echo "the remote copy of $f differs from the generation that was uploaded"; prc=1; }
+        done
+      fi
+      if [ "$prc" = 0 ]; then
+        $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$vb/parts" --rl-dir "$vb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published generation of $set does not validate on its own: the pointer is not moved"; prc=1; }
+      fi
+      if [ "$prc" = 0 ]; then
+        # the previous pointer, kept to be put back: fetched, or known not to exist (s3 ls prints nothing); a pointer that exists but cannot be fetched is not overwritten
+        had=0
+        if $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$rb/previous.CURRENT" --only-show-errors; then had=1
+        elif [ -n "$($AWSB s3 ls "$S3_OUT/sft/$set/CURRENT" 2>/dev/null)" ]; then echo "the previous pointer of $set exists but cannot be read: it is not overwritten"; prc=1; fi
+      fi
       if [ "$prc" = 0 ]; then
         $AWSB s3 cp "$ptr" "$S3_OUT/sft/$set/CURRENT" --only-show-errors || prc=1
-        # read back: the small files by CONTENT (CURRENT, the manifest, RUN_STATUS), the parts were checked by size above
-        rb=$(mktemp -d)
-        for pair in "$ptr:$S3_OUT/sft/$set/CURRENT" "$src/$set.PARTS.json:$dst/$set.PARTS.json" "$src/RUN_STATUS.json:$dst/RUN_STATUS.json"; do
-          [ "$prc" = 0 ] || break
-          $AWSB s3 cp "${pair#*:}" "$rb/$(basename "${pair%%:*}")" --only-show-errors && cmp -s "${pair%%:*}" "$rb/$(basename "${pair%%:*}")" || { echo "readback differs for ${pair#*:}"; prc=1; }
-        done
-        [ "$prc" != 0 ] || [ "$sinv" = 0 ] || inventory_check after "$dbkt" "$dpfx" "$OUT/$set.inventory.err" $names RUN_STATUS.json $set.PARTS.json || prc=1
-        # the generation is re-opened from the REMOTE copy alone, as a reader would: the remote pointer, then every file of the generation IT names, into a clean folder, and the same validator
-        # that reconciles the local one is run on it (--alone: the other sets are not there). The pointer is bound to the generation uploaded: it must name it.
-        vb=$(mktemp -d)
-        if [ "$prc" = 0 ]; then
-          mkdir -p "$vb/parts/$set" && $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$vb/parts/$set/CURRENT" --only-show-errors || prc=1
+        # read back by CONTENT: the remote pointer is the one that was validated and names the generation uploaded
+        { [ "$prc" = 0 ] && $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$rb/published.CURRENT" --only-show-errors && cmp -s "$ptr" "$rb/published.CURRENT"; } || { echo "readback differs for $S3_OUT/sft/$set/CURRENT"; prc=1; }
+        if [ "$prc" != 0 ]; then
+          if [ "$had" = 1 ]; then $AWSB s3 cp "$rb/previous.CURRENT" "$S3_OUT/sft/$set/CURRENT" --only-show-errors || echo "the previous pointer of $set could not be put back"
+          else $AWSB s3 rm "$S3_OUT/sft/$set/CURRENT" --only-show-errors || echo "the pointer of $set could not be removed again"; fi
         fi
-        if [ "$prc" = 0 ]; then
-          rfolder=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1]))['folder'])" "$vb/parts/$set/CURRENT") || prc=1
-          [ "$prc" != 0 ] || [ "$rfolder" = "$folder" ] || { echo "the remote pointer of $set names $rfolder, not the generation that was uploaded ($folder)"; prc=1; }
-        fi
-        if [ "$prc" = 0 ]; then
-          mkdir -p "$vb/parts/$set/$rfolder"
-          for f in $names RUN_STATUS.json $set.PARTS.json; do
-            $AWSB s3 cp "$S3_OUT/sft/$set/$rfolder/$f" "$vb/parts/$set/$rfolder/$f" --only-show-errors && cmp -s "$src/$f" "$vb/parts/$set/$rfolder/$f" || { echo "the remote copy of $f differs from the generation that was uploaded"; prc=1; break; }
-          done
-        fi
-        if [ "$prc" = 0 ]; then
-          $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$vb/parts" --rl-dir "$vb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published generation of $set does not validate on its own"; prc=1; }
-        fi
-        # the receipt binds the pointer, the parts manifest and the status of the generation by the sha256 of the REMOTE copies (fields 4 to 6 of PUBLISHED.tsv)
-        if [ "$prc" = 0 ]; then
-          dig=$($PY -I -c "import hashlib,sys;print('\t'.join(hashlib.sha256(open(f,'rb').read()).hexdigest() for f in sys.argv[1:]))" "$vb/parts/$set/$rfolder/$set.PARTS.json" "$vb/parts/$set/$rfolder/RUN_STATUS.json" "$vb/parts/$set/CURRENT") || prc=1
-        fi
-        rm -rf "$rb" "$vb"
-        [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$dst" "$dig" >> "$PUB"
       fi
+      # the receipt binds the pointer, the parts manifest and the status of the generation by the sha256 of the REMOTE copies (fields 4 to 6 of PUBLISHED.tsv)
+      if [ "$prc" = 0 ]; then
+        dig=$($PY -I -c "import hashlib,sys;print('\t'.join(hashlib.sha256(open(f,'rb').read()).hexdigest() for f in sys.argv[1:]))" "$vb/parts/$set/$folder/$set.PARTS.json" "$vb/parts/$set/$folder/RUN_STATUS.json" "$rb/published.CURRENT") || prc=1
+      fi
+      rm -rf "$rb" "$vb"
+      [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$dst" "$dig" >> "$PUB"
     else prc=1; fi
   fi
   rm -f "${ptr:-}"; ptr=

@@ -111,6 +111,11 @@ def _write_atomic(path: Path, data: bytes) -> None:
 
 # ---- the writer
 
+def is_count(value) -> bool:
+    """A count in a manifest or a release: a whole number that is not a boolean and not negative (`3.0` and `True` equal `3` and `1` but are not counts)."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
 def check_document(doc: dict, role: str, vocab_size: int, allowed_special: set[int], special_ids: set[int], eos_id: int) -> str | None:
     """None when the document can be written, else the reason it is left out."""
     ids, mask = doc.get("input_ids"), doc.get("loss_mask")

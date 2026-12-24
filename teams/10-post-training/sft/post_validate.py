@@ -375,19 +375,25 @@ def _count(v) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
+def _same_count(have, want) -> bool:
+    """`have` is a count (a whole number, not a boolean, not negative: `3.0` and `True` are not) and equals `want`. ONE rule for every count compared at the release, entry and manifest level
+    (Data A's and Team 10's re-review of #2381 at 86a2b574: a float `trained_tokens` passed because `3.0 == 3`)."""
+    return _count(have) and _count(want) and have == want
+
+
 def shard_count_problem(sid, m, entry, table):
     """The counts of one shard at every level it is written: the manifest's `trained_tokens` is the mask bits of its documents (which `.docs.parquet`'s `n_trained` was already
     checked against, one by one), the release's entry for the shard says the same, and `records_in` is the documents written plus the documents the manifest leaves out, each of
     which is `{id, index, reason}` with one of the writer's reasons (Data A's re-review of #2381). None when they agree."""
-    if m["trained_tokens"] != sum(table["n_trained"]):
-        return f"{sid}: the manifest says {m['trained_tokens']} trained tokens, the documents hold {sum(table['n_trained'])}"
-    if entry.get("trained_tokens") != m["trained_tokens"] or isinstance(entry.get("trained_tokens"), bool):
+    if not _same_count(m.get("trained_tokens"), sum(table["n_trained"])):
+        return f"{sid}: the manifest says {m.get('trained_tokens')!r} trained tokens, the documents hold {sum(table['n_trained'])}"
+    if not _same_count(entry.get("trained_tokens"), m["trained_tokens"]):
         return f"{sid}: the release says {entry.get('trained_tokens')!r} trained tokens, the shard has {m['trained_tokens']}"
     left = m.get("left_out")
-    if not isinstance(left, list) or any(not isinstance(e, dict) or not (e.get("id") is None or isinstance(e.get("id"), str)) or not _count(e.get("index"))
+    if not isinstance(left, list) or any(not isinstance(e, dict) or "id" not in e or not (e["id"] is None or isinstance(e["id"], str)) or not _count(e.get("index"))
                                          or e.get("reason") not in WRITER_REASONS for e in left):
         return f"{sid}: the manifest's left_out is not a list of {{id, index, reason}} entries with the writer's reasons"
-    if m.get("records_in") != m["documents"] + len(left) or not _count(m.get("records_in")):
+    if not _same_count(m.get("records_in"), m["documents"] + len(left)):
         return f"{sid}: the manifest says {m.get('records_in')!r} records in, but {m['documents']} documents and {len(left)} left out make {m['documents'] + len(left)}"
     return None
 
@@ -397,8 +403,12 @@ def left_out_problem(rel, shard_left, doc_ids):
     counted, the entries of a listed shard are the ones its manifest lists (a left-out document that `does_not_fit` is carried to the next shard, so it is in none), and no
     document that was written is also refused by the writer. None when they agree."""
     entries = rel["left_out"]
-    if any(not isinstance(e, dict) or not (e.get("id") is None or isinstance(e.get("id"), str)) or e.get("reason") not in CUT_REASONS for e in entries):
-        return "the release's left_out is not a list of {id, reason} entries with the cutter's reasons"
+    if not isinstance(entries, list) or any(not isinstance(e, dict) or "id" not in e or not (e["id"] is None or isinstance(e["id"], str)) or e.get("reason") not in CUT_REASONS
+                                            or ("shard" in e and not isinstance(e["shard"], str)) for e in entries):
+        return "the release's left_out is not a list of {id, reason} entries (both present, an id that is text or null, a shard that is text when given) with the cutter's reasons"
+    unknown = sorted({e["shard"] for e in entries if "shard" in e} - {sid for sid, _ in shard_left})
+    if unknown:
+        return f"the release's left_out names a shard the release does not have: {unknown[0]!r}"
     counted: dict = {}
     for e in entries:
         counted[e["reason"]] = counted.get(e["reason"], 0) + 1
@@ -508,7 +518,7 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
             return "INVALID", f"{sid}: role {m.get('role')!r} is not the release's {rel.get('role')!r}", None
         if s.get("encoder_sha256") is not None and m.get("encoder_sha256") != s["encoder_sha256"]:
             return "INVALID", f"{sid}: the shard's encoder_sha256 is not the plan's", None
-        if (m["documents"], m["token_count"]) != (entry.get("documents"), entry.get("token_count")):
+        if not (_same_count(entry.get("documents"), m["documents"]) and _same_count(entry.get("token_count"), m["token_count"])):
             return "INVALID", f"{sid}: the release says {entry.get('documents')} documents and {entry.get('token_count')} tokens, the shard has {m['documents']} and {m['token_count']}", None
         bad = shard_count_problem(sid, m, entry, table)
         if bad:
@@ -525,20 +535,21 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
             return "INVALID", "a production reconcile of a shard set needs the pinned dictionary folder (--dictionary-dir): the marker ids of the cut cannot be checked without it", None
         try:
             import post_shard_cut as cut_
-            markers = cut_._dictionary_marker_ids(ddir)
+            markers = cut_._dictionary_marker_ids(ddir, tokenizer_sha256=s.get("tokenizer_sha256"), dictionary_sha256=s.get("dictionary_sha256"))
         except cut_.CutError as e:
             return "INVALID", f"the pinned dictionary's marker ids cannot be read: {e}", None
-        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256")}, markers)
+        wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256"),
+                                                                          "tokenizer_sha256": pins.get("tokenizer_sha256")}, markers)
         if wrong:
             return "INVALID", wrong, None
-    if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
+    if not (_same_count(rel.get("documents"), docs) and _same_count(rel.get("tokens"), tokens)):
         return "INVALID", f"the shards hold {docs} documents and {tokens} tokens, the release says {rel.get('documents')} and {rel.get('tokens')}", None
-    if rel.get("trained_tokens") != trained or isinstance(rel.get("trained_tokens"), bool):
+    if not _same_count(rel.get("trained_tokens"), trained):
         return "INVALID", f"the shards hold {trained} trained tokens, the release says {rel.get('trained_tokens')!r}", None
     bad = left_out_problem(rel, shard_left, seen_ids)
     if bad:
         return "INVALID", bad, None
-    if docs + len(rel.get("left_out") or []) != rel.get("records_in"):
+    if not _same_count(rel.get("records_in"), docs + len(rel.get("left_out") or [])):
         return "INVALID", f"{docs} documents and {len(rel.get('left_out') or [])} left out do not make the {rel.get('records_in')} records in", None
     if docs < s["expected"]:
         return "INCOMPLETE", f"{docs} documents, the plan expects at least {s['expected']}", None
