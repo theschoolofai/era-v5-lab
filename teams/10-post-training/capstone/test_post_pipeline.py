@@ -6,6 +6,7 @@ Team 5's harness and pyarrow, like the other native tests."""
 from __future__ import annotations
 
 import gzip
+import hashlib
 import json
 import subprocess
 import sys
@@ -28,9 +29,15 @@ import post_pipeline as pp  # noqa: E402
 import post_shard as ps  # noqa: E402
 
 D, E = nat.PINS["dictionary_sha256"], nat.PINS["encoder_sha256"]
-TOK = "ab" * 32
-LICENCE = {"set": "any", "decision": "TSAI reserves", "generator_model": "human", "licence": "CC-BY-4.0", "source": "hub/org-data"}
 NINE = ("<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>", "<|endoftext|>")
+
+
+def _tokenizer_text(markers) -> str:
+    return json.dumps({"added_tokens": [{"id": markers[m], "content": m, "special": True} for m in NINE]})
+
+
+TOK = hashlib.sha256(_tokenizer_text(nat.MK).encode()).hexdigest()           # the plan's tokenizer_sha256: the sha256 of the dictionary folder's tokenizer_p1536.json (what `_dictionary` writes)
+LICENCE = {"set": "any", "decision": "TSAI reserves", "generator_model": "human", "licence": "CC-BY-4.0", "source": "hub/org-data"}
 
 
 @pytest.fixture(autouse=True)
@@ -42,8 +49,7 @@ def _licence_table(monkeypatch):
 def _dictionary(folder, codec):
     """A dictionary folder whose tokenizer_p1536.json carries the stand-in codec's markers as added tokens, as the final dictionary's does."""
     folder.mkdir(exist_ok=True)
-    added = [{"id": codec.provenance["markers"][m], "content": m, "special": True} for m in NINE]
-    (folder / "tokenizer_p1536.json").write_text(json.dumps({"added_tokens": added}), encoding="utf-8")
+    (folder / "tokenizer_p1536.json").write_text(_tokenizer_text(codec.provenance["markers"]), encoding="utf-8")
     return folder
 
 
@@ -345,6 +351,8 @@ def test_the_cut_checks_the_markers_against_the_dictionary_folder_and_leaves_no_
         if t["content"] == "<|think|>":
             t["id"] += 1                                                               # the dictionary says another id than the records carry
     tok.write_text(json.dumps(doc), encoding="utf-8")
+    for set_id in ("set-a", "set-b"):                                                  # the plan pins this changed file, so only the markers differ from the records'
+        conv.record_over.setdefault(set_id, {})["tokenizer_sha256"] = hashlib.sha256(tok.read_bytes()).hexdigest()
     assert pp.run(a) == 1
     man = json.loads((Path(a.work) / pp.MANIFEST_FILE).read_text(encoding="utf-8"))
     assert "differ from the dictionary's tokenizer_p1536.json" in man["result"] and man["result"].startswith("not cut")

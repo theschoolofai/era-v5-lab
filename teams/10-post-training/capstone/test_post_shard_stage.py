@@ -2401,3 +2401,73 @@ def test_a_production_reconcile_of_a_shard_set_needs_the_pinned_dictionary_and_i
     assert status == "INVALID" and "dictionary" in why, (status, why)
     status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(tmp_path / "nowhere")), tmp_path, evidence={})[SID]
     assert status == "INVALID" and "dictionary" in why, (status, why)
+
+
+def test_a_dictionary_folder_that_is_not_the_plans_pinned_tokenizer_gives_no_complete_receipt(tmp_path, recs):
+    """Data A's re-review of #2333 (caa5af9d), finding 1: a substituted tokenizer whose marker ids match the published records and the fresh shards still gave a complete production
+    receipt under the original tokenizer pin, because the folder was not hashed. The plan's tokenizer_sha256 is the sha256 of the folder's tokenizer_p1536.json."""
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    good = base._dictionary(tmp_path / "dict-good", release["markers"])
+    assert pp.reconcile(dict(plan, mode="production", dictionary_dir=str(good)), tmp_path, evidence={})[SID][0] == "COMPLETE"       # control
+    sub = tmp_path / "dict-substituted"
+    sub.mkdir()
+    doc = json.loads((good / "tokenizer_p1536.json").read_text(encoding="utf-8"))
+    (sub / "tokenizer_p1536.json").write_text(json.dumps(dict(doc, note="another tokenizer file with the same marker ids"), indent=1), encoding="utf-8")
+    status, why = pp.reconcile(dict(plan, mode="production", dictionary_dir=str(sub)), tmp_path, evidence={})[SID]
+    assert status == "INVALID" and "tokenizer_sha256" in why, (status, why)
+
+
+def _rewrite_a_shard_manifest(root, change):
+    """Change shard 0's manifest on disk and make the release entry's manifest_sha256 say the new file's hash, as a forger would."""
+    rel = json.loads((root / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    sid = rel["shards"][0]["shard_id"]
+    path = root / "cut" / f"{sid}.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    change(m)
+    path.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    edit_release(root, shards=lambda shards: [dict(e, manifest_sha256=ps.sha256_file(path)) if e["shard_id"] == sid else e for e in shards])
+
+
+@pytest.mark.parametrize("what", ["release trained_tokens", "release trained_tokens as a float", "entry trained_tokens", "entry trained_tokens as a float", "manifest trained_tokens",
+                                  "manifest trained_tokens as a float", "entry token_count", "manifest token_count", "left_out_by_reason", "left_out_by_reason with a reason too many"])
+def test_wrong_trained_tokens_and_a_wrong_left_out_summary_give_no_complete_production_receipt(tmp_path, recs, what):
+    """Data A's re-review of #2333 (caa5af9d), finding 3: an incorrect trained_tokens in the release, in a shard entry or in a shard manifest, and an incorrect left_out_by_reason, each
+    still gave a complete production receipt. The same comparison of the cut with its own files that a resumed cut gets (`post_shard_cut.release_binding_problem`) refuses each."""
+    plan = _cut_of(tmp_path, *_rows_of_two_sets(recs))
+    rel = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    assert _production(plan, tmp_path)[0] == "COMPLETE"                                         # control: the cut as the cutter wrote it
+    real = rel["trained_tokens"]
+    if what.startswith("release trained_tokens"):
+        edit_release(tmp_path, trained_tokens=(float(real) if "float" in what else real + 1))
+    elif what.startswith("entry"):
+        key = what.split()[1]
+        edit_release(tmp_path, shards=lambda sh: [dict(sh[0], **{key: (float(sh[0][key]) if "float" in what else sh[0][key] + 1)})] + sh[1:])
+    elif what.startswith("manifest"):
+        key = what.split()[1]
+        _rewrite_a_shard_manifest(tmp_path, lambda m: m.update({key: float(m[key]) if "float" in what else m[key] + 1}))
+    elif what == "left_out_by_reason":
+        edit_release(tmp_path, left_out_by_reason={"bad_record": 1})
+    else:
+        edit_release(tmp_path, left_out_by_reason=lambda t: dict(t, duplicate_id=2))
+    status, why = _production(plan, tmp_path)
+    assert status in ("INVALID", "CORRUPT"), (what, status, why)                                  # never COMPLETE
+
+
+@pytest.mark.parametrize("bad_id", [5, 2.5, ["x"], {"a": 1}, ""], ids=["int", "float", "list", "object", "empty"])
+def test_an_honest_production_cut_that_left_out_a_record_whose_id_is_not_text_is_complete(tmp_path, recs, bad_id):
+    """Data A's re-review of #2333 (caa5af9d), finding 2 (the numeric id of #2330): the honest cut was refused in production because the writer records a null id for it while the
+    published rows kept the number; a list-valued id raised in the cut itself."""
+    import copy
+    import native_codec as nc
+    a_rows, b_rows = _rows_of_two_sets(recs)
+    odd = copy.deepcopy(a_rows[1])
+    odd["id"] = bad_id
+    odd["content_sha256"] = nc.content_hash(odd)
+    nc.validate_record(odd, expect_codec=base.nat.PINS)
+    plan = _cut_of(tmp_path, a_rows[:1] + [odd] + a_rows[2:], b_rows)
+    release = json.loads((tmp_path / "cut" / "release.manifest").read_text(encoding="utf-8"))
+    assert [e["reason"] for e in release["left_out"]] == ["bad_record"], release["left_out"]
+    status, why = _production(plan, tmp_path)
+    assert status == "COMPLETE", why
+
