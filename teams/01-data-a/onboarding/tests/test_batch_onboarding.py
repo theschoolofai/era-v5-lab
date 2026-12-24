@@ -255,7 +255,7 @@ def test_batch_reports_adapter_failure_and_never_calls_it_for_blocked_pack(tmp_p
         batch.run(catalog, tmp_path / 'fresh', tmp_path / 'fresh-evidence', packs=['b2-unknown'])
 
 
-def _refused_before_anything(tmp_path, monkeypatch, catalog, match):
+def _refused_before_anything(tmp_path, monkeypatch, catalog, match, privacy_v2=False):
     """batch.run must refuse the catalog before it acquires a sample or makes a folder or file."""
     def acquire(*a, **k):
         raise AssertionError('acquisition must not start for a refused catalog')
@@ -264,37 +264,48 @@ def _refused_before_anything(tmp_path, monkeypatch, catalog, match):
     work.mkdir()
     (work / 'catalog.json').write_text(json.dumps(catalog))
     with pytest.raises(ValueError, match=match):
-        batch.run(work / 'catalog.json', work / 'out', work / 'evidence', limit=1)
+        batch.run(work / 'catalog.json', work / 'out', work / 'evidence', limit=1, privacy_v2=privacy_v2)
     assert sorted(p.name for p in tmp_path.iterdir()) == ['work']
     assert sorted(p.name for p in work.iterdir()) == ['catalog.json']
 
 
+@pytest.mark.parametrize("privacy_v2", [False, True])
 @pytest.mark.parametrize("bad", ["../../escaped", "../escaped", "a/b", "/abs", "UPPER", "", "x" * 81, ".hidden",
                                  None, 5, ["b2-unit"], {"id": "b2-unit"}])
-def test_an_invalid_pack_id_is_refused_before_any_acquisition_folder_or_file(tmp_path, monkeypatch, bad):
+def test_an_invalid_pack_id_is_refused_before_any_acquisition_folder_or_file(tmp_path, monkeypatch, bad, privacy_v2):
     """A pack_id becomes output/<id> and evidence/<id>.json: a '../' id used to write outside both before it was rejected,
     and a non-string id used to fail later with a TypeError."""
     catalog = unit_catalog()
     catalog['sources'][0]['packs'][0]['pack_id'] = bad
-    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id')
+    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id', privacy_v2)
 
 
-def test_a_pack_without_a_pack_id_is_refused_with_the_same_error_not_a_keyerror(tmp_path, monkeypatch):
+@pytest.mark.parametrize("privacy_v2", [False, True])
+def test_a_pack_without_a_pack_id_is_refused_with_the_same_error_not_a_keyerror(tmp_path, monkeypatch, privacy_v2):
     catalog = unit_catalog()
     del catalog['sources'][0]['packs'][0]['pack_id']
-    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id')
+    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id', privacy_v2)
 
 
-def test_a_repeated_pack_id_is_refused_before_any_acquisition_folder_or_file(tmp_path, monkeypatch):
+@pytest.mark.parametrize("privacy_v2", [False, True])
+@pytest.mark.parametrize("entry", ['b2-unit', None, 7, ['b2-unit']])
+def test_a_pack_entry_that_is_not_an_object_is_refused_with_the_same_error_not_a_typeerror(tmp_path, monkeypatch, entry, privacy_v2):
+    catalog = unit_catalog()
+    catalog['sources'][0]['packs'] = [entry]
+    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id', privacy_v2)
+
+
+@pytest.mark.parametrize("privacy_v2", [False, True])
+def test_a_repeated_pack_id_is_refused_before_any_acquisition_folder_or_file(tmp_path, monkeypatch, privacy_v2):
     """Output and evidence are both keyed by pack_id, so two packs with one id would overwrite each other's attribution."""
     import copy
     same_source = unit_catalog()
     same_source['sources'][0]['packs'].append(copy.deepcopy(same_source['sources'][0]['packs'][0]))
     (tmp_path / 'same_source').mkdir()
-    _refused_before_anything(tmp_path / 'same_source', monkeypatch, same_source, 'duplicate pack_id')
+    _refused_before_anything(tmp_path / 'same_source', monkeypatch, same_source, 'duplicate pack_id', privacy_v2)
     across_sources = unit_catalog()
     second = copy.deepcopy(across_sources['sources'][0])
     second['source_key'] = 'unit-2'
     across_sources['sources'].append(second)
     (tmp_path / 'across_sources').mkdir()
-    _refused_before_anything(tmp_path / 'across_sources', monkeypatch, across_sources, 'duplicate pack_id')
+    _refused_before_anything(tmp_path / 'across_sources', monkeypatch, across_sources, 'duplicate pack_id', privacy_v2)

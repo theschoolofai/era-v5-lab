@@ -386,12 +386,6 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
     if not (1 <= limit <= 1000 and 1 <= asset_mib <= 256 and 1 <= total_mib <= 1024):
         raise ValueError('sample/transfer limits outside supported bounds')
     catalog = b2.read_json(catalog_path)
-    if privacy_v2:
-        for source in catalog['sources']:
-            for pack in source['packs']:
-                if pack['profile'] == 'preserve-v1':
-                    pack['profile'] = 'preserve-f1-v2'
-                    pack['cleaning_notes'] = PROFILE_NOTES['preserve-f1-v2']
     # The id becomes a folder (output/<id>) and a file name (evidence/<id>.json), and it is the key of both: check
     # that every pack has one, that it is a plain pack name and that none repeats, before anything is made or read.
     ids = []
@@ -404,6 +398,12 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
     if len(set(ids)) != len(ids):
         repeated = sorted({i for i in ids if ids.count(i) > 1})[0]
         raise ValueError(f'duplicate pack_id in the catalog: {repeated}; refused before any folder is made')
+    if privacy_v2:
+        for source in catalog['sources']:
+            for pack in source['packs']:
+                if pack['profile'] == 'preserve-v1':
+                    pack['profile'] = 'preserve-f1-v2'
+                    pack['cleaning_notes'] = PROFILE_NOTES['preserve-f1-v2']
     available = set(ids)
     if set(packs) - available:
         raise ValueError('requested pack absent from catalog')
