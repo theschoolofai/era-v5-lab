@@ -146,8 +146,8 @@ def check(plan, revisions_path, convert=None, mode=None):
         elif not s.get("output"):
             problems.append(f"{sid}: a {stage} set must name its final output file")
         elif stage != "d3":
-            if not isinstance(s.get("expected"), int) or s["expected"] <= 0:
-                problems.append(f"{sid}: a {stage} set must say how many items it expects (`expected`)")
+            if not positive_count(s.get("expected")):
+                problems.append(f"{sid}: a {stage} set must say how many items it expects (`expected`, a positive whole number)")
             if stage == "preference":
                 try:
                     import convert_pref
@@ -280,6 +280,12 @@ def aliased_outputs(plan) -> dict:
     return {o: ids for o, ids in by.items() if len(ids) > 1}
 
 
+def positive_count(v) -> bool:
+    """ONE rule for a count the plan states (`expected`): a positive whole number that is not a boolean. `check` and `reconcile` both use it (Data A's re-review of #2384 at fc8226ba: `True`
+    passed both, and `3.0` was refused by `check` but accepted by the production reconcile, where `3.0 == 3`)."""
+    return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
 def plan_structure_problems(plan) -> dict:
     """{set id: reason} for what `check` refuses in the structure of the WHOLE plan and a reconcile must refuse too (Data A's re-review of #2384): a set id that is repeated (a later
     COMPLETE result would overwrite an earlier MISSING one) and a shard set whose `from_sets` is not a non-empty list of distinct ids of sft sets of this plan (a published SFT set
@@ -297,6 +303,9 @@ def plan_structure_problems(plan) -> dict:
     for o, who in aliased_outputs(plan).items():
         for i in who:
             out.setdefault(i, f"the output {o} is named by more than one set ({', '.join(sorted(map(str, who)))}): one file cannot be the artifact of both")
+    for x in sets:
+        if x.get("stage") not in ("sft", "d3") and x.get("id") not in out and not positive_count(x.get("expected")):
+            out[x.get("id")] = f"a {x.get('stage')} set must say how many items it expects (`expected`, a positive whole number: not a boolean, a float or text)"
     for x in sets:
         if x.get("stage") == "shard" and x.get("id") not in out:
             src = x.get("from_sets")
@@ -429,7 +438,12 @@ def main(argv=None):
             if st.get("stage") in ("preference", "shard") and not deps:
                 # an unreadable manifest lists no shard file, and a manifest that names no shard is not one a reader can use: published alone it would leave a release without its shards
                 raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} names no shard files (it cannot be read as a {st['stage']} manifest, or lists none), so it is not published alone")
-            for name in deps + [art.name]:
+            names = deps + [art.name]
+            repeated = sorted({n for n in names if names.count(n) > 1})
+            if repeated:             # the artifact is one of the inventory's files too: a dependency named like it would be published, counted and listed twice
+                raise SystemExit(f"POST_TRAINING_REFUSED: {art.name} would publish {repeated[0]!r} more than once (a shard or dependency named like the artifact itself, or a repeated name): "
+                                 "the publication inventory names each file once, the artifact included")
+            for name in names:
                 print(name)
             return 0
         if a.cmd == "check":
