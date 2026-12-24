@@ -357,6 +357,32 @@ def test_the_validator_alone_gives_the_same_verdict_as_reconcile(tmp_path, recs)
     assert status == "COMPLETE" and ev["documents"] == 8
 
 
+@pytest.mark.parametrize("form", ["set", "list", "tuple"])
+def test_the_validator_alone_refuses_the_hash_only_inputs_in_production_and_takes_them_in_a_rehearsal(tmp_path, recs, form):
+    """Data A's re-review of #2333 at 216a9e15: `shard_release` took a set of hashes in production mode too, which skips the dictionary and source-record binding that `post_plan.reconcile` supplies
+    with the full mapping. The production contract is enforced at the validator boundary as well."""
+    cutdir(tmp_path, recs)
+    plan, _, _ = plan_of(tmp_path, entry(encoder_sha256=base.E))
+    shard_set = plan["sets"][1]
+    shas, early = pp.shard_inputs(shard_set, tmp_path)
+    assert early is None
+    hashes = {"set": set, "list": list, "tuple": tuple}[form](shas)
+    status, why, ev = pv.validate(shard_set, tmp_path / "cut" / "release.manifest", dict(plan, mode="rehearsal"), sft_inputs=hashes)
+    assert status == "COMPLETE", (status, why)                                              # a rehearsal keeps the hash-only form
+    status, why, ev = pv.validate(shard_set, tmp_path / "cut" / "release.manifest", dict(plan, mode="production"), sft_inputs=hashes)
+    assert status == "INVALID" and "hash-only" in why and ev is None, (status, why)
+    status, why, ev = pv.validate(shard_set, tmp_path / "cut" / "release.manifest", dict(plan, mode="production"), sft_inputs=shas)
+    assert "hash-only" not in why, (status, why)                                             # the full mapping is not refused for its form (the production cut of the other tests is COMPLETE)
+
+
+def test_a_production_check_that_binds_no_inputs_on_purpose_is_not_refused_for_the_form_of_its_inputs(tmp_path, recs):
+    """`reconcile --only --alone` (the run script's check of the remote copy) re-opens one artifact without the SFT sets: it binds no inputs and is given none."""
+    cutdir(tmp_path, recs)
+    plan, _, _ = plan_of(tmp_path, entry(encoder_sha256=base.E))
+    status, why, ev = pv.validate(plan["sets"][1], tmp_path / "cut" / "release.manifest", dict(plan, mode="production"), sft_inputs=None, bind_inputs=False)
+    assert "hash-only" not in why and "not tied to SFT sets" not in why, (status, why)
+
+
 def test_the_validator_alone_refuses_a_cut_that_it_cannot_tie_to_sft_sets(tmp_path, recs):
     cutdir(tmp_path, recs)
     plan, _, _ = plan_of(tmp_path, entry())
