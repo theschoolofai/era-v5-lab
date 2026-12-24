@@ -500,7 +500,8 @@ def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
             return "INVALID", "a production reconcile of a shard set needs the pinned dictionary folder (--dictionary-dir): the marker ids of the cut cannot be checked without it", None
         try:
             import post_shard_cut as cut_
-            markers = cut_._dictionary_marker_ids(ddir, tokenizer_sha256=s.get("tokenizer_sha256"), dictionary_sha256=s.get("dictionary_sha256"))
+            markers = cut_._dictionary_marker_ids(ddir, tokenizer_sha256=s.get("tokenizer_sha256"), dictionary_sha256=s.get("dictionary_sha256"),
+                                                 require_verified=True)
         except cut_.CutError as e:
             return "INVALID", f"the pinned dictionary's marker ids cannot be read: {e}", None
         wrong = input_binding_problem(rel, sft_inputs, shards, folder, {"dictionary_sha256": pins.get("dictionary_sha256"), "encoder_sha256": pins.get("encoder_sha256"),
