@@ -75,13 +75,13 @@ def _fracs_to_slash(s: str) -> str:
     while prev != s:
         prev = s
         s = _FRAC.sub(r"(\1)/(\2)", s)
-        s = _FRAC_SHORT.sub(r"\1/\2", s)
+        s = _FRAC_SHORT.sub(r"(\1)/(\2)", s)
     return s
 
 
 _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
 _MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?|\d\(\s*-?\d+\s*/\s*\d+\s*\)|\d\s*\\(?:d|t)?frac\b")
-_THOUSANDS = re.compile(r"(?<!\d)(\d{1,3}(?:,\d{3})+)(?!\d)")
+_THOUSANDS = re.compile(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+)(?![\d,])")
 
 
 def _strip_valid_commas(s: str) -> str | None:
@@ -92,7 +92,7 @@ def _strip_valid_commas(s: str) -> str | None:
 
 
 class _FracParser:
-    """Recursive-descent evaluator: int, left-associative '/', parentheses, leading sign."""
+    """Recursive-descent evaluator: int, single '/', parentheses, leading sign (refuses bare chained '/')."""
 
     def __init__(self, text: str) -> None:
         self.s = text
@@ -121,16 +121,16 @@ class _FracParser:
         val = self._signed_atom()
         if val is None:
             return None
-        while True:
+        self._skip()
+        if self.i < len(self.s) and self.s[self.i] == "/":
+            self.i += 1
+            den = self._signed_atom()
+            if den is None or den == 0:
+                return None
+            val = val / den
             self._skip()
             if self.i < len(self.s) and self.s[self.i] == "/":
-                self.i += 1
-                den = self._signed_atom()
-                if den is None or den == 0:
-                    return None
-                val = val / den
-            else:
-                break
+                return None
         return val
 
     def _atom(self):
