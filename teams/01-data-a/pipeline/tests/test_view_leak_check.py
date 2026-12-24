@@ -214,10 +214,12 @@ def test_a_committed_train_manifest_whose_shard_id_is_not_a_nonempty_string_is_r
     """Data A lead on #2415: check_pick() keys its map by shard_id, so a list or an object stopped it with a TypeError. Every
     shard_id that is not a nonempty string is now refused (exit 2, nothing written), naming the manifest. The view is frozen as
     where Team 6's loader does not import (no loader pins), since the loader's own read_shards stops on a list or an object
-    with a TypeError of its own when freeze computes the pins."""
+    with a TypeError of its own when freeze computes the pins, and as before freeze refused such a store (the follow-up PR to
+    #2415: refuse_bad_shard_ids), so the test has a view of it to check."""
     def no_loader(*a, **k):
         raise ImportError("No module named 'torch'")
     monkeypatch.setattr(fsv, "loader_pins", no_loader)
+    monkeypatch.setattr(fsv, "refuse_bad_shard_ids", lambda paths: None, raising=False)
     store, view = tmp_path / "store", tmp_path / "view"
     bad = BAD_SHARD_ID[case]
     commit(tmp_path, store, cfg, dic, "pk-a--p0", CLEAN_A, 720,
