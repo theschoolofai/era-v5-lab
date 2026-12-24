@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import gzip
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -27,7 +28,6 @@ except ImportError as exc:       # Team 5's harness is not in this checkout
 import post_shard as ps  # noqa: E402
 import post_shard_cut as cut  # noqa: E402
 
-TOK = "ab" * 32
 D, E = nat.PINS["dictionary_sha256"], nat.PINS["encoder_sha256"]
 
 
@@ -50,12 +50,24 @@ def _write(path, rows, gz=False):
 NINE = ("<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>", "<|endoftext|>")
 
 
+def _tokenizer_text(markers, drop=(), shift=None) -> str:
+    added = [{"id": i + (1 if m == shift else 0), "content": m, "special": True} for m, i in sorted(markers.items()) if m in NINE and m not in drop]
+    return json.dumps({"added_tokens": added})
+
+
 def _dictionary(folder, markers, drop=(), shift=None):
     """A dictionary folder whose tokenizer_p1536.json carries the nine markers as added tokens (like the final dictionary's)."""
     folder.mkdir(exist_ok=True)
-    added = [{"id": i + (1 if m == shift else 0), "content": m, "special": True} for m, i in markers.items() if m in NINE and m not in drop]
-    (folder / "tokenizer_p1536.json").write_text(json.dumps({"added_tokens": added}), encoding="utf-8")
+    (folder / "tokenizer_p1536.json").write_text(_tokenizer_text(markers, drop, shift), encoding="utf-8")
     return folder
+
+
+def tokenizer_pin(folder) -> str:
+    """The plan's `tokenizer_sha256` for a dictionary folder: the sha256 of its tokenizer_p1536.json."""
+    return hashlib.sha256((Path(folder) / "tokenizer_p1536.json").read_bytes()).hexdigest()
+
+
+TOK = hashlib.sha256(_tokenizer_text(nat.MK).encode()).hexdigest()        # the pin of a dictionary folder that carries the stand-in codec's markers (what `_dictionary` writes for them)
 
 
 @pytest.fixture
@@ -297,16 +309,66 @@ def test_the_dictionarys_own_marker_ids_are_compared_with_the_records(tmp_path, 
     rel = _cut([a], tmp_path / "ok", dictionary_dir=_dictionary(tmp_path / "d_ok", markers))
     assert rel["documents"] == 8
     with pytest.raises(SystemExit, match=r"differ from the dictionary's tokenizer_p1536.json"):
-        _cut([a], tmp_path / "o1", dictionary_dir=_dictionary(tmp_path / "d1", markers, shift="<|think|>"))
+        _cut([a], tmp_path / "o1", dictionary_dir=(d1 := _dictionary(tmp_path / "d1", markers, shift="<|think|>")), tokenizer_sha256=tokenizer_pin(d1))
     with pytest.raises(SystemExit, match=r"no id for \['<\|/think\|>'\]"):
-        _cut([a], tmp_path / "o2", dictionary_dir=_dictionary(tmp_path / "d2", markers, drop=("<|/think|>",)))
+        _cut([a], tmp_path / "o2", dictionary_dir=(d2 := _dictionary(tmp_path / "d2", markers, drop=("<|/think|>",))), tokenizer_sha256=tokenizer_pin(d2))
     with pytest.raises(SystemExit, match="no such file"):
         _cut([a], tmp_path / "o3", dictionary_dir=tmp_path / "nowhere")
     (tmp_path / "d4").mkdir()
     (tmp_path / "d4" / "tokenizer_p1536.json").write_text("[1]", encoding="utf-8")
     with pytest.raises(SystemExit, match="cannot read its added tokens"):
-        _cut([a], tmp_path / "o4", dictionary_dir=tmp_path / "d4")
+        _cut([a], tmp_path / "o4", dictionary_dir=tmp_path / "d4", tokenizer_sha256=tokenizer_pin(tmp_path / "d4"))
     assert not any((tmp_path / f"o{i}").exists() for i in (1, 2, 3, 4))
+
+
+def test_a_dictionary_folder_that_is_not_the_pinned_tokenizer_gives_no_marker_ids(tmp_path, recs):
+    """Data A's re-review of #2333 (caa5af9d), finding 1: the folder's tokenizer was trusted without hashing it, so a substituted tokenizer with swapped marker ids passed under the
+    original pin. The plan's tokenizer_sha256 is the sha256 of the folder's tokenizer_p1536.json."""
+    d, rows = recs
+    a = _write(tmp_path / "a.jsonl", rows)
+    markers = rows[0]["provenance"]["codec"]["markers"]
+    swapped = dict(markers)
+    swapped["<|im_start|>"], swapped["<|im_end|>"] = markers["<|im_end|>"], markers["<|im_start|>"]
+    for name, folder in (("swapped", _dictionary(tmp_path / "d_swapped", swapped)), ("same ids, other bytes", tmp_path / "d_bytes")):
+        if not folder.exists():
+            folder.mkdir()
+            (folder / "tokenizer_p1536.json").write_text(json.dumps(json.loads(_tokenizer_text(markers)), indent=1), encoding="utf-8")
+        with pytest.raises(SystemExit, match="not the pinned tokenizer_sha256"):
+            _cut([a], tmp_path / f"o-{name[:4]}", dictionary_dir=folder)                # the default pin (TOK) is the sha256 of the stand-in's own tokenizer file
+        assert not (tmp_path / f"o-{name[:4]}").exists()
+    good = _dictionary(tmp_path / "d_good", markers)
+    assert tokenizer_pin(good) == TOK
+    assert _cut([a], tmp_path / "ok", dictionary_dir=good)["documents"] == 8                # control: the pinned file
+
+
+@pytest.mark.parametrize("bad", ["Infinity", "-Infinity", "NaN", "1e999", "true", "1.5", '"7"', "null", "-1"])
+def test_a_marker_id_that_is_not_a_whole_number_is_a_refusal_never_an_overflow(tmp_path, bad):
+    folder = tmp_path / "d"
+    folder.mkdir()
+    (folder / "tokenizer_p1536.json").write_text('{"added_tokens": [{"id": %s, "content": "<|im_end|>"}]}' % bad, encoding="utf-8")
+    with pytest.raises(cut.CutError, match="cannot read its added tokens"):
+        cut._dictionary_marker_ids(folder, tokenizer_sha256=tokenizer_pin(folder))
+
+
+def test_a_dictionary_folder_with_its_manifest_must_verify_as_the_pinned_dictionary(tmp_path, recs, monkeypatch):
+    """With a MANIFEST.json the folder is checked as the pinned dictionary (manifest digest, expect_sha, every payload file); without one the tokenizer file's hash is the pin."""
+    import native_codec
+    d, rows = recs
+    markers = rows[0]["provenance"]["codec"]["markers"]
+    folder = _dictionary(tmp_path / "d", markers)
+    calls = []
+    monkeypatch.setattr(native_codec, "verify_dictionary", lambda dd, expect_sha=None: calls.append((str(dd), expect_sha)))
+    assert cut._dictionary_marker_ids(folder, tokenizer_sha256=TOK, dictionary_sha256="d" * 64)
+    assert calls == []                                                                          # no MANIFEST.json: only the tokenizer file is bound
+    (folder / "MANIFEST.json").write_text("{}", encoding="utf-8")
+    assert cut._dictionary_marker_ids(folder, tokenizer_sha256=TOK, dictionary_sha256="d" * 64)
+    assert calls == [(str(folder), "d" * 64)]
+
+    def refuse(dd, expect_sha=None):
+        raise RuntimeError("payload file differs from MANIFEST.json")
+    monkeypatch.setattr(native_codec, "verify_dictionary", refuse)
+    with pytest.raises(cut.CutError, match="does not verify as the pinned dictionary"):
+        cut._dictionary_marker_ids(folder, tokenizer_sha256=TOK, dictionary_sha256="d" * 64)
 
 
 def test_a_buffer_in_which_every_document_is_refused_is_listed_and_the_run_goes_on(tmp_path, native_standin):
