@@ -553,3 +553,32 @@ def test_the_sidecar_doc_id_effort_and_pair_id_must_be_the_input_rows(tmp_path, 
     fix = _rewrite_sidecar(out, sid, column, make(ids))
     got = _problem(paths, out, fs, fix)
     assert isinstance(got, str) and column in got, (column, got)
+
+
+# ---- Data A's re-review of #2330 at 320890e8: a malformed manifest is a refusal, never an exception ----
+
+@pytest.mark.parametrize("manifest", [[], "text", 7, None, [1, 2]], ids=["list", "string", "number", "null", "list-of-numbers"])
+def test_a_shard_manifest_that_is_not_an_object_is_a_refusal_not_an_attribute_error(tmp_path, rows, manifest):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    (out / f"{sid}.json").write_text(json.dumps(manifest), encoding="utf-8")
+    got = _problem(paths, out, fs)
+    assert isinstance(got, str) and "manifest" in got, got
+
+
+@pytest.mark.parametrize("entry", [{"index": 1, "reason": "bad_record"}, {"id": 5, "index": 1, "reason": "bad_record"}, "text", 7, {"id": None, "reason": "bad_record"},
+                                   {"id": None, "index": 1}], ids=["no-id-key", "numeric-id", "string", "number", "no-index", "no-reason"])
+def test_a_manifest_left_out_entry_without_its_mandatory_fields_is_a_refusal_not_a_key_error(tmp_path, rows, entry):
+    odd = _rehash({**copy.deepcopy(rows[3]), "id": 7})
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd, rows[2]]})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    got = _problem(paths, out, fs, _rewrite_manifest(out, sid, lambda m: m["left_out"].append(entry)))
+    assert isinstance(got, str) and got, got
+
+
+def test_the_manifest_left_out_entry_that_lost_its_id_key_names_the_id(tmp_path, rows):
+    odd = _rehash({**copy.deepcopy(rows[3]), "id": 7})
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd, rows[2]]})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    got = _problem(paths, out, fs, _rewrite_manifest(out, sid, lambda m: m["left_out"][0].pop("id")))
+    assert isinstance(got, str) and "`id`" in got, got
