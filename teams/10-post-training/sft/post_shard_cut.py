@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -98,15 +99,33 @@ def _codec_info(rec: dict, where: str) -> dict:
     return {"vocab_size": vocab, "markers": dict(markers), "dictionary_sha256": codec.get("dictionary_sha256"), "encoder_sha256": codec.get("encoder_sha256")}
 
 
-def _dictionary_marker_ids(dictionary_dir) -> dict[str, int]:
-    """The nine marker ids as the dictionary's own `tokenizer_p1536.json` gives them (its added tokens), or a CutError."""
+def _dictionary_marker_ids(dictionary_dir, *, tokenizer_sha256: str | None = None, dictionary_sha256: str | None = None) -> dict[str, int]:
+    """The nine marker ids as the dictionary's own `tokenizer_p1536.json` gives them (its added tokens), or a CutError.
+    The folder is bound to the pins before its mapping is trusted (Data A's re-review of #2333 at caa5af9d): with `tokenizer_sha256` the sha256 of the file itself must be it (the plan's
+    definition of its `tokenizer_sha256`), so a substituted tokenizer with swapped marker ids cannot give the ids; with `dictionary_sha256`, a folder that has its `MANIFEST.json` must verify
+    as that dictionary (`native_codec.verify_dictionary`: the manifest digest and the size and sha256 of every payload file). A marker id must be a whole number (a boolean, a float or a
+    non-finite number is a refusal, never an OverflowError)."""
     tok = Path(dictionary_dir) / "tokenizer_p1536.json"
     if not tok.is_file():
         raise CutError(f"{tok}: no such file")
     try:
-        added = json.loads(tok.read_text(encoding="utf-8")).get("added_tokens", [])
-        have = {t["content"]: int(t["id"]) for t in added}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raw = tok.read_bytes()
+    except OSError:
+        raise CutError(f"{tok}: cannot be read") from None
+    if tokenizer_sha256 is not None and hashlib.sha256(raw).hexdigest() != tokenizer_sha256:
+        raise CutError(f"{tok}: its sha256 is not the pinned tokenizer_sha256: this is not the dictionary the cut is pinned to")
+    if dictionary_sha256 is not None and (Path(dictionary_dir) / "MANIFEST.json").is_file():
+        try:
+            import native_codec  # noqa: PLC0415
+            native_codec.verify_dictionary(dictionary_dir, expect_sha=dictionary_sha256)
+        except Exception as exc:  # noqa: BLE001  (a folder that cannot be verified as the pinned dictionary is refused, whatever the reason)
+            raise CutError(f"{dictionary_dir}: the folder does not verify as the pinned dictionary ({type(exc).__name__}: {str(exc)[:120]})") from None
+    try:
+        added = json.loads(raw.decode("utf-8")).get("added_tokens", [])
+        have = {t["content"]: t["id"] for t in added}
+        if any(not isinstance(k, str) or not isinstance(v, int) or isinstance(v, bool) or v < 0 for k, v in have.items()):
+            raise ValueError("a marker id is not a non-negative whole number")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise CutError(f"{tok}: cannot read its added tokens") from None
     missing = [m for m in (*CHAT_MARKERS, EOS_NAME) if m not in have]
     if missing:
@@ -264,7 +283,7 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     if out_dir.exists() or out_dir.is_symlink():
         if not out_dir.is_dir() or out_dir.is_symlink() or any(out_dir.iterdir()):
             raise CutError(f"{out_dir} already exists and is not an empty folder: nothing is overwritten")
-    expected_markers = _dictionary_marker_ids(dictionary_dir) if dictionary_dir is not None else None
+    expected_markers = (_dictionary_marker_ids(dictionary_dir, tokenizer_sha256=tokenizer_sha256, dictionary_sha256=dictionary_sha256) if dictionary_dir is not None else None)
     pins = {"dictionary_sha256": dictionary_sha256, "encoder_sha256": encoder_sha256}
 
     stage = _staging_folder(out_dir, name)
