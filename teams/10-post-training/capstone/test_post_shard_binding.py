@@ -269,12 +269,13 @@ def test_a_shard_manifest_that_names_another_codec_than_the_records_is_not_the_c
     paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
     rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
     mf = out / f"{rel['shards'][0]['shard_id']}.json"
-    m = json.loads(mf.read_text(encoding="utf-8"))
+    original = mf.read_text(encoding="utf-8")
+    m = json.loads(original)
     for key, bad in (("vocab_size", m["vocab_size"] + 1), ("eos_id", m["eos_id"] + 1), ("allowed_special_ids", m["allowed_special_ids"][:-1])):
         mf.write_text(json.dumps({**m, key: bad}), encoding="utf-8")
         got = _problem(paths, out, fs)
         assert got is not None and "manifest" in got, (key, got)
-    mf.write_text(json.dumps(m), encoding="utf-8")
+    mf.write_text(original, encoding="utf-8")                                               # the bytes the writer wrote: the entry's manifest_sha256 is the file's
     assert _problem(paths, out, fs) is None
 
 
@@ -282,3 +283,165 @@ def test_records_in_and_documents_of_the_release_must_be_what_the_rows_give(tmp_
     paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
     assert _problem(paths, out, fs, lambda r: r.update(records_in=r["records_in"] + 1)) is not None
     assert _problem(paths, out, fs, lambda r: r.update(documents=r["documents"] - 1)) is not None
+
+
+# ---- Data A's re-review of #2330 at 1fccb9c8 ----
+
+@pytest.mark.parametrize("bad_id", [5, 2.5, True, ["x"], {"a": 1}, ""], ids=["int", "float", "bool", "list", "object", "empty"])
+def test_a_record_whose_id_is_not_text_is_left_out_with_a_null_id_and_the_honest_cut_is_reused(tmp_path, rows, bad_id):
+    """Finding 1: the writer records a null id for a record whose id is not text, while the reuse scan kept the number (an honest cut was refused on resume), and a list-valued id raised
+    TypeError in a fresh cut (an unhashable id in a set)."""
+    odd = _rehash({**copy.deepcopy(rows[1]), "id": bad_id})
+    nat.g10._native().validate_record(odd, expect_codec=nat.PINS)                               # the record check does not refuse it: only the writer's rule does
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd, rows[2]]})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    recorded = bad_id if isinstance(bad_id, str) else None                                    # the writer records text as it is (the empty text too) and anything else as null
+    assert [(e["id"], e["reason"]) for e in rel["left_out"]] == [(recorded, "bad_record")], rel["left_out"]
+    assert rel["documents"] == 2 and rel["records_in"] == 3
+    assert _problem(paths, out, fs) is None
+    pop = cut.cut_population(paths, PINS, fs)
+    assert pop["left_out"] == [(recorded, "bad_record")] and set(pop["rows"]) == {rows[0]["id"], rows[2]["id"]}
+
+
+def test_two_records_with_the_same_unusable_id_are_both_left_out_not_a_duplicate(tmp_path, rows):
+    a, b = (_rehash({**copy.deepcopy(rows[i]), "id": [1, 2]}) for i in (1, 3))
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], a, b]})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert sorted(e["reason"] for e in rel["left_out"]) == ["bad_record", "bad_record"]
+    assert _problem(paths, out, fs) is None
+
+
+@pytest.mark.parametrize("entry", [{"id": None, "reason": None}, {"id": 5, "reason": "bad_record"}, {"reason": "bad_record", "id": ["x"]}, "text", 7, {"id": "x"}, {"id": None, "reason": 3}],
+                         ids=["null-reason", "numeric-id", "list-id", "string", "number", "no-reason", "numeric-reason"])
+def test_a_malformed_left_out_entry_is_a_refusal_never_an_exception(tmp_path, rows, entry):
+    """Finding 2: an entry with the same id and a null reason raised TypeError when the two lists were sorted for comparison."""
+    empty = copy.deepcopy(rows[1])
+    empty["id"] = "train/empty"
+    empty.update(input_ids=[], loss_mask=[], turns=[], train_turns=[])
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], _rehash(empty)]})
+    got = _problem(paths, out, fs, lambda r: r["left_out"].append(entry))
+    assert isinstance(got, str) and got, got
+    assert isinstance(_problem(paths, out, fs, lambda r: r.update(left_out=None)), str)
+
+
+def _rewrite_manifest(out, sid, edit):
+    """Change a shard manifest on disk the way a forger would: the release entry's manifest_sha256 is made to match the new file, so only the content can give it away."""
+    mf = out / f"{sid}.json"
+    m = json.loads(mf.read_text(encoding="utf-8"))
+    edit(m)
+    mf.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    return lambda r: [e.update(manifest_sha256=cut.ps.sha256_file(mf)) for e in r["shards"] if e["shard_id"] == sid]
+
+
+def _rewrite_sidecar(out, sid, column, values):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    path = out / f"{sid}.docs.parquet"
+    table = pq.read_table(path)
+    table = table.set_column(table.schema.get_field_index(column), column, pa.array(values))
+    pq.write_table(table, path)
+    return _rewrite_manifest(out, sid, lambda m: m.update(docs_sha256=cut.ps.sha256_file(path)))
+
+
+@pytest.mark.parametrize("key,bad", [("tokens", lambda v: v + 1), ("trained_tokens", lambda v: v - 1), ("trained_tokens", float), ("documents", lambda v: v + 1), ("records_in", lambda v: v + 1)])
+def test_release_totals_must_be_what_its_shards_and_rows_give(tmp_path, rows, key, bad):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    got = _problem(paths, out, fs, lambda r: r.update({key: bad(r[key])}))
+    assert isinstance(got, str), (key, got)
+
+
+def test_the_release_left_out_by_reason_must_count_its_left_out_entries(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], copy.deepcopy(rows[0]), *rows[1:3]]})
+    assert "left_out_by_reason" in _problem(paths, out, fs, lambda r: r.update(left_out_by_reason={"duplicate_id": 2}))
+    assert "left_out_by_reason" in _problem(paths, out, fs, lambda r: r.update(left_out_by_reason={}))
+
+
+@pytest.mark.parametrize("key", ["documents", "token_count", "trained_tokens"])
+@pytest.mark.parametrize("how", ["entry", "manifest", "float-entry", "float-manifest"])
+def test_a_shard_entry_and_a_shard_manifest_must_hold_the_counts_of_the_shard_itself(tmp_path, rows, key, how):
+    """Finding 3: counts in the release entry or the manifest that are not the shard's own (one is also a float equal to the real count) were reused."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    sid = rel["shards"][0]["shard_id"]
+    real = rel["shards"][0][key]
+    if how == "entry":
+        got = _problem(paths, out, fs, lambda r: r["shards"][0].update({key: real + 1}))
+    elif how == "float-entry":
+        got = _problem(paths, out, fs, lambda r: r["shards"][0].update({key: float(real)}))
+    else:
+        fix = _rewrite_manifest(out, sid, lambda m: m.update({key: real + 1 if how == "manifest" else float(real)}))
+        got = _problem(paths, out, fs, fix)
+    assert isinstance(got, str) and got, (key, how, got)
+
+
+def test_a_manifest_hash_in_the_release_entry_must_be_the_manifest_files(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    assert "manifest_sha256" in _problem(paths, out, fs, lambda r: r["shards"][0].update(manifest_sha256="0" * 64))
+
+
+@pytest.mark.parametrize("where", ["release", "manifest-encoder", "manifest-dictionary", "manifest-tokenizer"])
+def test_the_encoder_dictionary_and_tokenizer_pins_of_the_release_and_the_manifests_are_the_cuts(tmp_path, rows, where):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    other = "f" * 64
+    if where == "release":
+        got = _problem(paths, out, fs, lambda r: r["pins"].update(encoder_sha256=other))
+    else:
+        key = where.split("-")[1] + "_sha256"
+        got = _problem(paths, out, fs, _rewrite_manifest(out, sid, lambda m: m.update({key: other})))
+    assert isinstance(got, str) and got, (where, got)
+
+
+@pytest.mark.parametrize("column,make", [("role", lambda n: ["dpo_chosen"] * n), ("n_trained", lambda n: [1] * n), ("n_tokens", lambda n: [1] * n)])
+def test_the_sidecar_columns_role_n_trained_and_n_tokens_must_be_the_documents_own(tmp_path, rows, column, make):
+    """Finding 3: a sidecar whose role or trained-token counts were rewritten, with the manifest's docs_sha256 and the entry's hash rewritten to match, was reused."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    n = json.loads((out / f"{sid}.json").read_text(encoding="utf-8"))["documents"]
+    fix = _rewrite_sidecar(out, sid, column, make(n))
+    got = _problem(paths, out, fs, fix)
+    assert isinstance(got, str) and got, (column, got)
+
+
+def test_an_extra_valid_shard_in_the_folder_that_the_release_does_not_list_is_not_the_cut(tmp_path, rows):
+    """Finding 3: the folder reader (`list_shards`) returned four documents while the accepted release reported three."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows[:4]})
+    side = tmp_path / "side"
+    base._cut([paths[0]], side, name="zz")
+    for f in side.glob("zz-*"):
+        (out / f.name).write_bytes(f.read_bytes())
+    got = _problem(paths, out, fs)
+    assert "does not list" in got, got
+    for f in out.glob("zz-*"):
+        f.unlink()
+    assert _problem(paths, out, fs) is None                                                     # control: the folder as the cutter left it
+
+
+def test_a_release_that_lists_a_shard_that_is_not_in_the_folder_is_not_the_cut(tmp_path, rows):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    (out / f"{sid}.json").rename(out / "moved.txt")
+    assert isinstance(_problem(paths, out, fs), str)
+
+
+def test_the_shard_manifest_is_read_once_per_shard_not_once_per_document(tmp_path, native_standin, monkeypatch):
+    """The Data A note: `shard_documents_problem` re-read and parsed the manifest inside the per-document loop."""
+    d, codec = native_standin
+    seen = []
+    real = Path.read_text
+
+    def counting(self, *a, **kw):
+        if self.name.endswith(".json") and self.name.startswith("post-"):
+            seen.append(self.name)
+        return real(self, *a, **kw)
+
+    reads = []
+    for n, sub in ((3, "x"), (9, "y")):
+        (tmp_path / sub).mkdir()
+        paths, out, fs = _made(tmp_path / sub, {"a.jsonl": nat.records(codec, n, "train")})
+        seen.clear()
+        monkeypatch.setattr(Path, "read_text", counting)
+        assert _problem(paths, out, fs) is None
+        monkeypatch.setattr(Path, "read_text", real)
+        reads.append(len(seen))
+    assert reads[0] == reads[1], reads                                                          # the number of reads does not grow with the number of documents
