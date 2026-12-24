@@ -466,7 +466,7 @@ def test_a_wrong_count_of_trained_tokens_is_refused_at_every_level(cut):
     cut.fresh()
     _release_with(cut, trained_tokens=cut.release()["trained_tokens"] + 1)     # the release's total
     verdict = cut.stage()
-    assert verdict[0] == "INVALID" and "trained tokens" in verdict[1], verdict
+    assert verdict[0] == "INVALID" and ("trained tokens" in verdict[1] or "trained_tokens" in verdict[1]), verdict      # the stage's own total, or the comparison of the cut with its files
 
 
 @pytest.mark.parametrize("value", [None, "<delete>"])
@@ -527,3 +527,69 @@ def test_a_manifest_whose_records_in_or_left_out_do_not_add_up_is_refused(cut):
         cut.write_manifest(0, m)
         verdict = cut.stage()
         assert verdict[0] == "INVALID" and ("records in" in verdict[1] or "left_out" in verdict[1]), (change, verdict)
+
+
+# ---- Data A's re-review of #2381 at 86a2b574 (and Team 10's question: one count rule at the release, entry and manifest level) ----
+
+@pytest.fixture
+def standalone(monkeypatch):
+    """The stage's own checks, without the comparison with the inputs (`reconcile --only --alone` skips it, and it would refuse these edits first)."""
+    monkeypatch.setattr(st_mod.pv, "input_binding_problem", lambda *a, **k: None)
+
+
+@pytest.mark.parametrize("where, key", [("release", "trained_tokens"), ("release", "documents"), ("release", "tokens"), ("release", "records_in"), ("entry", "trained_tokens"),
+                                        ("entry", "documents"), ("entry", "token_count"), ("manifest", "trained_tokens"), ("manifest", "records_in")])
+@pytest.mark.parametrize("bad", ["float", "bool"])
+def test_a_count_that_is_a_float_or_a_boolean_equal_to_the_real_one_is_not_a_count_at_any_level(cut, standalone, where, key, bad):
+    """Finding 1: `3.0 != 3` is False in Python, so a float `trained_tokens` (and `True` for 1) passed wherever the check compared with `!=`. Every level now goes through one rule."""
+    cut.fresh()
+    if where == "release":
+        rel = cut.release()
+        real = rel[key]
+        rel[key] = float(real) if bad == "float" else (True if real == 1 else float(real))
+        cut.write_release(rel)
+    elif where == "entry":
+        rel = cut.release()
+        real = rel["shards"][0][key]
+        rel["shards"][0][key] = float(real) if bad == "float" else (True if real == 1 else float(real))
+        cut.write_release(rel)
+    else:
+        _, m = cut.manifest()
+        real = m[key]
+        m[key] = float(real) if bad == "float" else (True if real == 1 else float(real))
+        cut.write_manifest(0, m)
+    verdict = cut.stage()
+    assert verdict[0] in ("INVALID", "CORRUPT"), (where, key, bad, verdict)
+
+
+@pytest.mark.parametrize("where", ["release", "manifest"])
+def test_a_left_out_entry_without_its_id_is_a_refusal_not_a_keyerror(cut, standalone, where):
+    """Finding 2: an entry with no `id` key raised KeyError when the entries were compared; it is refused for what it is."""
+    cut.fresh()
+    if where == "release":
+        rel = cut.release()
+        rel["left_out"] = [*rel["left_out"], {"reason": "bad_record"}]
+        rel["records_in"] += 1
+        rel["left_out_by_reason"] = {**rel["left_out_by_reason"], "bad_record": rel["left_out_by_reason"].get("bad_record", 0) + 1}
+        cut.write_release(rel)
+    else:
+        _, m = cut.manifest()
+        m["left_out"] = [*m["left_out"], {"index": 0, "reason": "bad_record"}]
+        m["records_in"] += 1
+        cut.write_manifest(0, m)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "left_out" in verdict[1], verdict
+
+
+@pytest.mark.parametrize("shard", ["no-such-shard", 7, ["x"]])
+def test_a_left_out_entry_that_names_a_shard_the_release_does_not_have_is_refused(cut, standalone, shard):
+    """Finding 3: an entry whose `shard` is not one of the release's shards was never compared with any manifest, so it was accepted."""
+    cut.fresh()
+    rel = cut.release()
+    rel["left_out"] = [*rel["left_out"], {"id": None, "reason": "bad_record", "shard": shard}]
+    rel["records_in"] += 1
+    rel["left_out_by_reason"] = {**rel["left_out_by_reason"], "bad_record": rel["left_out_by_reason"].get("bad_record", 0) + 1}
+    cut.write_release(rel)
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "left_out" in verdict[1] and ("shard" in verdict[1]), verdict
+

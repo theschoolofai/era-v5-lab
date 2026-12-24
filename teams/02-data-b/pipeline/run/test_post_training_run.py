@@ -40,7 +40,7 @@ echo "$@" >> "$AWS_LOG"
 [ -n "${AWS_FAIL:-}" ] && [[ "$*" == *"$AWS_FAIL"* ]] && exit 1
 if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) $$ $*" >> "$AWS_LOG.span"; trap 'echo "E $(date +%s%N) $$" >> "$AWS_LOG.span"' EXIT; sleep "$AWS_SLEEP"; fi
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
-if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; if [ -n "${AWS_SWAP_AFTER:-}" ] && [[ "$d" == *"$AWS_SWAP_AFTER"* ]]; then cp "$AWS_SWAP_WITH" "$AWS_SWAP_FILE"; fi; exit 0; fi
+if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]] && { [ -z "${AWS_CORRUPT_ONCE:-}" ] || [ ! -f "$AWS_LOG.once" ]; }; then touch "$AWS_LOG.once"; python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; if [ -n "${AWS_SWAP_AFTER:-}" ] && [[ "$d" == *"$AWS_SWAP_AFTER"* ]]; then cp "$AWS_SWAP_WITH" "$AWS_SWAP_FILE"; fi; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_TAMPER_FILE:-}" ] && [ -f "$AWS_ROOT/$AWS_TAMPER_KEY" ]; then cp "$AWS_TAMPER_WITH" "$AWS_TAMPER_FILE"; fi      # the local artifact is replaced once it is on the remote: after the read-back comparison
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ]; then python3 -c "
@@ -61,6 +61,7 @@ if keys:
     if os.environ.get('AWS_LIST_PREFIXES'): out['CommonPrefixes'] = [{'Prefix': 'x/'}]
     print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
+if [ "$1 $2" = "s3 rm" ]; then rm -f "$AWS_ROOT/${3#s3://}"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
 '''
@@ -441,3 +442,65 @@ def test_an_extra_key_beside_the_generation_after_the_read_back_is_refused(tmp_p
     # the extra key lands after the generation is uploaded: the swap hook copies it into the bucket once the manifest is stored
     r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_SWAP_AFTER": f"{SET_A}.PARTS.json", "AWS_SWAP_WITH": str(other), "AWS_SWAP_FILE": str(extra)})
     assert r.returncode == 1 and "remote inventory" in r.stdout and "late.bin" in r.stdout, r.stdout
+    assert _receipt(tmp_path) is None and not (extra.parent.parent / "CURRENT").exists(), r.stdout                  # and the pointer was never published
+
+
+def _remote_pointer(tmp_path):
+    return tmp_path / "bucket/bkt/posttrain-v1/sft" / SET_A / "CURRENT"
+
+
+def _seed_previous_pointer(tmp_path):
+    prev = _remote_pointer(tmp_path)
+    prev.parent.mkdir(parents=True, exist_ok=True)
+    prev.write_text(json.dumps({"folder": "previous-generation"}))
+    return prev, prev.read_bytes()
+
+
+def test_the_pointer_is_the_last_thing_published_after_the_generation_is_read_back_from_the_remote(tmp_path):
+    """Data A's re-review of #2354 at 536cd123: CURRENT was published before the final inventory and the remote-only validation."""
+    r = run(tmp_path, [SET_A], s3=True)
+    assert r.returncode == 0, r.stdout
+    log = [line.split() for line in (tmp_path / "aws.log").read_text().splitlines()]
+    uploads = [i for i, w in enumerate(log) if w[:2] == ["s3", "cp"] and w[3].startswith("s3://") and w[3].endswith("/CURRENT") and not w[2].startswith("s3://")]
+    reads = [i for i, w in enumerate(log) if w[:2] == ["s3", "cp"] and w[2].startswith("s3://") and "/ff/" in w[2]]
+    listings = [i for i, w in enumerate(log) if w[:2] == ["s3api", "list-objects-v2"]]
+    assert len(uploads) == 1 and reads and listings
+    assert max(reads) < uploads[0] and max(listings) < uploads[0], log                                       # every read of the generation and the last inventory come before the pointer moves
+    assert "COMPLETE" in (tmp_path / "out" / f"{SET_A}.remote.log").read_text()
+
+
+@pytest.mark.parametrize("what", ["late key", "part changed on the remote"])
+def test_a_failed_check_of_the_published_generation_leaves_the_previous_pointer_as_it_was(tmp_path, what):
+    prev, before = _seed_previous_pointer(tmp_path)
+    gen = prev.parent / "ff"
+    if what == "late key":
+        other = tmp_path / "late.bin"
+        other.write_text("late")
+        env = {"AWS_SWAP_AFTER": f"{SET_A}.PARTS.json", "AWS_SWAP_WITH": str(other), "AWS_SWAP_FILE": str(gen / "late.bin")}
+    else:                                                                                                    # a part is replaced in the bucket after the manifest is stored
+        other = tmp_path / "other.part"
+        other.write_bytes(b"data of another file!")
+        env = {"AWS_SWAP_AFTER": f"{SET_A}.PARTS.json", "AWS_SWAP_WITH": str(other), "AWS_SWAP_FILE": str(gen / f"{SET_A}.part0000.jsonl.gz")}
+    r = run(tmp_path, [SET_A], s3=True, extra_env=env)
+    assert r.returncode == 1 and "POST_TRAINING_DONE" not in r.stdout and _receipt(tmp_path) is None, r.stdout
+    assert prev.read_bytes() == before, r.stdout                                                             # the pointer readers follow still names the previous generation
+
+
+def test_a_pointer_that_reads_back_wrong_is_put_back_to_the_previous_one_or_removed(tmp_path):
+    prev, before = _seed_previous_pointer(tmp_path)
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_CORRUPT": "/CURRENT", "AWS_CORRUPT_ONCE": "1"})
+    assert r.returncode == 1 and "readback differs" in r.stdout and _receipt(tmp_path) is None, r.stdout
+    assert prev.read_bytes() == before, r.stdout                                                             # the corrupted pointer was replaced by the previous one
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    r = run(fresh, [SET_A], s3=True, extra_env={"AWS_CORRUPT": "/CURRENT", "AWS_CORRUPT_ONCE": "1"})
+    assert r.returncode == 1 and "readback differs" in r.stdout, r.stdout
+    assert not _remote_pointer(fresh).exists(), r.stdout                                                     # there was none before, so none is left
+
+
+def test_a_previous_pointer_that_cannot_be_read_is_not_overwritten(tmp_path):
+    prev, before = _seed_previous_pointer(tmp_path)
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_FAIL": f"s3 cp s3://bkt/posttrain-v1/sft/{SET_A}/CURRENT"})
+    assert r.returncode == 1 and _receipt(tmp_path) is None and "cannot be read: it is not overwritten" in r.stdout, r.stdout
+    assert prev.read_bytes() == before
+
