@@ -8,3 +8,11 @@ sys 4.61
 
 The same two files with main's check_shard.py and test_check_shard.py (33f1b039), in a checkout:
 136 passed in 12.68s
+
+Commit 4 (a written part that lists no shard), on a copy of main 36a13496 with this PR merged (git merge-file, no conflict),
+one laptop, CPU, Python 3.12; the copy has no .git, so main's own test_a_real_rollover_run_passes fails there (created_by):
+$ python3 -I -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard.py
+before commit 4: 2 failed, 142 passed (test_a_written_part_that_lists_no_shard_fails_without_an_exception: IndexError; test_a_real_rollover_run_passes)
+with commit 4:   1 failed, 143 passed in 31.79s (test_a_real_rollover_run_passes)
+$ python3 -I -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/
+with commit 4:   2 failed, 344 passed in 39.19s (test_a_real_rollover_run_passes; test_medicine_replacement_check.py's real-sheet test, which fails on main itself: #2109 fixes it)

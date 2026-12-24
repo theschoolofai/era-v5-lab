@@ -460,6 +460,18 @@ def test_shards_numbered_off_their_block_fail(tmp_path):
         cs.run_map_checks(tmp_path, s), cs.FAIL)
 
 
+def test_a_written_part_that_lists_no_shard_fails_without_an_exception(tmp_path, capsys):
+    """A summary that lists a pack's only part as written with no shard (run_shards.py lists such a part as empty or all_left_out,
+    so only a broken or edited summary does) gives FAIL rows, not an IndexError from the numbering check of the pack's empty list."""
+    s = make_run(tmp_path, layout=((PART, (3, 2)),))
+    s["parts"][PART]["shards"] = []
+    fails = by_status(cs.run_map_checks(tmp_path, s), cs.FAIL)
+    assert f"{PART}: has a shard" in fails and "folder: every shard is listed in the summary" in fails
+    (tmp_path / cs.SUMMARY).write_text(json.dumps(s))
+    assert cs.main([str(tmp_path)]) == 1
+    assert "has a shard" in capsys.readouterr().out
+
+
 def test_a_part_with_more_shards_than_its_block_fails(tmp_path):
     rows = cs.run_map_checks(tmp_path, make_run(tmp_path, layout=((PART, (1, 1, 1)),), first=64, block=2))
     assert by_status(rows, cs.FAIL) == [f"{PART}: no more shards than its block (max_shards)"]

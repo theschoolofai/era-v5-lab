@@ -35,6 +35,13 @@ this branch's none.
 The new block row ("no more shards than its block") is tested on a synthetic summary only: the writer itself stops a part
 that would overfill its block, so the row guards a summary that does not match its shards.
 
+## A written part that lists no shard (commit 4)
+
+A summary that lists a pack's only part as `written` with an empty `shards` list stopped the map check with an `IndexError`: the
+numbering row printed the first and last of the pack's shard ids when the list it had was empty. `run_shards.py` lists such a
+part as `empty` or `all_left_out`, so only a broken or edited summary does this; it now gets FAIL rows (`has a shard`, `every
+shard is listed in the summary`) and exit 1, with no exception. `tests.txt`: the new test fails before commit 4 and passes with it.
+
 ## Speed
 
 The map check builds one list of shard ids per pack, as before; nothing loops over documents or tokens. No GPU code.

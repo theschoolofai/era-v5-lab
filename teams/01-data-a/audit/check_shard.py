@@ -429,7 +429,7 @@ def run_map_checks(folder, summary, subset=False):
     for (split, pack), ids in sorted(by_pack.items()):
         want = [f"{pack}-{SHARD_SPLIT.get(split, split)}-{k:06d}" for k in range(first, first + len(ids))]
         check(f"{split}/{pack}: shards numbered from {first:06d} across its parts, in part order", ids == want,
-              f"{want[0]}..{want[-1]}" if want else "-", ids if ids != want else f"{ids[0]}..{ids[-1]}")
+              f"{want[0]}..{want[-1]}" if want else "-", ids if ids != want else f"{ids[0]}..{ids[-1]}" if ids else "-")
         seen, dup = set(), 0
         import pyarrow.parquet as pq
         for sid in ids:
