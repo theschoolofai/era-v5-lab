@@ -70,7 +70,7 @@ VERIFIED: list = []                      # (folder, expect_sha) of every `native
 
 
 def _dict(folder, markers, **kw):
-    """A dictionary folder as a production reconcile needs it: the tokenizer with the nine markers AND a MANIFEST.json (`native_codec.verify_dictionary` is stubbed, see `_verify_stub`)."""
+    """A dictionary folder as a production reconcile needs it: the tokenizer with the nine markers AND a MANIFEST.json (`native_codec.verify_dictionary` is stubbed, see `_a_production_reconcile_is_given_the_dictionary_folder`)."""
     base._dictionary(folder, markers, **kw)
     (Path(folder) / "MANIFEST.json").write_text("{}", encoding="utf-8")
     return folder
@@ -93,17 +93,13 @@ def _team_with_a_stubbed_verification(sub):
 
 
 @pytest.fixture(autouse=True)
-def _verify_stub(monkeypatch):
-    """The folder's payload files are not built here: `verify_dictionary` is replaced by a recorder, so a test can see that the whole folder was verified against the plan's pin."""
+def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, monkeypatch):
+    """A production reconcile of a shard set names the marker ids from the pinned dictionary folder (`--dictionary-dir`, Data A's re-review of #2333 at d6dad457). A test that does not say
+    which folder is given one made from the release's own named markers, so it still exercises everything else; a test that sets `dictionary_dir` in the plan (also to None) is not touched.
+    The folder's payload files are not built here: `native_codec.verify_dictionary` is replaced by a recorder (`VERIFIED`), so a test can see that the whole folder was verified against the plan's pin."""
     import native_codec
     VERIFIED.clear()
     monkeypatch.setattr(native_codec, "verify_dictionary", lambda dd, expect_sha=None: VERIFIED.append((str(dd), expect_sha)))
-
-
-@pytest.fixture(autouse=True)
-def _a_production_reconcile_is_given_the_dictionary_folder(tmp_path_factory, monkeypatch):
-    """A production reconcile of a shard set names the marker ids from the pinned dictionary folder (`--dictionary-dir`, Data A's re-review of #2333 at d6dad457). A test that does not say
-    which folder is given one made from the release's own named markers, so it still exercises everything else; a test that sets `dictionary_dir` in the plan (also to None) is not touched."""
     real = pv.shard_release
 
     def shard_release(s, path, plan, *rest, **kw):

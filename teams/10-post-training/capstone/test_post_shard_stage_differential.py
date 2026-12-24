@@ -506,6 +506,22 @@ def test_a_fabricated_left_out_entry_is_never_complete(cut, monkeypatch):
     assert verdict[0] == "INVALID" and "manifest lists" in verdict[1], verdict
 
 
+@pytest.mark.parametrize("bad", [True, 1.0], ids=["bool", "float"])
+def test_a_reason_count_that_equals_the_true_one_but_is_not_a_whole_number_is_refused(cut, standalone, bad):
+    """Data A's re-review of #2381 at e00cedc3: `left_out_by_reason` was compared with the counted entries by dictionary equality, so `True` and `1.0` passed for a count of 1."""
+    cut.fresh()
+    rel = cut.release()
+    rel["left_out"] = [*rel["left_out"], {"id": None, "reason": "bad_record"}]
+    rel["records_in"] += 1
+    counted = {**rel["left_out_by_reason"], "bad_record": rel["left_out_by_reason"].get("bad_record", 0) + 1}
+    cut.write_release({**rel, "left_out_by_reason": counted})
+    assert cut.stage()[0] == "COMPLETE", cut.stage()                                          # control: the same counts as whole numbers are accepted
+    key = "bad_record"
+    cut.write_release({**rel, "left_out_by_reason": {**counted, key: bad if counted[key] == 1 else float(counted[key])}})
+    verdict = cut.stage()
+    assert verdict[0] == "INVALID" and "left_out_by_reason" in verdict[1] and "whole number" in verdict[1], verdict
+
+
 def test_the_reason_totals_of_the_release_must_be_its_entries_counted(cut):
     cut.fresh()
     rel = cut.release()
