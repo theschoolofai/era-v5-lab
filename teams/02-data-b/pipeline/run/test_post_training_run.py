@@ -61,7 +61,7 @@ if keys:
     if os.environ.get('AWS_LIST_PREFIXES'): out['CommonPrefixes'] = [{'Prefix': 'x/'}]
     print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
-if [ "$1 $2" = "s3 rm" ]; then rm -f "$AWS_ROOT/${3#s3://}"; exit 0; fi
+if [ "$1 $2" = "s3 rm" ]; then [ -n "${AWS_RM_NOOP:-}" ] || rm -f "$AWS_ROOT/${3#s3://}"; exit 0; fi         # AWS_RM_NOOP: the removal reports success and removes nothing
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
 '''
@@ -504,3 +504,47 @@ def test_a_previous_pointer_that_cannot_be_read_is_not_overwritten(tmp_path):
     assert r.returncode == 1 and _receipt(tmp_path) is None and "cannot be read: it is not overwritten" in r.stdout, r.stdout
     assert prev.read_bytes() == before
 
+
+def test_a_previous_pointer_whose_lookup_and_listing_both_fail_is_unknown_not_absent(tmp_path):
+    """Data A's re-review of #2354 at 0668667d, finding 1: a failed download followed by a failed listing was taken as `confirmed absence`, and an existing pointer was overwritten."""
+    prev, before = _seed_previous_pointer(tmp_path)
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_FAIL": f"sft/{SET_A}/CURRENT"})            # the download AND the listing of exactly that key fail
+    assert r.returncode == 1 and _receipt(tmp_path) is None and "is unknown" in r.stdout, r.stdout
+    assert prev.read_bytes() == before, r.stdout                                                  # nothing was published over it
+
+
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_BADCOUNT", "AWS_LIST_GARBAGE"])
+def test_a_pointer_that_cannot_be_fetched_is_absent_only_when_a_complete_listing_says_so(tmp_path, flag):
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    ok = run(fresh, [SET_A], s3=True)
+    assert ok.returncode == 0 and _remote_pointer(fresh).exists(), ok.stdout                       # control: a pointer that is not there is confirmed absent and the first one is published
+    prev, before = _seed_previous_pointer(tmp_path)
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_FAIL": f"s3 cp s3://bkt/posttrain-v1/sft/{SET_A}/CURRENT", flag: "1"})
+    assert r.returncode == 1 and _receipt(tmp_path) is None, r.stdout
+    assert prev.read_bytes() == before, r.stdout
+
+
+def test_a_restoration_that_reads_back_wrong_is_flagged_and_the_run_fails(tmp_path):
+    """Finding 2: the previous pointer was put back without being read back, so a failed or corrupted restoration left the changed pointer behind with no word of it."""
+    prev, before = _seed_previous_pointer(tmp_path)
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_CORRUPT": "/CURRENT"})                    # every write of the pointer is corrupted: the new one and the restored one
+    assert r.returncode == 1 and _receipt(tmp_path) is None, r.stdout
+    assert f"POST_TRAINING_POINTER_UNRESOLVED {SET_A}" in r.stdout and "the previous pointer again" in r.stdout, r.stdout
+    assert prev.read_bytes() != before                                                           # and it is true: the remote pointer is not the previous one
+
+
+def test_a_restoration_that_reads_back_right_is_not_flagged(tmp_path):
+    prev, before = _seed_previous_pointer(tmp_path)
+    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_CORRUPT": "/CURRENT", "AWS_CORRUPT_ONCE": "1"})
+    assert r.returncode == 1 and "POINTER_UNRESOLVED" not in r.stdout and prev.read_bytes() == before, r.stdout
+
+
+@pytest.mark.parametrize("how", ["noop", "fails"])
+def test_a_removal_of_a_new_pointer_is_confirmed_absent_or_flagged(tmp_path, how):
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    env = {"AWS_CORRUPT": "/CURRENT", "AWS_CORRUPT_ONCE": "1", **({"AWS_RM_NOOP": "1"} if how == "noop" else {"AWS_FAIL": "s3 rm"})}
+    r = run(fresh, [SET_A], s3=True, extra_env=env)
+    assert r.returncode == 1 and f"POST_TRAINING_POINTER_UNRESOLVED {SET_A}" in r.stdout and "absent again" in r.stdout, r.stdout
+    assert _remote_pointer(fresh).exists()                                                       # the flag is true: the pointer is still there
