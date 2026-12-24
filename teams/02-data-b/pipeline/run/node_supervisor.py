@@ -71,7 +71,7 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
     and one read of a claim or state record only for a part that is pending AND listed: a cold 32,606-part queue costs three listings, not 65,212 existence probes."""
     cache = cache if cache is not None else {}
     expected = [p["part"] for p in queue]
-    done, failed, held, other = [], {}, {}, []
+    done, failed, failed_at, held, other, owner = [], {}, {}, {}, [], {}
     mod = getattr(store, "version_map", None) or getattr(store, "modified_map", None)
     versions = {}
     if mod is not None:                                              # Data A review: requeue_stale deletes and replaces markers, so a cached "valid" is tied to the object identity (ETag or file identity) listed with it
@@ -101,6 +101,8 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
                 claim = store.get_json(f"claims/{pid}.json")
             except (OSError, ValueError):
                 claim = None
+            if claim and claim.get("status") == "claimed":   # not released, live or expired: whose it was (a killed worker's stays claimed)
+                owner[pid] = {"worker": claim.get("worker"), "host": claim.get("host")}
             if claim and claim.get("status") == "claimed" and float(claim.get("expires", 0)) > wall():
                 held[pid] = {"worker": claim.get("worker"), "expires": float(claim["expires"])}
         if pid in stated:
@@ -110,10 +112,12 @@ def snapshot(store, queue, commit=None, wall=time.time, cache=None):
                 st = None
             if st and st.get("status") == "failed":
                 failed[pid] = str(st.get("error", ""))[:300]
+                failed_at[pid] = st.get("updated")
     done_set = set(done)
     pending = [p for p in expected if p not in done_set]
     return {"expected": len(expected), "done": len(done), "pending": pending, "held": {p: held[p] for p in pending if p in held},
-            "failed": {p: failed[p] for p in pending if p in failed}, "unusable_markers": other}
+            "failed": {p: failed[p] for p in pending if p in failed}, "failed_at": {p: failed_at[p] for p in pending if p in failed}, "unusable_markers": other,
+            "claimed_by": {p: owner[p] for p in pending if p in owner}}
 
 
 def owned_pids(log_dir):
@@ -151,6 +155,7 @@ class Supervisor:
         self.run_cmd = run_cmd or self._run
         self.attempts, self.events, self.round = {}, [], 0
         self.cache = {}
+        self.no_result = {}   # part -> why it used an attempt with no failed state (its worker was killed); in this process only, the count is in attempts_file
         self.attempts_file = self.status_file.with_name(self.status_file.stem + ".attempts.json")    # attempts survive a supervisor restart (they were process-local)
         try:
             self.attempts = {k: int(v) for k, v in json.loads(self.attempts_file.read_text()).items()}
@@ -175,9 +180,15 @@ class Supervisor:
     def write(self, status, snap, reason=""):
         atomic_write(self.status_file, {
             "pack": self.pack, "status": status, "reason": reason, "round": self.round, "expected": snap["expected"], "done": snap["done"],
-            "pending": snap["pending"], "held": snap["held"], "failed": snap["failed"], "attempts": self.attempts,
+            "pending": snap["pending"], "held": snap["held"], "failed": self.failures(snap), "attempts": self.attempts,
             "terminal_failed": sorted(p for p, n in self.attempts.items() if n >= self.max_attempts and p in snap["pending"]),
             "resumable": status in (BUDGET_STOP, INCOMPLETE), "updated": self.wall(), "events": self.events[-50:]})
+
+    def failures(self, snap):
+        """Each pending part's last failure: the worker's failed state, else the kill this supervisor counted."""
+        out = {p: self.no_result[p] for p in snap["pending"] if p in self.no_result}
+        out.update(snap["failed"])
+        return out
 
     def draining(self):
         return bool(self.drain_file and Path(self.drain_file).exists())
@@ -210,7 +221,9 @@ class Supervisor:
                 return self.finish(BUDGET_STOP, snap, "the time budget of the node is used")
             live_failed = [p for p in snap["pending"] if self.attempts.get(p, 0) < self.max_attempts]
             if not live_failed:
-                return self.finish(FAILED, snap, f"{len(snap['pending'])} part(s) used {self.max_attempts} attempts")
+                why = self.failures(snap)
+                return self.finish(FAILED, snap, f"{len(snap['pending'])} part(s) used {self.max_attempts} attempts: "
+                                   + "; ".join(f"{p}: {why.get(p, 'no failure recorded')}" for p in snap["pending"][:5]))
             if self.round >= self.max_rounds:
                 return self.finish(INCOMPLETE, snap, f"the round limit {self.max_rounds} is reached")
             only_held = all(p in snap["held"] for p in snap["pending"])
@@ -248,14 +261,26 @@ class Supervisor:
                 return self.finish(FAILED, snapshot(self.store, self.queue, self.commit, self.wall, self.cache),
                                    f"workers could not be found: no pid file in --log-dir {self.log_dir} (a --start command must write its workers' pid files there; "
                                    "start_workers.sh does, through LOG_DIR)")
-            self.wait_for_owned_workers(mine)
+            exited = self.wait_for_owned_workers(mine)   # False: stopped for the deadline or a drain, not a try of any part
             self.run_cmd(self.stop_cmd)
             self.keep_round_logs()
             self.archive_logs()
-            before = set(snap["pending"])
+            before, failed_before = set(snap["pending"]), snap["failed_at"]
             snap = snapshot(self.store, self.queue, self.commit, self.wall, self.cache)
+            # A worker killed on a part (out of memory, SIGKILL) writes no failed state but leaves its claim: once every worker of the round has
+            # exited on its own, a pending part still claimed by one of them was being worked on when it died, and that is one attempt too.
+            # shortcut: the part the worker prefetched (claimed, downloaded, not started) is counted with it; the claim does not say which was running.
+            # this node only: worker ids are $PREFIX-w<i> and PREFIX defaults to the short hostname, so two nodes can share an id; the claim names its host
+            killed = {p for p, c in snap["claimed_by"].items() if c["worker"] in mine and c["host"] == stream_v1.HOST} if exited else set()
+            # a failed state counts only if this round wrote it: one left from an earlier round (or an earlier run) is the same record, unchanged
+            # (stream_v1 stamps every write with `updated`); a record with no `updated` counts every round, as before
+            new_failed = {p for p, at in snap["failed_at"].items() if at is None or failed_before.get(p, ()) != at}
             for p in snap["pending"]:
-                if p in before and p in snap["failed"]:   # tried in this round and failed: one attempt used
+                if p in before and (p in new_failed or p in killed):   # tried in this round and failed or killed: one attempt used, never two
+                    if p in killed and p not in new_failed:
+                        self.no_result[p] = "the worker exited without a result while the part was claimed (killed: out of memory or SIGKILL)"
+                    else:
+                        self.no_result.pop(p, None)
                     self.attempts[p] = self.attempts.get(p, 0) + 1
             atomic_write(self.attempts_file, self.attempts)
             self.write(INCOMPLETE, snap, "round ended")
