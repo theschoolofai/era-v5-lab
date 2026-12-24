@@ -1,0 +1,48 @@
+# Step 7: workers (unmanaged, local stores)
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 07b-workers-summary.txt
+[supervisor] ind-brx-indiccorp round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+[supervisor] ind-sa-fw2 round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+[supervisor] math-finemath round 1: COMPLETE: every expected part has a done marker; done 6 of 6, pending 0
+
+===== 07c-part-times.txt   (one 'times' line per part (first 230 characters))
+times {"part": "ind-brx-indiccorp--data__bd.txt--p00000", "status": "done", "at": "2026-12-20T05:41:03Z", "worker": "west-w1", "try": 1, "download_s": 0.008, "wait_s": 0.008, "stages": [{"stage": "part", "seconds": 4.744, "exit": 
+times {"part": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet", "status": "done", "at": "2026-12-20T05:44:52Z", "worker": "west-w1", "try": 1, "download_s": 3.98, "wait_s": 3.98, "stages": [{"stage": "part", "seconds": 4.83
+times {"part": "math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047", "status": "done", "at": "2026-12-20T05:32:29Z", "worker": "east-w1", "try": 1, "download_s": 5.578, "wait_s": 5.578, "stages": [{"stage": "
+times {"part": "math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047", "status": "done", "at": "2026-12-20T05:35:57Z", "worker": "east-w1", "try": 1, "download_s": 5.265, "wait_s": 5.265, "stages": [{"stage": "
+times {"part": "math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095", "status": "done", "at": "2026-12-20T05:39:20Z", "worker": "east-w1", "try": 1, "download_s": 4.951, "wait_s": 0.0, "stages": [{"stage": "pa
+times {"part": "math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096", "status": "done", "at": "2026-12-20T05:32:30Z", "worker": "east-w2", "try": 1, "download_s": 5.468, "wait_s": 5.468, "stages": [{"stage": "
+times {"part": "math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104", "status": "done", "at": "2026-12-20T05:33:08Z", "worker": "east-w2", "try": 1, "download_s": 2.784, "wait_s": 0.0, "stages": [{"stage": "pa
+times {"part": "math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104", "status": "done", "at": "2026-12-20T05:33:54Z", "worker": "east-w2", "try": 1, "download_s": 2.753, "wait_s": 2.753, "stages": [{"stage": "
+
+===== 07-workers-math-finemath.txt
+region east pack math-finemath workers 2 threads 4 store /home/ubuntu/rsnode/out/rs-7915bc99/store_east/corpus/shared
+[supervisor] math-finemath round 1: starting workers for 6 pending part(s)
+[supervisor] math-finemath round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/sup_math-finemath/round-001
+[supervisor] math-finemath round 1: COMPLETE: every expected part has a done marker; done 6 of 6, pending 0
+
+real	11m30.274s
+user	0m0.211s
+sys	0m0.056s
+
+===== 07-workers-ind-brx-indiccorp.txt
+region west pack ind-brx-indiccorp workers 2 threads 4 store /home/ubuntu/rsnode/out/rs-7915bc99/store_west/corpus/shared
+[supervisor] ind-brx-indiccorp round 1: starting workers for 1 pending part(s)
+[supervisor] ind-brx-indiccorp round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/sup_ind-brx-indiccorp/round-001
+[supervisor] ind-brx-indiccorp round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	1m40.231s
+user	0m0.165s
+sys	0m0.060s
+
+===== 07-workers-ind-sa-fw2.txt
+region west pack ind-sa-fw2 workers 2 threads 4 store /home/ubuntu/rsnode/out/rs-7915bc99/store_west/corpus/shared
+[supervisor] ind-sa-fw2 round 1: starting workers for 1 pending part(s)
+[supervisor] ind-sa-fw2 round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/sup_ind-sa-fw2/round-001
+[supervisor] ind-sa-fw2 round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	3m50.233s
+user	0m0.161s
+sys	0m0.069s
+

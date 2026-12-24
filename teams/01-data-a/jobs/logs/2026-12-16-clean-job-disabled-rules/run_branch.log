@@ -1,0 +1,14 @@
+{"clean_sha256": "9d9e5b2e67ad8f2e43e134cc94c35bd3f7359e77bb3d53ddfe9e55750559cb1b", "event": "start", "kept_parts": 0, "manifest_parts": 8, "resumed": false, "runner_sha256": "d35b570616b4f58ee3591cb357bf79db70d95fc53066be0a94f8d68db69fbd9d", "sample_rows": 117020, "scope": "full manifest", "selected_parts": 8, "workers": 4}
+{"actions": {"drop": 501, "fix": 1779, "keep": 8925}, "errors": 0, "input_rows": 11205, "output_rows": 10704, "part": "train/ind-bn-fw2/part-00000.parquet", "seconds": 20.373, "status": "cleaned"}
+{"actions": {"drop": 17, "fix": 413, "keep": 288}, "errors": 0, "input_rows": 718, "output_rows": 701, "part": "heldout/code-python/part-00000.parquet", "seconds": 1.006, "status": "cleaned"}
+{"actions": {"drop": 17, "fix": 78, "keep": 513}, "errors": 0, "input_rows": 608, "output_rows": 591, "part": "heldout/en-dclm/part-00000.parquet", "seconds": 1.728, "status": "cleaned"}
+{"actions": {"drop": 32, "fix": 83, "keep": 197}, "errors": 0, "input_rows": 312, "output_rows": 280, "part": "heldout/math-finemath/part-00000.parquet", "seconds": 1.927, "status": "cleaned"}
+{"actions": {"drop": 7, "fix": 18, "keep": 87}, "errors": 0, "input_rows": 112, "output_rows": 105, "part": "heldout/ind-bn-fw2/part-00000.parquet", "seconds": 0.22, "status": "cleaned"}
+{"actions": {"drop": 615, "fix": 11228, "keep": 7957}, "errors": 0, "input_rows": 19800, "output_rows": 19185, "part": "train/code-python/part-00001.parquet", "seconds": 25.646, "status": "cleaned"}
+{"actions": {"drop": 1724, "fix": 31137, "keep": 22282}, "errors": 0, "input_rows": 55143, "output_rows": 53419, "part": "train/code-python/part-00000.parquet", "seconds": 54.311, "status": "cleaned"}
+{"actions": {"drop": 2541, "fix": 8071, "keep": 18510}, "errors": 0, "input_rows": 29122, "output_rows": 26581, "part": "train/math-finemath/part-00000.parquet", "seconds": 109.703, "status": "cleaned"}
+{"actions": {"drop": 5454, "fix": 52807, "keep": 58759}, "completed_parts": 8, "errors": 0, "event": "complete", "input_rows": 117020, "output_rows": 111566, "peak_rss_mib": 198.594, "wall_seconds": 110.961}
+real 111.41
+user 201.30
+sys 6.06
+exit=0

@@ -1,0 +1,91 @@
+# Step 11A (extra): managed workers on S3, production finish with FLEET_SPEC, a fence moved, requeue, the part redone
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 11a-fence-w1.txt   (the fence record, as the launcher writes it)
+put _fleet/fence/west-1.json
+
+===== 11a1-workers-ind-brx-indiccorp.txt
+region west pack ind-brx-indiccorp attempt w1 workers 2 threads 4 store s3://<bucket>/era-v5-rehearsal/rs-7915bc99/store_west_mgd/corpus/shared
+[supervisor] ind-brx-indiccorp round 1: starting workers for 1 pending part(s)
+[supervisor] ind-brx-indiccorp round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/mgdsup_ind-brx-indiccorp/round-001
+[supervisor] ind-brx-indiccorp round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	1m40.604s
+user	0m0.418s
+sys	0m0.071s
+
+===== 11a1-workers-ind-sa-fw2.txt
+region west pack ind-sa-fw2 attempt w1 workers 2 threads 4 store s3://<bucket>/era-v5-rehearsal/rs-7915bc99/store_west_mgd/corpus/shared
+[supervisor] ind-sa-fw2 round 1: starting workers for 1 pending part(s)
+[supervisor] ind-sa-fw2 round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/mgdsup_ind-sa-fw2/round-001
+[supervisor] ind-sa-fw2 round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	3m50.604s
+user	0m0.419s
+sys	0m0.080s
+
+===== 11a1-markers.txt
+ind-brx-indiccorp--data__bd.txt--p00000 attempt_token w1 fence_generation None
+ind-sa-fw2--data__san_Deva__train__000_0 attempt_token w1 fence_generation None
+
+===== 11a1-finish-production.txt
+FINISH_OK ind-brx-indiccorp (s3_verified)
+FINISH_OK ind-sa-fw2 (s3_verified)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=production
+
+real	0m15.344s
+user	0m17.768s
+sys	0m1.739s
+
+===== 11a2-fence-moved.txt
+last w1 winner ind-sa-fw2--data__san_Deva__train__000_00000.parquet at 1797749275.0 (S3 clock)
+put _fleet/fence/west-1.json
+
+===== 11a2-finish-refuses.txt
+FINISH_OK ind-brx-indiccorp (s3_verified)
+FINISH_FAILED ind-sa-fw2: plan refused: refused: 1 winner(s) were committed by a fenced attempt after its fence (first: ind-sa-fw2--data__san_Deva__train__000_00000.parquet: its winner was committed at 1797749275 by attempt w1, which was fenced at 1797749280); they must be redone by the current attempt, nothing was fetched
+FINISH_SUMMARY region west class shared: ok 1 not ok 1 (ind-sa-fw2)
+FINISH_SUMMARY ok=1 failed=1 profile=production
+
+===== 11a3-requeue-dry.txt
+{
+ "would_requeue": {
+  "ind-sa-fw2--data__san_Deva__train__000_00000.parquet": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet: its winner was committed at 1797749275 by attempt w1, which was fenced at 1797749280"
+ }
+}
+
+===== 11a3-requeue-apply.txt
+{
+ "requeued": {
+  "ind-sa-fw2--data__san_Deva__train__000_00000.parquet": "ind-sa-fw2--data__san_Deva__train__000_00000.parquet: its winner was committed at 1797749275 by attempt w1, which was fenced at 1797749280"
+ }
+}
+done ['ind-brx-indiccorp--data__bd.txt--p00000.json']
+quarantine/done ['ind-sa-fw2--data__san_Deva__train__000_00000.parquet.1797749275.json']
+
+===== 11a4-workers-w2.txt
+region west pack ind-sa-fw2 attempt w2 workers 2 threads 4 store s3://<bucket>/era-v5-rehearsal/rs-7915bc99/store_west_mgd/corpus/shared
+[supervisor] ind-sa-fw2 round 1: starting workers for 1 pending part(s)
+[supervisor] ind-sa-fw2 round 1: worker logs kept in /home/ubuntu/v5bench/rs-7915bc99/mgdsup_ind-sa-fw2/round-002
+[supervisor] ind-sa-fw2 round 1: COMPLETE: every expected part has a done marker; done 1 of 1, pending 0
+
+real	3m50.647s
+user	0m0.409s
+sys	0m0.094s
+
+===== 11a4-redone.txt
+new marker: attempt_token w2 object prefix eeaa7cf5d702-002
+
+===== 11a4-finish-production.txt
+FINISH_OK ind-brx-indiccorp (s3_verified)
+FINISH_OK ind-sa-fw2 (s3_verified)
+FINISH_SUMMARY region west class shared: ok 2 not ok 0
+FINISH_SUMMARY ok=2 failed=0 profile=production
+
+real	0m15.560s
+user	0m17.630s
+sys	0m1.704s
+
+===== the quarantined w1 marker's object prefix   (from the terminal on 20 Dec: s3json.py get quarantine/done/<part>.1797749275.json)
+old marker: attempt_token w1 object prefix 7b8d983db1d6-001

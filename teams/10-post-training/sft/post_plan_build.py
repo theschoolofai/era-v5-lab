@@ -22,7 +22,7 @@ import post_plan  # noqa: E402
 RL = HERE.parent / "rl-data" / "manifests"
 
 
-def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k=None, swe_ids=None, limits=None, convert=None, convert_pref=None, thresholds=None, roots=None):
+def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k=None, swe_ids=None, limits=None, convert=None, convert_pref=None, thresholds=None, roots=None, hold=None):
     import convert as _c
     import convert_pref as _cp
     convert, convert_pref = convert or _c, convert_pref or _cp
@@ -38,7 +38,13 @@ def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k
         if not post_plan.HEX40.fullmatch((pins.get(row["source"]) or {}).get("sha", "") or ""):
             excluded[sid] = f"no 40-hex pin for {row['source']}"
             continue
+        if sid in (hold or {}):
+            excluded[sid] = f"held for the first release: {hold[sid]}"
+            continue
         sets.append({"id": sid, "stage": "sft"})
+    unknown_hold = sorted(h for h in (hold or {}) if h not in {s_["id"] for s_ in sets} and not str(excluded.get(h, "")).startswith("held for the first release"))
+    if unknown_hold:
+        raise SystemExit(f"--hold-csv names sets that are not pinned SFT sets of this plan: {unknown_hold}")
     for sid, (_adapter, hub, _lang, _cols) in sorted(convert_pref.SET_ADAPTERS.items()):
         sha = (pins.get(hub) or {}).get("sha", "")
         if not post_plan.HEX40.fullmatch(sha or ""):
@@ -69,6 +75,11 @@ def build(revisions, dictionary_sha256, run_id, frozen_at=None, model_id=None, k
             "revisions_sha256": hashlib.sha256(Path(revisions).read_bytes()).hexdigest(),
             "sets": sets, "excluded": dict(sorted(excluded.items())), "frozen_at": frozen_at if frozen_at is not None else time.time()}
     missing = [s_["id"] for s_ in sets if (s_["stage"] == "preference" and not s_.get("expected_pairs_min")) or (s_["stage"] == "rl" and s_.get("artifact") == "tasks" and not (s_.get("expected_ids_sha256") and s_.get("expected_content_sha256")))]
+    if hold:
+        plan["held"] = sorted(hold)
+    clash = sorted({s_["id"] for s_ in sets} & set(excluded))
+    if clash:
+        raise SystemExit(f"a set is both planned and excluded: {clash}")
     plan["production_ready"] = not missing
     plan["production_blockers"] = [f"{i}: needs an approved threshold or immutable roots" for i in missing]
     return plan
@@ -89,6 +100,42 @@ def roots_from_tasks(tasks_path, expected: int, reviewed_ids_sha256: str | None 
     return {"expected_ids_sha256": ev["ids_sha256"], "expected_content_sha256": ev["content_sha256"]}
 
 
+HOLD_CSV_DECISIONS = ("CANDIDATE", "HOLD")
+
+
+def read_hold_csv(path, revisions):
+    """A selection CSV -> ({held set id: reason}, [candidate set ids]). Refused, so a slip in the file never plans a held set without notice:
+    a decision other than CANDIDATE or HOLD, a set named twice, a HOLD row without a reason, and a row whose revision is not the pin of its
+    repo in --revisions (when the CSV has repo and revision columns)."""
+    import csv
+    pins = json.loads(Path(revisions).read_text(encoding="utf-8")).get("datasets", {})
+    with open(path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    if not rows or not {"set_id", "recommendation", "reason"} <= set(rows[0]):
+        raise SystemExit(f"--hold-csv needs the columns set_id, recommendation, reason: {path}")
+    hold, candidates, seen, bad = {}, [], set(), []
+    for n, r in enumerate(rows, 2):
+        sid, rec = (r.get("set_id") or "").strip(), (r.get("recommendation") or "").strip().upper()
+        if rec not in HOLD_CSV_DECISIONS:
+            bad.append(f"line {n} {sid}: recommendation {r.get('recommendation')!r} is not CANDIDATE or HOLD")
+        if sid in seen:
+            bad.append(f"line {n} {sid}: named twice")
+        seen.add(sid)
+        if rec == "HOLD" and not (r.get("reason") or "").strip():
+            bad.append(f"line {n} {sid}: HOLD without a reason")
+        if r.get("repo") and r.get("revision") is not None:
+            pin = (pins.get(r["repo"]) or {}).get("sha", "")
+            if r["revision"].strip() != pin:
+                bad.append(f"line {n} {sid}: revision {r['revision'][:12]} is not the --revisions pin {str(pin)[:12] or 'none'} of {r['repo']}")
+        if rec == "HOLD":
+            hold[sid] = r["reason"]
+        elif rec == "CANDIDATE":
+            candidates.append(sid)
+    if bad:
+        raise SystemExit("--hold-csv refused: " + "; ".join(bad[:10]) + (f" (and {len(bad) - 10} more)" if len(bad) > 10 else ""))
+    return hold, candidates
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--revisions", required=True)
@@ -99,6 +146,7 @@ def main(argv=None):
     ap.add_argument("--model-id")
     ap.add_argument("--k", type=int)
     ap.add_argument("--swe-ids")
+    ap.add_argument("--hold-csv", help="a selection CSV (set_id, recommendation, reason): every row with recommendation HOLD is left out of the plan, with its reason, and listed in `held`")
     ap.add_argument("--thresholds", help="JSON {preference set id: approved minimum pairs}")
     ap.add_argument("--roots", help="JSON {rl set id: {expected_ids_sha256, expected_content_sha256}} from the reviewed split")
     ap.add_argument("--roots-from-tasks", help="the reviewed code-contests task file: its roots are computed by post_validate.rl_tasks, and its ids must be the "
@@ -107,11 +155,17 @@ def main(argv=None):
     if a.roots and a.roots_from_tasks:
         raise SystemExit("--roots and --roots-from-tasks exclude each other")
     roots = json.loads(Path(a.roots).read_text()) if a.roots else None
+    hold, candidates = (read_hold_csv(a.hold_csv, a.revisions) if a.hold_csv else (None, None))
     if a.roots_from_tasks:
         code = json.loads((RL / "rl_data_v1_close.json").read_text(encoding="utf-8"))["parts"]["code"]
         roots = {code["set"]: roots_from_tasks(a.roots_from_tasks, code["train_pool_tasks"], code["train_pool_ids_sha256"])}
     plan = build(a.revisions, a.dictionary_sha256, a.run_id, a.frozen_at, a.model_id, a.k, a.swe_ids,
-                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=roots)
+                 thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=roots, hold=hold)
+    if candidates is not None:
+        planned = {s_["id"] for s_ in plan["sets"] if s_["stage"] == "sft"}
+        unknown = sorted(set(candidates) - planned)
+        if unknown:
+            raise SystemExit(f"--hold-csv names CANDIDATE sets that are not pinned SFT sets of this plan: {unknown}")
     try:
         post_plan.check(plan, a.revisions)
     except post_plan.PlanRefused as e:

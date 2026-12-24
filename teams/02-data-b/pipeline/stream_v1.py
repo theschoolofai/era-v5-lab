@@ -2078,11 +2078,14 @@ def _spawn_warm(cmd, log_path, env):
         return None
     try:
         if _WARM is None:
+            if str(HERE) not in sys.path:   # a worker runs as `python3 -I .../stream_v1.py` (start_workers.sh): -I keeps the script's own folder off sys.path
+                sys.path.insert(0, str(HERE))
             import stage_warm
             _WARM = stage_warm.Warm(os.environ.get("TMPDIR") or "/tmp", extra_path=[str(HERE)]).start()
         return _WARM.spawn(cmd, log_path, env, os.getcwd())
-    except Exception:   # noqa: BLE001
+    except Exception as e:   # noqa: BLE001
         _WARM_OFF = True
+        print(f"STAGE_WARM=1, but the warm stage server is off for this worker ({type(e).__name__}: {e}); stages run the normal way", file=sys.stderr, flush=True)
         return None
 
 

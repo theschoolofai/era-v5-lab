@@ -124,7 +124,7 @@ def setup(area, tmp_path, cfg, dictionary):
     spec = dict(zip(spec_argv(dictionary)[0::2], spec_argv(dictionary)[1::2]))
     config = {"_comment": "test", "store": rel(store), "queue": rel(store / "queue.jsonl"), "r2b_config": rel(r2b),
               "run_of_record": str(cfg.parent.parent), "expect_pins": str(pins), "pack_table": str(table),
-              "verify_sample": rel(sample), "out": rel(area / "finish"), "s3": None,
+              "verify_sample": rel(sample), "out": rel(area / "finish"), "view": rel(area / "train_view"), "s3": None,
               "shards": {"tokenizer": str(dictionary), "dictionary": None, "encoder": None, "threads": None,
                          "byte_table": None, "byte_table_sha256": None,
                          "tokenizer_sha256": spec["--tokenizer-sha256"],
@@ -150,7 +150,8 @@ def test_every_step_runs_in_order_and_the_receipt_links_them(setup, capsys):
     r = receipt(config)
     assert r["status"] == "complete" and list(r["steps"]) == list(fin.STEPS)
     assert r["steps"]["s3_readback"] == {"status": "skipped", "reason": "s3 is null: the S3 read-back did not run"}
-    ran = {k: v for k, v in r["steps"].items() if k != "s3_readback"}
+    assert r["steps"]["freeze"] == {"status": "skipped", "reason": fin.STAMPED_STORE} and r["training_view"] is None
+    ran = {k: v for k, v in r["steps"].items() if k not in ("s3_readback", "freeze")}
     assert all(s["status"] == "passed" and set(s["exit"]) == {0} for s in ran.values())
     s = {k: v["checked"] for k, v in ran.items()}
     dl = REPO / json.loads((REPO / config["r2b_config"]).read_text())["out"] / "drop_list.csv"
@@ -184,7 +185,8 @@ def test_the_steps_read_a_store_in_the_attempt_layout_and_leave_a_stale_attempt_
     assert len(stale) == 3 and fin.main(["--config", str(path)]) == 0
     r = receipt(config)
     assert r["status"] == "complete" and r["steps"]["s3_readback"]["status"] == "skipped"   # s3 null: no S3 here
-    ran = {k: v for k, v in r["steps"].items() if k != "s3_readback"}
+    assert r["steps"]["freeze"] == {"status": "skipped", "reason": fin.STAMPED_STORE} and r["training_view"] is None
+    ran = {k: v for k, v in r["steps"].items() if k not in ("s3_readback", "freeze")}
     assert all(s["status"] == "passed" and set(s["exit"]) == {0} for s in ran.values())
     s = {k: v["checked"] for k, v in ran.items()}
     assert s["store_check"]["parts"] == s["r2b"]["documents_in"] // 3 == s["reconcile_check"]["parts"] == 3
@@ -203,6 +205,38 @@ def test_a_second_run_is_a_resume_and_changes_nothing(setup):
     assert fin.main(["--config", str(path)]) == 0
     assert {p: sha(p) for p in sorted(store.rglob("*")) if p.is_file()} == before
     assert receipt(config)["steps"]["r2b"]["checked"]["drop_list_sha256"] == first
+
+
+
+def test_data_a_review_a_resume_keeps_the_binding_to_the_last_successful_freeze_in_every_receipt_after_it(setup):
+    """#2267 review: the FROZEN.json sha256 of the last freeze that passed in this out folder is carried into each later receipt
+    (bound_frozen_sha256), also through a run that has no step 8 of its own, so a view replaced later is refused on any resume."""
+    path, config = setup
+    assert fin.main(["--config", str(path)]) == 0
+    r = receipt(config)
+    assert "bound_frozen_sha256" not in r                                     # no freeze has passed here yet
+    r["steps"]["freeze"] = {"status": "passed", "checked": {"frozen_sha256": "c" * 64}}   # as a finish whose step 8 passed leaves it
+    (REPO / config["out"] / fin.RECEIPT).write_text(json.dumps(r), encoding="utf-8")
+    for _ in range(2):                                                        # the next run, and the one after it
+        assert fin.main(["--config", str(path)]) == 0
+        assert receipt(config)["bound_frozen_sha256"] == "c" * 64
+
+def test_data_a_review_a_lost_view_is_refused_before_any_command_runs(setup, monkeypatch):
+    """#2267 review (21 Dec): a successful freeze is recorded in this out folder, and its view is gone. The finish stops at step 8
+    before running anything, so no view is made again (not even one that would be refused afterwards)."""
+    path, config = setup
+    assert fin.main(["--config", str(path)]) == 0
+    r = receipt(config)
+    r["steps"]["freeze"] = {"status": "passed", "checked": {"frozen_sha256": "c" * 64}}   # as a finish whose step 8 passed leaves it
+    (REPO / config["out"] / fin.RECEIPT).write_text(json.dumps(r), encoding="utf-8")
+    monkeypatch.setattr(fin, "freeze_skipped", lambda cfg, off: None)       # let step 8 run here (this store is p1536)
+    view = REPO / config["view"]
+    assert not view.exists()
+    assert fin.main(["--config", str(path)]) == 1
+    r = receipt(config)
+    assert r["failed_step"] == "freeze" and r["steps"]["freeze"]["exit"] == []           # nothing was run
+    assert "is gone; nothing was run, and no view is made again" in r["reason"] and "c" * 64 in r["reason"]
+    assert not view.exists() and r["bound_frozen_sha256"] == "c" * 64      # no view made; the binding is kept
 
 
 def test_a_failed_store_check_stops_before_r2b(setup, capsys):
@@ -290,6 +324,11 @@ def test_another_drop_list_in_r2b_out_is_caught_by_the_link(setup, monkeypatch):
     (lambda c: c["shards"].update(threads=0), "threads must be an integer >= 1"),
     (lambda c: c.update(queue=c["store"] + "/other.jsonl"), "queue: .* does not exist"),
     (lambda c: c.pop("s3"), "missing keys \\['s3'\\]"),
+    (lambda c: c.pop("view"), "missing keys \\['view'\\]"),
+    (lambda c: c.update(view=c["store"]), "view must be its own folder, not the store"),
+    (lambda c: c.update(view=c["out"]), "view must be its own folder, not the out"),
+    (lambda c: c.update(view=""), "view must be a non-empty string or null"),
+    (lambda c: c.update(view=5), "view must be a non-empty string or null"),
     (lambda c: c.update(s3="made-up-bucket/store"), "s3 must be s3://"),
     (lambda c: c.update(s3="s3://made-up-bucket"), "s3 must be s3://"),
     (lambda c: c.update(s3=""), "s3 must be s3://"),
@@ -330,6 +369,7 @@ def test_plan_prints_every_command_and_writes_nothing(setup, capsys):
     assert out.count("verify_shards.py") == 2 and "--stamp" in out and "--stamped" in out
     assert "--special-start" not in out and "--forced-rows" not in out
     assert "(does not run: s3 is null)" in out and "s3_readback.py" not in out
+    assert f"(does not run: {fin.STAMPED_STORE})" in out and "frozen_store_view.py freeze" not in out
     write(path, {**config, "s3": "s3://made-up-bucket/corpus/shared/run"})
     assert fin.main(["--config", str(path), "--plan"]) == 0
     out = capsys.readouterr().out
@@ -480,6 +520,9 @@ def test_minhash_off_skips_the_dedup_steps_and_keeps_the_store_check_and_the_sha
     for step in fin.DEDUP_STEPS:
         assert r["steps"][step]["status"] == "skipped" and "minhash off" in r["steps"][step]["reason"]
     assert r["steps"]["store_check"]["status"] == "passed" and r["steps"]["verify_shards"]["status"] == "passed"
+    assert r["steps"]["freeze"] == {"status": "skipped", "reason": fin.TOKENIZER_MODE} and r["training_view"] is None
+    assert r["training_handover"] == "blocked" and r["training_handover_reason"] == fin.TOKENIZER_MODE
+    assert not (REPO / config["view"]).exists()     # p1536 shards: nothing for the loader to read, so no view is made
     assert "r2b skipped (minhash off)" in capsys.readouterr().out
 
 
@@ -754,7 +797,7 @@ def test_with_minhash_off_the_whole_phase_against_s3_uploads_nothing_and_reads_e
         write(path, {**config, "s3": S3})
         assert fin.main(["--config", str(path)]) == 0
         r = receipt(config)
-        assert r["status"] == "complete" and [s for s in fin.STEPS if r["steps"][s]["status"] == "skipped"] == list(fin.DEDUP_STEPS)
+        assert r["status"] == "complete" and [s for s in fin.STEPS if r["steps"][s]["status"] == "skipped"] == [*fin.DEDUP_STEPS, "freeze"]   # freeze: p1536 here
         step = r["steps"]["s3_readback"]
         assert step["status"] == "passed" and step["checked"]["restamped"] == 0 and step["checked"]["synced"] == 0
         rb = json.loads((REPO / config["out"] / "s3_readback" / "receipt.json").read_text(encoding="utf-8"))
@@ -831,3 +874,76 @@ def test_in_the_attempt_layout_only_the_committed_attempts_stamped_manifests_are
     objects, plan_problems, _ = rb.store_plan(store, queue, S3)
     assert plan_problems == [] and sum(bool(o.get("restamped")) for o in objects) == 3
     assert not any(STALE in o["key"] for o in objects)
+
+
+def test_without_team_6s_loader_the_finish_refuses_before_any_step(setup, monkeypatch, capsys):
+    """Step 1 reads every shard header with Team 6's loader and step 9 computes its pins: no torch, nothing runs."""
+    path, config = setup
+    assert fin.loader_importable() is None            # these tests run where it imports (pytestmark)
+    monkeypatch.setattr(fin, "loader_importable", lambda: "ModuleNotFoundError: No module named 'torch'")
+    assert fin.main(["--config", str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "Team 6's loader does not import here" in err and "torch" in err and "trainer environment" in err
+    assert not (REPO / config["out"]).exists()
+
+
+# #2309's per-pack finish (teams/02-data-b/pipeline/run/finish_pack.sh) writes this config, one pack at a time, on a local copy of the
+# pack's store that finish_all.sh deletes once the receipt is saved: these are its keys (lines 29 to 31 at a91c74fc) with "view": null,
+# as it writes "s3": s3 or None for the read-back. Kept in step with that script by the test after the next one.
+FINISH_PACK_KEYS = ("store", "queue", "r2b_config", "run_of_record", "expect_pins", "pack_table", "verify_sample", "out", "view", "s3",
+                    "shards")
+FINISH_PACK = REPO / "teams/02-data-b/pipeline/run/finish_pack.sh"
+
+
+def test_the_per_pack_finishs_config_with_view_null_passes_and_freezes_nothing_and_blocks_the_training_handover(minhash_off, setup,
+                                                                                                                 capsys):
+    """Integration regression for #2267 with #2309: the per-pack config (finish_pack.sh's keys, "view": null) is accepted, the finish
+    completes, step 8 is skipped with its reason, no view folder is made, and the receipt blocks the training handover."""
+    path, config = setup
+    config = {k: config[k] for k in FINISH_PACK_KEYS} | {"view": None}     # exactly finish_pack.sh's keys, no comment key
+    assert set(config) == set(fin.KEYS)
+    write(path, config)
+    fin.load_config(path)                                                    # accepted (it was refused: missing keys ['view'])
+    assert fin.main(["--config", str(path), "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert f"(does not run: {fin.VIEW_NULL})" in out and "frozen_store_view.py" not in out
+    assert fin.main(["--config", str(path)]) == 0
+    r = receipt(config)
+    assert r["status"] == "complete" and r["completion"] == "local_only"
+    assert r["steps"]["freeze"] == {"status": "skipped", "reason": fin.VIEW_NULL}
+    assert r["training_view"] is None
+    assert r["training_handover"] == "blocked" and r["training_handover_reason"] == fin.VIEW_NULL
+    assert "training handover blocked: view is null" in capsys.readouterr().out
+    assert not any(p.name == "train_view" for p in (REPO / config["out"]).parent.iterdir())
+
+
+def test_a_per_pack_config_without_the_view_key_is_still_refused(setup):
+    """The key stays required: a config that leaves the choice out (#2309 before it writes "view": None) is refused."""
+    path, config = setup
+    write(path, {k: config[k] for k in FINISH_PACK_KEYS if k != "view"})
+    with pytest.raises(fin.Refused, match=r"missing keys \['view'\]"):
+        fin.load_config(path)
+
+
+@pytest.mark.skipif(not FINISH_PACK.is_file(), reason="finish_pack.sh is TSAI's (#2309, #2343): this runs once both are on main")
+def test_finish_pack_sh_writes_every_key_the_finish_needs_and_view_null():
+    """Keeps TSAI's per-pack config writer and this script in step: its config holds exactly KEYS, and "view" is None,
+    either in the dict itself (#2309) or added when the finisher declares the key (#2343: `if "view" in keys`)."""
+    import re
+    text = FINISH_PACK.read_text(encoding="utf-8")
+    block = text[text.index("cfg = {"):text.index('"shards": {')]
+    in_block = re.search(r'"view":\s*None', block)
+    added = re.search(r'cfg\["view"\]\s*=\s*None', text)
+    assert in_block or added, "finish_pack.sh must write \"view\": None (the per-pack copy is deleted after its receipt)"
+    assert set(re.findall(r'"(\w+)":', block)) | {"shards"} | ({"view"} if added else set()) == set(fin.KEYS)
+
+
+def test_keys_stay_one_literal_tuple_named_keys():
+    """#2343's finish_pack.sh reads KEYS from this file's source (ast) to decide whether to write "view": keep KEYS one
+    literal tuple assigned once, with "view" in it."""
+    import ast
+    tree = ast.parse(Path(fin.__file__).read_text(encoding="utf-8"))
+    found = [n for n in ast.walk(tree) if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "KEYS" for t in n.targets)]
+    assert len(found) == 1
+    assert ast.literal_eval(found[0].value) == fin.KEYS and "view" in fin.KEYS
+

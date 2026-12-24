@@ -288,3 +288,26 @@ def test_data_a_review_a_self_consistent_forgery_of_the_rows_is_refused(tmp_path
         with pytest.raises(d3.SelectionRefused, match=msg):
             d3.verify(work, tmp_path)
     assert d3.verify(base, tmp_path)["selection"]["rows"] == 2
+
+
+def test_data_run_20dec_a_family_without_a_cap_refuses_the_selection_when_the_allowlist_is_required(tmp_path):
+    """Without the flag a family that is not a key of the family budget escapes its limit. With it, an unmapped or null family refuses the selection, and the
+    manifest records the rule so verify re-checks the rows."""
+    objs = shard(tmp_path, "p1", "a1", "s0", [1000] * 3, fam="a") + shard(tmp_path, "p1", "a1", "s1", [1000] * 3, fam="stray")
+    m = run(tmp_path, objs, min_tokens=100, family_budget={"a": 9000})
+    assert m["per_family"]["stray"]["tokens"] == 3000                       # today's behaviour: the unmapped family is taken, with no cap
+    import shutil
+    shutil.rmtree(tmp_path / "sel")
+    with pytest.raises(d3.SelectionRefused, match="stray"):
+        run(tmp_path, objs, min_tokens=100, family_budget={"a": 9000}, require_family_allowlist=True)
+    with pytest.raises(d3.SelectionRefused, match="needs a family budget"):
+        run(tmp_path, objs, min_tokens=100, require_family_allowlist=True)
+
+
+def test_data_run_20dec_verify_refuses_rows_of_a_family_outside_the_recorded_allowlist(tmp_path):
+    objs = shard(tmp_path, "p1", "a1", "s0", [1000] * 3, fam="a")
+    m = run(tmp_path, objs, min_tokens=100, family_budget={"a": 3000}, require_family_allowlist=True)
+    assert m["params"]["require_family_allowlist"] is True and d3.verify(tmp_path / "sel", tmp_path)["selection"]["rows"] == 3
+    _retamper(tmp_path / "sel", manifest_fn=lambda m: m["params"].update(family_budget={"zzz": 3000}))      # a forgery that repairs the hashes: the allowlist still catches it
+    with pytest.raises(d3.SelectionRefused, match="allowlist"):
+        d3.verify(tmp_path / "sel", tmp_path)

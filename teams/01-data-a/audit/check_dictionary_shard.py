@@ -334,6 +334,8 @@ def main(argv=None):
                     help="post-training shards (SFT, RL prompt pool, DPO): the role-aware checks of post_training_role.py, with the "
                          "allow-list derived from the dictionary's tokenizer_p1536.json (--dictionary) or --specials-from. Without "
                          "it a manifest that has a role is refused")
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile, as in check_shard.py: every .docs.parquet carries each document's lineage")
     a = ap.parse_args(argv)
     if a.role and a.dictionary is None and a.specials_from is None:
         ap.error("--role needs --dictionary <folder> or --specials-from <tokenizer.json> (the allow-list is derived from the tokenizer)")
@@ -345,7 +347,8 @@ def main(argv=None):
     specials = cs.special_ids_from(a.specials_from) if a.specials_from else ()
     kw = dict(dictionary=dictionary, expect_tokenizer=expect, special_ids=specials,
               expect_dataset_version=a.expect_dataset_version, allow_no_header_sha=a.allow_no_header_sha, role=a.role,
-              tokenizer_json=a.specials_from or (a.dictionary / DICTIONARY_FILES[1] if a.dictionary else None))
+              tokenizer_json=a.specials_from or (a.dictionary / DICTIONARY_FILES[1] if a.dictionary else None),
+              require_lineage=a.require_lineage)
 
     if a.shard_id:  # one shard: every check printed
         rows = run_checks(a.folder, a.shard_id, **kw)

@@ -140,3 +140,17 @@ def test_data_2_review_an_exclusion_that_names_no_queued_pack_is_refused(tmp_pat
     ex.write_text("pack-bb\tmeant pack-b, misspelt\n")
     r = run(tmp_path, env, EXCLUDE_FILE=str(ex))
     assert r.returncode == 1 and "QUEUES_INCOMPLETE" in r.stdout and "pack-bb" in r.stdout and not (tmp_path / "out/control.tgz").exists()
+
+
+def test_data_run_20dec_the_exclusions_file_names_the_nine_held_packs_with_reasons_and_only_queued_rows():
+    """The 10T run does not build ind-hi-hplt and the eight packs on hold under #1223 (0.91B tokens). Each line has a reason, none repeats, and every name is a
+    queued row of the 10T caps file, so make_queues.sh and `run_manifest.py compile --exclude` can take the same list."""
+    import csv
+    sup = HERE.parents[1] / "supply"
+    rows = [ln.split("\t", 1) for ln in (sup / "run_exclusions_10t.tsv").read_text(encoding="utf-8").splitlines() if ln.strip()]
+    names = [r[0] for r in rows]
+    assert all(len(r) == 2 and r[1].strip() for r in rows) and len(names) == len(set(names))
+    assert set(names) == {"ind-hi-hplt", "ind-pa-sangraha-u", "ind-as-sangraha-u", "ind-ne-sangraha-u", "ind-mai-sangraha-v", "ind-gom-sangraha-v",
+                          "ind-doi-sangraha-v", "ind-mni-fw2", "ind-mni-sangraha-v"}
+    queued = {r["pack_id"] for r in csv.DictReader(open(sup / "source_list_v1_caps_10t.csv", encoding="utf-8", newline="")) if r["queued"].strip().lower() == "yes"}
+    assert set(names) <= queued

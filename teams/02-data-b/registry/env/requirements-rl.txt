@@ -4,5 +4,5 @@ torch
 pyyaml
 numpy
 safetensors
-tokenizers
+tokenizers<1
 transformers

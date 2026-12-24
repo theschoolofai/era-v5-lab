@@ -1,0 +1,121 @@
+set_id,repo,revision,access_check,recommendation,reason
+sft-agentic-afm-webagent-sft-all,PersonalAILab/AFM-WebAgent-SFT-Dataset,48bd667e60cfc2ac2988caf11430dc4a2fa80b28,verify,CANDIDATE,standard admission gates
+sft-agentic-claude-code-fable,armand0e/claude-fable-5-claude-code,7388ef96f3179f23b6b3618b96572f1aa9b84510,verify,HOLD,provenance and evaluation overlap
+sft-agentic-claude-code-mimo,choucsan/mimo-claude-code-traces-1k,39cc3fc3ed608fff800220445bad9eb1738516f8,verify,HOLD,provenance and evaluation overlap
+sft-agentic-glaive-function-calling-v2,glaiveai/glaive-function-calling-v2,e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac,verify,CANDIDATE,standard admission gates
+sft-agentic-hermes-function-calling-v1,NousResearch/hermes-function-calling-v1,dae3e1d28cfbcf4b915c04ea1e072030529b4bda,verify,CANDIDATE,standard admission gates
+sft-agentic-nemotron-agentic-v1,nvidia/Nemotron-Agentic-v1,ea36074628ef1a48692015d15980d3b9525d0b46,verify,CANDIDATE,standard admission gates
+sft-agentic-nemotron-sft-agentic-v2-tool-calling,nvidia/Nemotron-SFT-Agentic-v2,7c804833427f633ccd53b582dbf02525fd680f78,verify,CANDIDATE,standard admission gates
+sft-agentic-smoltalk2-smolagents,HuggingFaceTB/smoltalk2,fc6cc2103c066455aade5d7fbb346039ae36ca5e,verify,HOLD,rights evidence
+sft-agentic-swe-smith-trajectories,SWE-bench/SWE-smith-trajectories,08e109b4a59eaeebf80e4675cd125d42e7ac99a4,verify,CANDIDATE,standard admission gates
+sft-agentic-toolace,Team-ACE/ToolACE,6bda777c88d21e5a204703c1ee45597a8fa4f734,verify,CANDIDATE,standard admission gates
+sft-agentic-toolmind,Nanbeige/ToolMind,8020ed1c03c367e4eb720ac3828ab4b0b95d8baf,verify,HOLD,rights evidence
+sft-agentic-toucan,Agent-Ark/Toucan-1.5M,0df3cf37f2abefb380370cfb02eabea2a35ae782,verify,CANDIDATE,standard admission gates
+sft-agentic-when2call,nvidia/When2Call,0582f7749df63a96fdc3070932e83e72396ace53,verify,CANDIDATE,standard admission gates
+sft-bespoke-stratos-17k,bespokelabs/Bespoke-Stratos-17k,9e9adba943911a9fc44dffcb30aaa18dc96ae6df,verify,CANDIDATE,standard admission gates
+sft-chat-capybara,LDJnr/Capybara,c2bc39ac72f24748f60f5fb55b77e08fb0660ba6,verify,CANDIDATE,standard admission gates
+sft-chat-flan-flan-zs,Open-Orca/FLAN,6845b1b3b53c6d5c5b1e49767ed759df3fc246cc,verify,CANDIDATE,standard admission gates
+sft-chat-flan-niv2-zs,Open-Orca/FLAN,6845b1b3b53c6d5c5b1e49767ed759df3fc246cc,verify,CANDIDATE,standard admission gates
+sft-chat-flan-t0-zs,Open-Orca/FLAN,6845b1b3b53c6d5c5b1e49767ed759df3fc246cc,verify,CANDIDATE,standard admission gates
+sft-chat-llama-nemotron-chat,nvidia/Llama-Nemotron-Post-Training-Dataset,ab2a40d258a6a4d9d4c277d702aeea445081766c,verify,CANDIDATE,standard admission gates
+sft-chat-llama-nemotron-safety,nvidia/Llama-Nemotron-Post-Training-Dataset,ab2a40d258a6a4d9d4c277d702aeea445081766c,verify,CANDIDATE,standard admission gates
+sft-chat-magpie-llama33-pro-1m,Magpie-Align/Magpie-Llama-3.3-Pro-1M-v0.1,e4ee04e41ff60e42b26f0cf082a0efde1573fd5a,verify,HOLD,rights evidence
+sft-chat-magpie-qwen25-pro-300k,Magpie-Align/Magpie-Qwen2.5-Pro-300K-Filtered,405a631281cfa086f4e49fe1b98cfadd9e44768d,verify,HOLD,rights evidence
+sft-chat-nemotron-chat-v4,nvidia/Nemotron-SFT-Instruction-Following-Chat-v4,53cb67a8ecb33dc445f9f3a2d23460d02ec7c3c6,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-if-v1,nvidia/Nemotron-Instruction-Following-Chat-v1,83dcd3aded0d289b0bbc018d3f9af4c5dd4005df,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-if-v3,nvidia/Nemotron-SFT-Instruction-Following-Chat-v3,e75cb65e447778d136d0a64ecc08f33b200e5b4c,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v1-code,nvidia/Nemotron-Post-Training-Dataset-v1,74e23eb6f830fef4a9e96a92f6f6262214cbb9a8,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v1-math,nvidia/Nemotron-Post-Training-Dataset-v1,74e23eb6f830fef4a9e96a92f6f6262214cbb9a8,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v1-stem,nvidia/Nemotron-Post-Training-Dataset-v1,74e23eb6f830fef4a9e96a92f6f6262214cbb9a8,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v1-tool,nvidia/Nemotron-Post-Training-Dataset-v1,74e23eb6f830fef4a9e96a92f6f6262214cbb9a8,verify,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-chat,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-code,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-de,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-es,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-fr,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-it,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,HOLD,language deferral
+sft-chat-nemotron-ptd-v2-ja,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,HOLD,language deferral
+sft-chat-nemotron-ptd-v2-math,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-nemotron-ptd-v2-stem,nvidia/Nemotron-Post-Training-Dataset-v2,5c89e01dd720ae0f4058445ed49c5fb68a03c76e,required,CANDIDATE,standard admission gates
+sft-chat-openhermes-2-5,teknium/OpenHermes-2.5,b82037821055c377bed0d495e72e46de3bc72e84,verify,HOLD,rights evidence
+sft-chat-openorca,Open-Orca/OpenOrca,e9c87b4abb2609913751f9b26553fdb9c061796c,verify,CANDIDATE,standard admission gates
+sft-chat-puffin-all,LDJnr/Puffin,0b3e46c7ade2aec3a6d750b48b3f3100e28f31ac,verify,CANDIDATE,standard admission gates
+sft-chat-smoltalk2-smoltalk,HuggingFaceTB/smoltalk2,fc6cc2103c066455aade5d7fbb346039ae36ca5e,verify,HOLD,rights evidence
+sft-chat-the-tome,arcee-ai/The-Tome,d08df4e0e1b104ca3cf4628892a0cefb451f4f85,verify,CANDIDATE,standard admission gates
+sft-chat-tulu-3-sft-mixture,allenai/tulu-3-sft-mixture,b14afda60f1bbebe55d5d2fa1e4df5042f97f8be,verify,CANDIDATE,standard admission gates
+sft-chat-wizardlm-evol-v2,WizardLMTeam/WizardLM_evol_instruct_V2_196k,8a7d15a83028b5c93915677704f492839e2675f6,verify,CANDIDATE,standard admission gates
+sft-code-afm-codeagent,PersonalAILab/AFM-CodeAgent-SFT-Dataset,9ef8d1f90e36fffbe2df15f979a08c00f1e72ab1,verify,CANDIDATE,standard admission gates
+sft-code-codefeedback,m-a-p/CodeFeedback-Filtered-Instruction,a08c213a9748c66c15d0225814be80a2e77adf4a,verify,CANDIDATE,standard admission gates
+sft-code-codeforces-cots,open-r1/codeforces-cots,39ac85c150806230473c70ad72c31f6232fe3f41,verify,HOLD,provenance and evaluation overlap
+sft-code-commitpackft,bigcode/commitpackft,fc56fe33c030c6daa414c2b112c932b8eed085e6,verify,CANDIDATE,standard admission gates
+sft-code-legoflow-swe,Lego-X/LegoFlow-SWE,dd2d1e26f0ded68424557b4db9cfe5b2f2c9cc2f,verify,CANDIDATE,standard admission gates
+sft-code-llama-nemotron-code,nvidia/Llama-Nemotron-Post-Training-Dataset,ab2a40d258a6a4d9d4c277d702aeea445081766c,verify,CANDIDATE,standard admission gates
+sft-code-magicoder-oss,ise-uiuc/Magicoder-OSS-Instruct-75K,5f839b1f368a76b161028bb9edff055db34022b2,verify,CANDIDATE,standard admission gates
+sft-code-nebius-swe-agent-trajectories,nebius/SWE-agent-trajectories,68195a1450865274106246d0d0296a1d6807b88e,verify,CANDIDATE,standard admission gates
+sft-code-nemotron-cascade-swe,nvidia/Nemotron-Cascade-SFT-SWE,b4ef73ff9bbcfc33d1ec7a48e53017f9ce7af7a3,verify,CANDIDATE,standard admission gates
+sft-code-nemotron-cp-v2-all,nvidia/Nemotron-SFT-Competitive-Programming-v2,ac78e380564369023cecdbdee77d54bdeb561f70,verify,CANDIDATE,standard admission gates
+sft-code-nemotron-cuda,nvidia/Nemotron-SFT-CUDA-v1,2cd2ec4a3c435e67f21ece37553015c4164cb206,verify,CANDIDATE,standard admission gates
+sft-code-nemotron-opencode,nvidia/Nemotron-SFT-OpenCode-v1,556d5237acff203f3e1a0be49428634c3606cda2,verify,CANDIDATE,standard admission gates
+sft-code-nemotron-swe-v3,nvidia/Nemotron-SFT-SWE-v3,baee4f13d369ce4d075ff32caca4c1f07df22c59,verify,CANDIDATE,standard admission gates
+sft-code-nemotron-terminal,nvidia/Nemotron-Terminal-Corpus,67a3e039a1b07079c04dcf9d0d03fc5798e24fd9,verify,CANDIDATE,standard admission gates
+sft-code-open-swe-traces,nvidia/open-swe-traces,ff9795fd83e47a856aacbbe8c3775ba5ec3100c8,verify,CANDIDATE,standard admission gates
+sft-code-opencodeinstruct,nvidia/OpenCodeInstruct,8f3ba5bafe4d6e8db46082cf7ae6741bc370604d,verify,CANDIDATE,standard admission gates
+sft-code-opencodereasoning,nvidia/OpenCodeReasoning,20a1ca19c0d050fe9057fc08339d6b370ec1c67a,verify,CANDIDATE,standard admission gates
+sft-code-opencodereasoning-2,nvidia/OpenCodeReasoning-2,eadf535931451525f3e5621d0f960c240bc62fd9,verify,CANDIDATE,standard admission gates
+sft-code-self-oss-instruct,bigcode/self-oss-instruct-sc2-exec-filter-50k,356bb069eee815daa6e23e9a282eeefe1490ad44,verify,CANDIDATE,standard admission gates
+sft-code-swe-fixer,internlm/SWE-Fixer-Train-110K,9e3f1366be2c9a1a230d243b4008354436685501,verify,CANDIDATE,standard admission gates
+sft-code-swe-gym-trajectories,SWE-Gym/OpenHands-SFT-Trajectories,4aaa5a4a4b5861f4799d2336908760c190ac3b17,verify,CANDIDATE,standard admission gates
+sft-code-swe-hero-openhands,nvidia/SWE-Hero-openhands-trajectories,150bc119e52c647216fce285fd801f16b6fd745b,verify,CANDIDATE,standard admission gates
+sft-code-swe-rebench-openhands,nebius/SWE-rebench-openhands-trajectories,35455389ab51bf5e2306bfd436ef72d0f98bf882,verify,CANDIDATE,standard admission gates
+sft-code-swe-zero-12m,AlienKevin/SWE-ZERO-12M-trajectories,44e028077c55e7255c328516c8bd76080fbb3840,verify,CANDIDATE,standard admission gates
+sft-code-swe-zero-openhands,nvidia/SWE-Zero-openhands-trajectories,7b3cd106d00f60918e722d33a1d74bc67072a7ea,verify,CANDIDATE,standard admission gates
+sft-code-ultrainteract-sft-all,openbmb/UltraInteract_sft,2b102e45f52d1f28b69db810e0d2f48db456272e,verify,CANDIDATE,standard admission gates
+sft-dolly-15k,databricks/databricks-dolly-15k,bdd27f4d94b9c1f951818a7da7fd7aeea5dbff1a,verify,CANDIDATE,standard admission gates
+sft-indic-aya-collection,CohereLabs/aya_collection,09069079fad96ad9c7f8781be8c1d70471dfa768,verify,CANDIDATE,standard admission gates
+sft-indic-aya-dataset,CohereLabs/aya_dataset,f9ea04583f02a8f86404ff6c58bf75fe637df8a2,verify,CANDIDATE,standard admission gates
+sft-indic-aya-tamil-complete,Cognitive-Lab/Aya_Tamil,ed82fa8d9a1444b521a72e9d2f364fa53c7122f3,required,CANDIDATE,standard admission gates
+sft-indic-code-oss-codes-coding,oss-codes/Coding-Conversational-Dataset-Indic,dac4e05595269055bfd63c6e8b3fa9fe96f3449d,verify,CANDIDATE,standard admission gates
+sft-indic-code-oss-codes-cs,oss-codes/Computer-Science-Conversational-Dataset-Indic,323f1cbd80d9dbb534cd279d08e9e8b0b49cc465,verify,CANDIDATE,standard admission gates
+sft-indic-indic-align-dolly-t,ai4bharat/indic-align,032b6a9070e7f85f1a38e0506419f4590a20455a,verify,CANDIDATE,standard admission gates
+sft-indic-indic-align-oasst-t,ai4bharat/indic-align,032b6a9070e7f85f1a38e0506419f4590a20455a,verify,CANDIDATE,standard admission gates
+sft-indic-math-aryabhatta-orca-hi-all,GenVRadmin/Aryabhatta-Orca-Maths-Hindi,5e81c5af43bde5c647ccf070031bd5a9688c57c3,verify,CANDIDATE,standard admission gates
+sft-indic-math-orca-math-hi-all,BhabhaAI/orca-math-word-problems-200k-hindi-filtered,752a949162e2a8347343f0200699e278976d8ee9,verify,CANDIDATE,standard admission gates
+sft-indic-samvaad-hi-all,sarvamai/samvaad-hi-v1,6439910cc9942885e90df1643a9137aecc54aeb5,verify,CANDIDATE,standard admission gates
+sft-indic-tamil-open-instruct-all,Hemanth-thunder/tamil-open-instruct-v1,c8d0c95f5864b8475b860279d7c84fed62588278,verify,CANDIDATE,standard admission gates
+sft-longctx-nemotron-long-context-transduction,nvidia/Nemotron-SFT-Long-Context-Transduction-v1,90fa9816dd6e9a6bdb123a73fc1a2ed6408783e0,verify,CANDIDATE,standard admission gates
+sft-longctx-smoltalk2-longalign,HuggingFaceTB/smoltalk2,fc6cc2103c066455aade5d7fbb346039ae36ca5e,verify,HOLD,rights evidence
+sft-math-big-math-verified,SynthLabsAI/Big-Math-RL-Verified,c75d2f117cddfecb6bd08756e61e508e59732b21,required,CANDIDATE,standard admission gates
+sft-math-deepmath-103k-all,zwhe99/DeepMath-103K,5cf055d1fe3d7a2eb19719ac020211469736ae44,verify,CANDIDATE,standard admission gates
+sft-math-hendrycks-math-train,EleutherAI/hendrycks_math,21a5633873b6a120296cce3e2df9d5550074f4a3,verify,CANDIDATE,standard admission gates
+sft-math-llama-nemotron-math,nvidia/Llama-Nemotron-Post-Training-Dataset,ab2a40d258a6a4d9d4c277d702aeea445081766c,verify,CANDIDATE,standard admission gates
+sft-math-nemotron-math-v2,nvidia/Nemotron-Math-v2,4663e4d91f5e17e37fd0e2bee867716db8f63920,verify,CANDIDATE,standard admission gates
+sft-math-nemotron-proofs,nvidia/Nemotron-Math-Proofs-v1,3b328da00f8d4884d350fb13ef55750426e990d1,verify,CANDIDATE,standard admission gates
+sft-math-nemotron-proofs-v3-sft,nvidia/Nemotron-Math-Proofs-v3-SFT,bdfde42d2d75c5f8fcc3e295bc150b15b42eaf17,verify,CANDIDATE,standard admission gates
+sft-math-nemotron-sft-math-v4,nvidia/Nemotron-SFT-Math-v4,6ff59db36a066c3382c1febb8d0b4a87d14320c6,verify,CANDIDATE,standard admission gates
+sft-math-numinamath-1-5-all,project-numina/NuminaMath-1.5,1b05109f9e5c1ad06c0663519502416c30b300f8,verify,CANDIDATE,standard admission gates
+sft-math-numinamath-cot-all,project-numina/NuminaMath-CoT,9d8d210c9f6a36c8f3cd84045668c9b7800ef517,verify,CANDIDATE,standard admission gates
+sft-math-openmathinstruct-2-all,nvidia/OpenMathInstruct-2,469216e3f46f4dacf476b382e192485ea51a143e,verify,CANDIDATE,standard admission gates
+sft-math-openr1-math,open-r1/OpenR1-Math-220k,e4e141ec9dea9f8326f4d347be56105859b2bd68,verify,CANDIDATE,standard admission gates
+sft-math-openr1-math-raw,open-r1/OpenR1-Math-Raw,8d393c2b3e26e522ba5a9f57ded43211a55e65c7,verify,HOLD,prefer curated sibling
+sft-math-s1k-1-1-all,simplescaling/s1K-1.1,96c411f1fe4c49d20f0e2a1565f61e1a28b0b84d,verify,CANDIDATE,standard admission gates
+sft-oasst2,OpenAssistant/oasst2,179dd21fc55192153d94adb0e0ce8f69e222bf75,verify,CANDIDATE,standard admission gates
+sft-reasoning-glaive-reasoning-v1,glaiveai/reasoning-v1-20m,da6bb3d0ff8fd8ea5abacee8519762ca6aaf367e,verify,CANDIDATE,standard admission gates
+sft-reasoning-mixture-of-thoughts-all,open-r1/Mixture-of-Thoughts,e55fa28006c0d0ec60fb3547520f775dd42d02cd,verify,HOLD,rights evidence
+sft-reasoning-openthoughts-114k,open-thoughts/OpenThoughts-114k,bd093c3994fd54d2390985b66988ddf282a55eb6,verify,CANDIDATE,standard admission gates
+sft-reasoning-openthoughts2-1m-all,open-thoughts/OpenThoughts2-1M,94d0ccf8474ad34e4ab5b235403755ff12e62826,verify,CANDIDATE,standard admission gates
+sft-reasoning-sky-t1-all,NovaSky-AI/Sky-T1_data_17k,3e260822dae5d833d9b040e34265d5f9a2b8a6a5,verify,CANDIDATE,standard admission gates
+sft-reasoning-synthetic-1,PrimeIntellect/SYNTHETIC-1,f08fe8ccdb5be7ea7d3645179aa0361a8ad0a37e,verify,CANDIDATE,standard admission gates
+sft-reasoning-synthetic-2-sft-verified,PrimeIntellect/SYNTHETIC-2-SFT-verified,fce247fe48af8ff9624fb51d1de63aa1b2332cef,verify,HOLD,rights evidence
+sft-rl-code-rstar-coder,microsoft/rStar-Coder,3a7a0a0636ec96e3c1ec42ebe79ade467caa040d,verify,CANDIDATE,standard admission gates
+sft-rl-math-openmathreasoning,nvidia/OpenMathReasoning,d3d08664755704f422af97d43a7ff0ded4bd95df,verify,CANDIDATE,standard admission gates
+sft-safety-nemotron-sft-v2-all,nvidia/Nemotron-SFT-Safety-v2,460949b0fe6316e87ded24745313719d7b1da6fc,verify,CANDIDATE,standard admission gates
+sft-safety-wildguardmix-train,allenai/wildguardmix,d29c47f41c8b51348b5c8e8c81c039b3132b66d1,required,CANDIDATE,standard admission gates
+sft-safety-wildjailbreak-train,allenai/wildjailbreak,5ddc12a7894f842b0619b8e1c7ee496b198af009,required,CANDIDATE,standard admission gates
+sft-salesforce-xlam-60k,Salesforce/xlam-function-calling-60k,26d14ebfe18b1f7b524bd39b404b50af5dc97866,verify,CANDIDATE,standard admission gates
+sft-science-glm51-phd,Jackrong/GLM-5.1-Reasoning-1M-Cleaned,f6d6ccafe40359d5ec2515ee25e92aac8cae9c3d,verify,CANDIDATE,standard admission gates
+sft-science-llama-nemotron-science,nvidia/Llama-Nemotron-Post-Training-Dataset,ab2a40d258a6a4d9d4c277d702aeea445081766c,verify,CANDIDATE,standard admission gates
+sft-science-nemotron-science,nvidia/Nemotron-Science-v1,8c656d058a5646c5a9af8c1902e645d0fc087eef,verify,CANDIDATE,standard admission gates
+sft-science-nemotron-science-v2,nvidia/Nemotron-SFT-Science-v2,4fc66ae8ebca85ae373c2cea343afa7108085e18,verify,CANDIDATE,standard admission gates
+sft-stem-code-openthoughts3,open-thoughts/OpenThoughts3-1.2M,61bcf9d4eb38b30295efc2021227a63cc5bb34c8,verify,CANDIDATE,standard admission gates
+sft-tool-apigen-function-calling-all,argilla/apigen-function-calling,170a8a7e0832101f2495a00c9ad9ba1821d3a9b0,verify,CANDIDATE,standard admission gates
+sft-tool-hermes-reasoning-tool-use-all,interstellarninja/hermes_reasoning_tool_use,c27e454925db6295b160d20ad8a756aa75bfdb77,verify,CANDIDATE,standard admission gates

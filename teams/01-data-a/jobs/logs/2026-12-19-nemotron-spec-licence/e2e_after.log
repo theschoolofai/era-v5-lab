@@ -1,0 +1,4 @@
+15 real rows, families ['nvidia/Nemotron-Pretraining-Specialized-v1', 'nvidia/Nemotron-Pretraining-Specialized-v1.1', 'nvidia/Nemotron-Pretraining-Specialized-v1.2']
+licences kept in source_attrs: ['cc-by-4.0', 'cc-by-4.0, additional information: MIT', 'cc-by-sa-4.0,gfdl']
+release check with the licence: no problem
+release check with the licence removed: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1 lacks license

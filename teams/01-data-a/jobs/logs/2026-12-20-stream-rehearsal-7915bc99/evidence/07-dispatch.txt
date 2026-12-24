@@ -1,0 +1,16 @@
+# Step 11B (extra): dispatch order (DISPATCH_FILE) and a sidecar for another queue
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 11b-dispatch.txt   (claims after 60 s with two workers)
+6 groups for 6 parts, 6 oversized singletons
+DISPATCH_OK
+math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047 queue line 1
+math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096 queue line 2
+math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047 queue line 4
+math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095 queue line 5
+
+===== 11b2-dispatch-wrong-queue.txt
+warning: --idle-shutdown 60 s is not longer than --claim-ttl 240 s: if another worker dies, the parts it held stay claimed for up to the ttl, and this worker may stop before they can be taken over. (A longer idle shutdown is needed but not enough: if the last holder dies late in this worker's idle window, its parts are listed in the summary as claimed by another worker, and a worker must be run again.)
+refused: DISPATCH_FILE /home/ubuntu/v5bench/rs-7915bc99/dispatch.jsonl names no part of this queue
+0
+
