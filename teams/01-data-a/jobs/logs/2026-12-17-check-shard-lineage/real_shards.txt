@@ -1,0 +1,14 @@
+The shards of a run_pipeline.py run through the real shard stage (run_shards.py, the repo's frozen p1536 tokenizer, split all,
+a validation slice), from made-up cleaned parts: 4 shards, 15 documents (4, 4, 4, and 3 in the validation shard). The writer gives each sidecar the lineage columns,
+with no source_row or source_family, since a batch part has none. The lineage rows of this branch's auditor (its other FAIL
+rows are the made-up parts' cleaner sha256, which is no clean.py of the checkout):
+
+$ python3 -I teams/01-data-a/audit/check_shard.py <run>/shards
+  PASS in 4 of 4 shards: docs.parquet lineage columns are all there and well formed (4 document(s); 3 in the validation shard)
+
+$ python3 -I teams/01-data-a/audit/check_shard.py <run>/shards --require-lineage
+  PASS in 4 of 4 shards: docs.parquet lineage columns are all there and well formed (4 document(s); 3 in the validation shard)
+  FAIL in 4 of 4 shards: docs.parquet lineage: every document names its source_file, source_row and source_family (--require-lineage) (4 without one; 3 in the validation shard)
+  PASS in 4 of 4 shards: docs.parquet lineage: source_attrs holds what REQUIRED_ATTRS names for its source_family (--require-lineage) (no document of a source the profile lists)
+verify_shards.py on the same shards: 0 problems without --require-lineage; with it, every sidecar 'no source_row; no source_family'
+(it lists 3 a sidecar). The two checks agree.

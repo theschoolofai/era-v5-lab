@@ -34,6 +34,7 @@ result are written in the receipt (steps 2, 3 and 8).
 | `$PACK_TABLE` | the pack metadata table | the run's `pack_metadata.json` |
 | `$SAMPLE` | the verify sample: one part per pack whose cleaned part is kept | a file made in step 2, e.g. `out/<run>/verify_sample.json`; `VERIFY_SAMPLE` for `start_workers.sh` |
 | `$FINISH_CONFIG` | `finish_data_a.py`'s config: the values above as JSON | steps 5 to 8 |
+| `$LINEAGE_PACKS` | the packs whose shards stage runs the writer with `--require-lineage`, space-separated (their converters write lineage) | `LINEAGE_PACKS=$(grep -l -- --require-lineage teams/02-data-b/pipeline/stages_packs/stages_top1m_*.json \| sed -E 's\|.*/stages_top1m_(.*)\.json$\|\1\|' \| tr '\n' ' ')`: 58 of the 76 on 17 Dec |
 
 ## 0. Before the run: everything pinned
 
@@ -215,6 +216,26 @@ document of every piece. The cleaned parts are not all kept. One part per pack, 
 (`final_sample/`, step 3) and checked here. `finish_data_a.py` writes the choice (the rule, the sample file's sha256,
 `{pack: part}`) and each sampled part's result in the receipt. **If any sampled part fails, the stage stops: tell the
 team channel which part and why** (the receipt's `reason`, `logs/verify_shards.log`).
+
+**The independent audit (Team 1, by hand, after `finish_data_a.py`).** The shard auditor checks the same sampled parts
+with code that imports nothing from `shards/` or `pipeline/`: every shard, the part's shard map, and each `.docs.parquet`'s
+lineage. `--require-lineage` adds the release profile (every document names its source, with the attributes its source's
+schema needs). Pass it for the packs in `$LINEAGE_PACKS` only: the other packs' converters write no lineage, so the
+profile would fail them.
+
+```bash
+mkdir -p "$CHECKS/audit"
+for p in <the sample's parts>; do
+  up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir_strict(sys.argv[1], sys.argv[2]))' "$STORE" "$p")
+  pack=${p%%--*}
+  lineage=; case " $LINEAGE_PACKS " in *" $pack "*) lineage=--require-lineage ;; esac
+  python -I teams/01-data-a/audit/check_dictionary_shard.py "$up" --dictionary $DICT_DIR $lineage --json "$CHECKS/audit/$p.json"
+done
+```
+(The pack is the part id's text before its first `--`, as in `verify_sample.py`. With p1536, the same command without
+`--dictionary`: `check_dictionary_shard.py` gives a tokenizer shard `check_shard.py`'s rows unchanged.)
+**Check:** exit 0 for every sampled part. A FAIL row stops the hand-over, as a failed `verify_shards.py` does: tell the
+team channel which part and which row (`$CHECKS/audit/<part id>.json`).
 
 ## 9. Hand over to Team 6
 
