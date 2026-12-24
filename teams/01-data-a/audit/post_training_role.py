@@ -6,9 +6,11 @@ A post-training shard is a Team 1 shard (<id>.bin, <id>.idx.npy, <id>.docs.parqu
 manifest has none. The three checkers fault a chat row for the same reason, a special id inside a document, so the
 decision (Data A lead, #2088) is one opt-in flag in each, backed by one set of checks, not three copies that drift:
 
-  - Flag off (the default): nothing about the pretraining checks changes. A manifest that has a `role` is refused with one
-    row that says so, instead of failing on pretraining fields it does not have.
-  - Flag on (--role): the shard is checked here, and a manifest without a `role` is refused.
+  - Flag off (the default): nothing about the pretraining checks changes. A manifest that names any reserved key (`role`,
+    `mask_uri`, `mask_sha256`: the keys the mixture loader refuses, #2379 and #2391) is refused with one row that says so and
+    names the keys found, instead of failing on pretraining fields it does not have.
+  - Flag on (--role): the shard is checked here, and a manifest that names none of the reserved keys is refused. One that names
+    a mask key and no valid `role` is a post-training manifest and fails on its role, by name.
 
 What the flag-on checks hold to (each is a row, so a failure names itself):
   - the EOS ends every document and occurs nowhere else; a special id inside a document is allowed only if it is in the
@@ -55,23 +57,41 @@ def sha(path):
     return h.hexdigest()
 
 
+# The manifest keys a pretraining shard never has and a post-training one does (teams/01-data-a/docs: shard-format reserved keys, #2391). The mixture
+# loader (teams/06-performance/dataio/mixture/shards.py POST_TRAINING_KEYS, #2379) refuses a shard that names ANY of them, so the three checkers decide
+# the same way: a manifest with one of them is a post-training manifest, with or without `role` (Team 1's note and Data A's review on #2359).
+POST_TRAINING_KEYS = ("role", "mask_uri", "mask_sha256")
+
+
+def reserved_keys(manifest):
+    """The reserved post-training keys a manifest names, in the loader's order (empty for a pretraining manifest or anything that is not an object)."""
+    return [k for k in POST_TRAINING_KEYS if k in manifest] if isinstance(manifest, dict) else []
+
+
 def is_post_training(manifest):
-    """A manifest is a post-training one when it names a role. Pretraining manifests have no `role` (the template has none)."""
-    return isinstance(manifest, dict) and "role" in manifest
+    """A manifest is a post-training one when it names any reserved key (`role`, `mask_uri`, `mask_sha256`): the loader's rule. Pretraining manifests have none (the template has none)."""
+    return bool(reserved_keys(manifest))
+
+
+def keys_text(manifest):
+    """What a diagnostic says about the reserved keys: which ones the manifest names, and its role (or that it has none)."""
+    keys = reserved_keys(manifest)
+    role = f"role {manifest['role']!r}" if "role" in keys else "no role"
+    return f"{role}; reserved key{'s' if len(keys) != 1 else ''} named: {', '.join(keys)}"
 
 
 def refusal_rows(manifest):
-    """The one row a checker gives, flag off, to a post-training manifest (empty list for a pretraining one)."""
+    """The one row a checker gives, flag off, to a post-training manifest (empty list for a pretraining one). It names the reserved keys found."""
     if not is_post_training(manifest):
         return []
-    return [{"check": "manifest is a pretraining manifest (it has no role)", "status": FAIL, "expected": "no role",
-             "observed": f"role {manifest['role']!r}: a post-training shard is checked with --role"}]
+    return [{"check": "manifest is a pretraining manifest (it has no role)", "status": FAIL, "expected": "no role, mask_uri or mask_sha256",
+             "observed": f"{keys_text(manifest)}: a post-training shard is checked with --role"}]
 
 
 def no_role_rows():
     """The one row a checker gives, flag on, to a manifest with no role."""
     return [{"check": "manifest has a role (--role)", "status": FAIL, "expected": "one of " + ", ".join(ROLES),
-             "observed": "no role: a pretraining shard is checked without --role"}]
+             "observed": "no role and none of " + ", ".join(POST_TRAINING_KEYS[1:]) + ": a pretraining shard is checked without --role"}]
 
 
 def tokenizer_ids(tokenizer_json):
@@ -133,7 +153,8 @@ def run_checks(folder, shard_id, tokenizer_json, *, eos_id, vocab_size, header_s
 
     m = json.loads((folder / f"{shard_id}.json").read_text())
     role = m.get("role")
-    check("role is sft, rl_prompt, dpo_chosen or dpo_rejected", role in ROLES, "|".join(ROLES), role)
+    check("role is sft, rl_prompt, dpo_chosen or dpo_rejected", role in ROLES, "|".join(ROLES),
+          role if "role" in m else f"no role ({keys_text(m)})")                     # a manifest that names a mask and no role is post-training, and has no valid role
     for field, want in (("schema_version", SCHEMA), ("format", FORMAT), ("token_dtype", TOKEN_DTYPE),
                         ("eos_token_id", int(eos_id)), ("eos_id", int(eos_id)), ("vocab_size", int(vocab_size))):
         check(field, m.get(field) == want and not isinstance(m.get(field), bool), want, m.get(field))

@@ -294,7 +294,7 @@ def read_row(path, row):
 def check_shard(out, sid, m, ctx, bad, hashes):
     """The checks of one shard (see the docstring). bad(sid, message) records a problem; hashes gets {file name: sha256}."""
     if post_role.is_post_training(m):  # a post-training manifest has none of the pretraining fields: say why, not which fields
-        return bad(sid, f"the manifest has a role ({m['role']!r}), so it is a post-training shard: verify it with --role")
+        return bad(sid, f"the manifest names reserved post-training keys ({post_role.keys_text(m)}), so it is a post-training shard: verify it with --role")
     lacking = sorted(ctx["keys"] - set(m))  # without the licence fields: they are checked against the pack table below
     if lacking:
         return bad(sid, f"the manifest lacks {', '.join(lacking)}")
