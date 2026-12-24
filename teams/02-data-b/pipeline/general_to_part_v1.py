@@ -181,20 +181,32 @@ class Oversized:
         self.nbytes = nbytes
 
 
+def _utf8_len(text):
+    """The UTF-8 bytes of a decoded string (the unit the Parquet reader counts in): an ASCII string is its length, anything else is encoded to count."""
+    return len(text) if text.isascii() else len(text.encode("utf-8"))
+
+
 def _bounded_lines(stream, limit):
-    """Lines of a text stream, none longer than `limit` characters held in memory. A longer line is read through in blocks without keeping it and yielded as Oversized(characters)."""
+    """Lines of a text stream, none above `limit` BYTES of UTF-8 (the newline not counted), and none of more than `limit` + 1 characters held in memory. A longer line is read through in blocks
+    without keeping it and yielded as Oversized(bytes); a line within `limit` characters but above `limit` bytes (multi-byte text) is dropped the same way, so `bytes` means the same
+    in JSON and in Parquet claims (Team 12's review of #2390 at 43607cc9: it was characters here)."""
     while True:
         line = stream.readline(limit + 1)
         if not line:
             return
         if len(line) > limit and not line.endswith("\n"):
-            total = len(line)
+            total = _utf8_len(line)
             while True:
                 rest = stream.readline(1 << 20)
-                total += len(rest)
+                total += _utf8_len(rest)
                 if not rest or rest.endswith("\n"):
+                    total -= 1 if rest else 0                  # the newline that ends the line is not part of the row
                     break
             yield Oversized(total)
+            continue
+        size = _utf8_len(line) - (1 if line.endswith("\n") else 0)
+        if size > limit:
+            yield Oversized(size)
             continue
         yield line
 
