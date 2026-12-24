@@ -95,9 +95,13 @@ Lab 5 guards (#201, #204, #207), all off or diagnostic-only unless set, so exist
     The next four options come from the post "How to Fit End-to-End Scaling Laws" (https://sadhikamalladi.github.io/blog/2026/12/16/end-to-end-scaling/); each is off unless set.
     heldout_pass_at_k  opt-in, absent = off: a list of k (or "1,4,32"). Every held-out evaluation also records `coverage` (heldout.coverage: unbiased
                    pass@k with a bootstrap interval and -ln of the mean, over the same samples; needs eval_k >= max k, refused before the model
-                   loads otherwise; with a partial-credit reward it says binary: false) and the summary `heldout_coverage` {ks, start, end}
+                   loads otherwise; with a partial-credit reward it says binary: false, judged on every SAMPLE's reward, kept in the record as
+                   `binary_rewards`) and the summary `heldout_coverage` {ks, start, end}, each read at the k ITS evaluation was measured at (a resume
+                   may take another eval_k; a requested k above that one is named in `skipped_ks`)
     search_report  opt-in, default false: every row logs `search_learning` (rollout.search_learning_counts: completion tokens generated, tokens of the
-                   groups that gave a gradient, groups dropped) and the summary adds them up, with steps_counted and kept_token_share
+                   groups that gave a gradient, groups dropped) and the summary adds them up, with steps_counted and kept_token_share (a group is
+                   counted as kept when it gave an advantage, also on a step whose update is later skipped: the kept tokens are an upper bound of the
+                   trained ones, so kept_token_share is an upper bound of the share that trained)
     active_params  with search_report only: the model's active parameter count N; the summary then also gives analytic FLOPs, 2 N per generated token
                    (search) and 6 N per trained token per ppo epoch (learning); a lower bound, see rollout.total_search_learning
     clip_eps_high  opt-in, absent = the symmetric clip_eps: the upper clip bound of the PPO surrogate is 1 + clip_eps_high while the lower stays
@@ -820,17 +824,30 @@ def set_trainable(model, patterns: list[str] | None) -> int:
 
 # --- evaluation and training ----------------------------------------------------------------------
 
-def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, gen, workers: int = 1):
-    """Per-problem pass@1 (mean reward over k samples) and the rollouts (reused as the routing probe)."""
+def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, gen, workers: int = 1, sample_rewards: list | None = None):
+    """Per-problem pass@1 (mean reward over k samples) and the rollouts (reused as the routing probe). `sample_rewards`, when a list is given, receives
+    every sample's own reward (the pass@k report needs to know whether each was 0 or 1; the default path passes none and is unchanged)."""
     rolls = sampler.sample(prompts, k, max_new, temperature, gen)
     pairs = [(p, row[m].tolist()) for p, r in zip(prompts, rolls) for row, m in zip(r.seq[:, len(p):], r.cmask)]
     flat = score_completions(task, pairs, workers)
+    if sample_rewards is not None:
+        sample_rewards.extend(flat)
     per_problem, i = [], 0
     for r in rolls:
         n = r.seq.shape[0]
         per_problem.append(sum(flat[i:i + n]) / n)
         i += n
     return per_problem, rolls
+
+
+def step_coverage(scores: list, n: int, binary: bool | None, ks: list, seed: int) -> dict:
+    """The pass@k of one held-out evaluation at the k IT was measured at (`n`, from its own record: a resume may run with another eval_k, and scores taken
+    at n=4 read as n=32 give a different, wrong pass@k, Sai Teja's and Team 12's reviews of #2319). A requested k above that n cannot be estimated from
+    it: it is left out and named in `skipped_ks` (all of them: only n and skipped_ks are returned)."""
+    usable = [x for x in ks if x <= n]
+    skipped = [x for x in ks if x > n]
+    out = heldout.coverage(scores, n, usable, seed=seed, rewards_binary=binary) if usable else {"n": n, "problems": len(scores)}
+    return {**out, "skipped_ks": skipped} if skipped else out
 
 
 def length_stats(rolls, max_new: int, eos_id) -> dict:
@@ -1763,11 +1780,15 @@ def _train(cfg: dict, exposure=None) -> dict:
     metrics_f = open(metrics_path, "a" if resumed is not None else "w")
     start = time.time()
     heldout_curve, heldout_scores, routing_curve = [], {}, []
+    heldout_k: dict = {}         # the k each held-out evaluation was measured at: eval_k is not in the run identity, so a resume may take another
+    heldout_binary: dict = {}    # whether every sample of that evaluation scored 0 or 1 (None: a record that did not keep it)
     cohort_scores: dict = {}
     for r_ in past_evals:  # results measured before the restart count as measured
         if r_["name"] == "heldout":
             heldout_curve.append((r_["step"], r_["pass"]))
             heldout_scores[r_["step"]] = r_["scores"]
+            heldout_k[r_["step"]] = int(r_.get("k", int(t.get("eval_k", 4))))
+            heldout_binary[r_["step"]] = r_.get("binary_rewards")
         elif r_["name"] == "train_cohort":
             cohort_scores[r_["step"]] = r_["scores"]
 
@@ -1831,15 +1852,19 @@ def _train(cfg: dict, exposure=None) -> dict:
     def log_heldout(step):
         c0_ = time.time()
         pop_reasons(task)  # start this evaluation's reason counts from zero
-        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, heldout_max_new, temperature, gen, reward_workers)
+        samples: list | None = [] if pass_ks else None
+        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, heldout_max_new, temperature, gen, reward_workers, sample_rewards=samples)
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
+        heldout_k[step] = eval_k
+        heldout_binary[step] = all(x in (0.0, 1.0) for x in samples) if samples is not None else None
         extra = dict(length_stats(rolls, heldout_max_new, rollout.policy_stops(policy)))
         append_jsonl(evals_path, {"name": "heldout", "step": step, "k": eval_k, "problems": len(scores), "pass": r,
                                   "prompt_order_sha256": prompt_order_sha256(task, task.heldout),
                                   "scores": scores, **extra, "reasons": pop_reasons(task),
-                                  **({"coverage": heldout.coverage(scores, eval_k, pass_ks, seed=seed)} if pass_ks else {}),
+                                  **({"coverage": heldout.coverage(scores, eval_k, pass_ks, seed=seed, rewards_binary=heldout_binary[step]),
+                                      "binary_rewards": heldout_binary[step]} if pass_ks else {}),
                                   **({"max_new": heldout_max_new} if "heldout_max_new" in t else {}),
                                   "seconds": round(time.time() - c0_, 1)})
         if quant_guard:  # the same held-out prompts sampled by the quantized copy of the same weights
@@ -2435,8 +2460,8 @@ def _train(cfg: dict, exposure=None) -> dict:
                "router_bias_check": bias_rec,
                "heldout_reward_start": h0, "heldout_reward_end": heldout_curve[-1][1], "heldout_curve": heldout_curve,
                "heldout_change": heldout.paired_bootstrap(heldout_scores[0], heldout_scores[last], seed=seed),
-               **({"heldout_coverage": {"ks": pass_ks, "start": heldout.coverage(heldout_scores[0], eval_k, pass_ks, seed=seed),
-                                        "end": heldout.coverage(heldout_scores[last], eval_k, pass_ks, seed=seed)}} if pass_ks else {}),
+               **({"heldout_coverage": {"ks": pass_ks, "start": step_coverage(heldout_scores[0], heldout_k[0], heldout_binary[0], pass_ks, seed),
+                                        "end": step_coverage(heldout_scores[last], heldout_k[last], heldout_binary[last], pass_ks, seed)}} if pass_ks else {}),
                **({"search_learning": rollout.total_search_learning([r["search_learning"] for r in recs if "search_learning" in r],
                                                                     t.get("active_params"), int(t.get("ppo_epochs", 1)))}
                   if search_report and any("search_learning" in r for r in recs) else {}),

@@ -82,15 +82,21 @@ def correct_counts(scores: list[float], n: int) -> list[int] | None:
     return out
 
 
-def coverage(scores: list[float], n: int, ks: list[int], resamples: int = 2000, seed: int = 0, alpha: float = 0.05) -> dict:
+def coverage(scores: list[float], n: int, ks: list[int], resamples: int = 2000, seed: int = 0, alpha: float = 0.05,
+             rewards_binary: bool | None = None) -> dict:
     """pass@k for each k over the held-out problems, with a bootstrap interval over PROBLEMS (as paired_bootstrap).
 
     scores: per-problem mean reward over n samples (train.evaluate). Returns {"n", "problems", "binary", "pass_at_k": {k: {"mean", "ci_low",
-    "ci_high", "neg_log"}}}; neg_log is -ln(mean), None when the mean is 0. When a reward is not 0/1 only n, problems and binary: false are returned."""
+    "ci_high", "neg_log"}}}; neg_log is -ln(mean), None when the mean is 0. When a reward is not 0/1 only n, problems and binary: false are returned.
+
+    rewards_binary: what the per-SAMPLE rewards were (train.evaluate(sample_rewards=...) and the evaluation record's `binary_rewards`). False says some
+    sample earned partial credit, whatever its problem's mean looks like (Team 12's review of #2319: the means [0.5, 0.5] over n=2 are whole counts
+    [1, 1] and would have been read as binary); True or None still require the means to be whole counts. None means the samples are not known (a record
+    written before they were kept): only the means can be checked, and a partial credit that sums to a whole number goes unseen."""
     if not scores:
         raise ValueError("coverage needs at least one problem")
     check_ks(ks, n)
-    counts = correct_counts(scores, n)
+    counts = None if rewards_binary is False else correct_counts(scores, n)
     base = {"n": n, "problems": len(scores)}
     if counts is None:
         return {**base, "binary": False}
