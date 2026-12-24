@@ -387,6 +387,16 @@ def test_check_shard_flag_on_passes_a_good_shard(tmp_path):
     assert failing(rows) == set() and len(rows) >= 45
 
 
+def test_check_shard_refuses_role_with_require_lineage(tmp_path, capsys):
+    """Data A's re-review of #2359 at 05906536: `--role --require-lineage` silently skipped the lineage profile. The combination is refused, whatever else is given, and each flag alone is as before."""
+    d = write_post_shard(tmp_path / "ok")
+    with pytest.raises(SystemExit) as stop:
+        cs.main([str(d), SID, "--role", "--require-lineage", "--specials-from", str(P1536)])
+    assert stop.value.code == 2 and "--role cannot be combined with --require-lineage" in capsys.readouterr().err
+    assert cs.main([str(d), SID, "--role", "--specials-from", str(P1536)]) == 0                    # control: --role alone
+    assert cs.main([str(d), SID, "--require-lineage"]) == 1                                         # control: --require-lineage alone still runs the pretraining checks (this is not one)
+
+
 def test_check_shard_command_line(tmp_path, capsys):
     d = write_post_shard(tmp_path / "ok")
     assert cs.main([str(d), SID, "--role", "--specials-from", str(P1536)]) == 0
@@ -507,6 +517,15 @@ def test_dictionary_checker_flag_off_refuses_and_flag_on_refuses_a_pretraining_s
     fx.write_shard(tmp_path / "pre")
     rows = cds.run_checks(tmp_path / "pre", fx.SID, role=True, tokenizer_json=P1536)
     assert [r["check"] for r in rows] == ["manifest has a role (--role)"]
+
+
+def test_dictionary_checker_refuses_role_with_require_lineage(tmp_path, dictionary, capsys):
+    folder, pin = dictionary
+    shard = write_post_shard(tmp_path / "s", dict_docs(), pin=pin, dict_sha=pin, vocab=DICT_VOCAB)
+    with pytest.raises(SystemExit) as stop:
+        cds.main([str(shard), SID, "--role", "--require-lineage", "--dictionary", str(folder)])
+    assert stop.value.code == 2 and "--role cannot be combined with --require-lineage" in capsys.readouterr().err
+    assert cds.main([str(shard), SID, "--role", "--dictionary", str(folder)]) == 0
 
 
 def test_dictionary_checker_command_line(tmp_path, dictionary, capsys):

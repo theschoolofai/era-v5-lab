@@ -112,6 +112,15 @@ def test_the_command_line(tmp_path, capsys):
     assert "give exactly one of --tokenizer and --dictionary" in str(stop.value)
 
 
+def test_role_with_require_lineage_is_refused_not_skipped(tmp_path):
+    """Data A's re-review of #2359 at 05906536: the lineage profile was silently bypassed by `--role`."""
+    audit.write_post_shard(tmp_path / "ok")
+    with pytest.raises(SystemExit) as stop:
+        vs.main(command_line(tmp_path / "ok", "--require-lineage"))
+    assert "--role cannot be combined with --require-lineage" in str(stop.value)
+    assert vs.main(command_line(tmp_path / "ok")) == 0                                              # control: --role alone
+
+
 def test_a_dictionary_shard_is_sent_to_the_dictionary_checker(tmp_path):
     args = ["--out", str(tmp_path), "--dictionary", str(tmp_path), "--vocab-size", str(VOCAB), "--eos-id", str(EOS),
             "--tokenizer-sha256", audit.cs.P1536_SHA256, "--role"]
