@@ -445,3 +445,111 @@ def test_the_shard_manifest_is_read_once_per_shard_not_once_per_document(tmp_pat
         monkeypatch.setattr(Path, "read_text", real)
         reads.append(len(seen))
     assert reads[0] == reads[1], reads                                                          # the number of reads does not grow with the number of documents
+
+
+# ---- Data A's re-review of #2330 at 7f58abde ----
+
+def test_a_buffer_of_which_the_writer_refuses_every_document_gives_the_writers_own_reason_and_names_no_shard(tmp_path, rows):
+    """Finding 1: a buffer holding only a record with an id that is not text was reported as `too_long_for_a_shard` (the id was not looked at), so the honest cut was refused on reuse; and
+    the entry named a shard that is never written (the next shard written takes its number, and a last buffer has none)."""
+    odd = _rehash({**copy.deepcopy(rows[1]), "id": 5})
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd]}, max_tokens=len(rows[0]["input_ids"]) + 1)
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert [(e["id"], e["reason"]) for e in rel["left_out"]] == [(None, "bad_record")], rel["left_out"]
+    assert all("shard" not in e for e in rel["left_out"]), rel["left_out"]
+    assert [s["documents"] for s in rel["shards"]] == [1]
+    assert _problem(paths, out, fs) is None
+
+
+def test_a_refused_buffer_in_the_middle_does_not_name_the_shard_that_takes_its_number(tmp_path, rows):
+    longest = max(rows, key=lambda r: len(r["input_ids"]))
+    odd = _rehash({**copy.deepcopy(longest), "id": ["x"]})
+    others = [r for r in rows if r is not longest][:2]
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [odd, *others]}, max_tokens=len(odd["input_ids"]) + 1)      # the long row fills a buffer of its own: it is flushed alone, and refused
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert [(e["id"], e["reason"]) for e in rel["left_out"]] == [(None, "bad_record")], rel["left_out"]
+    assert "shard" not in rel["left_out"][0]
+    assert _problem(paths, out, fs) is None
+
+
+@pytest.mark.parametrize("key,bad", [("records_in", float), ("documents", float), ("records_in", lambda v: True if v == 1 else float(v)), ("tokens", float)],
+                         ids=["records_in-float", "documents-float", "records_in-float-again", "tokens-float"])
+def test_a_float_count_in_the_release_is_not_the_count(tmp_path, rows, key, bad):
+    """Finding 2: `3.0 == 3` in Python, so a float count equal to the true one passed."""
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    got = _problem(paths, out, fs, lambda r: r.update({key: bad(r[key])}))
+    assert isinstance(got, str) and got, (key, got)
+
+
+@pytest.mark.parametrize("how", ["bool", "float"])
+def test_the_counts_by_reason_must_be_whole_numbers(tmp_path, rows, how):
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], _quiet(rows[3], "train/quiet"), *rows[1:3]]})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    assert rel["left_out_by_reason"] == {"zero_targets": 1}
+    got = _problem(paths, out, fs, lambda r: r.update(left_out_by_reason={"zero_targets": True if how == "bool" else 1.0}))
+    assert isinstance(got, str) and "left_out_by_reason" in got, got
+
+
+def test_a_left_out_entry_without_an_id_is_not_an_explicit_null(tmp_path, rows):
+    empty = copy.deepcopy(rows[1])
+    empty["id"] = ""
+    empty.update(input_ids=[], loss_mask=[], turns=[], train_turns=[])
+    odd = _rehash({**copy.deepcopy(rows[3]), "id": 7})
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd, rows[2]]})
+    assert _problem(paths, out, fs) is None
+    got = _problem(paths, out, fs, lambda r: r["left_out"][0].pop("id"))
+    assert isinstance(got, str) and "id" in got, got
+
+
+@pytest.mark.parametrize("how", ["reason", "dropped", "extra", "garbled"])
+def test_the_manifest_and_the_release_must_list_the_same_left_out_documents_of_a_shard(tmp_path, rows, how):
+    """Finding 3: a shard manifest's own left-out list was counted but never compared with the release's entries for that shard."""
+    odd = _rehash({**copy.deepcopy(rows[3]), "id": 7})
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd, rows[2]]})
+    rel = json.loads((out / "release.manifest").read_text(encoding="utf-8"))
+    sid = rel["shards"][0]["shard_id"]
+    assert [e.get("shard") for e in rel["left_out"]] == [sid]
+
+    def edit(m):
+        if how == "reason":
+            m["left_out"][0]["reason"] = "zero_targets"
+        elif how == "dropped":
+            m["left_out"].clear()
+            m["records_in"] = m["documents"]
+        elif how == "extra":
+            m["left_out"].append({"id": "train/ghost", "index": 9, "reason": "duplicate_id"})
+            m["records_in"] += 1
+        else:
+            m["left_out"][0]["index"] = "zero"
+    got = _problem(paths, out, fs, _rewrite_manifest(out, sid, edit))
+    assert isinstance(got, str) and got, (how, got)
+
+
+@pytest.mark.parametrize("how", ["moved", "unknown", "stripped"])
+def test_a_release_entry_must_name_the_shard_whose_manifest_left_it_out(tmp_path, rows, how):
+    odd = _rehash({**copy.deepcopy(rows[3]), "id": 7})
+    paths, out, fs = _made(tmp_path, {"a.jsonl": [rows[0], odd, rows[2]]})
+
+    def edit(r):
+        if how == "unknown":
+            r["left_out"][0]["shard"] = "post-000099"
+        elif how == "stripped":
+            r["left_out"][0].pop("shard")
+        else:
+            r["left_out"][0]["shard"] = 3
+    got = _problem(paths, out, fs, edit)
+    assert isinstance(got, str) and got, (how, got)
+
+
+@pytest.mark.parametrize("column,make", [("doc_id", lambda ids: [i + "-x" for i in ids]), ("effort", lambda ids: ["zzz"] * len(ids)),
+                                         ("pair_id", lambda ids: ["p"] * len(ids))])
+def test_the_sidecar_doc_id_effort_and_pair_id_must_be_the_input_rows(tmp_path, rows, column, make):
+    """Finding 3: only record_id, set_id, content_sha256, role and the counts were bound to the source records; `doc_id`, `effort` and `pair_id` could be rewritten."""
+    import pyarrow.parquet as pq
+    paths, out, fs = _made(tmp_path, {"a.jsonl": rows})
+    sid = json.loads((out / "release.manifest").read_text(encoding="utf-8"))["shards"][0]["shard_id"]
+    ids = pq.read_table(out / f"{sid}.docs.parquet").column("record_id").to_pylist()
+    assert _problem(paths, out, fs) is None
+    fix = _rewrite_sidecar(out, sid, column, make(ids))
+    got = _problem(paths, out, fs, fix)
+    assert isinstance(got, str) and column in got, (column, got)

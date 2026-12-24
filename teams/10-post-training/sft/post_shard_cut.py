@@ -99,12 +99,13 @@ def _codec_info(rec: dict, where: str) -> dict:
     return {"vocab_size": vocab, "markers": dict(markers), "dictionary_sha256": codec.get("dictionary_sha256"), "encoder_sha256": codec.get("encoder_sha256")}
 
 
-def _dictionary_marker_ids(dictionary_dir, *, tokenizer_sha256: str | None = None, dictionary_sha256: str | None = None) -> dict[str, int]:
+def _dictionary_marker_ids(dictionary_dir, *, tokenizer_sha256: str | None = None, dictionary_sha256: str | None = None, require_verified: bool = False) -> dict[str, int]:
     """The nine marker ids as the dictionary's own `tokenizer_p1536.json` gives them (its added tokens), or a CutError.
     The folder is bound to the pins before its mapping is trusted (Data A's re-review of #2333 at caa5af9d): with `tokenizer_sha256` the sha256 of the file itself must be it (the plan's
     definition of its `tokenizer_sha256`), so a substituted tokenizer with swapped marker ids cannot give the ids; with `dictionary_sha256`, a folder that has its `MANIFEST.json` must verify
     as that dictionary (`native_codec.verify_dictionary`: the manifest digest and the size and sha256 of every payload file). A marker id must be a whole number (a boolean, a float or a
-    non-finite number is a refusal, never an OverflowError)."""
+    non-finite number is a refusal, never an OverflowError). `require_verified` (a production reconcile, Data A's re-review of #2333 at 185f7ed0) refuses a folder that has no `MANIFEST.json`
+    or is not given `dictionary_sha256`: the whole pinned dictionary must verify, not only its tokenizer file; a folder of the tokenizer alone is a fixture of a rehearsal or a test."""
     tok = Path(dictionary_dir) / "tokenizer_p1536.json"
     if not tok.is_file():
         raise CutError(f"{tok}: no such file")
@@ -114,6 +115,9 @@ def _dictionary_marker_ids(dictionary_dir, *, tokenizer_sha256: str | None = Non
         raise CutError(f"{tok}: cannot be read") from None
     if tokenizer_sha256 is not None and hashlib.sha256(raw).hexdigest() != tokenizer_sha256:
         raise CutError(f"{tok}: its sha256 is not the pinned tokenizer_sha256: this is not the dictionary the cut is pinned to")
+    if require_verified and (dictionary_sha256 is None or not (Path(dictionary_dir) / "MANIFEST.json").is_file()):
+        raise CutError(f"{dictionary_dir}: a production check verifies the whole pinned dictionary (`native_codec.verify_dictionary`), which needs the folder's MANIFEST.json and the plan's "
+                       "dictionary_sha256; a folder holding the tokenizer alone cannot be verified")
     if dictionary_sha256 is not None and (Path(dictionary_dir) / "MANIFEST.json").is_file():
         try:
             import native_codec  # noqa: PLC0415
@@ -314,12 +318,12 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
                 if str(exc) != NO_DOCUMENT:
                     raise CutError(f"{name}-{n:06d}: {exc}") from None
                 # every document of this buffer is refused: list each with the writer's own reason and go on (never dropped silently)
-                eos = info["markers"][EOS_NAME]
-                allowed = {info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)}
-                specials = set(info["markers"].values()) | allowed | {eos}
+                # (no shard is written for them, so none is named: the next shard that is written takes this number)
                 for doc in buffer:
-                    why = ps.check_document(doc, role, info["vocab_size"], allowed, specials, eos) or "too_long_for_a_shard"
-                    left_out.append({"id": doc["id"] if isinstance(doc["id"], str) else None, "reason": why, "shard": f"{name}-{n:06d}"})
+                    why = writer_reason(doc, info, max_tokens, role)
+                    if why is None:
+                        raise CutError(f"{name}-{n:06d}: the writer refused every document of a buffer, but one of them ({doc.get('id')!r}) has no reason to be left out")
+                    left_out.append({"id": doc["id"] if isinstance(doc["id"], str) else None, "reason": why})
                 buffer, tokens = [], 0
                 return
             carry = []
@@ -405,6 +409,20 @@ def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: s
     return release
 
 
+def writer_reason(doc: dict, info: dict, max_tokens: int, role: str = "sft") -> str | None:
+    """THE writer's reason to leave a document out, or None when it writes it: an id that is not usable text is `bad_record`, then `post_shard.check_document`, then a document longer than
+    one shard (`too_long_for_a_shard`). Shared by the planning of a cut (`cut_population`) and by a buffer of which the writer refuses every document (`cut_records`), so the two give the
+    same reason for the same row (Data A's re-review of #2330 at 7f58abde: an all-refused buffer reported `too_long_for_a_shard` for a malformed id)."""
+    if not is_usable_id(doc.get("id")):
+        return "bad_record"
+    eos = info["markers"][EOS_NAME]
+    allowed = {info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)}
+    reason = ps.check_document(doc, role, info["vocab_size"], allowed, set(info["markers"].values()) | allowed | {eos}, eos)
+    if reason is None and len(doc["input_ids"]) + (0 if doc["input_ids"][-1] == eos else 1) > max_tokens:
+        reason = "too_long_for_a_shard"
+    return reason
+
+
 def cut_population(paths, pins: dict, file_sets: dict, *, expected_markers: dict | None = None, stated_split=None, resolve_split=None,
                    max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft") -> dict:
     """WHAT A FRESH CUT OF THESE ROWS WOULD CONTAIN, without writing it: `read_selected` (the cutter's own reading, same refusals) and then, row by row, the writer's own decision
@@ -416,7 +434,6 @@ def cut_population(paths, pins: dict, file_sets: dict, *, expected_markers: dict
     rows: dict = {}
     left_out: list = []
     records_in = 0
-    names = (*CHAT_MARKERS, EOS_NAME)
     for kind, *got in read_selected([Path(p) for p in paths], pins=pins, file_sets=file_sets, expected_markers=expected_markers,
                                     stated_split=stated_split or (lambda _set: None), state=state):
         records_in += 1
@@ -433,12 +450,9 @@ def cut_population(paths, pins: dict, file_sets: dict, *, expected_markers: dict
             continue
         info = state["info"]
         eos = info["markers"][EOS_NAME]
-        allowed = {info["markers"][m] for m in names}
         doc = {k: rec.get(k) for k in DOC_KEYS}
-        reason = ps.check_document(doc, role, info["vocab_size"], allowed, set(info["markers"].values()) | allowed | {eos}, eos)
-        if reason is None and len(doc["input_ids"]) + (0 if doc["input_ids"][-1] == eos else 1) > max_tokens:
-            reason = "too_long_for_a_shard"
-        rows[rid] = {"set": rec_set, "split": (resolve_split or (lambda _s, lab: lab))(rec_set, label), "content_sha256": rec.get("content_sha256"), "reason": reason,
+        reason = writer_reason(doc, info, max_tokens, role)
+        rows[rid] = {"set": rec_set, "effort": rec.get("effort"), "split": (resolve_split or (lambda _s, lab: lab))(rec_set, label), "content_sha256": rec.get("content_sha256"), "reason": reason,
                      "digest": None if reason else document_digest(rec["input_ids"], rec["loss_mask"], eos)}
         if reason is not None:
             left_out.append((rid, reason))
@@ -474,8 +488,9 @@ def shard_documents_problem(folder, shard_ids, index: dict, *, entries: dict | N
     seen: set = set()
     for sid in shard_ids:
         try:
-            table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id", "content_sha256", "role", "n_trained", "n_tokens"])
-            ids, sets, hashes, roles, n_trained, n_tokens = (table.column(c).to_pylist() for c in ("record_id", "set_id", "content_sha256", "role", "n_trained", "n_tokens"))
+            table = pq.read_table(folder / f"{sid}.docs.parquet", columns=["record_id", "set_id", "content_sha256", "role", "n_trained", "n_tokens", "doc_id", "effort", "pair_id"])
+            ids, sets, hashes, roles, n_trained, n_tokens, doc_ids, efforts, pair_ids = (table.column(c).to_pylist() for c in ("record_id", "set_id", "content_sha256", "role", "n_trained", "n_tokens",
+                                                                                                                              "doc_id", "effort", "pair_id"))
         except Exception as exc:  # noqa: BLE001  (an unreadable table is a reason to refuse)
             return f"{sid}: its .docs.parquet cannot be read ({type(exc).__name__})"
         try:
@@ -506,6 +521,12 @@ def shard_documents_problem(folder, shard_ids, index: dict, *, entries: dict | N
                 return f"{sid}: document {rid!r} is of set {sset!r} in the shard but the input rows say {row['set']!r}"
             if row["content_sha256"] != chash:
                 return f"{sid}: document {rid!r} has a content_sha256 that is not its input row's"
+            if doc_ids[n] != rid:
+                return f"{sid}: document {rid!r} has the doc_id {doc_ids[n]!r} in .docs.parquet: it must be its record_id"
+            if efforts[n] != row["effort"] or type(efforts[n]) is not type(row["effort"]):
+                return f"{sid}: document {rid!r} has the effort {efforts[n]!r} in .docs.parquet, its input row's is {row['effort']!r}"
+            if pair_ids[n] is not None:
+                return f"{sid}: document {rid!r} has a pair_id in .docs.parquet, but the cutter writes none"
             ids_, bits = shard.doc(n)
             if _stored_digest(ids_, bits) != row["digest"]:
                 return f"{sid}: document {rid!r} holds ids or mask bits that are not its input row's"
@@ -583,6 +604,7 @@ def release_binding_problem(rel: dict, folder, paths, pins: dict, file_sets: dic
     if any(not isinstance(e, dict) for e in shards):
         return "the release lists a shard entry that is not an object"
     entries = {}
+    manifest_left: dict = {}
     for entry in shards:
         sid = entry.get("shard_id") if isinstance(entry, dict) else None
         if not isinstance(sid, str) or sid in entries:
@@ -594,6 +616,11 @@ def release_binding_problem(rel: dict, folder, paths, pins: dict, file_sets: dic
             return f"{sid}: its manifest cannot be read for the codec"
         if (manifest.get("vocab_size"), manifest.get("eos_id"), manifest.get("allowed_special_ids")) != (info["vocab_size"], markers[EOS_NAME], ids):
             return f"{sid}: its manifest's vocabulary size, EOS id or allowed ids are not the input records'"
+        listed = manifest.get("left_out")
+        if not isinstance(listed, list) or any(not isinstance(x, dict) or not isinstance(x.get("reason"), str) or not (x.get("id") is None or isinstance(x.get("id"), str))
+                                               or not ps.is_count(x.get("index")) for x in listed):
+            return f"{sid}: its manifest's left_out is not a list of entries that each have a text reason, an id that is text or null and an index"
+        manifest_left[sid] = sorted((json.dumps(x["id"]), x["reason"]) for x in listed if x["reason"] != "does_not_fit")
     try:
         on_disk = set(ps.list_shards(folder))
     except (ps.ShardError, OSError, ValueError) as exc:
@@ -603,13 +630,22 @@ def release_binding_problem(rel: dict, folder, paths, pins: dict, file_sets: dic
                 else f"the release lists a shard that is not in the folder ({sorted(set(entries) - on_disk)[0]!r})")
     written = [k for k, v in pop["rows"].items() if v["reason"] is None]
     left = rel.get("left_out")
-    if not isinstance(left, list) or any(not isinstance(e, dict) or not isinstance(e.get("reason"), str) or not (e.get("id") is None or isinstance(e.get("id"), str)) for e in left):
-        return "the release's left_out is not a list of entries that each have a text reason and an id that is text or null"
-    have = sorted((json.dumps(e.get("id")), e["reason"]) for e in left)
+    if not isinstance(left, list) or any(not isinstance(e, dict) or not isinstance(e.get("reason"), str) or "id" not in e or not (e["id"] is None or isinstance(e["id"], str))
+                                         or ("shard" in e and not isinstance(e["shard"], str)) for e in left):
+        return "the release's left_out is not a list of entries that each have a text reason and an `id` that is text or null (an entry without the key is not an explicit null)"
+    unknown = sorted({e["shard"] for e in left if "shard" in e} - set(entries))
+    if unknown:
+        return f"the release's left_out names the shard {unknown[0]!r}, which the release does not list"
+    for sid, mine in manifest_left.items():
+        theirs = sorted((json.dumps(e["id"]), e["reason"]) for e in left if e.get("shard") == sid)
+        if theirs != mine:
+            return (f"{sid}: its manifest leaves out {len(mine)} documents for a reason of its own, the release's left_out names {len(theirs)} under that shard: "
+                    "the manifest and the release must say the same")
+    have = sorted((json.dumps(e["id"]), e["reason"]) for e in left)
     want = sorted((json.dumps(i), r) for i, r in pop["left_out"])
     if have != want:
         return f"the rows the inputs give that the writer leaves out are not the release's left_out ({len(want)} rows by the inputs, {len(have)} in the release)"
-    if rel.get("records_in") != pop["records_in"] or rel.get("documents") != len(written):
+    if not (ps.is_count(rel.get("records_in")) and rel["records_in"] == pop["records_in"] and ps.is_count(rel.get("documents")) and rel["documents"] == len(written)):
         return f"the release counts {rel.get('records_in')} rows in and {rel.get('documents')} documents; the inputs give {pop['records_in']} and {len(written)}"
     problem = shard_documents_problem(folder, list(entries), pop["rows"], entries=entries, complete=True, role=rel["role"],
                                       pins={"tokenizer_sha256": rel_pins["tokenizer_sha256"], "dictionary_sha256": rel_pins["dictionary_sha256"], "encoder_sha256": rel_pins["encoder_sha256"],
@@ -623,8 +659,9 @@ def release_binding_problem(rel: dict, folder, paths, pins: dict, file_sets: dic
     for key, value in totals.items():
         if rel.get(key) != value or not ps.is_count(rel.get(key)):
             return f"the release says {key} {rel.get(key)!r}, its shards hold {value}"
-    if rel.get("left_out_by_reason") != dict(sorted(reasons.items())):
-        return "the release's left_out_by_reason is not the count of its left_out entries by reason"
+    by_reason = rel.get("left_out_by_reason")
+    if not isinstance(by_reason, dict) or any(not ps.is_count(v) for v in by_reason.values()) or by_reason != dict(sorted(reasons.items())):
+        return "the release's left_out_by_reason is not the count of its left_out entries by reason (each a whole number: `True` and `1.0` are not counts)"
     return None
 
 

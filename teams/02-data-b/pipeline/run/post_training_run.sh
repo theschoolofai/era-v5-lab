@@ -65,6 +65,27 @@ BUDGET=$(lim budget_gb) && GLOBAL=$(lim global_budget_gb) && HUB=$(lim max_hub_g
 echo "limits budget_gb=$BUDGET global_budget_gb=$GLOBAL max_hub_gb=$HUB threads=$THREADS roll_mb=$ROLL" | tee "$OUT/LIMITS.txt"
 # inventory_check before|after BUCKET PREFIX ERRFILE name...: the remote prefix (s3api, JSON: the keys are exact, a trailing space is a different key) holds exactly `name...`. `before` (the upload has not
 # started) refuses a key that is not one of them and ignores the missing ones; it returns 3 when the last name is already there (the shell compares it with the local one). `after` (read back) wants the exact set.
+# pointer_state BUCKET KEY DEST ERRFILE: the state of ONE remote object (the SFT `CURRENT` pointer), never guessed (Data A's re-review of #2354 at 0668667d). Exit 0: it exists and DEST is its content.
+# Exit 2: it is CONFIRMED absent: it could not be fetched AND a successful, complete listing of exactly that key does not hold it (a fetch that failed and a listing that failed say nothing about absence).
+# Exit 1: the state is unknown: the fetch failed and the listing failed, is incomplete or inconsistent, is not JSON, or does hold the key (it exists but cannot be read).
+pointer_state() {
+  local bkt=$1 key=$2 dest=$3 err=$4 listing
+  if $AWSB s3 cp "s3://$bkt/$key" "$dest" --only-show-errors 2>"$err"; then return 0; fi
+  listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$key" --output json 2>>"$err") || return 1
+  printf '%s' "$listing" | $PY -I -c "
+import json, sys
+key = sys.argv[1]
+try:
+    doc = json.loads(sys.stdin.read() or '{}') or {}
+    keys = [c['Key'] for c in (doc.get('Contents') or [])]
+except (ValueError, KeyError, TypeError, AttributeError):
+    sys.exit(1)
+if not isinstance(doc, dict) or doc.get('IsTruncated') not in (None, False) or doc.get('NextContinuationToken') or doc.get('NextToken') or (doc.get('KeyCount') is not None and doc.get('KeyCount') != len(keys)):
+    sys.exit(1)
+sys.exit(1 if key in keys else 2)
+" "$key"
+}
+
 inventory_check() {
   local mode=$1 bkt=$2 pfx=$3 err=$4 listing; shift 4
   listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$err") || { echo "cannot list s3://$bkt/$pfx: the remote copy was not inventoried"; return 1; }
@@ -215,18 +236,32 @@ while IFS= read -r set || [ -n "$set" ]; do
         $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$vb/parts" --rl-dir "$vb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published generation of $set does not validate on its own: the pointer is not moved"; prc=1; }
       fi
       if [ "$prc" = 0 ]; then
-        # the previous pointer, kept to be put back: fetched, or known not to exist (s3 ls prints nothing); a pointer that exists but cannot be fetched is not overwritten
+        # the previous pointer, kept to be put back: fetched, or CONFIRMED absent by a complete listing; when neither is known (the fetch and the listing both failed, or the key is listed but cannot be
+        # fetched) the state of the pointer is unknown and nothing is published over it
+        ppath=${S3_OUT#s3://}/sft/$set/CURRENT; pbkt=${ppath%%/*}; pkey=${ppath#*/}
         had=0
-        if $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$rb/previous.CURRENT" --only-show-errors; then had=1
-        elif [ -n "$($AWSB s3 ls "$S3_OUT/sft/$set/CURRENT" 2>/dev/null)" ]; then echo "the previous pointer of $set exists but cannot be read: it is not overwritten"; prc=1; fi
+        pointer_state "$pbkt" "$pkey" "$rb/previous.CURRENT" "$rb/pointer.err"; pst=$?
+        case $pst in
+          0) had=1;;
+          2) had=0;;
+          *) echo "the state of the previous pointer of $set is unknown (it cannot be read: it is not overwritten, and its absence is not confirmed by a complete listing)"; prc=1;;
+        esac
       fi
       if [ "$prc" = 0 ]; then
         $AWSB s3 cp "$ptr" "$S3_OUT/sft/$set/CURRENT" --only-show-errors || prc=1
         # read back by CONTENT: the remote pointer is the one that was validated and names the generation uploaded
         { [ "$prc" = 0 ] && $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$rb/published.CURRENT" --only-show-errors && cmp -s "$ptr" "$rb/published.CURRENT"; } || { echo "readback differs for $S3_OUT/sft/$set/CURRENT"; prc=1; }
         if [ "$prc" != 0 ]; then
-          if [ "$had" = 1 ]; then $AWSB s3 cp "$rb/previous.CURRENT" "$S3_OUT/sft/$set/CURRENT" --only-show-errors || echo "the previous pointer of $set could not be put back"
-          else $AWSB s3 rm "$S3_OUT/sft/$set/CURRENT" --only-show-errors || echo "the pointer of $set could not be removed again"; fi
+          # the recovery is verified, not assumed: the previous pointer is read back and compared by content, or the removal of a pointer that did not exist before is confirmed by a complete listing; what
+          # cannot be verified is flagged by name, since the remote pointer may then not be the one readers should follow (Data A's re-review of #2354 at 0668667d)
+          back=1
+          if [ "$had" = 1 ]; then
+            { $AWSB s3 cp "$rb/previous.CURRENT" "$S3_OUT/sft/$set/CURRENT" --only-show-errors && $AWSB s3 cp "$S3_OUT/sft/$set/CURRENT" "$rb/restored.CURRENT" --only-show-errors && cmp -s "$rb/previous.CURRENT" "$rb/restored.CURRENT"; } || back=0
+          else
+            $AWSB s3 rm "$S3_OUT/sft/$set/CURRENT" --only-show-errors || true
+            pointer_state "$pbkt" "$pkey" "$rb/gone.CURRENT" "$rb/pointer.err"; [ $? = 2 ] || back=0
+          fi
+          [ "$back" = 1 ] || echo "POST_TRAINING_POINTER_UNRESOLVED $set: the remote pointer $S3_OUT/sft/$set/CURRENT could not be verified as $([ "$had" = 1 ] && echo "the previous pointer again" || echo "absent again, as it was before"): check it by hand before anything reads it"
         fi
       fi
       # the receipt binds the pointer, the parts manifest and the status of the generation by the sha256 of the REMOTE copies (fields 4 to 6 of PUBLISHED.tsv)
