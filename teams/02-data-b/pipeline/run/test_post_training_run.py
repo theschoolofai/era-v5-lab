@@ -42,24 +42,30 @@ if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) 
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
 if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]] && { [ -z "${AWS_CORRUPT_ONCE:-}" ] || [ ! -f "$AWS_LOG.once" ]; }; then touch "$AWS_LOG.once"; python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; if [ -n "${AWS_SWAP_AFTER:-}" ] && [[ "$d" == *"$AWS_SWAP_AFTER"* ]]; then cp "$AWS_SWAP_WITH" "$AWS_SWAP_FILE"; fi; exit 0; fi
 if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_TAMPER_FILE:-}" ] && [ -f "$AWS_ROOT/$AWS_TAMPER_KEY" ]; then cp "$AWS_TAMPER_WITH" "$AWS_TAMPER_FILE"; fi      # the local artifact is replaced once it is on the remote: after the read-back comparison
-if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
+if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ] && [[ -z "${AWS_LIST_ONLY:-}" || "$6" == *"$AWS_LIST_ONLY" ]]; then echo "this is not json"; exit 0; fi
+if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_EMPTY:-}" ] && [[ -z "${AWS_LIST_ONLY:-}" || "$6" == *"$AWS_LIST_ONLY" ]]; then exit 0; fi         # a successful answer with nothing in it
 if [ "$1 $2" = "s3api list-objects-v2" ]; then python3 -c "
 import json, os, sys
 root, prefix = sys.argv[1], sys.argv[2]
+only = os.environ.get('AWS_LIST_ONLY')
+hooks = not only or prefix.endswith(only)          # AWS_LIST_ONLY=/CURRENT: the flags below apply to the lookup of the pointer alone, the inventories of the generation are answered honestly
 keys = []
 for d, _, fs in os.walk(root):
     for f in fs:
         k = os.path.relpath(os.path.join(d, f), root)
         if k.startswith(prefix):
             keys.append(k)
-if keys:
-    out = {'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)], 'KeyCount': len(keys)}
+out = {'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)], 'KeyCount': len(keys)}
+if not keys: out = {'KeyCount': 0}                 # the raw answer of the API for an empty prefix
+if hooks:
     if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
     if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
     if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
     if os.environ.get('AWS_LIST_NEXTTOKEN'): out['NextToken'] = 'tok'
     if os.environ.get('AWS_LIST_PREFIXES'): out['CommonPrefixes'] = [{'Prefix': 'x/'}]
-    print(json.dumps(out))
+    if os.environ.get('AWS_LIST_NOMETA'): out.pop('KeyCount', None)
+    if os.environ.get('AWS_LIST_OUTSIDE'): out['Contents'] = out.get('Contents', []) + [{'Key': 'elsewhere/other', 'Size': 1}]; out['KeyCount'] = len(out['Contents'])
+print(json.dumps(out))
 " "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 rm" ]; then [ -n "${AWS_RM_NOOP:-}" ] || rm -f "$AWS_ROOT/${3#s3://}"; exit 0; fi         # AWS_RM_NOOP: the removal reports success and removes nothing
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
@@ -513,16 +519,21 @@ def test_a_previous_pointer_whose_lookup_and_listing_both_fail_is_unknown_not_ab
     assert prev.read_bytes() == before, r.stdout                                                  # nothing was published over it
 
 
-@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_BADCOUNT", "AWS_LIST_GARBAGE"])
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_NEXTTOKEN", "AWS_LIST_BADCOUNT", "AWS_LIST_GARBAGE", "AWS_LIST_EMPTY", "AWS_LIST_NOMETA",
+                                  "AWS_LIST_PREFIXES", "AWS_LIST_OUTSIDE"])
 def test_a_pointer_that_cannot_be_fetched_is_absent_only_when_a_complete_listing_says_so(tmp_path, flag):
+    """Data A's re-review of #2354 at 4269dd09, finding 1 (again): an empty answer, a listing without `KeyCount`, grouped prefixes and a key outside the prefix were taken as confirmed absence. The listing
+    must be as complete, by the rules of `inventory_check`, as the inventories of the generation. The flag applies to the lookup of the pointer alone (`AWS_LIST_ONLY`), so a refusal here is the
+    pointer's, not an inventory's."""
+    ok = tmp_path / "ok"
+    ok.mkdir()
+    control = run(ok, [SET_A], s3=True, extra_env={"AWS_LIST_ONLY": "/CURRENT"})
+    assert control.returncode == 0 and _remote_pointer(ok).exists(), control.stdout          # control: no pointer, a complete listing that does not hold it: confirmed absent, the first one is published
     fresh = tmp_path / "fresh"
     fresh.mkdir()
-    ok = run(fresh, [SET_A], s3=True)
-    assert ok.returncode == 0 and _remote_pointer(fresh).exists(), ok.stdout                       # control: a pointer that is not there is confirmed absent and the first one is published
-    prev, before = _seed_previous_pointer(tmp_path)
-    r = run(tmp_path, [SET_A], s3=True, extra_env={"AWS_FAIL": f"s3 cp s3://bkt/posttrain-v1/sft/{SET_A}/CURRENT", flag: "1"})
-    assert r.returncode == 1 and _receipt(tmp_path) is None, r.stdout
-    assert prev.read_bytes() == before, r.stdout
+    r = run(fresh, [SET_A], s3=True, extra_env={"AWS_LIST_ONLY": "/CURRENT", flag: "1"})
+    assert r.returncode == 1 and _receipt(fresh) is None and "is unknown" in r.stdout, r.stdout
+    assert not _remote_pointer(fresh).exists(), r.stdout                                      # nothing was published
 
 
 def test_a_restoration_that_reads_back_wrong_is_flagged_and_the_run_fails(tmp_path):

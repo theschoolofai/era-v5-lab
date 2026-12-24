@@ -66,22 +66,30 @@ echo "limits budget_gb=$BUDGET global_budget_gb=$GLOBAL max_hub_gb=$HUB threads=
 # inventory_check before|after BUCKET PREFIX ERRFILE name...: the remote prefix (s3api, JSON: the keys are exact, a trailing space is a different key) holds exactly `name...`. `before` (the upload has not
 # started) refuses a key that is not one of them and ignores the missing ones; it returns 3 when the last name is already there (the shell compares it with the local one). `after` (read back) wants the exact set.
 # pointer_state BUCKET KEY DEST ERRFILE: the state of ONE remote object (the SFT `CURRENT` pointer), never guessed (Data A's re-review of #2354 at 0668667d). Exit 0: it exists and DEST is its content.
-# Exit 2: it is CONFIRMED absent: it could not be fetched AND a successful, complete listing of exactly that key does not hold it (a fetch that failed and a listing that failed say nothing about absence).
-# Exit 1: the state is unknown: the fetch failed and the listing failed, is incomplete or inconsistent, is not JSON, or does hold the key (it exists but cannot be read).
+# Exit 2: it is CONFIRMED absent: it could not be fetched AND a successful listing that is complete by the same rules as `inventory_check` does not hold it. A listing is evidence only when it is
+# one JSON object of the whole answer (`--no-paginate`, so the raw `KeyCount` is there), `KeyCount` is a whole number equal to the keys listed, nothing says it is truncated or continued
+# (IsTruncated, NextContinuationToken, NextToken), no key is grouped under a sub-prefix (CommonPrefixes) and every key is inside the prefix asked for (Data A's re-review of #2354 at 4269dd09:
+# an empty answer, a missing KeyCount, grouped prefixes and keys outside the prefix were taken as absence).
+# Exit 1: the state is unknown: the fetch failed and the listing failed or is not that evidence, or the key is listed but cannot be fetched.
 pointer_state() {
   local bkt=$1 key=$2 dest=$3 err=$4 listing
   if $AWSB s3 cp "s3://$bkt/$key" "$dest" --only-show-errors 2>"$err"; then return 0; fi
-  listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$key" --output json 2>>"$err") || return 1
+  listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$key" --no-paginate --output json 2>>"$err") || return 1
   printf '%s' "$listing" | $PY -I -c "
 import json, sys
 key = sys.argv[1]
 try:
-    doc = json.loads(sys.stdin.read() or '{}') or {}
+    doc = json.loads(sys.stdin.read())
     keys = [c['Key'] for c in (doc.get('Contents') or [])]
 except (ValueError, KeyError, TypeError, AttributeError):
     sys.exit(1)
-if not isinstance(doc, dict) or doc.get('IsTruncated') not in (None, False) or doc.get('NextContinuationToken') or doc.get('NextToken') or (doc.get('KeyCount') is not None and doc.get('KeyCount') != len(keys)):
+count = doc.get('KeyCount')
+if not isinstance(doc, dict) or not isinstance(count, int) or isinstance(count, bool) or count != len(keys):
+    sys.exit(1)                      # no KeyCount (an empty answer, or one without the listing's metadata) or one that is not the keys listed
+if doc.get('IsTruncated') not in (None, False) or doc.get('NextContinuationToken') or doc.get('NextToken') or doc.get('CommonPrefixes'):
     sys.exit(1)
+if any(not isinstance(k, str) or not k.startswith(key) for k in keys):
+    sys.exit(1)                      # a key outside the prefix asked for
 sys.exit(1 if key in keys else 2)
 " "$key"
 }
