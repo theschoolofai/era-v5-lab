@@ -35,7 +35,7 @@ result are written in the receipt (steps 2, 3 and 8).
 | `$REGION`, `$CLASS`, `$CONTROL`, `$WORK`, `$RECEIPTS`, `$FLEET_SPEC` | the store's region (`east`, `west`) and class (`shared`, or `tsai-only` for a `/corpus/private` store), the folder of its extracted control bundle (`<pack>/queue.jsonl`, `<pack>/verify_sample.json`), the finish's scratch folder, its kept receipts folder, and the frozen fleet spec of a managed run | the node, per store |
 | `$CHECKS` | one pack's finish folder, `$RECEIPTS/<pack>/finish`: the receipt, each step's report and log | step 4 |
 | `$RELEASE` | the release record that `finish_fetch.py release` writes | step 8 |
-| `$CATALOGS` | every accepted pack's `d3_catalog.json` (`$RECEIPTS/<pack>/d3_catalog.json`), for the packs of `$RELEASE`'s `pack_receipts` | step 9 |
+| `$PACK_RECEIPTS` | every accepted pack's receipts folder, `$RECEIPTS/<pack>` (its `ACCEPTED.json` and `d3_catalog.json`), one for each pack of `$RELEASE`'s `pack_receipts` | step 9 |
 | `$TRAIN_STORE`, `$VIEW`, `$LEAK_OUT` | the lasting copy of the store (`done/`, `out/`) that the release-wide view is frozen from, the view folder, and the leak check's output folder | where TSAI decides (step 9) |
 
 ## 0. Before the run: everything pinned
@@ -201,14 +201,19 @@ fail them. `finish_all.sh` deletes a pack's scratch copy once the pack is accept
 a folder of its own. It audits only what was accepted:
 - the pinned manifest names the pack in this store, and `$CONTROL` holds the pack's pinned queue and verify sample;
 - the pack's `ACCEPTED.json` still passes `check-accepted`, with its finish receipt and its `d3_catalog.json`;
-- step 4's plan, with the same fencing (`FLEET_SPEC` in a managed run), finds exactly the winning objects `d3_catalog.json`
-  holds, before anything is fetched; the plan also refuses when the disk cannot hold the pack.
+- step 4's plan, with the same fencing, finds exactly the winning objects `d3_catalog.json` holds, before anything is
+  fetched; the plan also refuses when the disk cannot hold the pack.
+
+**The fencing is a prerequisite.** A managed run sets `FLEET_SPEC` before the block, as for step 4, so the plan fences each
+part by its fence record. The block's first line refuses to run without it, unless `UNMANAGED_RUN=1` says the run has no
+fleet (step 4's production profile asks the same).
 
 Run it as a bash script of its own: `set -euo pipefail` stops it at the first command that fails, so no audit row is
 written for a pack whose objects are not the accepted ones.
 
 ```bash
 set -euo pipefail
+[ -n "${FLEET_SPEC:-}" ] || [ "${UNMANAGED_RUN:-}" = 1 ] || { echo "the audit needs FLEET_SPEC in a managed run (UNMANAGED_RUN=1: no fleet)" >&2; exit 2; }
 A=$WORK/audit/$PACK; mkdir -p "$A" "$CHECKS/audit"
 python -I teams/02-data-b/pipeline/run/run_manifest.py packs --manifest $MANIFEST --trusted-sha256 $MANIFEST_SHA256 \
     --region $REGION --class $CLASS | grep -qx "$PACK"
@@ -264,18 +269,63 @@ The release-wide view is frozen from a lasting copy of the store, `$TRAIN_STORE`
 classes it covers and who runs it are TSAI's to decide (the proposal and its three questions are on #2267, 20 Dec).
 
 **The release-wide training hand-over needs all of these, and is blocked until they hold:**
-- **The view is the accepted release.** `FROZEN.json`'s `parts` are exactly the parts of the release's accepted packs (the
-  packs of `$RELEASE`'s `pack_receipts`, each one's `d3_catalog.json`), no more and no fewer, and
-  `frozen_store_view.py check --view "$VIEW"` passes, so the view's done markers are still the store's, byte for byte:
-  ```bash
-  python -I -c 'import json, sys; view = set(json.load(open(sys.argv[1]))["parts"]); acc = {o["part"] for f in sys.argv[2:] for o in json.load(open(f))["objects"]}; sys.exit(None if view == acc else f"the view is not the accepted release: {len(view - acc)} part(s) not accepted, {len(acc - view)} accepted part(s) not in it")' "$VIEW/FROZEN.json" $CATALOGS
-  ```
-- **Both loader pins**, in `FROZEN.json`'s `loader_pins`, confirmed by `check` where Team 6's loader imports.
-- **The production vocabulary.** The view's shards name the run's `dictionary_sha256` and `tokenizer_sha256`, the values in
-  `teams/02-data-b/pipeline/pins_v1.json`. #2279 makes `freeze` record these pins and `check` compare them. Until it merges,
-  `check` does not compare them, and the hand-over waits for it.
+- **The view is the accepted release, object for object.** Each pack's `ACCEPTED.json` is the one `$RELEASE`'s
+  `pack_receipts` names (its sha256), and its `d3_catalog.json` is the one `ACCEPTED.json` hashed (`d3_catalog_sha256`);
+  the packs given are exactly the release's. The view's committed objects (the `outputs` of the done markers `FROZEN.json`
+  lists, as `check` binds them) are exactly those catalogs' winning objects: for each part, the same keys, sizes and
+  sha256. Part names alone do not show this: a view can hold the accepted parts with other objects.
+- **`frozen_store_view.py check` passes**, run with `$PY` where Team 6's loader imports, so the view's done markers are still
+  the store's, byte for byte, and its loader pins (`FROZEN.json`'s `loader_pins`, not null) are the loader's own values.
+- **The production vocabulary.** `FROZEN.json`'s `vocabulary_pins` are the production `tokenizer_sha256` and
+  `dictionary_sha256` of `teams/02-data-b/pipeline/pins_v1.json`. #2279 makes `freeze` record `vocabulary_pins` and `check`
+  compare them with the view's manifests. Until #2279 merges, a view has no `vocabulary_pins`, the check below fails on it,
+  and the hand-over waits.
 - **A passing independent audit** (step 8) of every pack's sampled part: exit 0, with no FAIL row. An audit that FAILs the
   rows waiting on #2090, or stops on an emptied part waiting on #2413, has not passed.
+
+The first three, as one fail-fast bash script (the audit's results are `$RECEIPTS/<pack>/finish/audit/`):
+
+```bash
+set -euo pipefail
+$PY teams/01-data-a/pipeline/frozen_store_view.py check --view "$VIEW"
+python -I - "$VIEW" "$RELEASE" teams/02-data-b/pipeline/pins_v1.json $PACK_RECEIPTS <<'EOF'
+import hashlib, json, sys
+from pathlib import Path
+view, release, pins, folders = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text()), json.loads(Path(sys.argv[3]).read_text())["pins"], [Path(p) for p in sys.argv[4:]]
+sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
+problems, packs, accepted = [], [], {}
+if release.get("complete") is not True:
+    problems.append("the release record is not complete")
+for d in folders:
+    acc = json.loads((d / "ACCEPTED.json").read_text())
+    packs.append(acc["pack"])
+    if release["pack_receipts"].get(acc["pack"]) != sha(d / "ACCEPTED.json"):
+        problems.append(f"{acc['pack']}: ACCEPTED.json is not the one the release record names")
+    if acc["d3_catalog_sha256"] != sha(d / acc["d3_catalog"]):
+        problems.append(f"{acc['pack']}: {acc['d3_catalog']} is not the one ACCEPTED.json hashed")
+    for o in json.loads((d / acc["d3_catalog"]).read_text())["objects"]:
+        accepted.setdefault(o["part"], set()).add((o["key"], o["bytes"], o["sha256"]))
+if sorted(packs) != sorted(release["pack_receipts"]):
+    problems.append(f"the packs given are not the release's: {sorted(set(release['pack_receipts']) - set(packs))} missing, "
+                    f"{sorted(set(packs) - set(release['pack_receipts']))} not in it, {len(packs) - len(set(packs))} given twice")
+frozen = json.loads((view / "FROZEN.json").read_text())
+held = {p: {(o["key"], o["bytes"], o["sha256"]) for o in json.loads((view / "done" / f"{p}.json").read_text())["outputs"]}
+        for p in frozen["parts"]}
+if held != accepted:
+    problems.append(f"the view's objects are not the accepted ones: {len(set(held) - set(accepted))} part(s) not accepted, "
+                    f"{len(set(accepted) - set(held))} accepted part(s) not in it, "
+                    f"{sum(held[p] != accepted[p] for p in set(held) & set(accepted))} part(s) with other objects")
+if not frozen.get("loader_pins"):
+    problems.append("FROZEN.json has no loader_pins: run frozen_store_view.py pins where Team 6's loader imports")
+vocab = frozen.get("vocabulary_pins") or {}
+for k in ("tokenizer_sha256", "dictionary_sha256"):
+    if vocab.get(k) != pins[k]:
+        problems.append(f"FROZEN.json vocabulary_pins {k} is {vocab.get(k)}, not the production pin (pins_v1.json; #2279 records it)")
+print("\n".join(problems) or f"the view is the accepted release: {len(packs)} packs, {len(held)} parts, "
+      f"{sum(map(len, held.values()))} objects, the production pins, the loader pins")
+sys.exit(1 if problems else 0)
+EOF
+```
 
 These checks follow TSAI's decision on where the release-wide freeze runs and who runs it (above); they do not make it.
 
@@ -368,7 +418,7 @@ Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, nex
 | 6 and 7 (MinHash on only) | R2b refuses at plan, `failed_invariants`, or reconcile exit 1 | report it with the summary; do not stamp |
 | 8, `verify_shards` on the sample | the sampled part's shards do not match its kept part, or it has no `final_sample/` (a part with no shard, listed `empty` or `all_left_out`, passes: #2263) | stop; tell the team channel which part (the receipt's `reason`); the pack is not accepted |
 | 8, `s3_readback` | an object in S3 differs from the upload list, or is missing | re-upload that part's object from the worker's record, rerun `finish_all.sh`, and report |
-| 8, the audit stops before the auditor runs | the manifest, the queue, the verify sample or `ACCEPTED.json` does not check, or the re-fetch's winners are not `d3_catalog.json`'s | the pack is not the accepted one: do not audit or hand it over; report it with the failing command's output |
+| 8, the audit stops before the auditor runs | `FLEET_SPEC` is not set in a managed run, the manifest, the queue, the verify sample or `ACCEPTED.json` does not check, or the re-fetch's winners are not `d3_catalog.json`'s | the pack is not the accepted one: do not audit or hand it over; report it with the failing command's output |
 | 8, the audit: a FAIL row | the sampled part's shards, shard map or lineage do not pass the auditor | do not hand over; tell the team channel which part and which row (`$CHECKS/audit/<part id>.json`) |
 | 8, the audit: FAIL on `cleaning_pipeline clean.py ...`, `decontam_set_sha256 is F2 v2` and `no empty or placeholder values` only | the auditor on main knows only the v1 and v1.1 cleaners and F2 v2; #2090 adds v1.5 and the rows for a run without F2 | the audit has not passed: do not count it as passed, and do not hand over. Report any other FAIL row at once; run the audit again when #2090 merges |
 | 8, the audit: `no shard manifest` on a sampled part | the cleaner or F2 emptied that part (`shards_summary.json` lists it `empty` or `all_left_out`), and #2413 has not merged | the audit has not passed for that part, though step 8's `verify_shards.py` passed it (#2263): run the audit again when #2413 merges |
@@ -377,6 +427,8 @@ Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, nex
 | 9, `freeze`: the view has no loader pins | Team 6's loader did not import where the freeze ran (no torch, until #2274 merges), or it cannot read the view's train shards | run `frozen_store_view.py pins --view "$VIEW"` where the loader imports (the trainer environment, until #2274 merges) |
 | 9, `freeze`: exit 2, the view folder is not empty | the folder already holds a view, or a freeze stopped before it wrote `FROZEN.json` | first run `frozen_store_view.py check --view "$VIEW"`. If it passes, the view is valid: reuse it, do not freeze again. Remove the folder only when it has no `FROZEN.json` (an incomplete view: copies of done markers and a link to `out/`) and no run has read it (no loader state was saved on it), then run the same freeze again. A folder with `FROZEN.json` that fails `check` is not removed: report it |
 | 9, `freeze`: the view holds other parts, another store, or a done marker differs from the store's | the view is not the store the steps before checked | do not hand it over; report it |
+| 9, the release check: an `ACCEPTED.json` or `d3_catalog.json` is not the one the release names, or the view's objects are not the accepted ones | the receipts or the view are not this release's: another acceptance, a part committed again, or a view of another store | do not hand it over; report it with the check's output. A view is never edited to pass: it is frozen again, from a lasting copy whose done markers are the accepted ones |
+| 9, the release check: no `vocabulary_pins`, or not the production pins | #2279 has not merged, or the view's shards name another tokenizer or dictionary | until #2279 merges, the hand-over waits; after it, a view with other pins is not the production release: report it |
 | training, loader refuses at start: `shards.catalog_sha256 pins ...` or `shards.shard_list_sha256 pins ...` | the pin is not this root's: the roots are the live store and another part committed, or the pin was copied from `store_catalog_sha256` | point `shards.roots` at the frozen view and copy the pins from `loader_pins` (`frozen_store_view.py pins --view ...` prints them); do not change a pin to whatever the live store gives |
 | training, `mainrun.sbatch` holds: `--mixture-config needs --leak-check` | the job has no leak summary | run `view_leak_check.py` on the view the loader reads (section "The leak check the trainer needs") and add `--leak-check=` to `V5_TRAIN_ARGS_FILE` |
 | training, `train_week2.py` refuses `--leak-check: ...` | the summary is for another view or held-out file, was read without the byte table, or has a leak | a new view needs a new check; `--heldout` must be the run's `--heldout-data`; a leak goes to TSAI with `leaks.csv` (#1990) |
