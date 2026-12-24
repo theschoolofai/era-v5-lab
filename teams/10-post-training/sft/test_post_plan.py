@@ -221,7 +221,12 @@ def test_review_c3c7b77c_a_production_receipt_needs_a_verified_publication_and_e
     pub = tmp_path / "pub.tsv"
     r = tmp_path / "R.json"
     assert pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--receipt", str(r), "--mode", "production", "--publication", str(pub)]) == 1      # nothing published
-    pub.write_text("sft-a\ts3://x/sft-a/f\t1\n")
+    pub.write_text("sft-a\ts3://x/sft-a/f\t1\n")                                                                      # verified but bound to no digest of what was read back
+    assert pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--receipt", str(r), "--mode", "production", "--publication", str(pub)]) == 1
+    assert any("not bound to a digest" in g for g in json.loads(r.read_text())["gaps"])
+    ev = {}
+    pp.sft_result(out, "sft-a", ev)
+    pub.write_text("sft-a\ts3://x/sft-a/f\t1\t" + "\t".join(ev["sft-a"][k] for k in ("parts_manifest_sha256", "run_status_sha256", "current_sha256")) + "\n")
     assert pp.main(["reconcile", "--plan", str(plan), "--out-dir", str(out), "--receipt", str(r), "--mode", "production", "--publication", str(pub)]) == 0
     d = json.loads(r.read_text())
     assert d["mode"] == "production" and d["complete"] and d["sets"]["sft-a"]["evidence"]["fingerprint"] and d["digest"] == pp.receipt_digest(d)
