@@ -356,7 +356,8 @@ def cut_release(entries: list[dict], a, work: Path) -> dict:
             raise PipelineError(f"{final} holds these inputs but not this description ({problems[0]}" + (f", and {len(problems) - 1} more" if len(problems) > 1 else "")
                                 + "); move it away or give another --name (nothing was deleted)")
         try:
-            markers = cut._dictionary_marker_ids(a.dictionary_dir) if a.dictionary_dir is not None else None
+            markers = (cut._dictionary_marker_ids(a.dictionary_dir, tokenizer_sha256=tokenizer, dictionary_sha256=a.expect_dictionary_sha)
+                       if a.dictionary_dir is not None else None)
         except cut.CutError as exc:
             raise PipelineError(f"{final} cannot be checked against the dictionary ({exc}); move it away or give another --name (nothing was deleted)") from None
         wrong = attribution_problems(final, have, files, file_sets, {"dictionary_sha256": a.expect_dictionary_sha, "encoder_sha256": a.expect_encoder_sha},
