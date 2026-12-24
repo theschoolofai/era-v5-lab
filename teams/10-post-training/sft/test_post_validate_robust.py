@@ -329,6 +329,8 @@ def test_an_output_name_the_file_system_cannot_hold_is_a_verdict_not_an_exceptio
 
 def test_an_artifact_in_a_folder_that_cannot_be_searched_is_a_verdict_not_an_exception(tmp_path):
     import os
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("file modes do not stop root: a folder cannot be made unsearchable here")      # a CI container often runs as root (Team 10's note on #2382)
     s, f, _ = swe_files(tmp_path)
     locked = tmp_path / "locked"
     locked.mkdir()

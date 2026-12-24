@@ -162,6 +162,9 @@ def _unreadable(path):
 
 @pytest.fixture
 def restore_modes(tmp_path):
+    import os
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        pytest.skip("file modes do not stop root: an unreadable file cannot be made here")          # a CI container often runs as root (Team 10's note on #2382)
     yield
     import os
     for f in tmp_path.rglob("*"):
@@ -205,3 +208,30 @@ def test_a_resume_over_a_record_or_note_that_is_nested_or_unreadable_gives_a_man
     entry = next(e for e in man["sets"] if e["set"] == "set-a")
     assert man["result"] in ("cut",) or man["result"].startswith("not cut"), man["result"]
     assert entry["status"] in ("converted", "failed"), entry                       # it is converted again or it is a named failure; it is never reused as it was, and never a traceback
+
+
+# ---- Data A's re-review of #2382 at 8a8ce32d: a release manifest that is not a release, on a reuse of the cut ----
+
+def _damage_release(rel):
+    return {"non-object release": lambda r: [r], "null release": lambda r: None, "string release": lambda r: "x", "null shard list": lambda r: {**r, "shards": None},
+            "shard list is an object": lambda r: {**r, "shards": {"a": 1}}, "non-object shard entry": lambda r: {**r, "shards": [7, *r["shards"]]},
+            "shard entry without a text id": lambda r: {**r, "shards": [{**r["shards"][0], "shard_id": 3}]}, "null inputs": lambda r: {**r, "inputs": None},
+            "non-object input": lambda r: {**r, "inputs": [None, *r["inputs"]]}, "missing shards": lambda r: {k: v for k, v in r.items() if k != "shards"}}[rel]
+
+
+@pytest.mark.parametrize("what", ["non-object release", "null release", "string release", "null shard list", "shard list is an object", "non-object shard entry",
+                                  "shard entry without a text id", "null inputs", "non-object input", "missing shards"])
+def test_a_reused_cut_whose_release_manifest_is_not_a_release_is_a_refusal_with_a_manifest(tmp_path, native_standin, monkeypatch, what):
+    """Data A's re-review of #2382: a non-object release, a null shard list and a non-object shard entry raised AttributeError or TypeError and no failure manifest was written."""
+    a, code, man = _after_converter(tmp_path, native_standin[1], monkeypatch, tmp_path / "w", None)
+    assert code == 0 and man["result"] == "cut"                                            # the control: the cut as the pipeline wrote it
+    work = Path(a.work)
+    release = work / "shards" / a.name / "release.manifest"
+    damaged = json.dumps(_damage_release(what)(json.loads(release.read_text(encoding="utf-8"))))
+    release.write_text(damaged, encoding="utf-8")
+    monkeypatch.setattr(pp.subprocess, "run", FakeConverter(native_standin[1]))
+    code = pp.run(a)                                                                      # a traceback here is the failure
+    man = json.loads((work / pp.MANIFEST_FILE).read_text(encoding="utf-8"))
+    assert code == 1 and man["release"] is None and man["result"].startswith("not cut"), (code, man["result"])
+    assert release.read_text(encoding="utf-8") == damaged                                   # nothing was deleted or rewritten
+
