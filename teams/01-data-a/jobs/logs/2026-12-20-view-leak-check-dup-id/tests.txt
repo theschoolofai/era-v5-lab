@@ -15,3 +15,30 @@ $ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py
 $ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py teams/01-data-a/pipeline/tests/test_finish_freeze.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py
 ......................................................                   [100%]
 54 passed in 43.28s
+
+Commit 2 (Data A lead on #2415): a committed train manifest's shard_id must be a nonempty string.
+The new test, each case, on commit 1 (06ba3965) and with commit 2:
+$ python3 -I -m pytest -q -k not_a_nonempty_string teams/01-data-a/pipeline/tests/test_view_leak_check.py
+commit 1 (06ba3965) [a list]: TypeError: unhashable type: 'list'
+commit 1 (06ba3965) [an object]: TypeError: unhashable type: 'dict'
+commit 1 (06ba3965) [a number]: passed: 0 pairs; 2 held-out docs against 1 train shards (the test fails: exit 0, a summary written)
+commit 1 (06ba3965) [null]: passed: 0 pairs; 2 held-out docs against 1 train shards (the test fails: exit 0, a summary written)
+commit 1 (06ba3965) [empty]: passed: 0 pairs; 2 held-out docs against 1 train shards (the test fails: exit 0, a summary written)
+commit 1 (06ba3965) [missing]: exit 2, but refused for another reason (the test fails: no line names the shard_id)
+commit 2 [a list]: 1 passed
+commit 2 [an object]: 1 passed
+commit 2 [a number]: 1 passed
+commit 2 [null]: 1 passed
+commit 2 [empty]: 1 passed
+commit 2 [missing]: 1 passed
+
+With commit 2, the whole file and the three view test files:
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py
+23 passed in 9.20s
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py teams/01-data-a/pipeline/tests/test_finish_freeze.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py
+60 passed in 43.25s
+
+Each part of the new check weakened in turn; the new tests (-k not_a_nonempty_string, 6 cases):
+  only a falsy shard_id is refused: 3 failed, 3 passed, 17 deselected in 3.99s
+  an empty string passes: 1 failed, 5 passed, 17 deselected in 3.66s
+  no shard_id check: 6 failed, 17 deselected in 3.70s

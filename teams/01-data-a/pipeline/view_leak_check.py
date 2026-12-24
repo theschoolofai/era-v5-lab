@@ -63,12 +63,16 @@ def check_pick(view, folders, hlc):
     manifests, {shard_id: manifest} equal, so the summary covers the loader's train shards and nothing else. Raises
     store_layout.StoreLayoutError when it is not, or when two committed train manifests have one shard_id (the map would keep only
     the last: with the first lacking a field the checker needs, the checker picks the second, the two agree, and a committed shard
-    goes unchecked; Data A lead on #2260), and heldout_leak_check's own Refused for a shard_id twice or no train shard."""
+    goes unchecked; Data A lead on #2260), or when one has a shard_id that is not a nonempty string (a list or an object would stop
+    the map with a TypeError, not a refusal; Data A lead on #2415), and heldout_leak_check's own Refused for a shard_id twice or no
+    train shard."""
     committed, where = {}, {}
     for p in sl.committed_manifests(view, sl.is_shard_manifest):
         m = json.loads(Path(p).read_text(encoding="utf-8"))
         if isinstance(m, dict) and m.get("split") == "train":
             sid = m.get("shard_id")
+            if not isinstance(sid, str) or not sid:
+                raise sl.StoreLayoutError(f"the committed train manifest {p} has shard_id {sid!r}, not a nonempty string")
             if sid in committed:
                 raise sl.StoreLayoutError(f"two committed train manifests have shard_id {sid}: {where[sid]} and {p} (the loader "
                                           f"refuses one shard_id twice)")

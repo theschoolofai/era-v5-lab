@@ -26,3 +26,26 @@ the three files give 54 passed. Only `test_view_leak_check.py` imports `view_lea
 
 One dictionary lookup per committed manifest; no loop over documents or tokens. `grep_audit.txt`: the speed rule's grep audit on
 the 9 added lines, no hits.
+
+## A shard_id that is not a nonempty string (commit 2, Data A lead on #2415)
+
+`check_pick()` used each committed train manifest's `shard_id` as a dictionary key, so a list or an object stopped it with
+`TypeError: unhashable type` instead of a refusal. A number, `null` or `""` was not refused at all: the check passed and wrote a
+summary. `check_pick()` now refuses a committed train manifest whose `shard_id` is not a nonempty string (exit 2, nothing written),
+naming the manifest.
+
+`test_a_committed_train_manifest_whose_shard_id_is_not_a_nonempty_string_is_refused`: one part committed with its train manifests'
+`shard_id` set to a list, an object, a number, `null` or `""`, or left out (`tests.txt`):
+
+| `shard_id` | Commit 1 (`06ba3965`) | Commit 2 |
+|---|---|---|
+| a list, an object | `TypeError: unhashable type` | exit 2: "the committed train manifest ... has shard_id ..., not a nonempty string" |
+| a number, `null`, `""` | exit 0: the check passes and writes a summary | exit 2: the same |
+| left out | exit 2, for another reason | exit 2: the same |
+
+The view in this test is frozen as where Team 6's loader does not import (no loader pins). Where it imports, `freeze` stops first:
+the loader's `read_shards` raises its own `TypeError` on a list or an object `shard_id` when it computes the pins.
+
+All 23 tests of `test_view_leak_check.py` pass; with `test_finish_freeze.py` and `test_frozen_store_view.py`, 60 passed. Each part of
+the new check, weakened in turn, fails 1 to 6 of the new tests. One `isinstance` check per committed train manifest, in the loop that
+was there; `grep_audit.txt`: no hits.
