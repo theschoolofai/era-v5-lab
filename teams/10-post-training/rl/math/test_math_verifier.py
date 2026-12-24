@@ -172,7 +172,7 @@ def test_indian_digit_grouping_is_accepted_like_the_western_one():
 
 
 def test_a_comma_that_is_in_neither_grouping_style_is_still_refused():
-    for text in ("1,2", "12,34", "1,00,00", "1,0,000", "1,00,0000", "0,5", "1,00,000,", ",1,00,000", "0.1,00,000", "1.5,00,000"):
+    for text in ("1,2", "12,34", "1,00,00", "1,0,000", "1,00,0000", "111,11,111", "0,5", "1,00,000,", ",1,00,000", "0.1,00,000", "1.5,00,000"):
         assert parse_number(text) is None, text
 
 

@@ -86,10 +86,10 @@ _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
 _MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?")
 # A comma is accepted only as a digit-group separator, in either of the two grouping styles (the pattern of
 # rl/indic/indic_verifier.py): thousands "1,000" and "1,234,567", or the Indian lakh and crore style "1,00,000" and
-# "12,34,567" (a last group of three digits, the groups before it of two). "1,2" (two answers in one) and "12,34" are
+# "12,34,567" (a first group of one or two digits, then groups of two, a last group of three). "1,2" (two answers in one) and "12,34" are
 # not grouped numbers. Each grouped number loses its commas ("\\frac{1,000}{3}" stays 1000/3); any comma left refuses
 # the answer.
-_THOUSANDS = re.compile(r"(?<![\d,.])(?:\d{1,3}(?:,\d{2})*,\d{3}|\d{1,3}(?:,\d{3})+)(?![\d,])")
+_THOUSANDS = re.compile(r"(?<![\d,.])(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?![\d,])")
 
 
 class _FracParser:
