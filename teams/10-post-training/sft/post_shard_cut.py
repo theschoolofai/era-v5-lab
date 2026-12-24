@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+"""Cut `sft-record-v1` records into post-training shards (G10; spec: docs/post_training_shard_spec_v1.md, section 6).
+
+    python post_shard_cut.py --records set_a.jsonl --records set_b.jsonl.gz --out shards/ \\
+        --dictionary-sha256 HEX --encoder-sha256 HEX (--tokenizer-sha256 HEX | --dictionary DIR) [--max-tokens N] [--name post]
+        [--pack-id T --dataset-version T --language T --script T --domain T --capability-lane T --split train|validation
+         --programming-language T --translation-provenance native|translated]   (Team 1's manifest fields; none given means null)
+
+The records are what `sft/convert.py` writes on the native route. Every record is checked with `native_codec.validate_record` against the two
+pins you give (the dictionary and the encoder digests); the records' own provenance is never trusted for them. A record from another
+dictionary or encoder stops the run. A record that fails the check, or that `post_shard.write_shard` leaves out (a repeated id, a document
+with no target, a special id that is not a chat marker, ...), is listed with its reason in `release.manifest`, never dropped silently. That holds
+also when every document of a buffer is refused: they are listed and the run goes on.
+
+The chat markers are the eight of `sft/sft_mix_proposal.md` plus the end-of-text id, by name, and their ids are read from the records' codec
+provenance (every record must carry the same vocabulary size and markers; the nine ids must be different and inside the vocabulary). With
+`--dictionary DIR` each id is also compared with the one in the dictionary's `tokenizer_p1536.json`, and a difference stops the run. `tokenizer_sha256` is Team 1's: the sha256 of the
+`tokenizer_p1536.json` file inside the dictionary folder (`--dictionary DIR` computes it), or the hex digest given with `--tokenizer-sha256`.
+It has no default: the records do not carry it.
+
+The shards are named `<name>-000000`, `<name>-000001`, ... and hold at most `--max-tokens` tokens each (default 16,777,216; the rows of one
+shard are held in memory). A document that does not fit goes to the next shard. Ids are unique across the whole release. Every shard is re-read against its source rows by `write_shard` before it counts.
+
+The cut is staged in `<out>.tmp` and renamed to `<out>` only when every shard and `release.manifest` are written, so a run that stops leaves no
+partial release at `<out>` (and the shard route of `sft_g5.py`, which finds shards with `list_shards` alone, never sees one). `<out>` must not
+exist, or be an empty folder. A `<out>.tmp` left by an earlier stopped run is removed when it holds only this command's own files, else the
+command stops and leaves it alone.
+
+`release.manifest` (JSON, not named `*.json` so that `post_shard.list_shards` does not read it as a shard) holds the pins, each shard's manifest
+sha256, the counts, the left-out documents by reason with their ids, and the sha256 of each input file. It holds ids and hashes only, no text.
+
+Only the `sft` role is cut here: the RL-prompt and DPO records are other record formats, and the spec's section 3 says what they need.
+"""
+
+from __future__ import annotations
+
+import argparse
+import gzip
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import post_shard as ps  # noqa: E402
+
+CHAT_MARKERS = ("<|im_start|>", "<|im_end|>", "<|think|>", "<|/think|>", "<|tool_call|>", "<|/tool_call|>", "<|tool_result|>", "<|/tool_result|>")
+EOS_NAME = "<|endoftext|>"
+DEFAULT_MAX_TOKENS = 1 << 24
+RELEASE_FILE = "release.manifest"
+NO_DOCUMENT = "no document to write"          # post_shard.write_shard's refusal when every document of a buffer is left out
+SPLIT_LABELS = {"train": "train", "validation": "validation", "eval": "validation"}   # a native record has no split of its own; one it carries must agree
+DOC_KEYS = ("id", "set", "effort", "content_sha256", "input_ids", "loss_mask")
+HEX64 = set("0123456789abcdef")
+
+
+class CutError(SystemExit):
+    """A refusal that stops the run before or between shards (the message is the whole explanation)."""
+
+
+def _hex(value, what: str) -> str:
+    if not (isinstance(value, str) and len(value) == 64 and set(value) <= HEX64):
+        raise CutError(f"{what} must be a lower-case hex sha256")
+    return value
+
+
+def _lines(path: Path):
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as handle:
+        for number, line in enumerate(handle, 1):
+            if line.strip():
+                yield number, line
+
+
+def _codec_info(rec: dict, where: str) -> dict:
+    codec = (rec.get("provenance") or {}).get("codec") if isinstance(rec.get("provenance"), dict) else None
+    if not isinstance(codec, dict):
+        raise CutError(f"{where}: the record has no codec provenance")
+    markers, vocab = codec.get("markers"), codec.get("vocab_size")
+    missing = [m for m in (*CHAT_MARKERS, EOS_NAME) if not isinstance(markers, dict) or not isinstance(markers.get(m), int) or isinstance(markers.get(m), bool)]
+    if missing:
+        raise CutError(f"{where}: the codec provenance has no id for {missing}")
+    names = (*CHAT_MARKERS, EOS_NAME)
+    ids = [markers[m] for m in names]
+    if len(set(ids)) != len(ids):
+        raise CutError(f"{where}: the codec provenance gives one id to more than one of the nine markers {ids}")
+    if isinstance(vocab, int) and not isinstance(vocab, bool) and not all(0 <= i < vocab for i in ids):
+        raise CutError(f"{where}: a marker id is outside the vocabulary of {vocab}")
+    return {"vocab_size": vocab, "markers": dict(markers), "dictionary_sha256": codec.get("dictionary_sha256"), "encoder_sha256": codec.get("encoder_sha256")}
+
+
+def _dictionary_marker_ids(dictionary_dir) -> dict[str, int]:
+    """The nine marker ids as the dictionary's own `tokenizer_p1536.json` gives them (its added tokens), or a CutError."""
+    tok = Path(dictionary_dir) / "tokenizer_p1536.json"
+    if not tok.is_file():
+        raise CutError(f"{tok}: no such file")
+    try:
+        added = json.loads(tok.read_text(encoding="utf-8")).get("added_tokens", [])
+        have = {t["content"]: int(t["id"]) for t in added}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        raise CutError(f"{tok}: cannot read its added tokens") from None
+    missing = [m for m in (*CHAT_MARKERS, EOS_NAME) if m not in have]
+    if missing:
+        raise CutError(f"{tok}: the dictionary's tokenizer has no id for {missing}, so the records' marker ids cannot be checked")
+    return {m: have[m] for m in (*CHAT_MARKERS, EOS_NAME)}
+
+
+def _staging_folder(out_dir: Path, name: str) -> Path:
+    """`<out>.tmp`, empty and ready. An earlier stopped run's own files are cleared; anything else stops the command and is left alone."""
+    stage = out_dir.with_name(out_dir.name + ".tmp")
+    if stage.exists() or stage.is_symlink():
+        ours = stage.is_dir() and not stage.is_symlink() and all(
+            f.is_file() and not f.is_symlink() and (f.name.startswith(f"{name}-") or f.name in (RELEASE_FILE, RELEASE_FILE + ".tmp")) for f in stage.iterdir())
+        if not ours:
+            raise CutError(f"{stage} exists and holds more than a stopped cut of this command; move it away (nothing was deleted)")
+        shutil.rmtree(stage)
+    stage.mkdir(parents=True)
+    return stage
+
+
+def set_description_table(described: dict, set_descriptions: dict | None) -> dict[str, dict]:
+    """{set: the nine descriptive fields of that set's shards}: `described` (the cut's own) with the set's stated fields laid over it. Refuses a malformed table
+    or value with CutError. Shared with post_pipeline.py, which compares a resumed cut with what it would cut now."""
+    table: dict[str, dict] = {}
+    for set_id, fields in (set_descriptions or {}).items():
+        if not isinstance(set_id, str) or not set_id.strip() or not isinstance(fields, dict):
+            raise CutError(f"set_descriptions: {set_id!r} must map a set id to an object of descriptive fields")
+        if "split" in fields and fields["split"] is None and described.get("split") is not None:
+            # an explicit null would clear the split the cut was asked for, and a record labelled validation could then be written into a cut asked to be train
+            raise CutError(f"set_descriptions[{set_id!r}]: split is null but the cut is described as split {described['split']!r}; leave `split` out of the set to inherit it")
+        try:
+            table[set_id] = ps.shard_description({**{k: v for k, v in described.items() if v is not None}, **fields})
+        except ps.ShardError as exc:
+            raise CutError(f"set_descriptions[{set_id!r}]: {exc}") from None
+    return table
+
+
+def cut_records(records, out_dir, *, tokenizer_sha256: str, dictionary_sha256: str, encoder_sha256: str, name: str = "post",
+                max_tokens: int = DEFAULT_MAX_TOKENS, role: str = "sft", dictionary_dir=None, description: dict | None = None,
+                one_set_per_shard: bool = True, set_descriptions: dict | None = None, require_set_descriptions: bool = False) -> dict:
+    """Write the shards and `release.manifest`; returns the release dict. `records` are paths (.jsonl or .jsonl.gz).
+    One source set and one split per shard (Data A's review of #2101 and #2330, option A): a shard ends when the next record is of another set or
+    another split, the shard's `pack_id` is its source set, and the release lists each shard's set, split and pack_id. A record's own `split`
+    label (`train` or `validation`) must agree with the described split. `one_set_per_shard=False` (--mixed-sets) keeps the old mixing of sets
+    inside a shard, for a run that does not publish the cut: a split is still one per shard.
+    `set_descriptions` maps a source set to the descriptive fields of that set's shards ({"<set>": {"language": ..., "domain": ...}}, any of the
+    nine keys): they are laid over `description`, a set's own value winning, and are recorded in the release so a resumed cut can be checked against
+    them. A set named there that no record has is refused; with `require_set_descriptions` (--require-set-descriptions) so is a set of the records
+    that is not named there, which a production cut sets: a field that is not known is `None`, never invented, but not stating a set at all is a mistake.
+    The cut is staged in `<out_dir>.tmp` and renamed to `out_dir` at the end. `dictionary_dir`, when given, is where the marker ids are checked.
+    `description` states the descriptive fields of Team 1's manifest (`post_shard.shard_description`) for every shard of the cut and for the release;
+    a field not stated is `None`, and a malformed one stops the run before any file is made."""
+    try:
+        described = ps.shard_description(description)
+    except ps.ShardError as exc:
+        raise CutError(str(exc)) from None
+    table = set_description_table(described, set_descriptions)
+    if table and not one_set_per_shard:
+        raise CutError("set_descriptions needs one set per shard: with --mixed-sets a shard has no single set to describe")
+    if one_set_per_shard and described["pack_id"] is not None:
+        raise CutError(f"pack_id {described['pack_id']!r} is stated, but with one set per shard the pack_id of each shard is its source set: leave it out "
+                       "(or cut with --mixed-sets)")
+    if role != "sft":
+        raise CutError(f"role {role!r}: only the `sft` role is cut from sft-record-v1 records")
+    if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens <= 0:
+        raise CutError("--max-tokens must be a positive integer")
+    if not name or any(c in name for c in "/\\ ") or name.startswith("."):
+        raise CutError(f"--name {name!r} is not a plain file name prefix")
+    tokenizer_sha256, dictionary_sha256, encoder_sha256 = (_hex(tokenizer_sha256, "tokenizer_sha256"), _hex(dictionary_sha256, "dictionary_sha256"),
+                                                          _hex(encoder_sha256, "encoder_sha256"))
+    paths = [Path(p) for p in records]
+    if not paths:
+        raise CutError("no --records file given")
+    for p in paths:
+        if not p.is_file():
+            raise CutError(f"{p}: no such file")
+    out_dir = Path(out_dir)
+    if out_dir.exists() or out_dir.is_symlink():
+        if not out_dir.is_dir() or out_dir.is_symlink() or any(out_dir.iterdir()):
+            raise CutError(f"{out_dir} already exists and is not an empty folder: nothing is overwritten")
+    expected_markers = _dictionary_marker_ids(dictionary_dir) if dictionary_dir is not None else None
+    import native_codec as nc  # noqa: PLC0415  validate_record: the one rule for what a valid record is
+    pins = {"dictionary_sha256": dictionary_sha256, "encoder_sha256": encoder_sha256}
+
+    stage = _staging_folder(out_dir, name)
+    try:
+        info: dict | None = None
+        seen: set[str] = set()
+        buffer: list[dict] = []
+        group: tuple[str | None, str | None] | None = None      # (source set or None when mixed, split) of the documents in `buffer`
+        tokens = 0
+        shards: list[dict] = []
+        left_out: list[dict] = []
+        set_ids_read: set[str] = set()
+        records_in = 0
+
+        def flush() -> None:
+            nonlocal buffer, tokens
+            n = len(shards)
+            shard_set, shard_split = group
+            shard_description = {**table.get(shard_set, described), "split": (table.get(shard_set, described))["split"] if shard_split is None else shard_split}
+            if shard_set is not None:
+                shard_description["pack_id"] = shard_set
+            try:
+                manifest = ps.write_shard(stage, f"{name}-{n:06d}", buffer, role=role, tokenizer_sha256=tokenizer_sha256, vocab_size=info["vocab_size"],
+                                          eos_id=info["markers"][EOS_NAME], allowed_special_ids=[info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)],
+                                          special_ids=sorted(set(info["markers"].values())), dictionary_sha256=dictionary_sha256, encoder_sha256=encoder_sha256,
+                                          max_tokens=max_tokens, description=shard_description)
+            except ps.ShardError as exc:
+                if str(exc) != NO_DOCUMENT:
+                    raise CutError(f"{name}-{n:06d}: {exc}") from None
+                # every document of this buffer is refused: list each with the writer's own reason and go on (never dropped silently)
+                eos = info["markers"][EOS_NAME]
+                allowed = {info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)}
+                specials = set(info["markers"].values()) | allowed | {eos}
+                for doc in buffer:
+                    why = ps.check_document(doc, role, info["vocab_size"], allowed, specials, eos) or "too_long_for_a_shard"
+                    left_out.append({"id": doc["id"], "reason": why, "shard": f"{name}-{n:06d}"})
+                buffer, tokens = [], 0
+                return
+            carry = []
+            for entry in manifest["left_out"]:
+                if entry["reason"] == "does_not_fit":
+                    carry.append(buffer[entry["index"]])
+                else:
+                    left_out.append({"id": entry["id"], "reason": entry["reason"], "shard": manifest["shard_id"]})
+            shards.append({"shard_id": manifest["shard_id"], "manifest_sha256": ps.sha256_file(stage / f"{manifest['shard_id']}.json"),
+                           "documents": manifest["documents"], "token_count": manifest["token_count"], "trained_tokens": manifest["trained_tokens"],
+                           "set": shard_set, "split": manifest["split"], "pack_id": manifest["pack_id"],
+                           "description": {k: manifest[k] for k in ps.DESCRIPTION_KEYS}})
+            buffer, tokens = carry, sum(len(d["input_ids"]) + 1 for d in carry)
+
+        inputs = []
+        for path in paths:
+            inputs.append({"file": path.name, "sha256": ps.sha256_file(path)})
+            for number, line in _lines(path):
+                where = f"{path.name} line {number}"
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    raise CutError(f"{where}: not JSON") from None
+                if not isinstance(rec, dict):
+                    raise CutError(f"{where}: a record must be a JSON object")
+                records_in += 1
+                this = _codec_info(rec, where)
+                if (this["dictionary_sha256"], this["encoder_sha256"]) != (dictionary_sha256, encoder_sha256):
+                    raise CutError(f"{where}: the record was made with another dictionary or encoder than the pins given")
+                if info is None:
+                    differ = sorted(m for m in (expected_markers or {}) if this["markers"].get(m) != expected_markers[m])
+                    if differ:
+                        raise CutError(f"{where}: the records' ids for {differ} differ from the dictionary's tokenizer_p1536.json")
+                    info = this
+                elif (this["vocab_size"], this["markers"]) != (info["vocab_size"], info["markers"]):
+                    raise CutError(f"{where}: the vocabulary size or the markers differ from the first record's")
+                rid = rec.get("id")
+                try:
+                    nc.validate_record(rec, expect_codec=pins)
+                except ValueError as exc:
+                    left_out.append({"id": rid if isinstance(rid, str) else None, "reason": "invalid_record", "detail": str(exc)[:160]})
+                    continue
+                rec_set, label = rec.get("set"), rec.get("split")
+                if not isinstance(rec_set, str) or not rec_set.strip():
+                    left_out.append({"id": rid if isinstance(rid, str) else None, "reason": "bad_set", "detail": f"set is {rec_set!r}"})
+                    continue
+                if label is not None:
+                    if label not in SPLIT_LABELS:
+                        raise CutError(f"{where}: the record's split is {label!r}, not one of {sorted(SPLIT_LABELS)}")
+                    label = SPLIT_LABELS[label]                     # sft_g5's file route calls the evaluation split `eval`, Data A calls it `validation`
+                stated_split = table.get(rec_set, described)["split"] if one_set_per_shard else described["split"]
+                if label is not None and stated_split is not None and label != stated_split:
+                    raise CutError(f"{where}: the record is labelled split {label!r} but the cut is described as split {stated_split!r}: "
+                                   "a cut is one split; cut each split on its own")
+                set_ids_read.add(rec_set)
+                key = (rec_set if one_set_per_shard else None, label)
+                if group is not None and key != group:
+                    while buffer:                  # the next record is of another set or split: the shard so far ends here
+                        flush()
+                if not buffer:
+                    group = key
+                if rid in seen:
+                    left_out.append({"id": rid, "reason": "duplicate_id"})
+                    continue
+                seen.add(rid)
+                buffer.append({k: rec.get(k) for k in DOC_KEYS})
+                tokens += len(rec["input_ids"]) + 1
+                while tokens >= max_tokens:
+                    flush()
+        while buffer:
+            flush()
+        seen_sets = {sh["set"] for sh in shards if sh["set"] is not None} | {entry_set for entry_set in set_ids_read}
+        unknown = sorted(set(table) - seen_sets)
+        if unknown:
+            raise CutError(f"set_descriptions names {unknown}, but no record is of that set")
+        if require_set_descriptions:
+            unstated = sorted(seen_sets - set(table))
+            if unstated:
+                raise CutError(f"--require-set-descriptions: the records hold sets {unstated} that set_descriptions does not state")
+        if not shards:
+            raise CutError("no record could be written: " + (f"{len(left_out)} were left out" if left_out else "the files held no records"))
+
+        reasons: dict[str, int] = {}
+        for entry in left_out:
+            reasons[entry["reason"]] = reasons.get(entry["reason"], 0) + 1
+        documents = sum(s["documents"] for s in shards)
+        if documents + len(left_out) != records_in:
+            raise CutError(f"counts do not reconcile: {records_in} records in, {documents} written, {len(left_out)} left out")
+        release = {"release_version": 1, "role": role, "record_schema": "sft-record-v1",
+                   "pins": {**pins, "tokenizer_sha256": tokenizer_sha256}, "vocab_size": info["vocab_size"], "eos_id": info["markers"][EOS_NAME],
+                   "allowed_special_ids": sorted(info["markers"][m] for m in (*CHAT_MARKERS, EOS_NAME)), "max_tokens": max_tokens, "description": described,
+                   "one_set_per_shard": one_set_per_shard, "set_descriptions": table, "sets": sorted({sh["set"] for sh in shards if sh["set"] is not None}),
+                   "inputs": inputs, "records_in": records_in, "documents": documents, "tokens": sum(s["token_count"] for s in shards),
+                   "trained_tokens": sum(s["trained_tokens"] for s in shards), "left_out_by_reason": dict(sorted(reasons.items())),
+                   "left_out": left_out, "shards": shards}
+        tmp = stage / (RELEASE_FILE + ".tmp")
+        tmp.write_text(json.dumps(release, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, stage / RELEASE_FILE)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    if out_dir.is_dir():
+        out_dir.rmdir()                  # an empty folder that was asked for: the rename needs the name free
+    os.replace(stage, out_dir)
+    return release
+
+
+def load_set_descriptions(path) -> dict | None:
+    """The JSON file of --set-descriptions: an object of set id to object. None when no file is given."""
+    if path is None:
+        return None
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise CutError(f"{path}: not a JSON file ({exc})") from None
+    if not isinstance(data, dict):
+        raise CutError(f"{path}: must be a JSON object of set id to descriptive fields")
+    return data
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--records", action="append", required=True, metavar="FILE", help="a .jsonl or .jsonl.gz of sft-record-v1 records (repeat for several)")
+    ap.add_argument("--out", required=True, help="the shard folder: must not exist, or be empty (staged in <out>.tmp and renamed when complete)")
+    ap.add_argument("--dictionary-sha256", required=True, help="the dictionary digest the records must carry")
+    ap.add_argument("--encoder-sha256", required=True, help="the encoder digest the records must carry")
+    group = ap.add_mutually_exclusive_group(required=True)
+    group.add_argument("--tokenizer-sha256", help="Team 1's tokenizer_sha256: the sha256 of tokenizer_p1536.json inside the dictionary")
+    group.add_argument("--dictionary", help="the dictionary folder: the sha256 of its tokenizer_p1536.json is used")
+    ap.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS, help="tokens per shard (default %(default)s)")
+    ap.add_argument("--name", default="post", help="shard name prefix (default %(default)s)")
+    ap.add_argument("--mixed-sets", action="store_true", help="let one shard hold records of several source sets (default: one set per shard, the shard's "
+                    "pack_id is its set, as Data A requires for a production cut). A split is one per shard either way.")
+    ap.add_argument("--set-descriptions", type=Path, metavar="JSON", help='a JSON object {"<set>": {"language": ..., "domain": ...}} of the descriptive fields '
+                    "of each source set's shards (any of the nine); laid over the flags below, a set's own value winning. Needs one set per shard.")
+    ap.add_argument("--require-set-descriptions", action="store_true", help="refuse a cut whose records hold a set that --set-descriptions does not state "
+                    "(a production cut: a field that is not known stays null, but a set that is not stated at all is a mistake)")
+    for key in ps.DESCRIPTION_KEYS:        # Team 1's descriptive manifest fields; none given means null, never a guess (see sft/README.md)
+        ap.add_argument("--" + key.replace("_", "-"), dest="desc_" + key, default=None, metavar="TEXT",
+                        help=f"manifest field {key} for every shard of the cut (default: null)")
+    args = ap.parse_args(argv)
+    description = {key: getattr(args, "desc_" + key) for key in ps.DESCRIPTION_KEYS if getattr(args, "desc_" + key) is not None}
+    if args.dictionary:
+        tok = Path(args.dictionary) / "tokenizer_p1536.json"
+        if not tok.is_file():
+            raise CutError(f"{tok}: no such file")
+        args.tokenizer_sha256 = ps.sha256_file(tok)
+    release = cut_records(args.records, args.out, tokenizer_sha256=args.tokenizer_sha256, dictionary_sha256=args.dictionary_sha256,
+                          encoder_sha256=args.encoder_sha256, name=args.name, max_tokens=args.max_tokens, dictionary_dir=args.dictionary,
+                          description=description, one_set_per_shard=not args.mixed_sets, set_descriptions=load_set_descriptions(args.set_descriptions),
+                          require_set_descriptions=args.require_set_descriptions)
+    print(json.dumps({k: release[k] for k in ("records_in", "documents", "tokens", "trained_tokens", "left_out_by_reason")} | {"shards": len(release["shards"])}))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

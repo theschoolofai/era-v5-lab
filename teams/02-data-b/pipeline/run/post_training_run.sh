@@ -7,16 +7,52 @@
 # and published. Exit 0 only then. Test hooks: SFT_CMD (replaces the sft_v1_records.py command), AWS_BIN.
 set -uo pipefail
 : "${PY:?}" "${PLAN:?}" "${REVISIONS:?}" "${OUT:?}" "${RECORDS:?}"; TEAM=${TEAM:-teams/10-post-training/sft}; AWSB=${AWS_BIN:-aws}
+# every attempted run, also one that is refused below, leaves no earlier success behind (Data A's re-review of #2354: a refused rerun used to keep the previous receipt)
+rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"
 [ -n "${S3_OUT:-}" ] || [ "${POST_LOCAL_ONLY:-0}" = 1 ] || { echo "POST_TRAINING_REFUSED: S3_OUT is required (a local-only run is a rehearsal: POST_LOCAL_ONLY=1)"; exit 2; }
+# the exact remote inventory of a published set is mandatory, and the default is every published stage (`all`, the production run's setting, decided in CAP on 21 Dec: a variable that must be remembered
+# is one a run can forget). `shard` narrows it to the shard cuts; any other value, `off` included, is refused before anything is published.
+INV=${POST_REMOTE_INVENTORY:-all}
+case "$INV" in shard|all) ;; *) echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=$INV is not shard or all (the exact remote inventory of a published cut cannot be turned off)"; exit 2;; esac
+# a production run (S3_OUT set, not POST_LOCAL_ONLY=1) publishes with `all`: `shard` would let a stale key under a preference, RL or SWE prefix through into a complete receipt (Data A's review of #2386).
+# `shard` stays valid only with POST_LOCAL_ONLY=1, where nothing is published and no inventory runs.
+if [ "$INV" = shard ] && [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then echo "POST_TRAINING_REFUSED: POST_REMOTE_INVENTORY=shard narrows the remote inventory and a production run publishes with all (CAP, 21 Dec); shard is accepted only with POST_LOCAL_ONLY=1"; exit 2; fi
+# POST_UPLOAD_JOBS: how many files of a published non-SFT set (shard cut, preference, swe, rl) are uploaded, and read back, at the same time. Default 1 is the one-at-a-time behaviour of before.
+# The artifact itself is always uploaded last, after every other file of its set has finished, whatever the value. A positive integer up to 64; anything else is refused before the first upload.
+JOBS=${POST_UPLOAD_JOBS:-1}
+case "$JOBS" in ''|*[!0-9]*|0?*) JOBS=bad;; esac
+{ [ "$JOBS" != bad ] && [ "$JOBS" -ge 1 ] && [ "$JOBS" -le 64 ]; } || { echo "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=${POST_UPLOAD_JOBS:-} is not a whole number from 1 to 64"; exit 2; }
+# several at a time needs `wait -n` (bash 4.3); one at a time (the default) uses nothing newer than bash 3.2, the /bin/bash of a stock Mac. POST_TEST_BASH_VERSION="3 2" is a test hook.
+BV=(${POST_TEST_BASH_VERSION:-${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}})
+if [ "$JOBS" -gt 1 ] && ! { [ "${BV[0]}" -gt 4 ] || { [ "${BV[0]}" -eq 4 ] && [ "${BV[1]}" -ge 3 ]; }; }; then
+  echo "POST_TRAINING_REFUSED: POST_UPLOAD_JOBS=$JOBS needs bash 4.3 or newer (this is ${BV[0]}.${BV[1]}); leave it at 1 to run on this shell"; exit 2
+fi
+# pmap fn file...: run `fn file` for each file, at most $JOBS at a time (one at a time, in the order given, when JOBS is 1); after a failure no new one is started and the running ones finish;
+# returns 1 if any failed. A job writes its own failure marker, so the result does not depend on how `wait` reports a job that has already finished.
+pmap() {
+  local fn=$1 f n=0 d rc=0; shift
+  if [ "$JOBS" -le 1 ]; then for f in "$@"; do "$fn" "$f" || return 1; done; return 0; fi
+  d=$(mktemp -d) || return 1
+  for f in "$@"; do
+    while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do wait -n 2>/dev/null; done
+    compgen -G "$d/fail.*" > /dev/null && break
+    n=$((n+1))
+    ( "$fn" "$f" || : > "$d/fail.$n" ) &
+  done
+  wait
+  compgen -G "$d/fail.*" > /dev/null && rc=1
+  rm -rf "$d"
+  return $rc
+}
 mkdir -p "$OUT" "$RECORDS"; LEDGER=$OUT/LEDGER.tsv; : > "$LEDGER"; PUB=$OUT/PUBLISHED.tsv; : > "$PUB"
-rm -f "$OUT/POST_RECEIPT.json" "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"   # a failed rerun leaves no earlier success behind
 if [ "${POST_LOCAL_ONLY:-0}" != 1 ]; then
   "$PY" -I -c 'import sys,json
 p=json.load(open(sys.argv[1]))
 if p.get("production_ready") is not True or p.get("production_blockers"):
     sys.exit("POST_TRAINING_REFUSED: the plan does not declare production_ready=true with zero blockers")' "$PLAN" || exit 2
 fi
-SETS=$($PY -I "$TEAM/post_plan.py" check --plan "$PLAN" --revisions "$REVISIONS") || { echo "POST_TRAINING_REFUSED: the plan is not runnable"; exit 2; }
+CMODE=production; [ "${POST_LOCAL_ONLY:-0}" != 1 ] || CMODE=rehearsal                       # a production check also needs the encoder pin of every shard set
+SETS=$($PY -I "$TEAM/post_plan.py" check --plan "$PLAN" --revisions "$REVISIONS" --mode "$CMODE") || { echo "POST_TRAINING_REFUSED: the plan is not runnable"; exit 2; }
 lim() { $PY -I "$TEAM/post_plan.py" limits --plan "$PLAN" --key "$1"; }
 BUDGET=$(lim budget_gb) && GLOBAL=$(lim global_budget_gb) && HUB=$(lim max_hub_gb) && THREADS=$(lim threads) && ROLL=$(lim roll_mb) || { echo "POST_TRAINING_REFUSED: limits"; exit 2; }
 echo "limits budget_gb=$BUDGET global_budget_gb=$GLOBAL max_hub_gb=$HUB threads=$THREADS roll_mb=$ROLL" | tee "$OUT/LIMITS.txt"
@@ -30,22 +66,81 @@ while IFS= read -r set || [ -n "$set" ]; do
     if [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] && [ "$stage" != d3 ]; then
       outp=$($PY -I -c "import json,sys;print(next(s.get('output','') for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set"); prc=1
       # the artifact is validated BEFORE anything is published; its referenced payloads are published FIRST and the artifact itself LAST; the whole set is then re-opened from the remote alone
-      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" > "$OUT/$set.validate.log" 2>&1; then
+      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" --mode production > "$OUT/$set.validate.log" 2>&1; then
         names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
         adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
-        for f in $names; do
-          [ "$prc" = 0 ] || break
-          $AWSB s3 cp "$adir/$f" "$rdst/$f" --only-show-errors || { prc=1; break; }
-        done
-        for f in $names; do      # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
-          [ "$prc" = 0 ] || break
-          mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$f" "$rb/$(dirname "$outp")/$f" --only-show-errors && cmp -s "$adir/$f" "$rb/$(dirname "$outp")/$f" || { echo "readback differs for $rdst/$f"; prc=1; }
-        done
-        # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published
-        if [ "$prc" = 0 ]; then
-          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
+        # POST_UPLOAD_JOBS files at a time (default 1); the artifact is the last name of the list and goes up only after every other file of the set has finished
+        # (a loop and the ${a[@]+"${a[@]}"} form, not mapfile or a slice: they run on bash 3.2 too; the list is read by line)
+        others=(); last=
+        while IFS= read -r f; do [ -z "$f" ] && continue; [ -z "$last" ] || others+=("$last"); last=$f; done <<< "$names"
+        up_one() { $AWSB s3 cp "$adir/$1" "$rdst/$1" --only-show-errors; }
+        rb_one() { mkdir -p "$rb/$(dirname "$outp")"; $AWSB s3 cp "$rdst/$1" "$rb/$(dirname "$outp")/$1" --only-show-errors && cmp -s "$adir/$1" "$rb/$(dirname "$outp")/$1" || { echo "readback differs for $rdst/$1"; return 1; }; }
+        # exact membership (POST_REMOTE_INVENTORY=all, the default and the only value a production run accepts; there is no way to turn it off). List the remote prefix as structured output (s3api, JSON: the keys are
+        # exact, a trailing space is a different key). BEFORE the first upload: no key outside the names of this cut, so a stale shard of an earlier run (one the trainer would read)
+        # is refused while the remote is still as it was (a file of this cut left by an earlier failed run is fine, it is uploaded again). AFTER the read-back: exactly the names.
+        rpath=${rdst#s3://}; bkt=${rpath%%/*}; pfx=${rpath#*/}; inv_on=0
+        { [ "$INV" = all ] || [ "$INV" = "$stage" ]; } && inv_on=1
+        inv_check() {   # inv_check before|after
+          local listing
+          listing=$($AWSB s3api list-objects-v2 --bucket "$bkt" --prefix "$pfx/" --output json 2>"$OUT/$set.inventory.err") || { echo "cannot list $rdst: the remote copy of $set was not inventoried"; return 1; }
+          printf '%s' "$listing" | $PY -I -c "
+import json, sys
+mode, prefix = sys.argv[1], sys.argv[2]
+want = set(sys.argv[3:])
+try:
+    doc = json.loads(sys.stdin.read() or '{}') or {}
+    keys = [c['Key'] for c in (doc.get('Contents') or [])]
+except (ValueError, KeyError, TypeError, AttributeError):
+    print('the listing of ' + prefix + ' is not the JSON of s3api list-objects-v2')
+    sys.exit(1)
+# a listing is the whole prefix only when it says so: a truncated page (IsTruncated true, or a continuation token) or a KeyCount that is not the number of keys listed
+# would hide a stale key beyond the page (Data A's re-review of #2386); a NextToken (the CLI's own paging token) or a non-empty CommonPrefixes (keys grouped under a sub-prefix) says the same
+if not isinstance(doc, dict) or doc.get('IsTruncated') not in (None, False) or doc.get('NextContinuationToken') or doc.get('NextToken') or doc.get('CommonPrefixes') or (doc.get('KeyCount') is not None and doc.get('KeyCount') != len(keys)):
+    print('the listing of ' + prefix + ' is incomplete or inconsistent (IsTruncated, NextContinuationToken, NextToken, CommonPrefixes or KeyCount say it is not the whole prefix)')
+    sys.exit(1)
+if any(not k.startswith(prefix) for k in keys):
+    print('the listing of ' + prefix + ' holds a key outside the prefix')
+    sys.exit(1)
+have = {k[len(prefix):] for k in keys}
+extra, missing = sorted(have - want), sorted(want - have)
+if mode == 'before':
+    missing = []
+    if not extra and len(sys.argv) > 3 and sys.argv[-1] in have:
+        sys.exit(3)                      # the artifact of this cut is already there: the shell compares it with the local one
+if extra or missing:
+    print(('remote inventory before the upload of ' if mode == 'before' else 'remote inventory of ') + prefix + ' is not the artifact: ' + (f'{len(extra)} file(s) it does not list, e.g. {extra[:3]}' if extra else '') + ('; ' if extra and missing else '') + (f'{len(missing)} listed file(s) absent, e.g. {missing[:3]}' if missing else '') + ' (move or delete them, or publish under another S3_OUT; nothing was deleted' + ('' if mode != 'before' else ' and nothing was uploaded') + ')')
+    sys.exit(1)
+" "$1" "$pfx/" ${others[@]+"${others[@]}"} ${last:+"$last"}
+        }
+        # a release already published at this destination: the same bytes (a rerun) is fine, other bytes would overwrite files a reader may be using
+        live_same() {
+          local lc; lc=$(mktemp -d) || return 1
+          if ! $AWSB s3 cp "$rdst/$last" "$lc/artifact" --only-show-errors; then
+            echo "the release $rdst/$last is already published and could not be read to compare it with this one (nothing was deleted and nothing was uploaded)"; rm -rf "$lc"; return 1
+          fi
+          if cmp -s "$adir/$last" "$lc/artifact"; then rm -rf "$lc"; return 0; fi
+          rm -rf "$lc"
+          echo "the release $rdst/$last is already published with other content; publishing over it would overwrite files a reader may be using (publish under another S3_OUT; nothing was deleted and nothing was uploaded)"; return 1
+        }
+        if [ "$prc" = 0 ] && [ "$inv_on" = 1 ]; then
+          inv_check before; irc=$?
+          case "$irc" in 0) ;; 3) live_same || prc=1;; *) prc=1;; esac
         fi
-        [ "$prc" = 0 ] && printf '%s\t%s\t1\n' "$set" "$rdst" >> "$PUB"
+        [ "$prc" != 0 ] || { pmap up_one ${others[@]+"${others[@]}"} && { [ -z "$last" ] || up_one "$last"; }; } || prc=1
+        # clean-directory read-back: every file by CONTENT, into a folder that holds nothing else
+        [ "$prc" != 0 ] || pmap rb_one ${others[@]+"${others[@]}"} ${last:+"$last"} || prc=1
+        [ "$prc" != 0 ] || [ "$inv_on" = 0 ] || inv_check after || prc=1
+        # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published.
+        # --alone: the other sets are not in this folder, so a shard set is not tied to its SFT sets here; every file was compared with the local one that was (above),
+        # and the final reconcile that writes the receipt binds every set to the others.
+        if [ "$prc" = 0 ]; then
+          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" --alone --mode production > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
+        fi
+        # the ledger names the bytes that were read back: every file above was compared by content with the local one, so the sha256 of the local artifact is the sha256 of the remote one
+        if [ "$prc" = 0 ]; then
+          asha=$($PY -I -c "import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())" "$OUT/$outp") || prc=1
+          [ "$prc" = 0 ] && printf '%s\t%s\t1\t%s\n' "$set" "$rdst" "$asha" >> "$PUB"
+        fi
         rm -rf "$rb"
       fi
       [ "$prc" = 0 ] || { bad=$((bad+1)); echo "FAILED $set (stage $stage: the artifact is absent or its publication did not read back)"; }

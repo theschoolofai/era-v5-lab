@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 FULL = Path(__file__).resolve().parent
 REPO = FULL.parents[3]
 SFT = REPO / "teams/10-post-training/sft"
@@ -34,8 +36,28 @@ AWS = '''#!/bin/bash
 # a fake bucket in a folder: cp stores the object, ls prints its size
 echo "$@" >> "$AWS_LOG"
 [ -n "${AWS_FAIL:-}" ] && [[ "$*" == *"$AWS_FAIL"* ]] && exit 1
+if [ -n "${AWS_SLEEP:-}" ] && [ "$1 $2" = "s3 cp" ]; then echo "S $(date +%s%N) $$ $*" >> "$AWS_LOG.span"; trap 'echo "E $(date +%s%N) $$" >> "$AWS_LOG.span"' EXIT; sleep "$AWS_SLEEP"; fi
 if [ "$1 $2" = "s3 cp" ] && [[ "$3" == s3://* ]]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && cp "$f" "$4" && exit 0; exit 1; fi
 if [ "$1 $2" = "s3 cp" ]; then d="$AWS_ROOT/${4#s3://}"; mkdir -p "$(dirname "$d")"; cp "$3" "$d"; if [ -n "${AWS_CORRUPT:-}" ] && [[ "$d" == *"$AWS_CORRUPT"* ]]; then python3 -c "import sys;b=bytearray(open(sys.argv[1],'rb').read());b[0]^=1;open(sys.argv[1],'wb').write(bytes(b))" "$d"; fi; exit 0; fi
+if [ "$1 $2" = "s3api list-objects-v2" ] && [ -n "${AWS_LIST_GARBAGE:-}" ]; then echo "this is not json"; exit 0; fi
+if [ "$1 $2" = "s3api list-objects-v2" ]; then python3 -c "
+import json, os, sys
+root, prefix = sys.argv[1], sys.argv[2]
+keys = []
+for d, _, fs in os.walk(root):
+    for f in fs:
+        k = os.path.relpath(os.path.join(d, f), root)
+        if k.startswith(prefix):
+            keys.append(k)
+if keys:
+    out = {'Contents': [{'Key': k, 'Size': os.path.getsize(os.path.join(root, k))} for k in sorted(keys)], 'KeyCount': len(keys)}
+    if os.environ.get('AWS_LIST_TRUNCATED'): out['IsTruncated'] = True
+    if os.environ.get('AWS_LIST_TOKEN'): out['NextContinuationToken'] = 'tok'
+    if os.environ.get('AWS_LIST_BADCOUNT'): out['KeyCount'] = len(keys) + 5
+    if os.environ.get('AWS_LIST_NEXTTOKEN'): out['NextToken'] = 'tok'
+    if os.environ.get('AWS_LIST_PREFIXES'): out['CommonPrefixes'] = [{'Prefix': 'x/'}]
+    print(json.dumps(out))
+" "$AWS_ROOT/$4" "$6"; exit 0; fi
 if [ "$1 $2" = "s3 ls" ]; then f="$AWS_ROOT/${3#s3://}"; [ -f "$f" ] && echo "2026-12-18 10:00:00 $(wc -c < "$f" | tr -d ' ') $(basename "$f")"; exit 0; fi
 exit 0
 '''
@@ -171,6 +193,37 @@ def test_review_ce28edf1_an_rl_set_is_published_and_read_back_before_a_productio
     assert not (sub / "aws.log").exists()                                                  # an invalid artifact never reaches the remote
 
 
+def test_the_remote_inventory_defaults_to_every_published_stage_and_a_production_run_refuses_shard(tmp_path):
+    """The production run uses POST_REMOTE_INVENTORY=all (CAP, 21 Dec): a stale file under an RL set's own destination stops the run, and `shard`, which would let it through, is
+    refused in a production run (Data A's review of #2386); it is valid only with POST_LOCAL_ONLY=1, where nothing is published."""
+    import hashlib
+    sys.path.insert(0, str(SFT.parent / "rl-data"))
+    import task_schema as ts
+    rec_ = dict(id="m", kind="math", problem="1+1", answer="2")
+    extra = dict(sets=[dict(id="rl-t", stage="rl", artifact="tasks", output="rl.tasks.jsonl", expected=1, expected_ids_sha256=hashlib.sha256(b"m").hexdigest(),
+                            expected_content_sha256=ts.content_root({ts.content_sha256(rec_): "m"}))])
+    for name, env, stops in (("default", {}, True), ("empty", {"POST_REMOTE_INVENTORY": ""}, True), ("all", {"POST_REMOTE_INVENTORY": "all"}, True), ("shard", {"POST_REMOTE_INVENTORY": "shard"}, "refused")):
+        sub = tmp_path / name
+        (sub / "out").mkdir(parents=True)
+        (sub / "out/rl.tasks.jsonl").write_text(json.dumps(rec_) + "\n")
+        stale = sub / "bucket/bkt/posttrain-v1/rl/rl-t/left-by-an-earlier-run.txt"
+        stale.parent.mkdir(parents=True)
+        stale.write_bytes(b"x")
+        r = run(sub, [], plan_extra=extra, s3=True, extra_env=env)
+        if stops == "refused":
+            assert r.returncode == 2 and "POST_REMOTE_INVENTORY=shard" in r.stdout and "POST_LOCAL_ONLY=1" in r.stdout, (name, r.stdout)
+            assert not (sub / "aws.log").exists() and not (sub / "out/POST_RECEIPT.json").exists(), name        # refused before the first upload
+        elif stops:
+            assert r.returncode == 1 and "left-by-an-earlier-run.txt" in r.stdout and not (sub / "out/POST_RECEIPT.json").exists(), (name, r.stdout)
+        else:
+            raise AssertionError(name)
+        assert stale.read_bytes() == b"x", name                                                         # the script deletes nothing
+    sub = tmp_path / "local"                                                                           # `shard` is still accepted where nothing is published
+    (sub / "out").mkdir(parents=True)
+    r = run(sub, [SET_A], extra_env={"POST_REMOTE_INVENTORY": "shard"})
+    assert r.returncode == 0 and "POST_TRAINING_REFUSED" not in r.stdout, r.stdout
+
+
 def _pref(sub):
     import hashlib
     sys.path.insert(0, str(SFT.parent / "adapters"))
@@ -242,3 +295,24 @@ def test_review_0dbd759c_a_failed_rerun_keeps_the_previous_good_release_receipt_
     assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.json").is_file()
     bad = run(tmp_path, [SET_A], s3=True, plan_extra={"production_ready": False, "production_blockers": ["x"]})
     assert bad.returncode == 2 and not (tmp_path / "out/POST_RECEIPT.json").exists()                         # a refused attempt leaves no receipt that could be mistaken for it
+
+
+@pytest.mark.parametrize("flag", ["AWS_LIST_TRUNCATED", "AWS_LIST_TOKEN", "AWS_LIST_BADCOUNT", "AWS_LIST_NEXTTOKEN", "AWS_LIST_PREFIXES"])
+def test_data_a_review_a_truncated_or_inconsistent_remote_listing_never_leaves_a_production_receipt(tmp_path, flag):
+    """Data A's re-review of #2386: a listing that says IsTruncated, carries a continuation token (NextContinuationToken or the CLI's NextToken), lists CommonPrefixes or whose KeyCount is not the number of keys was read as the whole prefix, so a stale
+    key beyond the page passed the inventory."""
+    import hashlib
+    sys.path.insert(0, str(SFT.parent / "rl-data"))
+    import task_schema as ts
+    rec_ = dict(id="m", kind="math", problem="1+1", answer="2")
+    extra = dict(sets=[dict(id="rl-t", stage="rl", artifact="tasks", output="rl.tasks.jsonl", expected=1, expected_ids_sha256=hashlib.sha256(b"m").hexdigest(),
+                            expected_content_sha256=ts.content_root({ts.content_sha256(rec_): "m"}))])
+    for name, env, ok in (("bad", {flag: "1"}, False), ("control", {}, True)):
+        sub = tmp_path / name
+        (sub / "out").mkdir(parents=True)
+        (sub / "out/rl.tasks.jsonl").write_text(json.dumps(rec_) + "\n")
+        r = run(sub, [], plan_extra=extra, s3=True, extra_env={"POST_REMOTE_INVENTORY": "all", **env})
+        if ok:
+            assert r.returncode == 0 and (sub / "out/POST_RECEIPT.json").is_file(), r.stdout                  # the same run with a complete listing
+        else:
+            assert r.returncode == 1 and not (sub / "out/POST_RECEIPT.json").exists() and "incomplete or inconsistent" in r.stdout, r.stdout
