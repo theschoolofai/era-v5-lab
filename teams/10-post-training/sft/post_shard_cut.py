@@ -614,12 +614,14 @@ def release_binding_problem(rel: dict, folder, paths, pins: dict, file_sets: dic
             manifest = json.loads((Path(folder) / f"{sid}.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return f"{sid}: its manifest cannot be read for the codec"
+        if not isinstance(manifest, dict):
+            return f"{sid}: its manifest is not a JSON object"
         if (manifest.get("vocab_size"), manifest.get("eos_id"), manifest.get("allowed_special_ids")) != (info["vocab_size"], markers[EOS_NAME], ids):
             return f"{sid}: its manifest's vocabulary size, EOS id or allowed ids are not the input records'"
         listed = manifest.get("left_out")
-        if not isinstance(listed, list) or any(not isinstance(x, dict) or not isinstance(x.get("reason"), str) or not (x.get("id") is None or isinstance(x.get("id"), str))
+        if not isinstance(listed, list) or any(not isinstance(x, dict) or not isinstance(x.get("reason"), str) or "id" not in x or not (x["id"] is None or isinstance(x["id"], str))
                                                or not ps.is_count(x.get("index")) for x in listed):
-            return f"{sid}: its manifest's left_out is not a list of entries that each have a text reason, an id that is text or null and an index"
+            return f"{sid}: its manifest's left_out is not a list of entries that each have a text reason, an `id` key that is text or null and an index"
         manifest_left[sid] = sorted((json.dumps(x["id"]), x["reason"]) for x in listed if x["reason"] != "does_not_fit")
     try:
         on_disk = set(ps.list_shards(folder))
