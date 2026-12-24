@@ -392,12 +392,21 @@ def run(catalog_path, output, evidence, *, limit=64, asset_mib=16, total_mib=256
                 if pack['profile'] == 'preserve-v1':
                     pack['profile'] = 'preserve-f1-v2'
                     pack['cleaning_notes'] = PROFILE_NOTES['preserve-f1-v2']
-    available = {p['pack_id'] for s in catalog['sources'] for p in s['packs']}
+    # The id becomes a folder (output/<id>) and a file name (evidence/<id>.json), and it is the key of both: check
+    # that every pack has one, that it is a plain pack name and that none repeats, before anything is made or read.
+    ids = []
+    for source in catalog['sources']:
+        for pack in source['packs']:
+            pack_id = pack.get('pack_id') if isinstance(pack, dict) else None
+            if not (isinstance(pack_id, str) and b2.PACK.fullmatch(pack_id)):
+                raise ValueError(f'invalid pack_id in the catalog: {pack_id!r}; refused before any folder is made')
+            ids.append(pack_id)
+    if len(set(ids)) != len(ids):
+        repeated = sorted({i for i in ids if ids.count(i) > 1})[0]
+        raise ValueError(f'duplicate pack_id in the catalog: {repeated}; refused before any folder is made')
+    available = set(ids)
     if set(packs) - available:
         raise ValueError('requested pack absent from catalog')
-    for pack_id in available:  # the id becomes a folder and a file name below: check it before anything is made or written
-        if not (isinstance(pack_id, str) and b2.PACK.fullmatch(pack_id)):
-            raise ValueError(f'invalid pack_id in the catalog: {pack_id!r}; refused before any folder is made')
     cleaner = load_cleaner(ROOT.parent / 'spec_v1_1/clean.py')
     shared = TransferBudget(total_mib * 1024 * 1024)
     output.mkdir(parents=True)

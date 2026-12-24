@@ -255,18 +255,46 @@ def test_batch_reports_adapter_failure_and_never_calls_it_for_blocked_pack(tmp_p
         batch.run(catalog, tmp_path / 'fresh', tmp_path / 'fresh-evidence', packs=['b2-unknown'])
 
 
-@pytest.mark.parametrize("bad", ["../../escaped", "../escaped", "a/b", "/abs", "UPPER", "", "x" * 81, ".hidden"])
-def test_an_invalid_pack_id_is_refused_before_any_folder_or_file_is_made(tmp_path, monkeypatch, bad):
-    """A pack_id becomes output/<id> and evidence/<id>.json: a '../' id used to write outside both before it was rejected."""
-    monkeypatch.setattr(batch, 'remote_rows', lambda *a, **k: ([{'text': 'ordinary text for the sample'}], {
-        'asset_path': 'data/train.parquet', 'remote_bytes_read': 1, 'remote_asset_bytes': 1, 'selection': 'synthetic'}))
-    catalog = unit_catalog()
-    catalog['sources'][0]['packs'][0]['pack_id'] = bad
+def _refused_before_anything(tmp_path, monkeypatch, catalog, match):
+    """batch.run must refuse the catalog before it acquires a sample or makes a folder or file."""
+    def acquire(*a, **k):
+        raise AssertionError('acquisition must not start for a refused catalog')
+    monkeypatch.setattr(batch, 'remote_rows', acquire)
     work = tmp_path / 'work'
     work.mkdir()
     (work / 'catalog.json').write_text(json.dumps(catalog))
-    with pytest.raises(ValueError, match='invalid pack_id'):
+    with pytest.raises(ValueError, match=match):
         batch.run(work / 'catalog.json', work / 'out', work / 'evidence', limit=1)
     assert sorted(p.name for p in tmp_path.iterdir()) == ['work']
     assert sorted(p.name for p in work.iterdir()) == ['catalog.json']
 
+
+@pytest.mark.parametrize("bad", ["../../escaped", "../escaped", "a/b", "/abs", "UPPER", "", "x" * 81, ".hidden",
+                                 None, 5, ["b2-unit"], {"id": "b2-unit"}])
+def test_an_invalid_pack_id_is_refused_before_any_acquisition_folder_or_file(tmp_path, monkeypatch, bad):
+    """A pack_id becomes output/<id> and evidence/<id>.json: a '../' id used to write outside both before it was rejected,
+    and a non-string id used to fail later with a TypeError."""
+    catalog = unit_catalog()
+    catalog['sources'][0]['packs'][0]['pack_id'] = bad
+    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id')
+
+
+def test_a_pack_without_a_pack_id_is_refused_with_the_same_error_not_a_keyerror(tmp_path, monkeypatch):
+    catalog = unit_catalog()
+    del catalog['sources'][0]['packs'][0]['pack_id']
+    _refused_before_anything(tmp_path, monkeypatch, catalog, 'invalid pack_id')
+
+
+def test_a_repeated_pack_id_is_refused_before_any_acquisition_folder_or_file(tmp_path, monkeypatch):
+    """Output and evidence are both keyed by pack_id, so two packs with one id would overwrite each other's attribution."""
+    import copy
+    same_source = unit_catalog()
+    same_source['sources'][0]['packs'].append(copy.deepcopy(same_source['sources'][0]['packs'][0]))
+    (tmp_path / 'same_source').mkdir()
+    _refused_before_anything(tmp_path / 'same_source', monkeypatch, same_source, 'duplicate pack_id')
+    across_sources = unit_catalog()
+    second = copy.deepcopy(across_sources['sources'][0])
+    second['source_key'] = 'unit-2'
+    across_sources['sources'].append(second)
+    (tmp_path / 'across_sources').mkdir()
+    _refused_before_anything(tmp_path / 'across_sources', monkeypatch, across_sources, 'duplicate pack_id')
