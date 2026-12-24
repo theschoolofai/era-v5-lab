@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import struct
 import sys
 import time
 from pathlib import Path
@@ -219,12 +220,25 @@ def build(packs: list[Path], tokenizer: Path | None, table: Path | None, max_tok
     return summary
 
 
+def _overlap_keys(ids: list[int], mask: bytes) -> tuple[bytes, bytes | None]:
+    """Hash validated tokens only. The shared length frames uint32 ids and a byte per mask entry."""
+    try:
+        packed = struct.pack(f"<I{len(ids)}I", len(ids), *ids)
+    except struct.error as exc:
+        raise ValueError("native token id outside uint32 range") from exc
+    first = mask.index(1)
+    exact = hashlib.sha256(packed + mask).digest()[:16]
+    prompt = hashlib.sha256(packed[4:4 + 4 * first]).digest()[:16] if first else None
+    return exact, prompt
+
+
 def write_native_receipt(files: dict, codec: dict, max_tokens: int, out: Path) -> dict:
     """The receipt of native rows that did not come from the OCR2 slice: any validated sft-record-v1 files (chat, selected-turn, Indic, math, tool-call
     data), keyed by split name ({"train": path, "eval": path}). Every row is validated against the pinned codec (`codec`: dictionary_sha256 and
     encoder_sha256), must have a trained assistant turn and fit `max_tokens` (a row over it is a refusal naming the counts, never a silent crop or
     drop). The receipt binds each file by sha256 and reports kept rows, rejected rows and trained targets per source (the record's `set`), which is
-    what sft_g5.py's `--slice-receipt` checks. The OCR2 A2/A4 comparison above stays its own named experiment."""
+    what sft_g5.py's `--slice-receipt` checks. Training cannot share a row or a nonempty prefix before the first supervised token with
+    another role. The OCR2 A2/A4 comparison above stays its own named experiment."""
     import native_route  # noqa: PLC0415
     nc = native_route.native_codec_module()
     expect = dict(codec)
@@ -238,24 +252,24 @@ def write_native_receipt(files: dict, codec: dict, max_tokens: int, out: Path) -
     names = [Path(p).name for p in files.values()]
     if len(set(names)) != len(names):
         raise ValueError(f"ambiguous basenames {names}: the receipt names files by basename, so two roles cannot share one")
-    digests = {role: stream_sha256(p) for role, p in files.items()}
-    if len(set(digests.values())) != len(digests):
-        raise ValueError("the same content is given for both roles: a file cannot be the training and the evaluation population")
-    for split, path in files.items():
-        path = Path(path)
+    # Index only held-out fingerprints, then probe once per training row regardless of argument order.
+    held_rows: set[bytes] = set()
+    held_prompts: set[bytes] = set()
+    for split in sorted(files, key=lambda role: role == "train"):
+        path = Path(files[split])
         n, tokens, targets = 0, 0, 0
         size = path.stat().st_size
         if size > MAX_FILE_BYTES:
             raise ValueError(f"{path.name}: {size} bytes is over the {MAX_FILE_BYTES}-byte limit of this bounded pilot; {SHARD_ROUTE}")
         digest, nbytes = hashlib.sha256(), 0
         with open(path, "rb") as fh:                              # one pass: the rows are validated and the file hashed as they stream by
-            for raw in fh:
+            for raw in iter(lambda: fh.readline(MAX_RECORD_BYTES + 1), b""):
+                if len(raw) > MAX_RECORD_BYTES:
+                    raise ValueError(f"{path.name}: record exceeds the {MAX_RECORD_BYTES}-byte record limit")
                 digest.update(raw)
                 nbytes += len(raw)
-                if not raw.strip():
+                if raw.isspace():
                     continue
-                if len(raw) > MAX_RECORD_BYTES:
-                    raise ValueError(f"{path.name}: a record of {len(raw)} bytes is over the {MAX_RECORD_BYTES}-byte record limit")
                 r = json.loads(raw)
                 src = str(r.get("set") or str(r.get("id", "")).split("/")[0])
                 cell = sources.setdefault(src, {}).setdefault(split, {"kept": 0, "rejected": 0, "targets": 0})
@@ -263,25 +277,43 @@ def write_native_receipt(files: dict, codec: dict, max_tokens: int, out: Path) -
                     nc.validate_record(r, expect_codec=expect)
                 except ValueError as exc:
                     raise ValueError(f"{path.name}: row {r.get('id')}: {exc}") from None
-                if not any(t["train"] for t in r["turns"]):
+                mask = bytes(r["loss_mask"])
+                trained = mask.count(1)
+                if not trained:
                     raise ValueError(f"{path.name}: row {r.get('id')}: no trained assistant turn, so no supervised target")
                 if len(r["input_ids"]) > max_tokens:
                     cell["rejected"] += 1
                     rejected[src] = rejected.get(src, 0) + 1
                     continue
+                exact, prompt = _overlap_keys(r["input_ids"], mask)
+                if split == "train":
+                    if exact in held_rows:
+                        raise ValueError(f"{path.name}: row {r.get('id')}: exact row overlap across both roles (train and evaluation)")
+                    if prompt is not None and prompt in held_prompts:
+                        raise ValueError(f"{path.name}: row {r.get('id')}: prompt overlap between train and evaluation")
+                else:
+                    held_rows.add(exact)
+                    if prompt is not None:
+                        held_prompts.add(prompt)
                 cell["kept"] += 1
-                cell["targets"] += int(sum(r["loss_mask"]))
+                cell["targets"] += trained
                 n += 1
                 tokens += len(r["input_ids"])
-                targets += int(sum(r["loss_mask"]))
+                targets += trained
                 retained += len(r["input_ids"])
                 if retained > MAX_RETAINED_TOKENS:
                     raise ValueError(f"more than {MAX_RETAINED_TOKENS} retained tokens: the consumer holds every row in memory; {SHARD_ROUTE}")
         entries[path.name] = {"split": split, "rows": n, "bytes": nbytes, "sha256": digest.hexdigest(), "tokens": tokens, "trained_tokens": targets}
+    # Keep the whole-file guard even for files with no accepted rows.
+    digests = {e["split"]: e["sha256"] for e in entries.values()}
+    if len(set(digests.values())) != len(digests):
+        raise ValueError("the same content is given for both roles: a file cannot be the training and the evaluation population")
     if rejected:
         raise ValueError(f"rows exceed max_tokens {max_tokens} (rejected rows by source: {rejected}): re-render them with a larger profile or "
                          "remove them; a row is never cropped")
     rec = {"schema": "g10-sft-slice/1", "kind": "native-files", "route": "native", "codec": expect, "max_tokens": max_tokens,
+           "cross_role_overlap_check": "v1", "cross_role_checked_rows": {e["split"]: e["rows"] for e in entries.values()},
+           "cross_role_intersections": {"exact": 0, "prompt": 0},
            "roles": {role: Path(p).name for role, p in files.items()}, "files": entries, "sources": sources, "firewall_record_sha256": None}
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
