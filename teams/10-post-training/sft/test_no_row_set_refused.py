@@ -4,14 +4,15 @@
   reading a row: the Hub copy stores every question as '-', so every row would be read and skipped. Joined rows (--input, run_ocr2.py)
   carry their questions and are not affected.
 - sft_v1_records.py full ends FAILED when the conversion keeps no row: reconcile refuses an empty PARTS.json, so the set fails where it
-  ran, with its skip reasons, instead of exiting 0 and leaving the run without a receipt at the end."""
+  ran, with its skip reasons, instead of exiting 0 and leaving the run without a receipt at the end.
+- The OCR-2 lookup's sha256 is part of that set's run identity (another lookup is a new namespace) and of its record; other sets do not change."""
 import json
 import sys
 
 import pytest
 
 import convert
-from test_full_resume import args, env, ns, rec  # noqa: F401  (env is a fixture)
+from test_full_resume import FakeRoute, args, env, ns, rec  # noqa: F401  (env is a fixture)
 
 OCR2 = "sft-code-opencodereasoning-2"
 
@@ -66,3 +67,26 @@ def test_a_full_run_with_rows_is_unchanged(env):
     assert rec.cmd_full(args(env)) == 0
     [folder] = ns(env)
     assert json.loads((folder / "RUN_STATUS.json").read_text())["complete"] is True
+
+
+def test_the_ocr2_lookup_is_part_of_that_sets_identity_only(tmp_path, monkeypatch):
+    one, two = tmp_path / "one.gz", tmp_path / "two.gz"
+    one.write_bytes(b"lookup one")
+    two.write_bytes(b"lookup two")
+    ident = lambda s: rec.run_identity(args(tmp_path, set=s), FakeRoute())
+    monkeypatch.setenv("G10_OCR2_QUESTIONS", str(one))
+    a, other = ident(OCR2), ident("sft-dolly-15k")
+    assert a["ocr2_questions_sha256"] == rec.sha256_file(one) and "ocr2_questions_sha256" not in other
+    monkeypatch.setenv("G10_OCR2_QUESTIONS", str(two))
+    assert ident(OCR2)["ocr2_questions_sha256"] != a["ocr2_questions_sha256"] and ident("sft-dolly-15k") == other
+    monkeypatch.delenv("G10_OCR2_QUESTIONS")
+    assert ident(OCR2)["ocr2_questions_sha256"] is None
+
+
+def test_the_record_of_ocr2_names_its_lookup(env, monkeypatch):
+    f = env / "ocr2_questions.jsonl.gz"
+    f.write_bytes(b"a lookup")
+    monkeypatch.setenv("G10_OCR2_QUESTIONS", str(f))
+    assert rec.cmd_full(args(env, set=OCR2)) == 0
+    record = json.loads((env / "rec" / f"{OCR2}.full.record.json").read_text())
+    assert record["ocr2_questions_sha256"] == rec.sha256_file(f)

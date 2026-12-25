@@ -686,6 +686,15 @@ def first_lines_sha256(gz_parts: list[Path], n: int) -> str:
     return h.hexdigest()
 
 
+OCR2_SET = "sft-code-opencodereasoning-2"     # its rows rejoin their withheld questions from the lookup named by G10_OCR2_QUESTIONS (convert.py)
+
+
+def ocr2_lookup_sha256():
+    """sha256 of the OCR-2 question lookup this run reads (G10_OCR2_QUESTIONS), or None."""
+    path = os.environ.get("G10_OCR2_QUESTIONS")
+    return sha256_file(Path(path)) if path and Path(path).is_file() else None
+
+
 def run_identity(a, route) -> dict:
     """Everything that changes what a full run writes. A different value is a different namespace (POST-004)."""
     revisions = None
@@ -705,7 +714,8 @@ def run_identity(a, route) -> dict:
     except OSError:   # a tokenizer file that is not there: the run will refuse later; the budget gates before it still answer
         route_id = {"route": route.kind, "tokenizer_unreadable": True}
     return {"set": a.set, "route": route_id, "revisions_json_sha256": revisions, "roll_mb": getattr(a, "roll_mb", None), "max_rows": getattr(a, "max_rows", None), "local_root": str(a.local_root) if getattr(a, "local_root", None) else None,
-            "acquisition_receipt_sha256": (sha256_file(Path(os.environ["G10_ACQ_RECEIPT"])) if os.environ.get("G10_ACQ_RECEIPT") and Path(os.environ["G10_ACQ_RECEIPT"]).is_file() else None), "code": code, "contract": "sft-run/2"}
+            "acquisition_receipt_sha256": (sha256_file(Path(os.environ["G10_ACQ_RECEIPT"])) if os.environ.get("G10_ACQ_RECEIPT") and Path(os.environ["G10_ACQ_RECEIPT"]).is_file() else None), "code": code, "contract": "sft-run/2",
+            **({"ocr2_questions_sha256": ocr2_lookup_sha256()} if a.set == OCR2_SET else {})}     # another lookup gives other rows: a new namespace
 
 
 def check_one_part(a, st, gz: Path, index) -> dict:
@@ -842,7 +852,8 @@ def cmd_full(a) -> int:
     gz = sum(p["gz_bytes"] for p in parts)
     record = {
         "set": a.set, "scope": f"full set as selected by the adapter, source order, {label}", "status": a.status,
-        **a.route.record_fields(), "decision": manifest["decision"], "generator_model": manifest["generator_model"],
+        **a.route.record_fields(), **({"ocr2_questions_sha256": ident["ocr2_questions_sha256"]} if "ocr2_questions_sha256" in ident else {}),
+        "decision": manifest["decision"], "generator_model": manifest["generator_model"],
         "licence": manifest["licence"], "source": manifest["source"], "hub_revision": manifest.get("hub_revision"),
         "input": manifest["input"], "selection": manifest["selection"], "rows_scanned": manifest["rows_scanned"],
         "rows_in": manifest["rows_in"], "rows_out": manifest["rows"], "skipped": manifest["skipped"], "effort_manifest": manifest["effort"],
