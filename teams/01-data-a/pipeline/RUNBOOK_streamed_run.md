@@ -124,7 +124,9 @@ For each pack of the manifest (this region, this class), in order:
    never finishes a pack twice.
 3. `finish_fetch.py plan`: the exact winning objects (key, bytes, sha256) from the pack's done markers. It refuses before any
    transfer when a queued part has no marker, or the scratch disk cannot hold the objects plus a margin. With `FLEET_SPEC`,
-   every winner must name an attempt its slot's fence record knows.
+   every winner must name an attempt its slot's fence record knows, and a winner that a fenced attempt committed at or after
+   its fence, or within 10 s before it (`SKEW_S`: the two clocks are not compared closer), is refused: requeue that part
+   (below).
 4. `finish_fetch.py fetch`: each object into `$WORK/<pack>`, hashed while it streams and checked against the marker. A
    verified object gets a receipt and is not fetched again on a retry.
 5. `finish_pack.sh`: writes the pack's config, `$RECEIPTS/<pack>/finish.json`: this pack's copy and queue, the run of record,
@@ -134,10 +136,29 @@ For each pack of the manifest (this region, this class), in order:
 6. `finish_fetch.py receipt`: the pack's `finish/finish_receipt.json` says `complete` and, in production, `completion`
    `s3_verified`.
 7. `finish_fetch.py accept`: writes `$RECEIPTS/<pack>/ACCEPTED.json` and `d3_catalog.json` (the winning objects with their
-   store, region and class), then deletes the scratch copy.
+   store, region and class), then deletes the scratch copy. `ACCEPTED.json`'s `oversized_rows` is the count the parts'
+   claims carry; `null`, with `claims_read` 0, means the rows were not counted, not that there were none. On main every
+   pack's is `null` (#2367). #2424 carries the count for packs made by `general_to_part_v1.py`; `hub_to_part_v1.py` and
+   `txt_to_part.py` count no oversized rows, so their packs stay `null`.
 
 A pack that fails keeps its scratch copy with its per-object receipts, so the retry fetches only what is missing, and the
 run exits 1. At the end `finish_fetch.py summary` writes `$RECEIPTS/FINISH_RESULT_<region>_<class>.json`.
+
+**Requeue a part whose winner a fenced attempt committed** (the `plan` refusal of item 3, in a managed run). Rerunning the
+part does nothing: it has a done marker, so no worker claims it again. `finish_fetch.py requeue` takes the marker away, a
+dry run first:
+
+```bash
+python -I teams/02-data-b/pipeline/run/finish_fetch.py requeue --store $S3_STORE --queue $CONTROL/$PACK/queue.jsonl \
+    --fleet-spec "$FLEET_SPEC" --region $REGION --evidence "<why these winners are stale, 20 characters or more>"
+```
+It prints `would_requeue` with each part and its reason, and writes nothing. The same command with `--apply` prints
+`requeued`: each marker is copied, with the reason and the evidence, to `quarantine/done/<part>.<store time>.json` and read
+back, and only then is `done/<part>.json` deleted, if it is still the version that was read. One repair runs at a time
+(`quarantine/_repair.lock.json`). The slot's current attempt then redoes the part: in the rehearsal of #2360 (step 11A,
+`evidence/06-managed-requeue.txt`), the pack's supervisor ran again and the new attempt wrote the part under a new object
+prefix. Then run `finish_all.sh` again. The fenced attempt's objects stay in the store, named by no done marker and no
+`d3_catalog.json`.
 
 The production profile is the default. It needs `FLEET_SPEC` (a managed run) or `UNMANAGED_RUN=1`, and it refuses
 `NO_S3_READBACK`. `FINISH_PROFILE=rehearsal` also accepts `local_only` receipts and `NO_S3_READBACK=1`.
@@ -410,6 +431,7 @@ Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, nex
 |---|---|---|
 | 4, `queue-ok` | the pack's queue or verify sample in `$CONTROL` is not the manifest's | stop: the control bundle is not this run's; do not finish the pack |
 | 4, `finish_fetch.py plan` refuses | a queued part has no done marker, a winner is unknown to its fence record, or the scratch disk is too small | finish the stream (rerun the part) or give `$WORK` more space; rerun `finish_all.sh` (accepted packs are skipped) |
+| 4, `plan` refuses a winner: `its winner was committed at <t> by attempt <a>, which was fenced at <t>` | a fenced attempt committed the part at or after its fence, or within 10 s before it | rerunning the part does nothing (it has a done marker): requeue it ("Requeue a part whose winner a fenced attempt committed", step 4), let the slot's current attempt redo it, then rerun `finish_all.sh` |
 | 4, `finish_fetch.py fetch` fails | an object differs from its done marker | rerun `finish_all.sh`: verified objects are kept, only the failed ones are fetched again; if it fails again, report the object |
 | 4, `finish_data_a.py` exit 2: Team 6's loader does not import | `$PY` has no torch (until #2274 merges, the loader needs it) | rerun `finish_all.sh` with `PY` set to the trainer environment's Python |
 | 4, `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |
