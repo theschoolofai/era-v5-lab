@@ -576,6 +576,25 @@ def check_files(paths: list[Path], tokenizer_path: str, batch: int = 64) -> dict
     return merge_parts([check_part(Path(p), tok, sha, batch) for p in paths])
 
 
+def max_rss_mb(ru) -> float:
+    """Peak resident memory of a getrusage() result in MiB: ru_maxrss is in kilobytes on Linux and in bytes on macOS."""
+    return round(ru.ru_maxrss / (2**20 if sys.platform == "darwin" else 2**10), 1)
+
+
+def reused_timing(record_path, content_sha256: str) -> dict:
+    """The conversion timings of a set that this run reused instead of converting (the namespace was finished): the
+    timings of the record of the same content, written by the run that converted it, or none. Never this run's own
+    near-zero wall time, which would give rates of hundreds of millions of rows per second."""
+    try:
+        prev = json.loads(Path(record_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        prev = None
+    if isinstance(prev, dict) and prev.get("content_sha256") == content_sha256 and isinstance(prev.get("convert"), dict):
+        return {k: prev.get(k) for k in ("convert", "rows_per_s_convert", "tokens_per_s_convert")}
+    return {"convert": {"wall_s": None, "cpu_user_s": None, "cpu_sys_s": None, "max_rss_mb": None, "threads": None, "hub_bytes_read": None},
+            "rows_per_s_convert": None, "tokens_per_s_convert": None}
+
+
 def run_convert(a, out: Path, progress: Path) -> dict:
     if getattr(a, "source_rows", None):  # a set whose reader splits `n` over its parts (aya_collection: n // len(AYA_COLLECTION_SUBSETS) per subset)
         reading = ["--hf-file", str(a.source_rows)]
@@ -601,7 +620,7 @@ def run_convert(a, out: Path, progress: Path) -> dict:
     manifest = json.loads(Path(f"{out}.manifest.json").read_text(encoding="utf-8"))
     bytes_read = json.loads(progress.read_text(encoding="utf-8")).get("bytes_read")
     return {"manifest": manifest, "wall_s": round(wall, 3), "cpu_user_s": round(after.ru_utime - before.ru_utime, 3),
-            "cpu_sys_s": round(after.ru_stime - before.ru_stime, 3), "max_rss_mb": round(after.ru_maxrss / 2**20, 1),
+            "cpu_sys_s": round(after.ru_stime - before.ru_stime, 3), "max_rss_mb": max_rss_mb(after),
             "hub_bytes_read": bytes_read}
 
 
@@ -762,7 +781,8 @@ def cmd_full(a) -> int:
         t0 = time.monotonic()
         before = resource.getrusage(resource.RUSAGE_CHILDREN)
         aborted, proc_rc = None, 0
-        if not (cursor and cursor.get("finished") and manifest_path.is_file()):
+        reused = bool(cursor and cursor.get("finished") and manifest_path.is_file())     # a finished set: nothing is converted, so this run has no conversion timings of its own
+        if not reused:
             cmd = [sys.executable, str(HERE / "convert.py"), "--set", a.set, "--hf-file", str(10**12), *a.route.convert_args(), "--no-length-gate",
                    "--out", str(prefix), "--roll-mb", str(a.roll_mb), "--progress", str(out_dir / "progress.json")]
             if receipts:   # resume at the first source row after the last committed part, with its exact counters and the committed bytes in the content hash
@@ -840,6 +860,13 @@ def cmd_full(a) -> int:
         deterministic = None
     plain = sum(p["plain_bytes"] for p in parts)
     gz = sum(p["gz_bytes"] for p in parts)
+    if reused:
+        timing = reused_timing(Path(a.record_dir) / f"{a.set}.full.record.json", manifest["content_sha256"])
+    else:
+        timing = {"convert": {"wall_s": round(wall, 1), "cpu_user_s": round(after.ru_utime - before.ru_utime, 1),
+                              "cpu_sys_s": round(after.ru_stime - before.ru_stime, 1), "max_rss_mb": max_rss_mb(after),
+                              "threads": a.threads, "hub_bytes_read": json.loads((out_dir / "progress.json").read_text(encoding="utf-8")).get("bytes_read")},
+                  "rows_per_s_convert": round(manifest["rows_scanned"] / wall, 2), "tokens_per_s_convert": round(checks["tokens"] / wall)}
     record = {
         "set": a.set, "scope": f"full set as selected by the adapter, source order, {label}", "status": a.status,
         **a.route.record_fields(), "decision": manifest["decision"], "generator_model": manifest["generator_model"],
@@ -849,10 +876,7 @@ def cmd_full(a) -> int:
         "content_sha256": manifest["content_sha256"], "rerun_rows": rerun_rows, "rerun_content_sha256": rerun_hash,
         "deterministic_rerun": deterministic, "parts": parts, "plain_bytes": plain, "gz_bytes": gz,
         "gz_ratio": round(plain / gz, 2) if gz else None, "checks": checks, "checks_wall_s": round(check_s, 1),
-        "convert": {"wall_s": round(wall, 1), "cpu_user_s": round(after.ru_utime - before.ru_utime, 1),
-                    "cpu_sys_s": round(after.ru_stime - before.ru_stime, 1), "max_rss_mb": round(after.ru_maxrss / 2**20, 1),
-                    "threads": a.threads, "hub_bytes_read": json.loads((out_dir / "progress.json").read_text(encoding="utf-8")).get("bytes_read")},
-        "rows_per_s_convert": round(manifest["rows_scanned"] / wall, 2), "tokens_per_s_convert": round(checks["tokens"] / wall),
+        "reused": reused, **timing,
         "decontam": "not run on this output: no kept-row record exists for this set; converted, not decontaminated",
         "heldout_ids_excluded": 0, "heldout_note": "no held-out id list exists for this set at run time (WP15 lists cover OCR-2 shards only)",
     }
@@ -871,7 +895,7 @@ def cmd_full(a) -> int:
         st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")
     print(json.dumps({"set": a.set, "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
                       "over": checks["rows_over_max_len"], "gz_GiB": round(gz / 2**30, 2), "ok": ok, "failed": checks["checks_failed"],
-                      "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic}))
+                      "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "reused": reused, "deterministic": deterministic}))
     return 0 if ok else 1
 
 
