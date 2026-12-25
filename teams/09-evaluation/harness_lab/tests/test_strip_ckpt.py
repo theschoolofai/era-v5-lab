@@ -293,18 +293,25 @@ FSDP = textwrap.dedent('''
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="2 gloo processes; run on the Linux test image")
-def test_a_commit_sharded_over_two_ranks_strips_to_the_full_tensors(tmp_path):
-    """FSDP2 over 2 ranks (DTensor shards in 2 files, an int16 buffer): one process strips it to the full tensors, and
-    fingerprints made on the shards match the ones made on the full tensors."""
+@pytest.mark.parametrize("save_threads", [1, 8])
+def test_a_commit_sharded_over_two_ranks_strips_to_the_full_tensors(tmp_path, save_threads):
+    """FSDP2 over 2 ranks (DTensor shards, an int16 buffer): one process strips it to the full tensors, and
+    fingerprints made on the shards match the ones made on the full tensors. Team 7's checkpointer writes
+    V5_SAVE_THREADS files per rank (#1367, default 8), so the commit holds 2 x save_threads .distcp files: 1 is the
+    layout this test was written for, 8 the default a run's checkpoints have."""
     import subprocess
     from safetensors.torch import load_file
     script = tmp_path / "fsdp_save.py"
     script.write_text(FSDP)
     paths = os.pathsep.join(str(HERE.parents[2] / "07-infrastructure" / x) for x in ("", "support/simulation"))
-    subprocess.run([sys.executable, str(script), str(tmp_path), paths], check=True, capture_output=True, timeout=300)
+    # CUDA_VISIBLE_DEVICES="": the save runs on gloo/CPU; with one visible GPU, fully_shard's device mesh would put
+    # rank 1 on cuda:1, which a one-GPU machine does not have ("invalid device ordinal")
+    env = dict(os.environ, V5_SAVE_THREADS=str(save_threads), CUDA_VISIBLE_DEVICES="")
+    subprocess.run([sys.executable, str(script), str(tmp_path), paths], check=True, capture_output=True, timeout=300,
+                   env=env)
     run_dir = tmp_path / "store" / "fsdp"
     folder = next(run_dir.glob("main/step_*"))
-    assert len(list(folder.glob("*.distcp"))) == 2
+    assert len(list(folder.glob("*.distcp"))) == 2 * save_threads
     man = json.loads((folder / "MANIFEST.json").read_text())
     assert man["world_size"] == 2
     full = torch.load(tmp_path / "full.pt")
