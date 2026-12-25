@@ -329,6 +329,51 @@ def finish_identities(m, receipts):
     return rec, out
 
 
+def _part_oversized(local, objs, pid):
+    """(oversized_rows, claims_read) for ONE part `pid`: read from its fetched winning part manifest(s) (`clean.claim`, #2367)
+    on the real path, or from a fetched `claim.json` object in fixtures, falling back to `local/done/<pid>.json`."""
+    base = Path(local)
+    pm_total, pm_seen = 0, 0
+    claim_total, claim_seen = 0, 0
+    for o in objs:
+        key = o["key"]
+        if not key.endswith(".json") or key.endswith((".quality_report.json", "/cleaning_pipeline.json", "/shards_summary.json")):
+            continue
+        p = base / key
+        if not p.is_file():
+            continue
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict):
+            continue
+        if d.get("schema") == "part-provenance-v1":
+            n = ((d.get("clean") or {}).get("claim") or {}).get("oversized_rows")
+            if type(n) is int and n >= 0:
+                pm_total += n
+                pm_seen += 1
+        elif key.endswith("/claim.json"):
+            n = d.get("oversized_rows")
+            if type(n) is int and n >= 0:
+                claim_total += n
+                claim_seen += 1
+    if pm_seen:
+        return pm_total, pm_seen
+    if claim_seen:
+        return claim_total, claim_seen
+    done_path = base / "done" / f"{pid}.json"
+    if done_path.is_file():
+        try:
+            d = json.loads(done_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            d = None
+        n = d.get("oversized_rows") if isinstance(d, dict) else None
+        if type(n) is int and n >= 0:
+            return n, 1
+    return 0, 0
+
+
 def accept(manifest, pack, queue, receipts, local, store_uri, region, cls, production=True):
     """Write the acceptance record of ONE finished pack, after its finish receipt passed and BEFORE its local copy is deleted. It binds the pack to this run's manifest, queue, store, finish
     receipt and the winning objects, and it keeps the committed catalog (d3_catalog.json: the winning objects with their store URI, region and class) so D3 can later re-open the
@@ -358,16 +403,14 @@ def accept(manifest, pack, queue, receipts, local, store_uri, region, cls, produ
             raise FinishRefused(f"{pack}: " + "; ".join(fin_bad))
         if _sha(Path(receipts) / "finish.json") != rec.get("config_sha256"):
             raise FinishRefused(f"{pack}: finish.json is not the config the finish receipt hashed (config_sha256): a receipt made under another config is refused")
+    by_part = {}
+    for o in plan_doc["objects"]:
+        by_part.setdefault(o["part"], []).append(o)
     over, seen_claims = 0, 0
-    for o in plan_doc["objects"]:                                    # Team 1 review: the rows above the read limit are counted in each part's claim.json; add them up so a total above zero is seen
-        if o["key"].endswith("/claim.json") and (Path(local) / o["key"]).is_file():
-            try:
-                n = json.loads((Path(local) / o["key"]).read_text(encoding="utf-8")).get("oversized_rows")
-            except ValueError:
-                continue
-            if isinstance(n, int) and not isinstance(n, bool) and n >= 0:
-                over += n
-                seen_claims += 1
+    for pid in v["part_ids"]:
+        p_over, p_seen = _part_oversized(local, by_part.get(pid, ()), pid)
+        over += p_over
+        seen_claims += p_seen
     cat = Path(receipts) / "d3_catalog.json"
     _put(cat, json.dumps(plan_doc, indent=1, sort_keys=True).encode())
     doc = {"schema": ACCEPT_SCHEMA, "manifest_digest": m["digest"], "run_id": m["run_id"], "pack": pack, "region": region, "class": cls, "store": store_uri,

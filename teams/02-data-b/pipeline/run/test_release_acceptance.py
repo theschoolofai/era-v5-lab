@@ -542,3 +542,181 @@ def test_data_a_review_a_receipt_made_under_another_config_is_refused_at_accepta
     assert ff.check_accepted(rdir / "ACCEPTED.json", m, "pack-a") == []
     (rdir / "finish.json").write_text("{}")
     assert any("config the finish receipt hashed" in x for x in ff.check_accepted(rdir / "ACCEPTED.json", m, "pack-a"))
+
+
+def test_issue_2367_oversized_rows_reaches_acceptance_and_summary_on_the_real_worker_and_finish_path(tmp_path, monkeypatch):
+    """#2367: general_to_part_v1 with over-long rows -> stream_v1 worker (clean_job --claim + run_shards --no-f2, no claim.json uploaded)
+    -> finish_fetch.{plan,fetch,accept,summary} writes oversized_rows > 0 and claims_read > 0 in ACCEPTED.json, while a hub_to_part_v1 pack
+    whose claim counts no oversized rows stays null."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import stream_v1 as sv
+    from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+
+    repo = HERE.parents[3]
+    cleaner = repo / "teams/01-data-a/spec_v1_5/clean.py"
+    cleaner_sha = ff._sha(cleaner)
+    texts = [
+        "The water cycle moves water between the sea, the air and the land across every continent and season.\n",
+        " Ocean currents transport heat from the tropics toward the poles and shape coastal climates worldwide.\n",
+        "Rivers carve valleys over geological time and carry dissolved minerals back into ocean basins.\n",
+    ]
+    tok = Tokenizer(models.BPE())
+    tok.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tok.decoder = decoders.ByteLevel()
+    tok.train_from_iterator(texts * 4, trainers.BpeTrainer(
+        vocab_size=400, special_tokens=["<|endoftext|>"], initial_alphabet=pre_tokenizers.ByteLevel.alphabet()))
+    tok_path = tmp_path / "tokenizer.json"
+    tok.save(str(tok_path))
+    tok_sha = ff._sha(tok_path)
+    vocab_size = str(tok.get_vocab_size(with_added_tokens=True))
+    eos_id = str(tok.token_to_id("<|endoftext|>"))
+
+    # Raw source files: 2 general_to_part_v1 JSONL files for en-fineweb-edu (1 and 2 oversized rows > 5 KB), 1 Parquet file for ind-sa-fw2.
+    raw_src = tmp_path / "src"
+    (raw_src / "en-fineweb-edu").mkdir(parents=True)
+    (raw_src / "ind-sa-fw2/data/san_Deva/train").mkdir(parents=True)
+    big_line = json.dumps({"text": "é" * 4000, "url": "https://example.org/big"}) + "\n"  # > 5,000 UTF-8 bytes
+    ok_lines = [json.dumps({"text": f"{t.strip()} Part {p} doc {i}.", "url": f"https://example.org/{p}/{i}"}) + "\n"
+                for p in (0, 1) for i, t in enumerate(texts)]
+    f0 = raw_src / "en-fineweb-edu/shard0.jsonl"
+    f1 = raw_src / "en-fineweb-edu/shard1.jsonl"
+    f0.write_text(ok_lines[0] + big_line + ok_lines[1], encoding="utf-8")
+    f1.write_text(big_line + ok_lines[3] + big_line + ok_lines[4], encoding="utf-8")
+    fw_file = raw_src / "ind-sa-fw2/data/san_Deva/train/000_00000.parquet"
+    pq.write_table(pa.Table.from_pylist([{"text": texts[0], "url": "https://example.org/sa"}]), fw_file)
+
+    def make_sealed(pack, files_spec):
+        parts = []
+        for pid, claim_file, path in files_spec:
+            parts.append({
+                "part": pid, "claim_file": claim_file, "pack": pack, "worker": "shared", "split": "train",
+                "files": [{"name": path.name, "sha256": ff._sha(path), "url": path.as_uri(), "bytes": path.stat().st_size}],
+            })
+        base = {"schema": fx.admission.SCHEMA, "packs": {pack: {"dataset": pack, "cap_tokens_b": 1.0, "ceiling_tokens": None, "decision": "CORE"}},
+                "parts": {}, "allocation": None, "inputs": {}, "parent": None, "pilot_ledger_id": None}
+        base["digest"] = fx.admission.manifest_digest(base)
+        sealed = fx.admission.seal(base, parts, allocation={"policy": "test"},
+                                   inputs={"materialization": {pack: fx.materialization(pack, parts)}})
+        for p in parts:
+            p["admission"] = sealed["digest"]
+        q_bytes = "".join(json.dumps(p, sort_keys=True) + "\n" for p in parts).encode()
+        adm_bytes = (json.dumps(sealed, indent=1, sort_keys=True) + "\n").encode()
+        qp = tmp_path / f"{pack}.queue.jsonl"
+        qp.write_bytes(q_bytes)
+        sample_bytes = (json.dumps(fx.verify_sample.plan(qp), indent=1, sort_keys=True) + "\n").encode()
+        return (q_bytes, adm_bytes, sample_bytes), qp
+
+    sealed_en, q_en = make_sealed("en-fineweb-edu", [
+        ("en-fineweb-edu--shard0.jsonl", "shard0.jsonl", f0),
+        ("en-fineweb-edu--shard1.jsonl", "shard1.jsonl", f1),
+    ])
+    sealed_sa, q_sa = make_sealed("ind-sa-fw2", [
+        ("ind-sa-fw2--data__san_Deva__train__000_00000.parquet", "data__san_Deva__train__000_00000.parquet", fw_file),
+    ])
+    commit = "c" * 40
+    ids = dict(IDS, cleaner_sha256=cleaner_sha)
+    east_bundle = fx.write_bundle(tmp_path / "control-east.tgz", {"en-fineweb-edu": sealed_en, "ind-sa-fw2": sealed_sa})
+    west_bundle = fx.write_bundle(tmp_path / "control-west.tgz", {})
+    caps = tmp_path / "caps.csv"
+    caps.write_text("pack_id,queued\nen-fineweb-edu,yes\nind-sa-fw2,yes\n", encoding="utf-8")
+    m = rm.compile_manifest("run-2367", caps, {"east": east_bundle, "west": west_bundle}, ids, commit)
+    mp = tmp_path / "manifest.json"
+    mp.write_text(json.dumps(m), encoding="utf-8")
+
+    # Real run_of_record config + sample manifest stub for clean_job.py --claim and run_shards.py --no-f2.
+    ror = tmp_path / "run_of_record"
+    (ror / "cfg").mkdir(parents=True)
+    sample_man = tmp_path / "sample_manifest.json"
+    sample_man.write_text(json.dumps({"name": "stub", "total_docs": 0, "shards": []}), encoding="utf-8")
+    clean_cfg = {
+        "clean": str(cleaner), "clean_sha256": cleaner_sha,
+        "manifest": str(sample_man), "manifest_sha256": ff._sha(sample_man),
+        "expected_parts": {}, "batch_size": 16, "unsupported_policy": "passthrough_with_explicit_status",
+        "audit_samples": 2, "minhash": False,
+    }
+    (ror / "cfg/clean.json").write_text(json.dumps(clean_cfg), encoding="utf-8")
+    (ror / "pipeline_manifest.json").write_text(json.dumps({
+        "tool": "run_pipeline.py", "run_id": "run-2367", "git_commit": commit,
+        "stages": [{"stage": "clean"}], "checks": [],
+    }), encoding="utf-8")
+    pack_table = repo / "teams/01-data-a/shards/pack_table.json"
+
+    clean_stage = {
+        "name": "clean",
+        "cmd": ["{python}", "-I", str(repo / "teams/01-data-a/pipeline/clean_job.py"),
+                "--config", str(ror / "cfg/clean.json"), "--claim", "{in}/claim.json",
+                "--input-root", "{in}", "--out", "{out}"],
+    }
+    shards_stage = {
+        "name": "shards",
+        "cmd": ["{python}", "-I", str(repo / "teams/01-data-a/shards/run_shards.py"),
+                "--input", "{in}", "--manifest", str(ror / "pipeline_manifest.json"), "--no-f2",
+                "--tokenizer", str(tok_path), "--tokenizer-sha256", tok_sha,
+                "--vocab-size", vocab_size, "--eos-id", eos_id,
+                "--dataset-version", "corpus-v1", "--pack-table", str(pack_table), "--out", "{out}"],
+    }
+    gp_inline = (
+        f"import sys; sys.path.insert(0, {str(repo / 'teams/02-data-b/pipeline')!r}); "
+        "import general_to_part_v1 as gp; gp.MAX_ROW_BYTES = 5000; raise SystemExit(gp.main())"
+    )
+    stages_en = [
+        {"name": "part", "cmd": ["{python}", "-I", "-c", gp_inline,
+                                 "--part", "{part}", "--hub-id", "fixture/en-fineweb-edu", "--split", "train",
+                                 "--text-column", "text", "--id-column", "-", "--lang-label", "en",
+                                 "--url-column", "url", "--in", "{in}", "--out", "{out}"]},
+        clean_stage,
+        shards_stage,
+    ]
+    stages_sa = [
+        {"name": "part", "cmd": ["{python}", "-I", str(repo / "teams/02-data-b/pipeline/hub_to_part_v1.py"),
+                                 "--part", "{part}", "--hub-id", "HuggingFaceFW/fineweb-2",
+                                 "--in", "{in}", "--out", "{out}"]},
+        clean_stage,
+        shards_stage,
+    ]
+    upload = ["*.bin", "*.idx.npy", "*.docs.parquet", "*.json", "*.dump.md", "*.parquet"]
+
+    store_dir = tmp_path / "store/era-v5-lab/corpus-v1/run-2367/corpus/shared"
+    store = sv.open_store(str(store_dir))
+    monkeypatch.chdir(tmp_path)  # clean_job.py enforces that --out is under ./out/
+    c_en = sv.run(q_en, store, stages_en, tmp_path / "out/work_en", worker_class="shared", upload=upload, skip=[],
+                  record=lambda out: sv.done_record(out, commit), idle_shutdown=0, poll=0)
+    c_sa = sv.run(q_sa, store, stages_sa, tmp_path / "out/work_sa", worker_class="shared", upload=upload, skip=[],
+                  record=lambda out: sv.done_record(out, commit), idle_shutdown=0, poll=0)
+    assert (c_en["done"], c_en["failed"]) == (2, 0)
+    assert (c_sa["done"], c_sa["failed"]) == (1, 0)
+    # Real store layout: no claim.json object was uploaded anywhere in the store, and the done markers record oversized_rows when present.
+    assert not list(store_dir.rglob("claim.json"))
+    assert store.get_json("done/en-fineweb-edu--shard0.jsonl.json")["oversized_rows"] == 1
+    assert store.get_json("done/en-fineweb-edu--shard1.jsonl.json")["oversized_rows"] == 2
+    assert "oversized_rows" not in store.get_json("done/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json")
+
+    receipts = tmp_path / "receipts"
+    rows = []
+    for pack, qp in (("en-fineweb-edu", q_en), ("ind-sa-fw2", q_sa)):
+        local = tmp_path / "local" / pack
+        rdir = receipts / pack
+        (rdir / "finish").mkdir(parents=True)
+        ff.plan(store, sv.read_queue(qp), local, store_uri=str(store_dir), region="east", cls="shared")
+        counts, bad = ff.fetch(store, local)
+        assert not bad and counts.get("fetched", 0) > 0
+        plan_doc = json.loads((local / "winning_plan.json").read_text(encoding="utf-8"))
+        assert not any(o["key"].endswith("claim.json") for o in plan_doc["objects"])
+        (rdir / "finish/finish_receipt.json").write_text(
+            json.dumps({"status": "complete", "completion": "s3_verified", "config_sha256": "9" * 64, "code_sha256": "8" * 64}),
+            encoding="utf-8")
+        write_finish_ids(rdir, m)
+        d = ff.accept(mp, pack, qp, rdir, local, str(store_dir), "east", "shared")
+        rows.append((pack, "OK", d["completion"], ff._sha(rdir / "ACCEPTED.json")))
+
+    acc_en = json.loads((receipts / "en-fineweb-edu/ACCEPTED.json").read_text(encoding="utf-8"))
+    acc_sa = json.loads((receipts / "ind-sa-fw2/ACCEPTED.json").read_text(encoding="utf-8"))
+    assert acc_en["oversized_rows"] == 3 and acc_en["claims_read"] == 2
+    assert acc_sa["oversized_rows"] is None and acc_sa["claims_read"] == 0
+
+    tsv = tmp_path / "results.tsv"
+    tsv.write_text("".join("\t".join(r) + "\n" for r in rows), encoding="utf-8")
+    summary = ff.summary(mp, "east", "shared", tsv, tmp_path / "summary.json", receipts)
+    assert summary["ok"] is True
+    assert summary["oversized_rows_total"] == 3 and summary["packs_with_oversized_counts"] == 1

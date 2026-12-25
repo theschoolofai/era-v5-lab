@@ -2842,6 +2842,29 @@ class DoneRecord(Base):
             _done_record(m, COMMIT)
         self.assertNotIn("piece_sha256", _done_record(write_manifests(self.tmp / "m2"), COMMIT))
 
+    def test_oversized_rows_from_the_recorded_claim_goes_into_the_done_marker(self):
+        """#2367: oversized_rows recorded in the part manifest's clean.claim goes into the done marker; malformed values fail."""
+        m = write_manifests(self.tmp / "m_over")
+        p = m / self.PART
+        part = json.loads(p.read_text())
+        part["clean"]["claim"] = {"schema": "part-claim-v1", "part": "train/ind-sa-fw2/part-00000.parquet",
+                                  "sha256": "1" * 64, "bytes": 9, "rows": 7, "oversized_rows": 4}
+        p.write_text(json.dumps(part))
+        self.assertEqual(_done_record(m, COMMIT)["oversized_rows"], 4)
+        for value in (None, True, False, -1, "4", [4], {"n": 4}):
+            part["clean"]["claim"]["oversized_rows"] = value
+            p.write_text(json.dumps(part))
+            with self.assertRaisesRegex(sv.PinsMissing, "oversized_rows", msg=repr(value)):
+                _done_record(m, COMMIT)
+        part["clean"]["claim"]["oversized_rows"] = 4
+        p.write_text(json.dumps(part))
+        claim_without = {k: v for k, v in part["clean"]["claim"].items() if k != "oversized_rows"}
+        (m / "parts/train/ind-sa-fw2/part-00001.parquet.json").write_text(
+            json.dumps(dict(part, clean=dict(part["clean"], claim=claim_without))))
+        with self.assertRaisesRegex(sv.PinsMissing, "oversized_rows .*missing"):
+            _done_record(m, COMMIT)
+        self.assertNotIn("oversized_rows", _done_record(write_manifests(self.tmp / "m_no_over"), COMMIT))
+
     def test_main_pins_the_given_commit_and_refuses_one_that_is_not_40_hex(self):
         st = self.tmp / "stages.json"
         st.write_text(json.dumps({"stages": self.copy_stage(write_manifests(self.tmp / "m")), "upload": ["*.json"]}))
