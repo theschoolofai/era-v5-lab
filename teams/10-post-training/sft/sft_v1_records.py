@@ -863,15 +863,22 @@ def cmd_full(a) -> int:
     rd = Path(a.record_dir)
     rd.mkdir(parents=True, exist_ok=True)
     (rd / f"{a.set}.full.record.json").write_text(json.dumps(record, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    ok = checks["checks_ok"] and deterministic is not False
+    empty = not parts      # no row: reconcile refuses an empty PARTS.json, so the set fails here, where its skip reasons are known
+    ok = checks["checks_ok"] and deterministic is not False and not empty
     import sft_run_state as st
     if ok:   # the manifest of exactly the committed parts, then the CURRENT pointer: only now is the set a release (POST-004); the reservation of its budget ends
         st.publish(out_dir, a.set, parts, fp, extra={"content_sha256": manifest["content_sha256"], "rows": manifest["rows"]})
         st.write_json(out_dir / "RUN_STATUS.json", {"status": "COMPLETE", "committed_parts": len(parts), "complete": True})
         st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")
+    reason = None
+    if empty:
+        reason = f"no rows: {manifest['rows_scanned']} source rows scanned, none kept; top skip reasons {dict(list(manifest['skipped'].items())[:3])}"
+        st.write_json(out_dir / "RUN_STATUS.json", {"status": "FAILED", "reason": reason, "committed_parts": 0, "complete": False})
+        st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")     # nothing is held
     print(json.dumps({"set": a.set, "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
                       "over": checks["rows_over_max_len"], "gz_GiB": round(gz / 2**30, 2), "ok": ok, "failed": checks["checks_failed"],
-                      "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic}))
+                      "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic,
+                      **({"reason": reason} if reason else {})}))
     return 0 if ok else 1
 
 
