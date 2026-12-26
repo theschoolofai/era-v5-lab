@@ -11,8 +11,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import secrets
 import sys
-import tempfile
 import urllib.request
 from pathlib import Path
 
@@ -48,21 +48,16 @@ def plan(cfg: dict, cache: Path, only=None) -> list[tuple[str, str, Path, str, s
 
 
 def fetch(url: str, dest: Path, expected: str, opener=urllib.request.urlopen) -> None:
-    """Download to a temporary file in the destination folder; keep it only if the SHA-256 matches."""
+    """Download to a temporary file in the destination folder; keep it only if the SHA-256 matches. The temporary
+    file is made by open(), so the staged file gets the mode a plain write gives (0666 less the umask), not 0600."""
     dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_name(f".{dest.name}.{secrets.token_hex(8)}.tmp")
     digest = hashlib.sha256()
-    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as out:
-        tmp = Path(out.name)
-        try:
-            with opener(url) as response:
-                for block in iter(lambda: response.read(1 << 20), b""):
-                    digest.update(block)
-                    out.write(block)
-        except BaseException:
-            out.close()
-            tmp.unlink(missing_ok=True)
-            raise
     try:
+        with open(tmp, "xb") as out, opener(url) as response:
+            for block in iter(lambda: response.read(1 << 20), b""):
+                digest.update(block)
+                out.write(block)
         if digest.hexdigest() != expected:
             raise ValueError(f"{url}: sha256 {digest.hexdigest()}, pinned {expected}")
         os.replace(tmp, dest)

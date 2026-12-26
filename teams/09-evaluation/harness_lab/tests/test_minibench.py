@@ -399,6 +399,41 @@ def test_staging_keeps_only_files_with_the_pinned_sha256(tmp_path, capsys):
         plan(cfg, tmp_path, only=["arc"])
 
 
+STAGE_ONE = {"datasets": {"set": {"repo": "org/set", "revision": "abc", "files": {"data/x.parquet": sha256(b"good")}}}}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX file modes")
+def test_a_staged_file_gets_the_mode_a_plain_write_gives(tmp_path):
+    """Not a temporary file's 0600: the scorer may run under another account than the one that staged the cache."""
+    old = os.umask(0o022)
+    try:
+        plain = tmp_path / "plain"
+        plain.write_bytes(b"good")
+        assert stage(STAGE_ONE, tmp_path, opener=lambda url: FakeResponse(b"good")) == 0
+    finally:
+        os.umask(old)
+    staged = tmp_path / "datasets--org--set/snapshots/abc/data/x.parquet"
+    assert oct(staged.stat().st_mode & 0o777) == oct(plain.stat().st_mode & 0o777) == "0o644"
+
+
+class BrokenResponse(FakeResponse):
+    def read(self, size=-1):
+        if self.tell():
+            raise ConnectionResetError("connection lost")
+        return super().read(2)
+
+
+def refused(url):
+    raise ConnectionRefusedError("refused")
+
+
+@pytest.mark.parametrize("opener", (lambda url: BrokenResponse(b"good"), refused), ids=("midway", "at_open"))
+def test_a_download_that_fails_leaves_no_file(tmp_path, opener):
+    with pytest.raises(ConnectionError):
+        stage(STAGE_ONE, tmp_path, opener=opener)
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+
+
 @needs_cache
 @pytest.mark.parametrize("profile", ("full", "quick"))
 def test_revision_2_keeps_every_revision_1_item_and_labels_every_task(profile):
