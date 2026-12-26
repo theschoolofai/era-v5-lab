@@ -38,10 +38,10 @@ class FakeTrainer:
     """What run() starts: exits with `code` at once and writes no exit note."""
     code = 1
 
-    def __init__(self, cmd):
+    def __init__(self, cmd, env=None):     # run() passes env= since #2080 (the heartbeat file)
         self.cmd = cmd
 
-    def wait(self):
+    def wait(self, timeout=None):          # run() waits in ticks since #2080; an exit is ready at once
         return self.code
 
     def poll(self):
