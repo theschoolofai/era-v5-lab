@@ -26,7 +26,7 @@ ALARMS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ALARMS))
 sys.path.insert(0, str(ALARMS.parent / "clickhouse"))
 from eval_lag import TABLE_SQL, Batch, EvalLagMonitor, active_lag_ms, main, tsv_fields  # noqa: E402
-from load_jsonl import REPO_ROOT, _format_utc, _parse_jsonl_content, ch_Exec, load_source  # noqa: E402
+from load_jsonl import REPO_ROOT, _format_utc, _parse_jsonl_content, ch_Exec, load_source, parse_source  # noqa: E402
 from watch_jsonl import Watcher, prepare_schema  # noqa: E402
 
 DRYRUN1 = REPO_ROOT / "teams/05-architecture/jobs/evidence/2026-11-15-dryrun1-full/metrics.jsonl"
@@ -573,6 +573,74 @@ def test_two_separate_runs_are_checked_on_their_own():
         assert [c.run_id for _, c in pages(results)] == [OTHER]
         assert {c.run_id for _, c in results} == {row["run_id"] for row in ch.checks} == {RUN, OTHER}
         assert max_lag([(now, c) for now, c in results if c.run_id == RUN]) < LIMIT_MS
+
+
+# --- a run at the final dictionary's vocabulary: only the bits-per-byte watcher scores it ----------------------------
+
+def bpb_scores(ch, run, tmp_path, *, label="bpb", eval_run=RUN, delay_s=230.0, skip=lambda loaded_s: False):
+    """The rows a `val_bpb_lab:team5` eval watcher (#2094) loads for each commit of `run`: eval-mini v1 records in the
+    shape val_bpb_lab.py writes (one per pack, one per lane, then the primary total), read by the real
+    load_jsonl.parse_source under the watcher's run_id `<run>:<commit>:<label>:<revision[:12]>`. At the final
+    dictionary's 1,287,967 ids the benchmark scorer refuses to run (#1945), so a main run gets only these rows."""
+    common = {"model": f"lab:{eval_run}", "format": "bf16", "dtype": "bfloat16", "filter": "none", "metric": "bpb",
+              "stderr": None, "num_fewshot": 0, "decoding": "loglikelihood", "item_set": "shards:0123456789abcdef",
+              "notes": [], "hardware": "ci", "harness": {"name": "val_bpb_lab", "version": "test"}}
+    tasks = (("val_bpb.en-dclm", False, 10), ("val_bpb.lane.english", False, 10), ("val_bpb", True, 20))
+    for step, t in run.commits:
+        loaded = t + delay_s
+        if skip(loaded):
+            continue
+        revision = f"{step:064x}"
+        checkpoint = {"run": eval_run, "branch": "main", "step": step, "epoch": None, "tokens_seen": None,
+                      "path": f"step-{step:08d}"}
+        records = [dict(common, model_revision=revision, checkpoint=checkpoint, task=task, primary=primary,
+                        value=0.9, n_items=docs) for task, primary, docs in tasks]
+        path = tmp_path / f"{eval_run}.step-{step}.{label}.json"
+        path.write_text(json.dumps({"schema_version": "eval_mini_v1", "records": records}), encoding="utf-8")
+        parsed = parse_source(str(path), run_id_override=f"{eval_run}:step-{step:08d}:{label}:{revision[:12]}")
+        assert parsed["target_table"] == "eval_mini" and parsed["metric_rows"] == len(tasks)
+        ch.evals += [{"run_id": row["run_id"], "checkpoint_run": row["checkpoint_run"],
+                      "checkpoint_step": row["checkpoint_step"], "checkpoint_branch": row["checkpoint_branch"],
+                      "loaded_ms": ms(loaded)} for row in parsed["rows"]]
+    return ch
+
+
+def test_a_bpb_watcher_that_keeps_up_never_pages_with_label_bpb(tmp_path):
+    ch = FakeClickHouse()
+    run = Run(ch).train(1, 1221, commit_first=True)
+    bpb_scores(ch, run, tmp_path)
+    end = ms(run.t) + 60_000
+    results = sweep(monitor(ch, runs={RUN: RUN}, label="bpb"), ch, T0, end)
+    assert pages(results) == [] and 0 < max_lag(results) < LIMIT_MS
+    assert {c.eval_step for _, c in results} >= {step for step, _ in run.commits[1:]}  # every commit counted
+    ch.checks.clear()
+    got = pages(sweep(monitor(ch, runs={RUN: RUN}), ch, T0, end))  # the default label, tier-a, sees none of them
+    assert len(got) == 1 and got[0][1].eval_step is None
+    assert "no tier-a score yet" in got[0][1].detail()
+
+
+def test_a_stopped_bpb_watcher_pages_with_label_bpb(tmp_path):
+    ch = FakeClickHouse()
+    run = Run(ch).train(1, 1221, commit_first=True)
+    bpb_scores(ch, run, tmp_path, skip=lambda s: s > T0 / 1000 + 300)  # only the step 0 commit is scored
+    got = pages(sweep(monitor(ch, runs={RUN: RUN}, label="bpb"), ch, T0, ms(run.t)))
+    assert len(got) == 1
+    page = got[0][1]
+    assert page.eval_step == 0 and LIMIT_MS < page.lag_ms <= LIMIT_MS + BATCH_MS
+    assert "bpb for dryrun2-1234 is" in page.detail() and "Is the bpb eval" in page.detail()
+
+
+def test_cli_label_bpb_follows_the_bpb_watcher(tmp_path, capsys):
+    ch = FakeClickHouse()
+    bpb_scores(ch, Run(ch).train(1, 1221, commit_first=True), tmp_path)
+    ch.now_ms = T0 + 2_000_000
+    argv = ["--interval-s", "600", "--run", RUN, "--once", "--no-write"]
+    assert main([*argv, "--label", "bpb"], exec_fn=ch, now_ms=lambda: ch.now_ms) == 0
+    out, err = capsys.readouterr()
+    assert out == "" and "label bpb" in err and ": ok" in err
+    assert main(argv, exec_fn=ch, now_ms=lambda: ch.now_ms) == 1  # without --label: tier-a, no row, a page
+    out, _ = capsys.readouterr()
+    assert json.loads(out)["eval_step"] is None
 
 
 # --- what it writes -------------------------------------------------------------------------------------------------
