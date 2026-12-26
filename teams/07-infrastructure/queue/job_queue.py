@@ -19,6 +19,8 @@ Commands:
     job_queue.py claim-owner --remote-root R --run-id I [--current-job J]
                                                         has the job that claimed this run ended? (sacct; exit 0 = yes)
     job_queue.py hold-event --reason TEXT               record job.held when a startup check holds the job (sbatch)
+    job_queue.py approval --kind change|rollback --record F --remote-root R --run-id I [--current-job J]
+                                                        check a reviewed record before mainrun.sbatch uses it (#1943)
     job_queue.py spot-watch                             per node: cloud's 2-minute spot warning -> drain + save
     job_queue.py drain <reason> [--node N]              take a node out; its jobs save and move
     job_queue.py status                                 jobs and drained nodes, explained in plain words
@@ -49,6 +51,7 @@ from ckpt.store import open_store, read_commit_log  # noqa: E402
 from common.events import emit  # noqa: E402
 from common.reasons import (DRAIN, EXIT_CODES, EXIT_DONE, EXIT_FATAL, EXIT_RETRY, RAW_EXIT, SLURM,  # noqa: E402
                             lookup, read_exit_notes)
+from common import approval  # noqa: E402
 
 # The trainer the wrapper starts. On Cloud nodes: Team 05's real trainer. Default: the test trainer in the support kit.
 TRAIN_SCRIPT = os.environ.get("V5_TRAIN_SCRIPT",
@@ -489,6 +492,58 @@ def claim_owner_ended(remote_root: str, run_id: str, current_job: str = "") -> t
     return False, f"job {job} is not confirmed ended (sacct state {state or 'empty'})"
 
 
+def approval_check(kind: str, record_path: str, remote_root: str, run_id: str, current_job: str = "") -> tuple:
+    """Check a reviewed record for mainrun.sbatch (#1943). Returns (ok, one line); the launcher holds when not ok.
+
+    In simple words: a change record is read and checked here; the trainer then compares it with the checkpoint it
+    restores, where Team 05's run identity is known. A rollback record is checked here, and then: if latest.json
+    already carries this record's id, the rollback was done by an earlier attempt and the job resumes normally
+    ("done ..."). Otherwise the job that last wrote latest.json must have ended (the same sacct rule as a claim
+    with no commit: D4 in docs/mainrun_command_checklist.md), and the line is "from-step <step> <id>". The step must
+    be a committed step whose MANIFEST.json exists (read-only, C13), so a wrong step never reaches the trainer's
+    claim."""
+    try:
+        record = approval.read(record_path, kind, run_id)
+    except ValueError as e:
+        return False, str(e)
+    signed = {k: record[k] for k in approval.SIGNED}
+    if kind == "change":
+        emit("job.change_record", record=record_path, checkpoint=record["checkpoint"], env=record["env"],
+             identity=record.get("identity"), **signed)
+        return True, (f"change record {record_path}: continue from {record['checkpoint']}, approved by "
+                      f"{record['approved_by']} ({record['reference']})")
+    root = remote_root.rstrip("/") or "/"
+    url = (root.rstrip("/") + "/" + run_id) if root != "/" else "/" + run_id
+    try:
+        st = open_store(url)
+        latest = st.get_json("latest.json") if st.exists("latest.json") else None
+    except Exception as e:  # noqa: BLE001 - an unreadable store holds; it never guesses
+        return False, f"cannot read latest.json ({type(e).__name__}: {str(e)[:120]})"
+    if approval.rollback_done(record, latest):
+        return True, (f"done: rollback {record['id']} to step {record['from_step']} is already recorded (branch "
+                      f"{latest['rollback'].get('branch')}); resuming from latest.json")
+    try:
+        commits = [json.loads(line) for line in st.get_text("commits.jsonl").splitlines() if line.strip()] \
+            if st.exists("commits.jsonl") else []
+        at_step = pick_candidates(commits, None, record["from_step"])
+        manifest = bool(at_step) and st.exists(f"{at_step[0]['path']}/MANIFEST.json")
+    except Exception as e:  # noqa: BLE001 - an unreadable store holds; it never guesses
+        return False, f"cannot read the commit history ({type(e).__name__}: {str(e)[:120]})"
+    if not at_step:
+        return False, (f"step {record['from_step']} is not a committed step of {run_id}; pick one that "
+                       f"`python ckpt/ckpt.py list --run <run>` shows")
+    if not manifest:
+        return False, (f"step {record['from_step']} ({at_step[0]['path']}) has no MANIFEST.json (removed by "
+                       f"retention?); pick a pinned or newer step")
+    ended, why = claim_owner_ended(remote_root, run_id, current_job)
+    if not ended:
+        return False, (f"{why}. A rollback restarts from an older step only after the job that last wrote "
+                       f"latest.json has stopped: cancel it (scancel), then release this job")
+    emit("job.rollback_requested", record=record_path, from_step=record["from_step"], request=record["id"],
+         owner=why, **signed)
+    return True, f"from-step {record['from_step']} {record['id']}"
+
+
 def startup_hold(reason: str) -> dict:
     """Record `job.held` for a job that mainrun.sbatch held (exit 78) before the wrapper started.
 
@@ -755,6 +810,12 @@ def main(argv) -> int:
     co.add_argument("--current-job", default="")
     he = sub.add_parser("hold-event", help="record job.held for a startup check that held the job (mainrun.sbatch)")
     he.add_argument("--reason", required=True)
+    rec = sub.add_parser("approval", help="check a change or rollback record for mainrun.sbatch: exit 0 use it, 3 hold")
+    rec.add_argument("--kind", choices=approval.KINDS, required=True)
+    rec.add_argument("--record", required=True)
+    rec.add_argument("--remote-root", required=True)
+    rec.add_argument("--run-id", required=True)
+    rec.add_argument("--current-job", default="")
     sub.add_parser("spot-watch", help="watch for the spot warning on this node")
     d = sub.add_parser("drain", help="take a node out of service; its jobs save and move")
     d.add_argument("reason")
@@ -779,6 +840,10 @@ def main(argv) -> int:
     if a.cmd == "hold-event":
         startup_hold(a.reason)
         return 0
+    if a.cmd == "approval":
+        ok, message = approval_check(a.kind, a.record, a.remote_root, a.run_id, a.current_job)
+        print(message)
+        return 0 if ok else 3
     if a.cmd == "keep-spare":
         return 0 if keep_spare(a.partition, a.spares)["ok"] else 3
     if a.cmd == "spot-watch":
