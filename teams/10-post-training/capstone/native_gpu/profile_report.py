@@ -49,10 +49,14 @@ state_s = sum(json.loads(l)["state_saved"]["write_s"] for l in (out.parent / f"{
 phases = npf.phases_from_run(out, steps, state_s)
 outer = json.loads((out / "summary.json").read_text())["outer_wall_seconds"]
 steps_total = sum(step_s)
+# with the prompt pool a step samples more prompts than it trains on: the profile's groups are the trained ones, the sampled are reported apart
+pool_cfg = cfg["train"].get("prompt_sampler") or {}
+groups_trained = pool_cfg.get("mixed_groups_per_step", cfg["train"]["prompts_per_step"])
+sampled_groups = [r["prompt_pool"]["drawn"] for r in steps if "prompt_pool" in r]
 profile_in = {
     "valid_vocab_size": chosen["valid_vocab_size"], "head_vocab_size": chosen["head_vocab_size"], "model": model,
     "compute_dtype": cfg["train"].get("autocast", "fp32"), "storage_dtype": ident["labels"]["storage_dtype"], "context": chosen["context"],
-    "prompt_tokens": plen_max, "action_tokens": cfg["train"]["max_new"], "groups": cfg["train"]["prompts_per_step"], "k": cfg["train"]["k"],
+    "prompt_tokens": plen_max, "action_tokens": cfg["train"]["max_new"], "groups": groups_trained, "k": cfg["train"]["k"],
     "decoder": decoder, "verifier": ident["labels"]["verifier"], "optimizer": ident["labels"]["optimizer"],
     "device": device_label, "phases_s": phases, "outer_wall_s": outer, **{k: v for k, v in counts.items() if k != "peak_memory_kind"},
     "workload": ident["workload"], "workload_source": ident["workload_source"], "run_identity": ident["run_identity"],
@@ -70,5 +74,6 @@ extra = {"label": label, "prompt_tokens_min_max_mean": [plen_min, plen_max, plen
          "trained_targets_per_paid_s": round(counts["accepted_target_tokens"] / prof["paid_seconds"], 1),
          "rollout_tokens_per_s_median": statistics.median(r["rollout_tokens_per_s"] for r in steps),
          "state_write_s": state_s, "outer_wall_s": outer, "adapter_config_s": phases["config"], "residual_overhead_s": phases["overhead"],
-         "peak_memory_gib": counts["peak_memory_gib"], "peak_memory_kind": counts["peak_memory_kind"]}
+         "peak_memory_gib": counts["peak_memory_gib"], "peak_memory_kind": counts["peak_memory_kind"],
+         **({"sampled_groups_mean": round(sum(sampled_groups) / len(sampled_groups), 2)} if sampled_groups else {})}
 print(json.dumps({"profile": prof, "measured": extra}, indent=1, default=str))

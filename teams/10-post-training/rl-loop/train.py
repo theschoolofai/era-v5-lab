@@ -97,6 +97,31 @@ Lab 5 guards (#201, #204, #207), all off or diagnostic-only unless set, so exist
                    sampler's copy, recorded inside the copy's own rollout_lp forward, or, for samplers that are the learner,
                    from the old_lp forward itself (no extra forward in either case). Rows log route_flip_rate (share of token-layer top-k
                    sets the learner would have chosen differently, epoch 1) and route_flip_rate_epochs when ppo_epochs > 1
+Prompt pool (prompt_pool.py), off unless set; absent, the run is the screen-and-cohort run above, bit for bit:
+    prompt_sampler {mixed_groups_per_step: 16, oversample: 2.0, max_oversample: 4.0, adaptive: true, scan_n: 512,
+                   scan_k: k, min_mixed_share: 0.05, max_truncated: null, retire_pass: 0.9, retire_min_visits: 2, window: 3, park_after: 2,
+                   truncated_majority: 0.5, recheck_every: 50, recheck_n: 16, k_hard: 32, max_visits_per_prompt: 4,
+                   max_refill_rounds: 0, max_empty_steps: 3, cohort_n: 64, stop_rule: null | {patience: 3, min_delta: 0.0, split_n: 64}}
+                   (true = all defaults). Replaces train.screen (both set is refused). The pool is every prompt of
+                   task.train. A start gate scans scan_n of them (scan.json); below min_mixed_share mixed groups the run
+                   stops with NO_GO_COLD_START (NO_GO_TRUNCATED above max_truncated). Each step draws ceil(target x f)
+                   prompts (f adaptive from the recent mixed share, at most max_oversample), trains on the first
+                   mixed_groups_per_step mixed groups and drops the rest; refill rounds only with max_refill_rounds > 0
+                   (refused with sampler quant + route_replay). Easy prompts retire, all-fail prompts park (not when their
+                   fails are mostly cut off at max_new) and are re-checked with k_hard samples, never trained on in that
+                   call. A prompt is drawn for training at most max_visits_per_prompt times
+                   (scan and re-check visits do not count). The run also ends when no prompt can be
+                   drawn, after max_empty_steps steps with no mixed group, or when the stop rule fires (summary
+                   prompt_pool.ended_by). Rows carry prompt_pool; the pool state is saved with train.state_dir, and the
+                   resolved block and the pool's identity join the state identity. Frontier sub-blocks (off unless set;
+                   prompt_pool.py docstring): selection learnability + priors (ThinkPrior), pre_filter (GRESO), budget
+                   (Knapsack RL; groups of different sizes, one sample call per size, refused with quant + route_replay).
+                   The stop rule reads its own stop split (split_n prompts of task.train, never drawn; evals.jsonl
+                   stop_split, evaluated with each held-out evaluation), never the reported held-out set. cohort_eval_k
+                   evaluates up to cohort_n of the scan's mixed prompts. The exposure reservation is sized from mixed_groups_per_step
+With the prompt pool, every row also logs group_census (sampled groups by kind: mixed, all_pass, all_fail, tied_other,
+singleton, and all_fail_truncated, all-fail groups with most rows cut off at max_new, when the policy has a stop id) and
+wasted_rollout_share (share of the step's sampled rollouts in groups the update did not use). Without it, rows are as before.
 metrics.jsonl adds per-step timings (rollout, reward, old_logprobs, train, sync), sampled tokens and tokens/s,
 GPU memory, and the sampler/trainer mismatch. summary.json adds the paired-bootstrap CI of the held-out change,
 the trainable-weight change, and the library versions.
@@ -133,6 +158,7 @@ import rl_guards  # noqa: E402
 import heldout  # noqa: E402
 import lora_sync_guard  # noqa: E402
 import exposure_guard  # noqa: E402
+import prompt_pool  # noqa: E402
 import exposure_artifact  # noqa: E402
 import quant_objective  # noqa: E402
 import retry_ledger  # noqa: E402
@@ -589,6 +615,8 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("route_replay",)
     if t.get("freeze_shared_experts"):  # opt-in; false or absent preserves older state identities
         keys += ("freeze_shared_experts",)
+    if t.get("prompt_sampler"):  # opt-in; _train resolves its defaults into t first. Absent keeps older identities
+        keys += ("prompt_sampler",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
     if init_state_sha256 is not None:
         model["init_state_sha256"] = init_state_sha256
@@ -832,6 +860,41 @@ def length_stats(rolls, max_new: int, eos_id) -> dict:
         toks += int(lens.sum())
         n += lens.numel()
     return {"truncated": round(cut / max(n, 1), 4), "mean_tokens": round(toks / max(n, 1), 1)}
+
+
+def cut_rows(rolls, max_new: int, eos_id) -> list[list[bool]] | None:
+    """Per rollout, per row: True when the row used all max_new tokens without ending on a stop id (length_stats' rule).
+    None when the policy declares no stop id: then no row can end and a cut-off is not determinable. One host transfer."""
+    stops = rollout.stop_set(eos_id)
+    if not stops or not rolls:
+        return None
+    flags = []
+    for r in rolls:
+        if r.cmask.shape[1] == 0:  # no completion column at all: nothing was cut
+            flags.append(torch.zeros(r.cmask.shape[0], dtype=torch.bool, device=r.cmask.device))
+            continue
+        lens = r.cmask.bool().sum(1)
+        comp = r.seq[:, r.seq.shape[1] - r.cmask.shape[1]:]
+        last = comp.gather(1, (lens.clamp_min(1) - 1)[:, None]).squeeze(1)
+        flags.append((lens == max_new) & ~torch.isin(last, torch.tensor(stops, dtype=last.dtype, device=last.device)))
+    if len({f.shape[0] for f in flags}) == 1:
+        return torch.stack(flags).tolist()
+    return [f.tolist() for f in flags]
+
+
+def visit_counts(rewards: list[float], cut: list[bool] | None) -> tuple[int, int]:
+    """(passes, truncated fails) of one group: a pass is a full reward; a truncated fail is a row below it that was cut off."""
+    passes = sum(1 for x in rewards if x >= 1.0)
+    return passes, (sum(1 for x, c in zip(rewards, cut) if c and x < 1.0) if cut is not None else 0)
+
+
+CENSUS_NAME = {"all_one": "all_pass", "all_zero": "all_fail", "tied_other": "tied_other", "singleton": "singleton", "mixed": "mixed"}
+
+
+def group_kind(rewards: list[float]) -> str:
+    """objective_v1's group kinds (the step loop's `kinds`), for every algorithm."""
+    return ("singleton" if len(rewards) < 2 else "mixed" if max(rewards) != min(rewards) else
+            "all_one" if rewards[0] == 1.0 else "all_zero" if rewards[0] == 0.0 else "tied_other")
 
 
 def phase_clock(sync_device: str | None):
@@ -1405,6 +1468,15 @@ def _train(cfg: dict, exposure=None) -> dict:
             raise ValueError("train.sampler quant is not for Deletion Tuning or logprob_gate: the sampler differs by design")
     max_k3 = float(quant_cfg["max_k3"]) if quant_cfg and quant_cfg.get("max_k3") is not None else None
     quant_guard = bool(quant_cfg.get("guard", True)) if quant_cfg else False
+    ps_cfg = None
+    if t.get("prompt_sampler"):  # prompt pool: defaults resolved into t before any model, so the identity records them
+        ps_cfg = prompt_pool.resolve_config(t["prompt_sampler"], k)
+        # rescreen_every (#2194) is refused by capability_gate on this branch; pass it here once #2194 adds the key
+        prompt_pool.check_combination(ps_cfg, sampler_kind=sampler_kind, route_replay=route_replay, screen=t.get("screen"))
+        if ps_cfg.get("priors") is not None:  # the file's contents join the identity
+            ps_cfg["priors"] = {**ps_cfg["priors"],
+                                "file_sha256": hashlib.sha256(Path(ps_cfg["priors"]["file"]).read_bytes()).hexdigest()}
+        t = {**t, "prompt_sampler": ps_cfg}
     check = None
     if t.get("rollout_check") is not None:
         if sampler_kind != "quant" or cfg["model"]["kind"] not in ("team5", "team5_adapter"):
@@ -1668,6 +1740,12 @@ def _train(cfg: dict, exposure=None) -> dict:
     gen_device = device if sampler_kind in ("policy", "g5_batch", "quant") and not isinstance(policy, HFPolicy) else "cpu"
     gen = torch.Generator(device=gen_device).manual_seed(seed)
     order = list(range(len(task.train)))
+    ppool, pool_gate, pool_run = None, None, {"saved": None, "stop": None}
+    if ps_cfg is not None:  # every prompt of task.train, named by its env id (its index for tasks without one)
+        env_of = getattr(task, "_items", {})
+        ppool = prompt_pool.PromptPool([str(env_of.get(tuple(p_), i_)) for i_, p_ in enumerate(task.train)], ps_cfg, seed)
+        if ps_cfg.get("priors") is not None:
+            ppool.set_priors(prompt_pool.load_priors(ps_cfg["priors"]["file"], ppool.ids))
     fixture_smoke = adapter is not None and adapter.status != "READY"
     metrics_path = out / ("smoke_metrics.jsonl" if fixture_smoke else "metrics.jsonl")
     if fixture_smoke:
@@ -1687,6 +1765,8 @@ def _train(cfg: dict, exposure=None) -> dict:
         )
         if exposure is not None:       # the budget declaration is part of what a resume must share; off adds no key
             identity["exposure"] = exposure.identity()
+        if ppool is not None:          # the pool's members, order, settings and seed; off adds no key
+            identity["prompt_pool"] = ppool.identity_sha256()
         resumed = load_state(state_dir, identity)
         if exposure is not None:       # V6-PK-007: a resume restores its checkpoint; a fresh start (no saved state) is the origin: unsaved work leaves the lineage
             exposure.restore(resumed.get("exposure") if resumed is not None else None)
@@ -1709,6 +1789,9 @@ def _train(cfg: dict, exposure=None) -> dict:
             g_.set_state(resumed["gens"][name_])
         order, start_step, prior_s = list(resumed["order"]), int(resumed["step"]), float(resumed["elapsed_s"])
         cohort_ids = resumed["cohort_ids"]
+        if ppool is not None:
+            ppool.load_state_dict(resumed["prompt_pool"])
+            pool_gate = resumed["prompt_pool_gate"]
         if dt_cfg:
             for _, m_ in dtmask.masked_layers(model):
                 m_.current_step = int(resumed["dt_steps"])
@@ -1719,8 +1802,11 @@ def _train(cfg: dict, exposure=None) -> dict:
     elif dt_cfg and vllm is not None:
         vllm.sync(sync_named())  # the Wanda prior already deletes a few weights: the sampler starts from them
     dt_prev = dtmask.keep_masks(model) if dt_cfg else None  # hard mask before the next update (gross flip counts)
+    train_reward_by_step: dict = {}  # the stop rule's train-reward trace (prompt pool only)
     if resumed is not None:
-        read_jsonl(metrics_path, start_step)  # drop rows of steps that will be redone
+        prior_rows = read_jsonl(metrics_path, start_step)  # drop rows of steps that will be redone
+        if ppool is not None:
+            train_reward_by_step = {r_["step"]: r_["train_reward"] for r_ in prior_rows}
     past_evals = (read_jsonl(evals_path, start_step if resumed.get("evaluated") else start_step - 1)
                   if resumed is not None else [])
     if resumed is None and evals_path.exists():
@@ -1729,12 +1815,15 @@ def _train(cfg: dict, exposure=None) -> dict:
     start = time.time()
     heldout_curve, heldout_scores, routing_curve = [], {}, []
     cohort_scores: dict = {}
+    stop_curve: dict = {}  # prompt pool stop rule only: step -> stop-split pass@1
     for r_ in past_evals:  # results measured before the restart count as measured
         if r_["name"] == "heldout":
             heldout_curve.append((r_["step"], r_["pass"]))
             heldout_scores[r_["step"]] = r_["scores"]
         elif r_["name"] == "train_cohort":
             cohort_scores[r_["step"]] = r_["scores"]
+        elif r_["name"] == "stop_split":
+            stop_curve[r_["step"]] = r_["pass"]
 
     def write_state(step, evaluated=False):
         # evaluated: the step's evaluations (which draw on gen) are done and logged; a state saved before them makes
@@ -1749,7 +1838,8 @@ def _train(cfg: dict, exposure=None) -> dict:
                    "dt_steps": dtmask.masked_layers(model)[0][1].current_step if dt_cfg else None,
                    "opt": opt.state_dict(), "py_random": random.getstate(), "torch_rng": torch.get_rng_state(),
                    "gens": {name_: g_.get_state() for name_, g_ in gens.items()},
-                   **({"quant_stop": quant_stop} if quant_stop else {})}
+                   **({"quant_stop": quant_stop} if quant_stop else {}),
+                   **({"prompt_pool": ppool.state_dict(), "prompt_pool_gate": pool_gate} if ppool is not None else {})}
         try:
             rec_ = save_state(state_dir, step, payload)
         except BaseException:
@@ -1758,6 +1848,7 @@ def _train(cfg: dict, exposure=None) -> dict:
             raise
         if exposure is not None:
             exposure.confirm()          # the state is on disk: the prepared ledger checkpoint is now the durable parent
+        pool_run["saved"] = (step, evaluated)
         print(json.dumps({"state_saved": rec_}), flush=True)
         return rec_
 
@@ -1771,10 +1862,14 @@ def _train(cfg: dict, exposure=None) -> dict:
 
     def cohort_eval(step):
         c0_ = time.time()
-        scores, rolls = evaluate(eval_sampler, task, task.train, cohort_k, max_new, temperature, gen_cohort, reward_workers)
+        # with the prompt pool task.train is the whole pool: the cohort is a fixed set of the scan's mixed prompts
+        cohort = task.train if ppool is None else [task.train[i_] for i_ in pool_gate["cohort_idx"]]
+        if ppool is not None and not cohort:
+            return
+        scores, rolls = evaluate(eval_sampler, task, cohort, cohort_k, max_new, temperature, gen_cohort, reward_workers)
         cohort_scores[step] = scores
         rec_ = {"name": "train_cohort", "step": step, "k": cohort_k, "problems": len(scores),
-                "prompt_order_sha256": prompt_order_sha256(task, task.train),
+                "prompt_order_sha256": prompt_order_sha256(task, cohort),
                 "pass": sum(scores) / len(scores), "scores": scores, **length_stats(rolls, max_new, rollout.policy_stops(policy)),
                 "reasons": pop_reasons(task), "seconds": round(time.time() - c0_, 1)}
         append_jsonl(evals_path, rec_)
@@ -1784,6 +1879,22 @@ def _train(cfg: dict, exposure=None) -> dict:
     heldout_max_new = int(t.get("heldout_max_new", max_new))
     extra_max_new = int(t["extra_eval_max_new"]) if t.get("extra_eval_max_new") else None
     extra_evals: dict = {}
+
+    stop_on = ppool is not None and bool(ps_cfg["stop_rule"])
+
+    def stop_eval(step):
+        """The stop split at this step (prompt pool stop rule only). Its own generator per step, derived from (seed,
+        step): the run's streams are untouched and a resumed run samples the same."""
+        c0_ = time.time()
+        prompts_ = [task.train[i_] for i_ in ppool.stop_idx]
+        pop_reasons(task)
+        g_ = torch.Generator(device=gen_device).manual_seed(prompt_pool.derived_seed(seed, "stop_split", step))
+        scores, rolls = evaluate(eval_sampler, task, prompts_, eval_k, heldout_max_new, temperature, g_, reward_workers)
+        stop_curve[step] = sum(scores) / len(scores)
+        append_jsonl(evals_path, {"name": "stop_split", "step": step, "k": eval_k, "problems": len(scores),
+                                  "pass": stop_curve[step], "prompt_order_sha256": prompt_order_sha256(task, prompts_),
+                                  "scores": scores, **length_stats(rolls, heldout_max_new, rollout.policy_stops(policy)),
+                                  "reasons": pop_reasons(task), "seconds": round(time.time() - c0_, 1)})
 
     def extra_eval(step):
         scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, extra_max_new, temperature, gen_extra,
@@ -1913,6 +2024,52 @@ def _train(cfg: dict, exposure=None) -> dict:
         task.train = mixed
         order = list(range(len(task.train)))
         cohort_ids = [i for i, c in zip(ids, passes) if 0 < c < k_s]
+    elif ppool is not None and resumed is None:  # prompt pool start gate: is there enough signal on this pool to start RL at all
+        c0 = time.time()
+        k_s, s_idx = ps_cfg["scan_k"], ppool.draw_scan(ps_cfg["scan_n"])
+        cand = [task.train[i_] for i_ in s_idx]
+        gen_s = torch.Generator(device=gen_device).manual_seed(seed + 2)  # the screen's stream: the run's generators are untouched
+        s_rolls = sampler.sample(cand, k_s, max_new, temperature, gen_s)
+        rl_guards.check_rollouts(s_rolls, cand, k_s)
+        s_time = time.time() - c0
+        s_pairs = [(p, row[m].tolist()) for p, r in zip(cand, s_rolls) for row, m in zip(r.seq[:, len(p):], r.cmask)]
+        pop_reasons(task)
+        flat = score_completions(task, s_pairs, reward_workers)
+        s_cut = cut_rows(s_rolls, max_new, rollout.policy_stops(policy))
+        passes, s_mixed, per_task = [], [], []
+        for j_, i_ in enumerate(s_idx):
+            rw_ = flat[j_ * k_s:(j_ + 1) * k_s]
+            ps_, cf_ = visit_counts(rw_, s_cut[j_] if s_cut is not None else None)
+            ppool.record(i_, 0, k_s, ps_, cf_, kind="scan")
+            passes.append(ps_)
+            if max(rw_) != min(rw_):  # the update's own rule: a group whose rewards differ
+                s_mixed.append(i_)
+            per_task.append({"id": ppool.ids[i_], "passes": ps_, "truncated_fails": cf_})
+        ppool.note_draws(len(s_idx), len(s_mixed))
+        need = max(1, math.ceil(round(ps_cfg["min_mixed_share"] * len(cand), 9)))
+        rec_s = {"n": len(cand), "k": k_s, "min_mixed": need, "min_mixed_share": ps_cfg["min_mixed_share"], "mixed": len(s_mixed),
+                 "mixed_share": round(len(s_mixed) / max(len(cand), 1), 4),
+                 "all_pass": sum(c == k_s for c in passes), "all_fail": sum(c == 0 for c in passes),
+                 "pass_rate": round(sum(passes) / max(len(cand) * k_s, 1), 4),
+                 "histogram": {str(i): passes.count(i) for i in range(k_s + 1)}, "per_task": per_task,
+                 "mixed_ids": [ppool.ids[i_] for i_ in s_mixed], "truncated_determinable": s_cut is not None,
+                 "sampled_tokens": int(sum(int(r.cmask.sum()) for r in s_rolls)), "rollout_s": round(s_time, 2),
+                 "score_s": round(time.time() - c0 - s_time, 2), "reasons": pop_reasons(task), "reward_workers": reward_workers,
+                 "max_truncated": ps_cfg["max_truncated"], **length_stats(s_rolls, max_new, rollout.policy_stops(policy)),
+                 "pool": ppool.counts(), **gpu_memory(device)}
+        (out / "scan.json").write_text(json.dumps(rec_s, indent=1))
+        print(json.dumps({"scan": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")}}), flush=True)
+        cut_fault = ps_cfg["max_truncated"] is not None and rec_s["truncated"] > ps_cfg["max_truncated"]
+        status_s = ("NO_GO_TRUNCATED" if cut_fault else "NO_GO_COLD_START" if len(s_mixed) < need else
+                    "NO_GO_POOL_EXHAUSTED" if not ppool.eligible() else None)
+        if status_s:  # a result, not a failure: the scan report says why (pass-rate histogram, failure reasons, cut-off share)
+            metrics_f.close()
+            summary = {"status": status_s, "algo": algo, "scan": {k_: v for k_, v in rec_s.items() if k_ != "per_task"},
+                       "prompt_pool": ppool.summary(), "seconds": round(time.time() - start, 1), "versions": versions()}
+            (out / "summary.json").write_text(json.dumps(summary, indent=1))
+            return summary
+        pool_gate = {"scan": {k_: v for k_, v in rec_s.items() if k_ not in ("per_task", "mixed_ids")},
+                     "cohort_idx": sorted(s_mixed)[:ps_cfg["cohort_n"]]}
     if state_dir is not None and resumed is None:
         write_state(0)  # a kill during the first evaluation must not repeat the screen
     if 0 in heldout_scores:
@@ -1923,24 +2080,98 @@ def _train(cfg: dict, exposure=None) -> dict:
             print(json.dumps({"step": 0, "heldout_reward": h0, **extra0}), flush=True)
     if cohort_k and 0 not in cohort_scores:
         cohort_eval(0)
+    if stop_on and 0 not in stop_curve:
+        stop_eval(0)
     if extra_max_new:
         extra_eval(0)
     if state_dir is not None and start_step == 0 and not (resumed or {}).get("evaluated"):
         write_state(0, evaluated=True)
     if state_dir is not None and start_step > 0 and start_step % int(t.get("eval_every", 10)) == 0:
-        redo = start_step not in heldout_scores or (cohort_k and start_step not in cohort_scores)
+        redo = (start_step not in heldout_scores or (cohort_k and start_step not in cohort_scores)
+                or (stop_on and start_step not in stop_curve))
         if start_step not in heldout_scores:  # killed during this step's evaluation: measure it now
             log_heldout(start_step)
         if cohort_k and start_step not in cohort_scores:
             cohort_eval(start_step)
+        if stop_on and start_step not in stop_curve:
+            stop_eval(start_step)
         if redo and start_step < int(t["steps"]):
             write_state(start_step, evaluated=True)
     steps_done, paused, last_step_s = start_step, False, 0.0
     opt_sync = (lambda: torch.cuda.synchronize(device)) if time_sync else None  # so optim_step_s times the step itself
     exposure_stop = None
     exposure_prompt_max = max((len(p_) for p_ in task.train), default=0) if exposure is not None else 0
+    # the update trains on at most this many groups per step: the exposure reservation is sized from it
+    groups_per_step = int(t["prompts_per_step"]) if ppool is None else ps_cfg["mixed_groups_per_step"]
+    if ppool is not None and start_step > 0 and not quant_stop:  # a resumed run decides as the uninterrupted one did
+        pool_run["stop"] = prompt_pool.stop_rule_check(stop_curve.items(), train_reward_by_step, ps_cfg["stop_rule"])
+
+    sizes_refresh = [0.0]
+
+    def sample_sizes(batch_, ks_):
+        """One sample call per group size (Knapsack budget), smallest size first, rollouts back in draw order."""
+        out_ = [None] * len(batch_)
+        sizes_refresh[0] = 0.0
+        for kk_ in sorted(set(ks_)):
+            idx_ = [j_ for j_, x_ in enumerate(ks_) if x_ == kk_]
+            sub_ = [batch_[j_] for j_ in idx_]
+            got_ = sampler.sample(sub_, kk_, max_new, temperature, gen)
+            rl_guards.check_rollouts(got_, sub_, kk_)
+            if quant_cfg is not None:  # the quantized copy is rebuilt for every sample call
+                sizes_refresh[0] += sampler.last["refresh_s"]
+            for j_, r_ in zip(idx_, got_):
+                out_[j_] = r_
+        return out_
+
+    def score_groups(batch_, rolls_, offset):
+        """The rewards of each group, by the step loop's own scoring routes (pooled, retried or plain), for the pool's rounds."""
+        if reward_workers > 1:
+            flat_ = score_completions(task, [(p, row[m].tolist()) for p, r in zip(batch_, rolls_)
+                                             for row, m in zip(r.seq[:, len(p):], r.cmask)], reward_workers)
+            ends_ = list(itertools.accumulate(int(r.seq.shape[0]) for r in rolls_))  # groups may differ in size (budget)
+            return [torch.tensor(flat_[e_ - int(r.seq.shape[0]):e_]) for e_, r in zip(ends_, rolls_)]
+        out_ = []
+        for gi, (p, r) in enumerate(zip(batch_, rolls_)):
+            if retry_cap > 1:
+                out_.append(torch.tensor(retry_ledger.score_group(
+                    ledger, str(getattr(task, "_items", {}).get(tuple(p), offset + gi)), sub_fn(p) if sub_fn is not None else "unknown",
+                    getattr(task, "language_of", lambda _p: "unknown")(p),
+                    [row[m].tolist() for row, m in zip(r.seq[:, len(p):], r.cmask)], lambda c, p=p: raw_reward(p, c))))
+            else:
+                out_.append(torch.tensor([task.reward(p, row[m].tolist()) for row, m in zip(r.seq[:, len(p):], r.cmask)]))
+        return out_
+
+    def n_mixed(rewards_):
+        return sum(1 for r_ in rewards_ if r_.numel() > 1 and bool((r_ != r_[0]).any()))
+
+    def pool_recheck(step):
+        """Parked prompts sampled k_hard times with their own generator; scored and logged, never trained on."""
+        idx = ppool.draw_recheck(step)
+        if not idx:
+            return {"prompts": 0}
+        c0_, kh = time.time(), ps_cfg["k_hard"]
+        prompts = [task.train[i_] for i_ in idx]
+        pop_reasons(task)
+        g_ = torch.Generator(device=gen_device).manual_seed(prompt_pool.derived_seed(seed, "recheck", step))
+        rolls_ = sampler.sample(prompts, kh, max_new, temperature, g_)
+        rl_guards.check_rollouts(rolls_, prompts, kh)
+        flat_ = score_completions(task, [(p, row[m].tolist()) for p, r in zip(prompts, rolls_)
+                                         for row, m in zip(r.seq[:, len(p):], r.cmask)], reward_workers)
+        cut_ = cut_rows(rolls_, max_new, rollout.policy_stops(policy))
+        back, n_pass = [], 0
+        for j_, i_ in enumerate(idx):
+            ps_, cf_ = visit_counts(flat_[j_ * kh:(j_ + 1) * kh], cut_[j_] if cut_ is not None else None)
+            n_pass += ps_
+            if "reactivated" in ppool.record(i_, step, kh, ps_, cf_, kind="recheck"):
+                back.append(ppool.ids[i_])
+        return {"prompts": len(idx), "k": kh, "passes": n_pass, "reactivated": back, "reasons": pop_reasons(task),
+                "seconds": round(time.time() - c0_, 2)}
+
+    sub_fn = getattr(task, "subgroup_of", None)
     for step in range(start_step + 1, int(t["steps"]) + 1):
         if quant_stop:  # restored: no further training, only the final evaluation and summary
+            break
+        if pool_run["stop"]:  # prompt pool only (always None otherwise): the stop rule fired at the restored step
             break
         if max_train_s is not None and step > 1 and time.time() - start > max_train_s:
             print(json.dumps({"stopped_early": f"max_train_seconds {max_train_s} reached before step {step}"}),
@@ -1951,21 +2182,43 @@ def _train(cfg: dict, exposure=None) -> dict:
             print(json.dumps({"paused": f"deadline or max_steps_this_call reached before step {step}"}), flush=True)
             paused = True
             break
+        if ppool is not None:  # the pool ends the run before anything is reserved or drawn
+            if not ppool.eligible():
+                pool_run["stop"] = (f"pool_exhausted before step {step}: no fresh or active prompt under "
+                                    f"max_visits_per_prompt {ps_cfg['max_visits_per_prompt']} ({ppool.counts()})")
+            elif ppool.empty_steps >= ps_cfg["max_empty_steps"]:
+                pool_run["stop"] = f"no_mixed_groups: {ppool.empty_steps} steps in a row trained on no group"
+            if pool_run["stop"]:
+                print(json.dumps({"stopped_early": pool_run["stop"]}), flush=True)
+                break
         if exposure is not None:       # hold the step's allowance before any work is dispatched (and before the shuffle draws from the generator)
             try:
-                exposure.reserve(step, int(t["prompts_per_step"]) * k * (exposure_prompt_max + max_new), repeats=max(1, int(t.get("ppo_epochs", 1))))
+                exposure.reserve(step, groups_per_step * k * (exposure_prompt_max + max_new), repeats=max(1, int(t.get("ppo_epochs", 1))))
             except exposure_guard.ExposureRefused as exc_:
                 exposure_stop = str(exc_)
                 break
         steps_done = step
         times = {}
-        random.shuffle(order)
-        batch = [task.train[i] for i in order[: int(t["prompts_per_step"])]]
+        pool_rec, pre_rewards, pre_score_s, q_refresh = None, None, 0.0, None
+        if ppool is None:
+            random.shuffle(order)
+            batch = [task.train[i] for i in order[: int(t["prompts_per_step"])]]
+        else:  # re-check parked prompts first (with this step's weights), then draw round 1
+            pool_rec = {"recheck": pool_recheck(step)} if ppool.recheck_due(step) else {}
+            pool_rec["oversample"] = round(ppool.oversample_factor(), 4)
+            drawn = ppool.draw(step, 0, ppool.n_to_draw())
+            batch = [task.train[i_] for i_ in drawn]
+            ks = ppool.allocate(drawn, k) if ps_cfg.get("budget") is not None else [k] * len(drawn)
+            if ps_cfg.get("budget") is not None:
+                pool_rec["rollouts_per_prompt"] = dict(sorted(collections.Counter(ks).items()))
         c0 = clock()
         if route_replay and sampler_kind == "quant":
             rr_copy["want"] = True
-        rolls = sampler.sample(batch, k, max_new, temperature, gen)
-        rl_guards.check_rollouts(rolls, batch, k)
+        if ppool is None or len(set(ks)) <= 1:
+            rolls = sampler.sample(batch, k, max_new, temperature, gen)
+            rl_guards.check_rollouts(rolls, batch, k)
+        else:  # Knapsack budget: one sample call per group size, smallest first, then back to draw order
+            rolls = sample_sizes(batch, ks)
         if rr_copy.get("want"):  # the copy's routes from its rollout_lp forwards: one per prompt, in prompt order
             rr_copy["want"] = False
             got_ = rr_copy.pop("routes", [])
@@ -1977,10 +2230,44 @@ def _train(cfg: dict, exposure=None) -> dict:
                 if getattr(r_, "routes", None) is None:
                     r_.routes = g_
         times["rollout"] = clock() - c0
+        if ppool is not None:  # score round 1 now; refill rounds (max_refill_rounds > 0) until the target or the round cap
+            target = ps_cfg["mixed_groups_per_step"]
+            q_refresh = (None if quant_cfg is None else sizes_refresh[0] if len(set(ks)) > 1 else sampler.last["refresh_s"])
+            c1 = clock()
+            pre_rewards = score_groups(batch, rolls, 0)
+            pre_score_s = clock() - c1
+            rounds = [{"drawn": len(batch), "mixed": n_mixed(pre_rewards)}]
+            found = rounds[0]["mixed"]
+            while found < target and len(rounds) <= ps_cfg["max_refill_rounds"]:
+                more = ppool.draw(step, len(rounds), ppool.n_to_draw(target - found), exclude=drawn)
+                if not more:
+                    break
+                more_b = [task.train[i_] for i_ in more]
+                more_k = ppool.allocate(more, k) if ps_cfg.get("budget") is not None else [k] * len(more)
+                c1 = clock()
+                if len(set(more_k)) <= 1:
+                    more_r = sampler.sample(more_b, more_k[0], max_new, temperature, gen)
+                    rl_guards.check_rollouts(more_r, more_b, more_k[0])
+                else:
+                    more_r = sample_sizes(more_b, more_k)
+                    if quant_cfg is not None:  # sample_sizes summed its calls; the line below adds the last one again
+                        q_refresh += sizes_refresh[0] - sampler.last["refresh_s"]
+                times["rollout"] += clock() - c1
+                if quant_cfg is not None:  # the quantized copy is rebuilt for every sample call: each round pays it
+                    q_refresh += sampler.last["refresh_s"]
+                c1 = clock()
+                more_rw = score_groups(more_b, more_r, len(batch))
+                pre_score_s += clock() - c1
+                drawn, batch, rolls, pre_rewards = drawn + more, batch + more_b, rolls + more_r, pre_rewards + more_rw
+                ks = ks + more_k
+                rounds.append({"drawn": len(more), "mixed": n_mixed(more_rw)})
+                found += rounds[-1]["mixed"]
+            pool_rec["rounds"] = rounds
         step_ids_sha = capability_gate.sampled_ids_sha256(batch, rolls)  # the exact sampled ids of this step, before anything can touch them
         quant_rec = {}
         if quant_cfg is not None:  # of this step's training rollout (evaluations sample again later)
-            quant_rec = {"quant_scheme": quant_cfg["scheme"], "quant_refresh_s": round(sampler.last["refresh_s"], 4),
+            quant_rec = {"quant_scheme": quant_cfg["scheme"],
+                         "quant_refresh_s": round(sampler.last["refresh_s"] if q_refresh is None else q_refresh, 4),
                          **({"entropy": round(sampler.last["entropy"], 6)} if "entropy" in sampler.last else {})}
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
@@ -1993,11 +2280,23 @@ def _train(cfg: dict, exposure=None) -> dict:
         # observer token counts: one host sync per step (cmask lives on the sampler device), not one per group
         group_tokens = torch.stack([r.cmask.sum() for r in rolls]).tolist() if sub_fn is not None else None
         kinds = {"all_one": 0, "all_zero": 0, "tied_other": 0, "singleton": 0, "mixed": 0}
-        if reward_workers > 1:
+        # prompt pool only (speed gate: a run without train.prompt_sampler does no extra work): sampled groups by kind
+        # before any group is dropped, and each row's cut-off flag (one host transfer)
+        census = step_cut = None
+        if ppool is not None:
+            census = {"mixed": 0, "all_pass": 0, "all_fail": 0, "tied_other": 0, "singleton": 0}
+            step_cut = cut_rows(rolls, max_new, rollout.policy_stops(policy))
+            if step_cut is not None:
+                census["all_fail_truncated"] = 0
+        n_kept = n_extra = 0
+        pool_events: dict = {}
+        if reward_workers > 1 and pre_rewards is None:
             flat = score_completions(task, [(p, row[m].tolist()) for p, r in zip(batch, rolls)
                                             for row, m in zip(r.seq[:, len(p):], r.cmask)], reward_workers)
         for gi, (p, r) in enumerate(zip(batch, rolls)):
-            if reward_workers > 1:
+            if pre_rewards is not None:  # the prompt pool scored its rounds already, by the same routes
+                rewards = pre_rewards[gi]
+            elif reward_workers > 1:
                 rewards = torch.tensor(flat[gi * k:(gi + 1) * k])
             elif retry_cap > 1:   # RL-14: an infrastructure failure is re-scored up to the cap; model failures are final
                 rewards = torch.tensor(retry_ledger.score_group(
@@ -2007,7 +2306,25 @@ def _train(cfg: dict, exposure=None) -> dict:
             else:
                 rewards = torch.tensor([task.reward(p, row[m].tolist()) for row, m in zip(r.seq[:, len(p):], r.cmask)])
             rewards_all += rewards.tolist()
-            scored.append((p, r, grpo.advantages(rewards, adv_algo, k=k)))
+            adv_ = grpo.advantages(rewards, adv_algo, k=k if ppool is None else ks[gi])
+            if ppool is not None and adv_ is not None:  # the first mixed_groups_per_step mixed groups in draw order train
+                if n_kept >= ps_cfg["mixed_groups_per_step"]:
+                    adv_, n_extra = None, n_extra + 1    # an extra mixed group: dropped, not carried to the next step
+                else:
+                    n_kept += 1
+            scored.append((p, r, adv_))
+            if ppool is not None:
+                rl_c = rewards.tolist()
+                kind_ = CENSUS_NAME[group_kind(rl_c)]
+                census[kind_] += 1
+                if kind_ == "all_fail" and step_cut is not None and 2 * sum(step_cut[gi]) > len(rl_c):
+                    census["all_fail_truncated"] += 1
+                pi_ = drawn[gi]
+                ps_, cf_ = visit_counts(rl_c, step_cut[gi] if step_cut is not None else None)
+                for e_ in ppool.record(pi_, step, len(rl_c), ps_, cf_):
+                    pool_events.setdefault(e_, []).append(ppool.ids[pi_])
+                if adv_ is not None:
+                    ppool.mark_trained(pi_)
             if sub_fn is not None:  # input mixture vs what survives group dropping, per subgroup
                 sg = subgroups.setdefault(sub_fn(p), {"groups": 0, "kept": 0, "tokens": 0, "kept_tokens": 0,
                                                       "rollouts": 0, "passes": 0})
@@ -2026,6 +2343,16 @@ def _train(cfg: dict, exposure=None) -> dict:
                 kinds["singleton" if len(rl_) < 2 else "mixed" if max(rl_) != min(rl_) else
                       "all_one" if rl_[0] == 1.0 else "all_zero" if rl_[0] == 0.0 else "tied_other"] += 1
         times["reward"] = clock() - c0
+        if pre_score_s:
+            times["reward"] += pre_score_s
+        if ppool is not None:
+            ppool.note_draws(len(batch), census["mixed"])
+            ppool.note_step(n_kept)
+            ppool.note_zero_variance(sum(census[c_] for c_ in CENSUS_NAME.values()), census["all_pass"], census["all_fail"])
+            if ps_cfg.get("pre_filter") is not None:
+                pool_rec["pre_filter"] = {"p_explore": dict(ppool.p_explore), "skipped_total": ppool.prefilter_skipped}
+            pool_rec.update(drawn=len(batch), kept=n_kept, extra_mixed_dropped=n_extra, events=pool_events,
+                            rollout_ids_sha256_covers="every round, kept and dropped groups")
         step_reasons = pop_reasons(task)
         c0 = clock()
         if dt_cfg:
@@ -2260,7 +2587,7 @@ def _train(cfg: dict, exposure=None) -> dict:
             kept_ = [(p_, r_) for p_, r_, adv_ in scored if adv_ is not None]
             sup_ = sum(int(r_.cmask.sum()) for _, r_ in kept_)
             # every optimizer pass (ppo_epochs) is a learner exposure of the same groups (V4-PK-004)
-            exposure.record(processed=sum(k * len(p_) for p_, _ in kept_) + sup_, supervised=sup_, repeats=max(1, int(t.get("ppo_epochs", 1))))
+            exposure.record(processed=sum(int(r_.seq.shape[0]) * len(p_) for p_, r_ in kept_) + sup_, supervised=sup_, repeats=max(1, int(t.get("ppo_epochs", 1))))
         rec = {"step": step, "policy_version": step - 1, "behavior_sha256": behavior_sha,
                "rollout_ids_sha256": step_ids_sha,
                "train_reward": sum(rewards_all) / len(rewards_all), "groups_used": len(groups),
@@ -2271,6 +2598,14 @@ def _train(cfg: dict, exposure=None) -> dict:
                "sync_mb": round(sync_bytes / 2**20, 1), **lora_rec, **gpu_memory(device),
                **({"times_synced": True} if time_sync else {}),
                "seconds": round(prior_s + time.time() - start, 1)}
+        if ppool is not None:  # prompt pool only: rows of runs without it are unchanged
+            rec["group_census"] = census
+            rows_ = [int(r_.seq.shape[0]) for _, r_, _ in scored]   # groups may differ in size (budget): count rollouts
+            rec["wasted_rollout_share"] = round(1 - sum(n_ for n_, (_, _, a_) in zip(rows_, scored) if a_ is not None)
+                                                / max(sum(rows_), 1), 6)
+        if pool_rec is not None:
+            rec["prompt_pool"] = {**pool_rec, "pool": ppool.counts()}
+            train_reward_by_step[step] = rec["train_reward"]
         if exposure is not None:
             rec["exposure"] = exposure.summary()
         if step_reasons is not None:
@@ -2287,6 +2622,9 @@ def _train(cfg: dict, exposure=None) -> dict:
         rec.update(lab5_rec)
         rec["optim_step_s"] = round(opt.optim_seconds - optim_s0, 4)
         last_step_s = rec["step_s"]
+        if ppool is not None:  # rounds and re-checks make step time vary: the deadline plans with the longest step so far
+            last_step_s = pool_run["max_step_s"] = max(pool_run.get("max_step_s", 0.0),
+                                                       rec["step_s"] + (pool_rec.get("recheck") or {}).get("seconds", 0.0))
         if mism:
             rec["mismatch_k3"] = round(sum(x["k3"] for x in mism) / len(mism), 6)
             rec["mismatch_abs_logratio"] = round(sum(x["abs_logratio"] for x in mism) / len(mism), 6)
@@ -2314,6 +2652,10 @@ def _train(cfg: dict, exposure=None) -> dict:
             if due:
                 rec["heldout_reward"], extra = log_heldout(step)
                 rec.update({k_: v for k_, v in extra.items() if not k_.endswith("per_layer")})
+                if stop_on:
+                    stop_eval(step)
+                    rec["stop_split_reward"] = stop_curve[step]
+                    pool_run["stop"] = prompt_pool.stop_rule_check(stop_curve.items(), train_reward_by_step, ps_cfg["stop_rule"])
             metrics_f.write(json.dumps(rec) + "\n")
             metrics_f.flush()
         else:  # durable order: the step's row and the state reach disk before any evaluation starts
@@ -2326,12 +2668,18 @@ def _train(cfg: dict, exposure=None) -> dict:
                 rec["heldout_reward"], _ = log_heldout(step)
                 if cohort_k:
                     cohort_eval(step)
+                if stop_on:  # decided from the measured stop-split curve only, so a resumed run decides the same
+                    stop_eval(step)
+                    pool_run["stop"] = prompt_pool.stop_rule_check(stop_curve.items(), train_reward_by_step, ps_cfg["stop_rule"])
                 if step < int(t["steps"]):
                     write_state(step, evaluated=True)
         if cfg.get("verbose", True):
             print(json.dumps(rec), flush=True)
         if quant_stop:
             print(json.dumps({"stopped_early": quant_stop}), flush=True)
+            break
+        if pool_run["stop"]:
+            print(json.dumps({"stopped_early": pool_run["stop"]}), flush=True)
             break
     metrics_f.close()
     planned_steps = int(t["steps"])
@@ -2349,8 +2697,9 @@ def _train(cfg: dict, exposure=None) -> dict:
                   "seconds": round(prior_s + time.time() - start, 1)}
         (out / "status.json").write_text(json.dumps(status))
         return status
-    if steps_done < planned_steps:  # stopped by max_train_seconds: evaluate where training stopped
-        if state_dir is not None:
+    if steps_done < planned_steps:  # stopped by max_train_seconds (or the prompt pool): evaluate where training stopped
+        saved_ = pool_run["saved"][0] if pool_run["saved"] else (start_step if resumed is not None else None)
+        if state_dir is not None and not (ppool is not None and saved_ == steps_done):  # the pool keeps a state already on disk
             write_state(steps_done)
         if steps_done not in heldout_scores:
             log_heldout(steps_done)
@@ -2484,6 +2833,15 @@ def _train(cfg: dict, exposure=None) -> dict:
             summary["lora"]["sync_retained"] = {"first": lora_retained[0], "last": lora_retained[-1],
                                                 "min": min(lora_retained),
                                                 "floor": float(lora_cfg.get("min_retained", 0.5))}
+    if ppool is not None:  # why the run ended, the pool at the end, and the start gate's scan
+        census_ = [r["group_census"] for r in recs if "group_census" in r]
+        summary["prompt_pool"] = {"ended_by": pool_run["stop"] or ("steps" if steps_done >= planned_steps else "time"),
+                                  "stop_rule": ps_cfg["stop_rule"], **ppool.summary(),
+                                  "group_census_total": {k_: sum(c_.get(k_, 0) for c_ in census_) for k_ in (census_[0] if census_ else {})},
+                                  "rows_with_kept_below_target": sum(1 for r in recs if r.get("prompt_pool", {}).get("kept", 0)
+                                                                     < ps_cfg["mixed_groups_per_step"]),
+                                  "gate": {k_: v for k_, v in (pool_gate or {}).items() if k_ != "cohort_idx"},
+                                  "config": ps_cfg}
     if state_dir is not None:
         summary["status"] = "COMPLETE"
         summary["state"] = json.loads((state_dir / "LATEST.json").read_text())
