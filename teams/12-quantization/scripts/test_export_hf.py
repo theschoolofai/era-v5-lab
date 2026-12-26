@@ -255,6 +255,25 @@ class KasV2Tests(unittest.TestCase):
         E = export_hf.fold_ke2(self.state, 32, dtype=torch.float64).numpy()
         self.assertLess(np.abs(E - self.z['E']).max(), 1e-10)
 
+    def test_input_lookup_built_once_and_matches_harness_per_export(self):
+        from unittest.mock import patch
+        from week2.kas_v2 import KASInput
+
+        state = self.state.copy()
+        for dtype, chunk in ((torch.float64, 7), (torch.float32, 1), (torch.bfloat16, 48)):
+            with self.subTest(dtype=dtype, chunk=chunk), torch.no_grad():
+                ref = KASInput(state['embedding.rows'], state['embedding.lengths'], 32,
+                               export_hf.kas_codec(state)).double()
+                ref.projection.weight.copy_(state['embedding.projection.weight'])
+                expected = ref(torch.arange(48)).to(dtype)
+                with patch.object(torch, 'einsum', wraps=torch.einsum) as calls:
+                    actual = export_hf.fold_kas_input(state, 32, chunk=chunk, dtype=dtype)
+                self.assertEqual(actual.dtype, dtype)
+                self.assertTrue(torch.equal(actual.view(torch.uint8), expected.view(torch.uint8)))
+                # One position rotation and one byte projection regardless of chunk count.
+                self.assertEqual(calls.call_count, 2)
+                state['embedding.projection.weight'] = -state['embedding.projection.weight']
+
     def test_folded_head_is_the_fixtures_logits_with_the_bias_and_without_it_is_off_by_the_unigram(self):
         W, b = export_hf.fold_kas_head(self.state, dtype=torch.float64)
         h = torch.from_numpy(self.z['h'])
