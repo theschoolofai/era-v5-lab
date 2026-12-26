@@ -1,0 +1,19 @@
+pack sha256 5a3228b797f57234
+4b958ac1f45443b5: text sha256 starts with doc_id: yes
+920855df51f37db8: text sha256 starts with doc_id: yes
+d0a0a41263e845f5: text sha256 starts with doc_id: yes
+PASS 4b958ac1f45443b5: references [37] to [93] are missing: [36] is line 244, [94] is line 246
+PASS 4b958ac1f45443b5: lines 120, 126 and 154 are figure captions ending in (image-url), with no figure
+PASS 4b958ac1f45443b5: the article history, lines 10 to 14, is repeated at lines 18 to 22
+PASS 4b958ac1f45443b5: LaTeX markup (\textsuperscript, \textbf) is left on 11 lines
+PASS 920855df51f37db8: line 59 runs 'the bubble.' into 'If the particle is too small'
+PASS 920855df51f37db8: line 63 runs 'fillers under' into 'small decrease in solids content'
+PASS 920855df51f37db8: line 67 stops mid-sentence at 'of the', and line 69 starts in lower case with 'papermaking conditions.'
+PASS d0a0a41263e845f5: lines 19 and 21 are bare structure numbers and names (6.5, 6.6), with no structure
+PASS d0a0a41263e845f5: lines 179 to 192 are a LaTeX align block of atom labels only, above the caption at line 194
+PASS d0a0a41263e845f5: line 230 cuts 'concentration' into 'concentra6.34'
+PASS d0a0a41263e845f5: the table at line 320 has a Fat column; line 322 '(15% fat)' gives Fat 0.11, line 325 '(1.4% fat)' gives Fat 0.01
+checks: 11 of 11 pass
+real 1.16
+user 0.51
+sys 0.18
