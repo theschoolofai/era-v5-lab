@@ -57,6 +57,17 @@ from pathlib import Path
 import numpy as np
 import torch
 
+# EXPERIMENTAL (opt-in): Python DP is the default; set G6_MIXTURE_DP_RS=1 (with mixture_dp_rs built) to enable Rust DP.
+_dp_rs = None
+if os.environ.get("G6_MIXTURE_DP_RS") == "1":
+    try:
+        import mixture_dp_rs as _dp_rs
+        # Guard against the local dataio/mixture/mixture_dp_rs/ crate directory being imported as a namespace package when unbuilt.
+        if not callable(getattr(_dp_rs, "subset_sum_dp_rs", None)):
+            _dp_rs = None
+    except ImportError:
+        _dp_rs = None
+
 from dataio.loader import open_shard
 from dataio.mixture.config import (ON_EXHAUSTED, refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, SHARD_OPTIONAL, _leaves,
                                    check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
@@ -773,15 +784,19 @@ class MixtureLoader:
                 cap -= size[k]
         free = [k for k in indexes if k not in chosen]
         if cap > 0 and free:
-            mask = (1 << (cap + 1)) - 1
-            reach = [1]
-            for k in free:
-                reach.append((reach[-1] | (reach[-1] << size[k])) & mask)
-            t = reach[-1].bit_length() - 1
-            for j in range(len(free), 0, -1):             # newest first: an older window is dropped last
-                if not (reach[j - 1] >> t) & 1:
-                    chosen.append(free[j - 1])
-                    t -= size[free[j - 1]]
+            if _dp_rs is not None:
+                for idx in _dp_rs.subset_sum_dp_rs([size[k] for k in free], cap):
+                    chosen.append(free[idx])
+            else:
+                mask = (1 << (cap + 1)) - 1
+                reach = [1]
+                for k in free:
+                    reach.append((reach[-1] | (reach[-1] << size[k])) & mask)
+                t = reach[-1].bit_length() - 1
+                for j in range(len(free), 0, -1):             # newest first: an older window is dropped last
+                    if not (reach[j - 1] >> t) & 1:
+                        chosen.append(free[j - 1])
+                        t -= size[free[j - 1]]
         if g in self._capped_groups and not chosen and not pool:
             raise CapReached(self._cap_hit)           # nothing buffered and no source below its cap: this batch would carry the group's share at zero
         return chosen
