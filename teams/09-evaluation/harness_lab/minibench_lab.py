@@ -61,6 +61,10 @@ REVISION_1_ITEM_PINS = {
     "full": "01fe24d16955131b71f7511e6daba040a2087be677fe52663e8deb0c5766556e",
     "quick": "ec2a00275f444e5064cf640c633a3b30415c3069644dedaa06080bdaa37520a0",
 }
+# How a choice's token ids are taken (#2156): HFLM's joint tail, or the choice's own ids when the joint ids do not start
+# with the prompt's (lm_eval_lab.joint_tail). In every sidecar (native, GGUF, Team 12's vLLM), so minibench_compare.py
+# refuses to pair a sidecar scored before the change with one scored after it.
+CONTINUATION_IDS = "joint_tail_or_own"
 
 
 def heldout_inputs(cfg, profile, root):
@@ -303,6 +307,9 @@ class MiniBenchmark:
             # Texts whose tokenizer ids do not rebuild the raw UTF-8. In this suite they are MILU Bengali (and one
             # Hindi) texts that p1536's normalizer rewrites (NFC, then nukta recomposition). Same ids as the watcher.
             "encode_fallbacks": lm.encode_fallbacks,
+            # Choice requests whose joint ids do not start with the prompt's ids: scored with the choice's own ids
+            # (#2156). On full with p1536, 152 of latex_v1_env's 200; no other task.
+            "boundary_merges": lm.boundary_merges,
         }
         item_set = sha256(json_bytes([self.suite_sha, self.items_sha]))
         records = []
@@ -328,6 +335,7 @@ class MiniBenchmark:
             "schema_version": "minibench_cont_v1", "suite": self.name, "suite_revision": self.revision,
             "suite_sha256": self.suite_sha,
             "profile": self.a.profile, "rule": self.rule, "items_sha256": self.items_sha, "tokenizer_sha256": self.a.tokenizer_sha256,
+            "continuation_ids": CONTINUATION_IDS,
             "heldout_sha256": sha256(self.heldout_text), "heldout_sources_sha256": sha256(self.heldout_sources),
             "heldout_documents": self.doc_counts,
             # A plain byte table folder (#1528) is named by Team 5's table_file_sha256 and its duplicate_rows.tsv; a .npz
