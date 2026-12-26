@@ -50,7 +50,9 @@ def main() -> int:
             f"V5_RUN_ID={RUN}", f"V5_REMOTE_ROOT=s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE=v5-spot-demo",
             "V5_CODE_URL=https://github.com/theschoolofai/era-v5-lab.git",
             "V5_CODE_SHA=0123456789abcdef0123456789abcdef01234567",
-            "V5_TRAIN_CMD=torchrun --nproc_per_node 8 -m v5.train --config cfg.yaml"]) + "\n")
+            "V5_TRAIN_CMD=torchrun --nproc_per_node 8 -m v5.train --config cfg.yaml",
+            "V5_PRODUCTION=1", "TOKENIZER_SHA=" + "e6b93a93" + "0" * 56,       # stand-ins with the release prefixes
+            "DICTIONARY_SHA=" + "12940dda" + "0" * 56]) + "\n")
 
         print("$ python spot/spot_launch.py launch --env spot.env --dry-run")
         rc = sl.main(["launch", "--env", str(env), "--dry-run", "--region", REGION])
