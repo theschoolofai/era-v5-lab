@@ -30,8 +30,10 @@ with three details that decide whether the numbers match:
    context at each window edge (`data.py:285-320`):
        for start in range(0, len(ids), seq_len):
            target   = ids[start : start+seq_len]
-           previous = bos_id if start == 0 else ids[start-1]
+           previous = start_id if start == 0 else ids[start-1]
            inputs   = [previous] + target[:-1]
+   `start_id` is the run's own start token: `batch_source.start_token` in its manifest.json (a
+   --mixture-config run, #1865), or `<|begin_of_text|>` when the run records none.
    My first two attempts got this wrong - one chunked without BOS, one dropped the final token of each
    window - and each showed up as a bpb difference of 0.24% and then 0.042%, with the token count short
    by 216. **The token count and the byte count are the diagnostic**: if they do not match the trainer's
@@ -83,7 +85,7 @@ def _load_shard_ids(shards_path, art, split="validation", manifest_list=None, al
 
     The manifests come from the committed store or the pinned list (a flat folder only with allow_flat), and each is bound to
     the tokenizer, dictionary, encoder, EOS id and header stamp of the run before any document is read. Strips each
-    document's trailing EOS token, because Team 5's DocumentWindows / evaluate() scores [bos_id] + target[:-1] without the
+    document's trailing EOS token, because Team 5's DocumentWindows / evaluate() scores [start token] + target[:-1] without the
     trailing EOS. Returns ([(doc_id, ids, n_raw_bytes), ...], [manifest_sha256, ...], catalog identity).
     """
     import numpy as np
@@ -168,7 +170,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
                     duplicate_rows=None, pos_dim=None, ids_path=None, shards_path=None,
                     split="validation", manifest_list=None, allow_flat_shards=False, dictionary_sha256=None,
                     encoder_sha256=None, heldout_subset=False, positional_fixture=False, eval_profile=None, legacy_eval_profile=False,
-                    shard_tokenizer_sha256=None):
+                    shard_tokenizer_sha256=None, start_id=None):
     """Recompute the held-out bpb from the definition, per slice and pooled.
 
     No Team 5 evaluation code is imported. The slice assignment comes from `sources_path`, the same
@@ -181,6 +183,9 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
 
     `table_path` is Team 4's .npz or a plain byte table folder (the final dictionary, #1510); a folder is read by
     Team 5's Artifacts (#1528) with `duplicate_rows` (its duplicate_rows.tsv) and `pos_dim` (the head's bytes per row).
+
+    `start_id` is the input before each document's first token, the run's own (`_start_token`). None is the trainer's
+    default, `<|begin_of_text|>`.
     """
     import torch
     import unicodedata
@@ -207,6 +212,9 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     from week2.scoring import source_slices
     cfg = load_runtime(config_path)
     vocab_size = int(cfg["model"]["vocab_size"])
+    if start_id is not None and not 0 <= start_id < vocab_size:
+        raise SystemExit(f"the run's start token {start_id} is outside the model's vocabulary of {vocab_size:,} ids; "
+                         "not scored")
     if encode is None and ids_path is None and shards_path is None and vocab_size > P1536_VOCAB:
         raise SystemExit(f"the model has {vocab_size:,} ids, above p1536's {P1536_VOCAB:,}; the tokenizer.json does not "
                          "encode text as the production encoder does, so its ids are not scored. Pass "
@@ -220,6 +228,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
     model = LanguageModel(cfg["model"], art.bytes, art.lengths)
     model.load_state_dict(state)
     model.to(device).eval()
+    first = art.bos_id if start_id is None else start_id
 
     if shards_path is not None:
         shard_records, _, shard_catalog = _load_shard_ids(
@@ -300,7 +309,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
             doc_scored = 0
             for start in range(0, len(ids), block_size):
                 target = ids[start:start + block_size]
-                previous = art.bos_id if start == 0 else ids[start - 1]
+                previous = first if start == 0 else ids[start - 1]
                 inputs = [previous] + target[:-1]
                 x = torch.tensor([inputs], device=device)
                 y = torch.tensor([target], device=device)
@@ -341,6 +350,7 @@ def independent_bpb(ckpt_path, heldout_path, sources_path, block_size, device="c
         "documents_not_nfc": non_nfc,
         "vocab_size": vocab_size,
         "ids_above_p1536": above_p1536,
+        "start_token": first,
         "checkpoint_sha256": _sha256(ckpt_path),
         "checkpoint_step": ckpt.get("step"),
         "final_model_sha256": _trainer_model_hash(model),
@@ -398,6 +408,7 @@ def main():
     ckpt = args.run / "checkpoint.pt"
     if not ckpt.is_file():
         sys.exit(f"no checkpoint at {ckpt}")
+    start_id, start_from = _start_token(args.run)
 
     mine = independent_bpb(ckpt, args.heldout, args.sources,
                            block_size=_block_size(args.config),
@@ -408,7 +419,7 @@ def main():
                            dictionary_sha256=args.dictionary_sha256, encoder_sha256=args.encoder_sha256,
                            heldout_subset=args.heldout_subset, positional_fixture=args.positional_fixture,
                            eval_profile=args.eval_profile, legacy_eval_profile=args.legacy_eval_profile,
-                           shard_tokenizer_sha256=args.shard_tokenizer_sha256)
+                           shard_tokenizer_sha256=args.shard_tokenizer_sha256, start_id=start_id)
 
     trainer_bpb = trainer["val/bpb"]
     rel = abs(trainer_bpb - mine["bpb"]) / abs(trainer_bpb)
@@ -425,6 +436,7 @@ def main():
             "scored_tokens": trainer.get("val/scored_tokens"),
         },
         "independent": mine,
+        "start_token_from": start_from,
         "relative_difference": rel,
         "tolerance": args.tol,
         "match": bool(ok),
@@ -507,6 +519,7 @@ def main():
     out = args.out or (args.run / "bpb_scorer_proof.json")
     out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
 
+    print(f"document start token     {mine['start_token']}  ({start_from})")
     print(f"trainer evaluate()   bpb {trainer_bpb:.12f}")
     print(f"independent scorer   bpb {mine['bpb']:.12f}")
     print(f"pooled difference        {result['pooled_abs_difference']:.3e}  tol {args.pooled_tol:g}")
@@ -579,6 +592,28 @@ def _trainer_model_hash(model):
         h.update(str(tuple(value.shape)).encode())
         h.update(value.detach().cpu().contiguous().numpy().tobytes())
     return h.hexdigest()
+
+
+def _start_token(run_dir):
+    """(id, where it comes from): the token the trainer put before each held-out document (#1865).
+
+    A --mixture-config run records the loader's start token as batch_source.start_token in its manifest.json. The id is
+    None, the trainer's default <|begin_of_text|>, when the run records none: a --train-data run, a run from before
+    #1865, or a loader that does not name its start token. A manifest that cannot be read stops the check.
+    """
+    path = Path(run_dir) / "manifest.json"
+    if not path.is_file():
+        return None, "default <|begin_of_text|>: the run folder has no manifest.json"
+    try:
+        source = json.loads(path.read_text(encoding="utf-8")).get("batch_source")
+    except (ValueError, AttributeError) as e:
+        raise SystemExit(f"{path}: not a run manifest.json, so the run's start token is unknown; not scored ({e})")
+    token = source.get("start_token") if isinstance(source, dict) else None
+    if token is None:
+        return None, "default <|begin_of_text|>: manifest.json records no start token"
+    if type(token) is not int:
+        raise SystemExit(f"{path}: the start token {token!r} (batch_source.start_token) is not a token id; not scored")
+    return token, "manifest.json batch_source.start_token"
 
 
 def _trainer_summary(run_dir):
