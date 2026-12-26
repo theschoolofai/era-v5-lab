@@ -48,7 +48,7 @@ it ends.
 | [Monitoring the Training Run](monitoring_the_training_run.md) | Monitoring | in progress | Monitoring lead OK | 12 Dec 2026 |
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
-| What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
+| [What Went Wrong and How We Fixed It](what_went_wrong_and_how_we_fixed_it.md) | Monitoring, Infrastructure | in progress | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
 | [Post-training](post_training.md) | Post-training | in progress | pending | 7 days after the main run |
 | [Quantization and Serving](quantization_and_serving.md) | Quantization | in progress | Quantization lead OK | 7 days after the main run |
 | Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
