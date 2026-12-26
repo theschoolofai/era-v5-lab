@@ -669,6 +669,7 @@ class Checkpointer:
         self.last_rank_bytes = 0
         self.last_commit_step = None
         self._saved_step = None         # step of the newest save handed to the upload thread
+        self._skipped_step = None       # step of the newest save() that returned False without running; wait() reads it
         self._watch = None              # the newest upload's WatchedStore: wait() reads its oldest running call
         self._abandon = threading.Event()   # set by wait() when it gave up on the newest upload (#1935)
         self._commit_lock = threading.Lock()   # the fence check before latest.json, and wait()'s decision
@@ -779,6 +780,7 @@ class Checkpointer:
         if not all_true(free >= need):
             if rank() == 0:
                 emit("checkpoint.failed", step=step, cause="nvme_full", free_bytes=free, need_bytes=need)
+            self._skipped_step = step
             return False
 
         # Every rank runs these: under FSDP a forward pass and the fingerprint are collectives, and a
@@ -830,6 +832,7 @@ class Checkpointer:
     def _start_upload(self, step, local_dir, meta, stall, waited, fut):
         """Hand the save to a background thread, with the store watched and a fence of its own (#1935)."""
         self._saved_step = step
+        self._skipped_step = None
         self._watch, self._abandon = WatchedStore(self.store), threading.Event()
         self._thread = threading.Thread(target=self._upload_and_commit, daemon=True,
                                         args=(step, local_dir, meta, stall, waited, fut, self._watch, self._abandon))
@@ -1047,6 +1050,7 @@ class Checkpointer:
             emit("checkpoint.failed", step=step, cause="previous_upload_stuck", stall_s=t.s(),
                  detail=f"not saved: the upload of step {self._saved_step} was given up (a store call did not "
                         f"return for upload_timeout_s={self.upload_timeout_s})")
+        self._skipped_step = step       # wait() reads it: the newest save never ran (both backends call this)
         return True
 
     def wait(self) -> bool:
@@ -1065,8 +1069,13 @@ class Checkpointer:
         when the wait ends can still land; the event says so."""
         gave_up = self._join_upload()
         any_failed = not all_true(self._ok)
-        newest = broadcast_obj(None if self._saved_step is None
-                               else not gave_up and self.last_commit_step == self._saved_step)
+        if self._skipped_step is not None:
+            newest = False                  # the newest save() was skipped: it never ran, so it is not committed
+        elif self._saved_step is None:
+            newest = None
+        else:
+            newest = not gave_up and self.last_commit_step == self._saved_step
+        newest = broadcast_obj(newest)
         ok = True if newest is None else bool(newest)
         self.earlier_failed = any_failed and ok
         if self.earlier_failed and rank() == 0:
