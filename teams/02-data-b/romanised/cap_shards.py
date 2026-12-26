@@ -52,6 +52,7 @@ import csv
 import hashlib
 import inspect
 import json
+import os
 import random
 import sys
 import time
@@ -63,6 +64,16 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # doc_detector.py is next to this file (also under -I)
 import doc_detector  # noqa: E402
+
+try:
+    import romanised_rs as _rs
+    if not (
+        callable(getattr(_rs, "count_doc_rs", None))
+        and callable(getattr(_rs, "segment_tokens_rs", None))
+    ):
+        _rs = None
+except ImportError:
+    _rs = None
 
 SIDECAR = ".count.parquet"
 LABELS = ["native", "code_mixed", "english_heavy", "latin_other", "romanised"]
@@ -149,6 +160,17 @@ def classify(text, th):
 def count_doc(text, lens, th, where=""):
     """(script_mix, has a romanised segment with Latin words, its tokens): what main() needs from one document's text.
     lens None (raw parts, no tokens): the segment tokens are None."""
+    if _rs is not None and not os.environ.get("ROMANISED_NO_RUST"):
+        lens_list = lens.tolist() if isinstance(lens, np.ndarray) else (list(lens) if lens is not None else None)
+        return _rs.count_doc_rs(
+            text or "",
+            lens_list,
+            float(th["english_heavy_min_share"]),
+            float(th["english_min_function_share"]),
+            float(th["codemix_min_share"]),
+            int(th["codemix_min_latin_words"]),
+            set(th["function_words"]),
+        )
     label, dec = classify(text, th)
     seg = None
     if lens is not None and dec["contains"]:
@@ -170,6 +192,9 @@ def segment_tokens(text, lens):
     """(tokens that overlap a romanised segment with Latin words, number of such segments); lens: the UTF-8 byte
     length of each token. The segments are cut as doc_detector.segments() cuts them; URLs and the like are blanked,
     not removed, so the offsets stay those of the text."""
+    if _rs is not None and not os.environ.get("ROMANISED_NO_RUST"):
+        lens_list = lens.tolist() if isinstance(lens, np.ndarray) else list(lens)
+        return _rs.segment_tokens_rs(text or "", lens_list)
     masked = doc_detector.NOISE.sub(lambda m: " " * len(m.group()), text)
     ends = np.cumsum(lens)
     starts = ends - lens
