@@ -17,12 +17,14 @@ result are written in the receipt (steps 2, 3 and 8).
 
 | Variable | What | Example / where it comes from |
 |---|---|---|
-| `$RUN_DIR` | the run folder `prepare_run.py` writes (holds `cfg/clean.json`, `pipeline_manifest.json`); not `RUN`, which `start_workers.sh` refuses since #2343 | `out/pipeline/<run id>` |
+| `$RUN_DIR` | the run folder `run_pipeline.py` writes from `prepare_run.py`'s `run.json` (holds `cfg/clean.json`, `pipeline_manifest.json`); not `RUN`, which `start_workers.sh` refuses since #2343 | `out/pipeline/<run id>` |
+| `$BUNDLE`, `$INPUT_ROOT`, `$RUN_ID` | for a new run of record only (step 1): the inventory bundle under `out/` that the job's `build_inventory.py` made (`input_manifest.json`, `expected_inventory.json`; `prepare_run.py` writes `run.json` into it), the root of the raw parts it names (read only), and the run's label | the job folder; `RUN_ID` is also what `verify_release.py env` exports |
+| `$CODE_ROOT` | the extracted code archive on the node: the repository root the commands run from | the node (`run/README.md`, step 4) |
 | `$QUEUE` | one pack's queue | `$CONTROL/<pack>/queue.jsonl`, from step 2 |
 | `$S3_STORE` | the store the workers upload to: one region and class | `s3://<bucket>/<prefix>/<run id>/corpus/shared`, or `/corpus/private` for the tsai-only packs (`finish_all.sh` refuses any other ending) |
 | `$STORE` | in the finish, one pack's copy of its winning objects (`done/`, `out/`), fetched into `$WORK/<pack>` | step 4 |
 | `$PINS` | the run's pins, JSON `{pin: value}`: `finish_pack.sh` writes each pack's `expect_pins.json` from `teams/02-data-b/pipeline/pins_v1.json` with `script_commit`, the code the nodes ran | step 4 |
-| `$RUN_OF_RECORD` | the pinned run of record (its `cfg/clean.json` gives the cleaner pins): `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` | `verify_release.py env` |
+| `$RUN_OF_RECORD` | the pinned run of record (its `cfg/clean.json` gives the cleaner pins): `teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record` | `verify_release.py env --file $MANIFEST --region $REGION` |
 | `$R2B_CONFIG`, `$R2B_OUT` | R2b's config and output folder (MinHash on only): `finish_pack.sh` writes the config per pack, from `teams/01-data-a/jobs/2026-12-05-r2b-global-dedup-sharded/global_dedup_sharded.json` | steps 6 and 7 |
 | `$TOKENIZER`, `$TOKENIZER_SHA256`, `$VOCAB_SIZE`, `$EOS_ID`, `$SPECIAL_START`, `$SPECIAL_END` | the shard tokenizer's values | p1536 (`--tokenizer`) |
 | `$DICT_DIR`, `$ENCODER_BINARY`, `$THREADS`, `$BYTE_TABLE_DIR`, `$BYTE_TABLE_SHA256`, `$DICTIONARY_SHA256` | dictionary mode (#1540, #1566): the top-1M dictionary folder, the `supertok_enc` binary, its threads, the plain byte table folder and its pin; `--tokenizer-sha256` is then the dictionary's sha256 | indic3, as `stages_top1m.json` passes them (V = 1,287,967, EOS 130,822, specials 130,725 to 131,072, 12 forced rows from 1,131,072, placeholders in `$DICT_DIR/MANIFEST.json`) |
@@ -35,7 +37,9 @@ result are written in the receipt (steps 2, 3 and 8).
 | `$REGION`, `$CLASS`, `$CONTROL`, `$WORK`, `$RECEIPTS`, `$FLEET_SPEC` | the store's region (`east`, `west`) and class (`shared`, or `tsai-only` for a `/corpus/private` store), the folder of its extracted control bundle (`<pack>/queue.jsonl`, `<pack>/verify_sample.json`), the finish's scratch folder, its kept receipts folder, and the frozen fleet spec of a managed run | the node, per store |
 | `$CHECKS` | one pack's finish folder, `$RECEIPTS/<pack>/finish`: the receipt, each step's report and log | step 4 |
 | `$RELEASE` | the release record that `finish_fetch.py release` writes | step 8 |
-| `$PACK_RECEIPTS` | every accepted pack's receipts folder, `$RECEIPTS/<pack>` (its `ACCEPTED.json` and `d3_catalog.json`), one for each pack of `$RELEASE`'s `pack_receipts` | step 9 |
+| `$RECEIPTS_EAST`, `$RECEIPTS_WEST` | the `$RECEIPTS` folder of the east and of the west store, where each store's `finish_all.sh` wrote `FINISH_RESULT_<region>_<class>.json`; one per store of the run (a `tsai-only` store adds its own) | step 8 |
+| `$PACK_RECEIPTS` | every accepted pack's receipts folder, `<that store's $RECEIPTS>/<pack>` (its `ACCEPTED.json` and `d3_catalog.json`), one for each pack of `$RELEASE`'s `pack_receipts` | built by the first line of step 9's script |
+| `$V5_TRAIN_ARGS_FILE` | Team 5's main-run argument file, one `--option=value` per line, that `teams/07-infrastructure/slurm/mainrun.sbatch` reads | Team 5 and Team 7 (`teams/07-infrastructure/docs/mainrun_command_checklist.md`, C2) |
 | `$TRAIN_STORE`, `$VIEW`, `$LEAK_OUT` | the lasting copy of the store (`done/`, `out/`) that the release-wide view is frozen from, the view folder, and the leak check's output folder | where TSAI decides (step 9) |
 
 ## 0. Before the run: everything pinned
@@ -55,9 +59,10 @@ result are written in the receipt (steps 2, 3 and 8).
 
 The production run prepares no run folder: the stages and the finish name the pinned run of record above. Its
 `cfg/clean.json` gives the cleaner and its settings, and its `pipeline_manifest.json` the shard values. It is
-`start_workers.sh`'s default `RUN_OF_RECORD`, and the one `verify_release.py env` exports. On each node,
-`verify_release.py config` checks that its `cfg/clean.json` is the manifest's `clean_config_sha256`, and
-`verify_release.py stages` renders every stage file of the region and checks its cleaner configuration.
+`start_workers.sh`'s default `RUN_OF_RECORD`, and the one `verify_release.py env --file $MANIFEST --region $REGION`
+exports. On each node, `verify_release.py config --file $MANIFEST --root $CODE_ROOT` checks that its `cfg/clean.json` is
+the manifest's `clean_config_sha256`, and `verify_release.py stages --file $MANIFEST --root $CODE_ROOT --region $REGION`
+renders every stage file of the region and checks its cleaner configuration.
 **Check:** both pass (step 3).
 
 A new run of record (not this run) is made with `prepare_run.py`:
@@ -65,7 +70,9 @@ A new run of record (not this run) is made with `prepare_run.py`:
 python -I teams/01-data-a/pipeline/prepare_run.py --bundle $BUNDLE --input-root $INPUT_ROOT \
     --tokenizer $TOKENIZER --run-id $RUN_ID [--require-url-source] [--text-hash]
 ```
-It writes `$RUN_DIR/cfg/clean.json` (pinned cleaner, input manifest) and `$RUN_DIR/pipeline_manifest.json` (the tokenizer values).
+It writes the run config `$BUNDLE/run.json`, and the sizing gate's `run_clean.json` and `run_production.json`, after it has
+checked the tokenizer file against its values. `run_pipeline.py --config $BUNDLE/run.json` then writes `$RUN_DIR`, with
+`cfg/clean.json` (pinned cleaner, input manifest) and `pipeline_manifest.json` (the tokenizer values).
 
 ## 2. Queues, verify samples and the run manifest (Team 2 and TSAI)
 
@@ -108,7 +115,8 @@ upload. Nothing for Data A to run here.
 Since #2343 the finish runs per pack, on a scratch copy of that pack's winning objects only: the store is not copied down
 whole, and no config is written by hand. `teams/02-data-b/pipeline/run/finish_all.sh` finishes every pack of one store (one
 region and class) that the run manifest names (`teams/02-data-b/pipeline/run/README.md`, step 6), on the node, after
-`verify_release.py env` has exported `SCRIPT_COMMIT`, `BYTE_TABLE_SHA256` and the run's other pins:
+`eval "$(python -I teams/02-data-b/pipeline/run/verify_release.py env --file $MANIFEST --region $REGION)"` has exported
+`SCRIPT_COMMIT`, `BYTE_TABLE_SHA256` and the run's other pins:
 
 ```bash
 env PY=$PY DICT_DIR=$DICT_DIR ENCODER=$ENCODER_BINARY BYTE_TABLE_DIR=$BYTE_TABLE_DIR \
@@ -309,6 +317,7 @@ The first three, as one fail-fast bash script (the audit's results are `$RECEIPT
 
 ```bash
 set -euo pipefail
+PACK_RECEIPTS=$(python -I -c 'import json, sys; from pathlib import Path; packs = sorted(json.load(open(sys.argv[1]))["pack_receipts"]); print(" ".join(str(Path(r) / p) for p in packs for r in sys.argv[2:] if (Path(r) / p / "ACCEPTED.json").is_file()))' "$RELEASE" "$RECEIPTS_EAST" "$RECEIPTS_WEST")
 $PY teams/01-data-a/pipeline/frozen_store_view.py check --view "$VIEW"
 python -I - "$VIEW" "$RELEASE" teams/02-data-b/pipeline/pins_v1.json $PACK_RECEIPTS <<'EOF'
 import hashlib, json, sys
@@ -394,7 +403,7 @@ decision.
 A main run with `--mixture-config` needs `--leak-check`: `mainrun.sbatch` holds the job without it (#1866), and `train_week2.py` refuses
 to start unless the summary covers every shard the loader reads, lists the held-out file the run scores (`--heldout-data`, heldout_v1) with
 zero leaking pairs, and says it read dictionary shards with the dictionary's byte table (`mixture_source.check_leak_summary`). Team 5's
-`lab5/heldout_guard/heldout_leak_check.py` writes that summary; Data A's `shards/leak_check.py` compares train with validation shards, a
+`teams/05-architecture/lab5/heldout_guard/heldout_leak_check.py` writes that summary; Data A's `teams/01-data-a/shards/leak_check.py` compares train with validation shards, a
 different set, and its summary is refused. `view_leak_check.py` runs Team 5's check on the view's shard folders, listed the way the loader
 lists them (the done markers' committed manifests), in one process, so a full run's list of folders does not meet the shell's limit on
 the length of a command line:
@@ -407,7 +416,7 @@ python3 -I teams/01-data-a/pipeline/view_leak_check.py --view "$VIEW" \
 # or a shard folder holds a manifest, or a JSON file with a manifest's fields under any name, that no done marker lists)
 ```
 
-Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, next to `--mixture-config`.
+Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `$V5_TRAIN_ARGS_FILE`, next to `--mixture-config`.
 
 - Run it on the view the loader reads, after `freeze`: the summary covers that view's shards. A new view (later parts joining) needs a
   new check and a new `--leak-check`. It refuses the live store (no `FROZEN.json`) and a view that no longer checks as
