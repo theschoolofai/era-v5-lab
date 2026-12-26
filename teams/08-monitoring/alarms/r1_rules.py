@@ -62,7 +62,9 @@ Watcher
     snapshots (#2062): the gap between snapshots is --moe-gap, or else the step gap between the first two rows that
     carry expert_load (kept in --state), and the patience is --moe-patience-steps (default 1,000, the rule's 1,000
     steps) turned into snapshots at that gap (20 at a gap of 50). --bound and --indic-* reach AlarmMonitor as in
-    `alarms.py --jsonl`, and a monitor rebuilt from --state keeps them. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
+    `alarms.py --jsonl`, and a monitor rebuilt from --state keeps them. One bound is on by default (DEFAULT_BOUNDS):
+    update_weight_ratio above 1e-2 warns, so private panel 24 has an alarm on the main run; a --bound for the same
+    metric replaces it, and --no-default-bounds turns it off. Each alarm is printed as one JSON line in the shape `alarms.py` prints, so
     `clickhouse/load_run_events.py --alarms` loads it as it is, and is passed to `notify.Router`.
 
 Usage:
@@ -580,6 +582,12 @@ class RunDirTail:
         return out
 
 
+# static_bound limits the watcher sets without a --bound flag. update_weight_ratio (||W_after - W_before|| / ||W_before||,
+# written by Team 05's trainer on --expert-load-every steps, #2096) far above ~1e-3 per step is an early sign of unstable
+# updates, before the loss spikes. Upper side only: during learning-rate warmup the ratio is near 0 by design, so a lower
+# bound would fire at the start of every run. 1e-2 is the provisional value from the week 3 rotation
+# (rotation_murthyap63-a11y.md); no run has measured it yet, so Team 08 may change it.
+DEFAULT_BOUNDS = {"update_weight_ratio": (None, 1e-2)}
 MOE_PATIENCE_STEPS = 1000   # alarms.py's moe_patience, which it documents in steps of an every-step log
 
 
@@ -815,7 +823,10 @@ def main(argv=None):
     ap.add_argument("--moe-patience-steps", type=int, default=MOE_PATIENCE_STEPS, metavar="STEPS",
                     help="moe_routing fires after this many steps of bad expert_load snapshots (default 1,000)")
     ap.add_argument("--bound", action="append", type=parse_bound, default=None, metavar="NAME:LO:HI",
-                    help="static bound for one metric, as in alarms.py; an empty side is open; repeat once per metric")
+                    help="static bound for one metric, as in alarms.py; an empty side is open; repeat once per metric. "
+                         "Replaces the default for that metric (default: update_weight_ratio::0.01)")
+    ap.add_argument("--no-default-bounds", action="store_true",
+                    help="do not add DEFAULT_BOUNDS (update_weight_ratio above 1e-2); --bound flags still apply")
     ap.add_argument("--indic-target", type=float, default=None, help="indic_share target (alarms.py default 0.08)")
     ap.add_argument("--indic-tolerance", type=float, default=None, help="indic_share tolerance (default 0.01)")
     ap.add_argument("--indic-window", type=int, default=None, help="indic_share rolling window in batches (default 50)")
@@ -835,8 +846,10 @@ def main(argv=None):
         router = notify.router_from_env(dry_run=args.dry_run, rota_path=args.rota)
     options = {k: v for k, v in dict(indic_target=args.indic_target, indic_tolerance=args.indic_tolerance,
                                      indic_window=args.indic_window).items() if v is not None}
-    if args.bound:
-        options["bounds"] = dict(args.bound)
+    bounds = {} if args.no_default_bounds else dict(DEFAULT_BOUNDS)
+    bounds.update(dict(args.bound or []))
+    if bounds:
+        options["bounds"] = bounds
     w = Watcher(args.metrics, args.events, router, args.run_id, args.stall_s, args.lost_s, args.final_step,
                 parts=args.parts, fail_limit=args.fail_limit, silent_s=args.silent_s,
                 expect_workers=[x.strip() for x in args.expect_workers.split(",") if x.strip()],
