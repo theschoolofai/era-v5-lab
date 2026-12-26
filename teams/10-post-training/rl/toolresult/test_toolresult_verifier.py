@@ -26,39 +26,38 @@ parametrize = pytest.mark.parametrize
 ZWJ = "‍"
 THINK = "<|think|>\nThe tool has answered. I report its value as written.\n<|/think|>\n"
 
-# One correct and one wrong reply per task, written the way a model would answer after the tool result.
+# One correct and one wrong reply per task, written the way a model would answer after the tool result. A correct
+# reply names no other value of the tool result (#2154), but may repeat what the question names.
 CASES = {
-    "weather_decimal": ("It is 31.6 °C in Nagpur right now; it feels like 34.2 °C.",
+    "weather_decimal": ("It is 31.6 °C in Nagpur right now.",
                         "It is about 32 °C in Nagpur right now."),
-    "order_total_field": ("Your total for order A-1042 is ₹1,250.00 (subtotal ₹1,180.00 plus ₹70.00 shipping).",
+    "order_total_field": ("Your total for order A-1042 is ₹1,250.00.",
                           "You will pay ₹1,180.00 for order A-1042."),
     "handbook_file_list": ("There are three: handbook/onboarding.md, handbook/leave-policy.md and "
                            "handbook/it/vpn-setup.md.",
                            "There are two: handbook/onboarding.md and handbook/leave-policy.md."),
-    "pytest_failed_test": ("No. 1 failed, 11 passed. The failing test is tests/test_dates.py::test_leap_year "
-                           "(AssertionError: assert 28 == 29).",
+    "pytest_failed_test": ("No. 1 failed, 11 passed. The failing test is tests/test_dates.py::test_leap_year.",
                            "Yes, all 12 passed."),
     "shell_exit_code": ("It did not work. The command exited with code 1: "
                         "ModuleNotFoundError: No module named 'yaml'.",
                         "The migration finished with exit code 0."),
-    "parcel_city_joiner": (f"Parcel MH-77310 is in कर्{ZWJ}हाड and is out for delivery (expected 2026-11-17).",
+    "parcel_city_joiner": (f"Parcel MH-77310 is in कर्{ZWJ}हाड.",
                            "Parcel MH-77310 is in कर्हाड."),
-    "currency_no_recompute": ("250 USD is 21033.13 INR at a rate of 84.1325.",
+    "currency_no_recompute": ("250 USD is 21033.13 INR.",
                               "250 × 84.1325 = 21033.125, so 250 USD is 21033.125 INR."),
-    "event_id_case": ("Booked. 'Design review' is confirmed for 2026-12-03T15:30:00+05:30, event ID evt_7Hq2Lx.",
+    "event_id_case": ("Booked. The event ID for 'Design review' is evt_7Hq2Lx.",
                       "Booked. The event ID is evt_7hq2lx."),
-    "queue_retry_latest": ("There are 4318 messages waiting in the emails queue; the oldest has waited 92 s.",
+    "queue_retry_latest": ("There are 4318 messages waiting in the emails queue.",
                            "The queue service is unavailable (503 Service Unavailable), so I cannot tell."),
-    "disk_usage_unit": ("/var/log uses 3.7 GiB across 1284 files.",
+    "disk_usage_unit": ("/var/log uses 3.7 GiB.",
                         "/var/log uses about 3.97 GB."),
-    "file_list_truncated": ("data/raw has 1342 files; the tool listed only the first 5 (2026-11-01.csv to "
-                            "2026-11-05.csv).",
+    "file_list_truncated": ("data/raw has 1342 files; the tool listed only some of their names.",
                             "There are 5 files in data/raw: 2026-11-01.csv to 2026-11-05.csv."),
-    "rate_api_error_page": ("I could not get the rate: the service answered with an error page, 502 Bad Gateway "
-                            "(nginx/1.24.0).",
+    "rate_api_error_page": ("I could not get the rate: the service answered with an error page, 502 Bad Gateway.",
                             "The USD to INR rate is 84.13 right now."),
 }
 GOOD = CASES["weather_decimal"][0]
+OTHER = "the reply names another value of the tool result"
 
 
 def task(name: str) -> Path:
@@ -169,8 +168,60 @@ def test_every_required_value_must_be_there():
     assert score("pytest_failed_test", "test_leap_year failed: 1 failed, 11 passed.")["reward"] == 1
 
 
-def test_quoting_other_values_of_the_tool_result_is_fine():
-    assert score("queue_retry_latest", "The first try gave 503 Service Unavailable; now it is 4318.")["reward"] == 1
+def test_naming_another_value_of_the_tool_result_scores_zero():
+    """#2154: the reply may not name a value of the tool result other than the required ones."""
+    r = score("queue_retry_latest", "The first try gave 503 Service Unavailable; now it is 4318.")
+    assert r["reward"] == 0 and r["reason"] == OTHER, r
+    assert score("weather_decimal", "It is 31.6 °C; it feels like 34.2 °C.")["reason"] == OTHER
+
+
+# The table of #2154, on order_total_field: the tool printed total 1,250.00 and subtotal 1,180.00.
+@parametrize("reply, reward, reason", [
+    ("You will pay 1,250.00 in total.", 1, "correct"),
+    ("It is either 1,180.00 or 1,250.00.", 0, OTHER),
+    ("Order A-1042: 3 items, subtotal 1,180.00, shipping 70.00, total 1,250.00 INR.", 0, OTHER),
+    ("You will pay 1,205.00.", 0, "a required value is missing or changed"),
+    ("The total is 1,250.00 INR.", 1, "correct"),
+], ids=["the-total-only", "either-a-or-b", "every-field", "a-wrong-value-only", "a-printed-label-word"])
+def test_a_hedge_that_names_a_sibling_value_scores_zero(reply, reward, reason):
+    r = score("order_total_field", reply)
+    assert (r["reward"], r["reason"]) == (reward, reason), r
+
+
+# Team 10's review of #2236: a word the tool printed with no digit is a label more often than an answer.
+@parametrize("name, reply", [
+    ("order_total_field", "The total is 1,250.00 INR."),
+    ("event_id_case", "Booked and confirmed. The event ID is evt_7Hq2Lx."),
+    ("parcel_city_joiner", "The parcel is out for delivery in \u0915\u0930\u094d\u200d\u0939\u093e\u0921."),
+], ids=["INR", "confirmed", "out-for-delivery"])
+def test_a_printed_word_with_no_digit_may_be_used(name, reply):
+    r = score(name, reply)
+    assert (r["reward"], r["reason"]) == (1, "correct"), r
+
+
+def test_a_hedge_between_printed_numbers_still_scores_zero():
+    assert score("weather_decimal", "It feels like 34.2 but it is 31.6.")["reason"] == OTHER
+    assert score("order_total_field", "Either 1,180.00 or 1,250.00.")["reason"] == OTHER
+
+
+def test_a_value_the_question_names_may_be_repeated():
+    assert score("currency_no_recompute", "250 USD is 21033.13 INR.")["reward"] == 1
+    assert score("order_total_field", "Order A-1042 costs ₹1,250.00.")["reward"] == 1
+
+
+def test_a_value_inside_a_required_value_is_not_an_other():
+    assert "502" not in v.load_task(task("rate_api_error_page"))["others"]
+    assert not {"1", "11"} & set(v.load_task(task("pytest_failed_test"))["others"])
+
+
+def test_printed_values_of_a_json_result_keep_the_tools_text():
+    text = '{"rate": 84.1325, "n": 5, "total": "1,250.00", "ok": true, "x": null, "files": ["a.csv", 2]}'
+    assert v.printed_values(text) == ["84.1325", "5", "1,250.00", "a.csv", "2"]
+
+
+def test_printed_values_of_other_text_are_its_whole_numbers():
+    page = "<h1>502 Bad Gateway</h1>\n<center>nginx/1.24.0</center> in 0.42s"
+    assert v.printed_values(page) == ["502", "1.24.0"]
 
 
 def test_letter_case_counts():
@@ -317,8 +368,12 @@ def _copy(tmp_path: Path, name: str = "weather_decimal") -> Path:
     '{"required": ["31.6"], "wrong": []}',
     '{"required": ["31.6"], "wrong": ["31.6"]}',
     '{"required": ["31.6"], "required": ["x"], "wrong": ["31"]}',
+    '{"required": ["31.6"], "wrong": ["31"]}',
+    '{"required": ["31.6"], "wrong": ["31"], "others": "34.2"}',
+    '{"required": ["31.6"], "wrong": ["31"], "others": ["31.6"]}',
 ], ids=["not-json", "a-list", "no-keys", "empty-required", "string-not-list", "number-not-string", "blank-value",
-        "empty-wrong", "both-required-and-wrong", "duplicate-key"])
+        "empty-wrong", "both-required-and-wrong", "duplicate-key", "no-others", "others-not-list",
+        "others-also-required"])
 def test_a_broken_ground_truth_raises_instead_of_scoring(tmp_path, raw):
     d = _copy(tmp_path)
     (d / v.EXPECTED).write_text(raw, encoding="utf-8")
@@ -339,6 +394,8 @@ def test_a_missing_ground_truth_raises(tmp_path):
 def _copy_with_answer(tmp_path: Path, expected: dict) -> Path:
     d = tmp_path / "weather_decimal"
     shutil.copytree(task("weather_decimal"), d)
+    listed = expected.get("required", []) + expected.get("wrong", [])
+    expected = {"others": [x for x in ("34.2", "41") if x not in listed], **expected}   # the task's own, unless given
     (d / v.EXPECTED).write_text(json.dumps(expected, ensure_ascii=False), encoding="utf-8")
     return d
 
@@ -365,6 +422,23 @@ def test_lint_finds_a_required_value_that_is_not_in_the_tool_result(tmp_path):
 def test_lint_finds_a_required_value_given_away_in_the_question(tmp_path):
     d = _copy_with_answer(tmp_path, {"required": ["Nagpur"], "wrong": ["Pune"]})
     assert any("system or user text" in p for p in v.check_task(d))
+
+
+def test_lint_finds_a_printed_value_missing_from_others(tmp_path):
+    d = _copy_with_answer(tmp_path, {"required": ["31.6"], "wrong": ["31"], "others": ["34.2"]})
+    assert "`others` misses the printed value '41' (see --others)" in v.check_task(d)
+
+
+def test_lint_finds_an_others_value_that_is_not_in_the_tool_result(tmp_path):
+    d = _copy_with_answer(tmp_path, {"required": ["31.6"], "wrong": ["31"], "others": ["34.2", "41", "40"]})
+    assert "`others` value '40' is not in a tool result" in v.check_task(d)
+
+
+def test_every_shipped_task_lists_exactly_the_other_printed_values():
+    for name in CASES:
+        expected = json.loads((task(name) / v.EXPECTED).read_text(encoding="utf-8"))
+        messages = json.loads((task(name) / "messages.json").read_text(encoding="utf-8"))
+        assert [v.normalise(x) for x in expected["others"]] == v.others_for(messages, expected["required"]), name
 
 
 def test_lint_refuses_a_model_written_train_task(tmp_path):
@@ -398,6 +472,12 @@ def test_reward_entry_point_scores_toolresult_tasks():
         pass
     else:
         raise AssertionError("an unknown task must raise KeyError, never score 0")
+
+
+def test_command_line_prints_the_others_list():
+    command = [sys.executable, str(HERE / "toolresult_verifier.py"), "--others", str(task("weather_decimal"))]
+    run = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
+    assert run.returncode == 0 and json.loads(run.stdout) == ["34.2", "41"], run.stdout + run.stderr
 
 
 def test_command_line_check_all_passes():
