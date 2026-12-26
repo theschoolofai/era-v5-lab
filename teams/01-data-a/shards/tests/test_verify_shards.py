@@ -484,11 +484,10 @@ def emptied(tmp_path, monkeypatch):
     return SimpleNamespace(run=run, out=out, table=table, summary=summary)
 
 
-@pytest.mark.parametrize("status", ["empty", "all_left_out"])
-def test_a_folder_whose_summary_lists_only_parts_with_no_shard_passes(emptied, status):
+def test_a_folder_whose_summary_lists_only_parts_with_no_shard_passes(emptied):
+    """The writer's own folder for a part F2 emptied. An "all_left_out" part (rows read, every one left out) is a folder of its
+    own, in test_verify_shards_no_shard_summary.py: this part has no rows, so listing it "all_left_out" is a contradiction."""
     s = emptied.summary
-    for e in s["parts"].values():
-        e["status"] = status
     problems, hashes = vs.verify(emptied.out, emptied.run / "pipeline_manifest.json", BASE, emptied.table, s, spec=SPEC)
     assert problems == [] and hashes == {}
 

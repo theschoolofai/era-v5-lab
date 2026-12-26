@@ -1,0 +1,74 @@
+===== verify_shards.py: main
+--- the emptied folder (the writer's, one part F2 emptied: empty)
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/emptied/shards --manifest <scratch>/vns_e2e/emptied/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/emptied/pack_table.json
+verify_shards: 0 problem(s) in <scratch>/vns_e2e/emptied/shards
+real 0.91
+exit 0
+
+--- the all-left-out folder (the writer's, one part whose 3 documents have no text: all_left_out)
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/all_left_out/shards --manifest <scratch>/vns_e2e/all_left_out/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/all_left_out/pack_table.json
+verify_shards: 0 problem(s) in <scratch>/vns_e2e/all_left_out/shards
+real 0.92
+exit 0
+
+--- the emptied folder, its entry changed to list a shard that is not on disk, with docs 2 and tokens 9
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/listed_shard/shards --manifest <scratch>/vns_e2e/listed_shard/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/listed_shard/pack_table.json
+verify_shards: 0 problem(s) in <scratch>/vns_e2e/listed_shard/shards
+real 1.05
+exit 0
+
+--- the emptied folder, its summary's parts changed to a list
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/parts_list/shards --manifest <scratch>/vns_e2e/parts_list/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/parts_list/pack_table.json
+  File "<scratch>/main_36a1/teams/01-data-a/shards/verify_shards.py", line 604, in verify
+    and all(e.get("status") in NO_SHARD for e in summary["parts"].values()))  # nothing to check: see the docstring
+                                                 ^^^^^^^^^^^^^^^^^^^^^^^
+AttributeError: 'list' object has no attribute 'values'
+real 0.89
+exit 1
+
+--- timing, 3 cold runs each: the emptied folder, then the all-left-out folder
+real 0.85
+real 0.82
+real 0.79
+real 0.79
+real 0.78
+real 0.82
+
+===== verify_shards.py: fix
+--- the emptied folder (the writer's, one part F2 emptied: empty)
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/emptied/shards --manifest <scratch>/vns_e2e/emptied/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/emptied/pack_table.json
+verify_shards: 0 problem(s) in <scratch>/vns_e2e/emptied/shards
+real 0.86
+exit 0
+
+--- the all-left-out folder (the writer's, one part whose 3 documents have no text: all_left_out)
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/all_left_out/shards --manifest <scratch>/vns_e2e/all_left_out/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/all_left_out/pack_table.json
+verify_shards: 0 problem(s) in <scratch>/vns_e2e/all_left_out/shards
+real 0.84
+exit 0
+
+--- the emptied folder, its entry changed to list a shard that is not on disk, with docs 2 and tokens 9
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/listed_shard/shards --manifest <scratch>/vns_e2e/listed_shard/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/listed_shard/pack_table.json
+train/pk-a/part-00000.parquet: shards [{'shard_id': 'pk-a-train-000000', 'docs': 2, 'tokens': 9, 'first_row': 0, 'rows_read': 2}], not [] (run_shards.py's no_shard_entry)
+verify_shards: 1 problem(s) in <scratch>/vns_e2e/listed_shard/shards
+real 0.84
+exit 1
+
+--- the emptied folder, its summary's parts changed to a list
+$ python3 -I teams/01-data-a/shards/verify_shards.py --out <scratch>/vns_e2e/parts_list/shards --manifest <scratch>/vns_e2e/parts_list/pipeline/runs/test-run/pipeline_manifest.json --tokenizer <tokenizer cache>/BrahmicTokenizer-131K/tokenizer.json --vocab-size 131072 --eos-id 130822 --tokenizer-sha256 01d968a7970b029c071b29f060abf6104b66168dedf2ff3b1a0290a545739fff --special-start 130725 --pack-table <scratch>/vns_e2e/parts_list/pack_table.json
+the summary's parts is list, not an object
+cleaning_pipeline.json is missing in <scratch>/vns_e2e/parts_list/shards
+no shard manifest in <scratch>/vns_e2e/parts_list/shards
+verify_shards: 3 problem(s) in <scratch>/vns_e2e/parts_list/shards
+real 0.86
+exit 1
+
+--- timing, 3 cold runs each: the emptied folder, then the all-left-out folder
+real 0.93
+real 0.80
+real 0.90
+real 0.81
+real 0.83
+real 0.86
+
+(the fix is back on in the copy)

@@ -172,6 +172,10 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   left out is `all_left_out`, with the doc_ids per reason in its summary entry (`left_out_docs`). Neither gets a shard, so
   there is never a zero-token shard. The key backstop reports credential and private-key matches as `secret`.
   Historical writer reports may also use `secret` for email matches.
+  `verify_shards.py` checks each such part's summary entry: no shard, 0 docs and tokens, not truncated, every row read,
+  and the docs left out per reason (plus `not_in_slice` for a sliced part) make up its rows. A folder with no shard passes
+  when its summary lists only such parts and its counts give 0 shards, 0 truncated parts and each status as its parts
+  have it. A summary that is not well formed is a problem, not an exception.
 - **Restart:** each shard's manifest is written last (to `.tmp`, then renamed) and the summary is saved before the first shard and after every part.
   The same command run again into the same `--out` keeps every part already done whose shards have the sha256 their
   manifests give, removes what a stopped run left of the next one (its pack's files from that number on, and `.tmp`), and

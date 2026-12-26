@@ -1,0 +1,6 @@
+git merge-file of each changed file with each open PR that edits it (26 Dec; 246 open PRs listed, their files read):
+  verify_shards.py with #2359 (head 32abb41e, base 36a13496): 0 conflict(s)
+  shard_format_v1.md with #2116 (head 63bb8661): 0 conflict(s)
+  shard_format_v1.md with #2359 (head 32abb41e): 0 conflict(s)
+  shard_format_v1.md with #2391 (head bc3fe256): 0 conflict(s)
+No open PR edits test_verify_shards.py or adds test_verify_shards_no_shard_summary.py.

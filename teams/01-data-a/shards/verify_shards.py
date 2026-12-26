@@ -39,7 +39,12 @@ the summary does not record (a summary from before it existed) is not compared. 
 problem, and so is one with no cleaning_pipeline.json, unless it holds no shard file at all (no manifest, .bin, .idx.npy,
 .docs.parquet or quality report) and its summary lists every part as one run_shards.py wrote no shard for: "empty" (no
 rows) or "all_left_out" (the writer left out every row, the reasons in the summary). A streamed part that the cleaner or
-F2 emptied is such a folder. (In a run folder the writer publishes cleaning_pipeline.json with the first shard, so such a
+F2 emptied is such a folder. Every part listed "empty" or "all_left_out", in any folder, must be run_shards.py's
+no_shard_entry: no shard, 0 docs and tokens, not truncated, rows_read = rows_in_part (0 rows for "empty", some for
+"all_left_out"), and its left_out_docs and left_out counts, with not_in_slice for a sliced part, make up its rows. A folder
+with no shard must also count 0 shards and 0 truncated parts, and each status as many times as its parts have it. A
+summary that is not well formed (not an object, parts or counts not objects, an entry or a shard entry not an object) is
+a problem, not an exception. (In a run folder the writer publishes cleaning_pipeline.json with the first shard, so such a
 folder may have none.) Needs numpy, pyarrow and tokenizers (no torch).
 """
 import sys
@@ -62,6 +67,9 @@ MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024  # G6's .bin header: magic, ver
 SHA_SLOTS = slice(3, 11)  # header slots 3-10 (bytes 12-43): the pin (tokenizer sha256, or a dictionary shard's dictionary_sha256), written by shard_writer.py (R5); 11-255 stay zero
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
 NO_SHARD = ("empty", "all_left_out")  # run_shards.py's statuses of a part it wrote no shard for (no_shard_entry)
+STATUSES = ("written", "empty", "all_left_out", "failed", "skipped", "not_sharded")  # run_shards.count()'s status counts
+LEFT_OUT = ("secret", "empty", "special", "roundtrip", "oversize")  # why shard_writer.py leaves a doc out (shard_writer.LEFT_OUT)
+LISTED_AS = {"secret": "id", "empty": "id", "roundtrip": "id", "special": "object", "oversize": "object"}  # how it lists each doc
 SHARD_FILES = (".bin", ".idx.npy", ".docs.parquet", ".quality_report.json")  # a shard's files besides its manifest (shard_writer.py)
 TEMPLATE = HERE / "shard_manifest_v1.template.json"
 CHUNK = 1 << 24  # tokens looked at per step: a full shard is 2^26 tokens
@@ -274,6 +282,84 @@ def settings_problems(summary, spec, dictionary_pins=None):
     if dictionary_pins:  # dictionary mode: spec.tokenizer_sha256 is the dictionary's; the summary keeps the three pins in separate fields
         have.update(dictionary_pins)
     return [f"the summary's {k} is {rec[k]!r}, the spec given says {have[k]!r}" for k in have if k in rec and rec[k] != have[k]]
+
+
+def whole(v):
+    """A count: a whole number, 0 or more (not true, which equals 1, nor 1.0)."""
+    return type(v) is int and v >= 0
+
+
+def summary_shape_problem(summary):
+    """Why the summary is not well formed for the checks below, or None: an object whose parts (and counts, when given) are
+    objects, each part entry an object, and each entry's shards, when given, a list of objects with a string shard_id."""
+    if not isinstance(summary, dict):
+        return f"the summary is {type(summary).__name__}, not an object"
+    parts, counts, settings = summary.get("parts", {}), summary.get("counts", {}), summary.get("settings", {})
+    if not isinstance(settings, dict):
+        return f"the summary's settings is {type(settings).__name__}, not an object"
+    if not isinstance(parts, dict):
+        return f"the summary's parts is {type(parts).__name__}, not an object"
+    if not isinstance(counts, dict):
+        return f"the summary's counts is {type(counts).__name__}, not an object"
+    for name, e in parts.items():
+        if not isinstance(e, dict):
+            return f"{name}: the summary's entry is {type(e).__name__}, not an object"
+        shards = e.get("shards", [])
+        if not isinstance(shards, list) or not all(isinstance(x, dict) and isinstance(x.get("shard_id"), str) for x in shards):
+            return f"{name}: the summary's shards is not a list of objects with a shard_id"
+    return None
+
+
+def left_out_problem(e, rows):
+    """Why a no-shard entry's left_out and left_out_docs are not no_shard_entry's, or None. left_out_docs lists the docs the
+    writer left out under each of its reasons (LEFT_OUT): a doc_id, or an object with the doc_id for special and oversize.
+    left_out counts each list, plus not_in_slice when the part was sliced (counted, not listed). With no doc written, those
+    are every row of the part. map() and set() read a reason's docs in C, with no Python loop over them."""
+    from operator import methodcaller
+    docs, left = e.get("left_out_docs"), e.get("left_out")
+    if not isinstance(docs, dict) or sorted(docs) != sorted(LEFT_OUT):
+        return f"left_out_docs {sorted(docs) if isinstance(docs, dict) else docs!r}, not a list for each of {', '.join(LEFT_OUT)}"
+    if not isinstance(left, dict) or sorted(set(left) - {"not_in_slice"}) != sorted(LEFT_OUT):
+        return f"left_out {sorted(left) if isinstance(left, dict) else left!r}, not a count for each of {', '.join(LEFT_OUT)}"
+    for k in LEFT_OUT:
+        items, objects = docs[k], LISTED_AS[k] == "object"
+        if not isinstance(items, list):
+            return f"left_out_docs.{k} {items!r}, not a list"
+        kinds = set(map(type, items)) - {dict if objects else str}
+        if kinds:
+            return (f"left_out_docs.{k} holds a value of type {' or '.join(sorted(x.__name__ for x in kinds))}, "
+                    f"not {'an object with its doc_id' if objects else 'a doc_id'}")
+        ids = list(map(methodcaller("get", "doc_id"), items)) if objects else items
+        kinds = set(map(type, ids)) - {str}
+        if kinds or "" in ids:
+            return f"left_out_docs.{k} holds a doc_id {'of type ' + ' or '.join(sorted(x.__name__ for x in kinds)) if kinds else 'that is empty'}"
+        if not whole(left[k]) or left[k] != len(items):
+            return f"left_out.{k} {left[k]!r}, not the {len(items)} doc(s) in left_out_docs.{k}"
+    sliced = left.get("not_in_slice", 0)
+    if not whole(sliced):
+        return f"left_out.not_in_slice {sliced!r}, not a whole number"
+    if sum(left[k] for k in LEFT_OUT) + sliced != rows:
+        return f"{sum(left[k] for k in LEFT_OUT)} doc(s) left out and {sliced} not in the slice, not the part's {rows} row(s)"
+    return None
+
+
+def no_shard_problem(e):
+    """Why a summary entry listed "empty" or "all_left_out" is not run_shards.py's no_shard_entry, or None: no shard, 0 docs
+    and tokens, not truncated, rows_read = rows_in_part (whole numbers), 0 rows for empty and some for all_left_out, and its
+    left_out and left_out_docs as left_out_problem() checks them."""
+    if e.get("shards") != []:
+        return f"shards {e.get('shards')!r}, not []"
+    for k in ("docs", "tokens"):
+        if not whole(e.get(k)) or e[k] != 0:
+            return f"{k} {e.get(k)!r}, not 0"
+    if e.get("truncated") is not False:
+        return f"truncated {e.get('truncated')!r}, not false"
+    rows, read = e.get("rows_in_part"), e.get("rows_read")
+    if not whole(rows) or not whole(read) or read != rows:
+        return f"rows_read {read!r} and rows_in_part {rows!r}, not one whole number"
+    if (rows == 0) != (e["status"] == "empty"):
+        return f"{e['status']} with {rows} row(s)"
+    return left_out_problem(e, rows)
 
 
 def summary_shards(summary):
@@ -598,10 +684,26 @@ def verify(out, manifest, tokenizer, table=pack_table.TABLE, summary=None, *, sp
     special = np.zeros(spec.vocab_size, dtype=bool)
     special[sorted(i for i in special_ids(tok, spec) if i < spec.vocab_size)] = True
     record = out / RECORD
+    shape = summary_shape_problem(summary) if summary is not None else None
+    if shape:
+        bad(None, shape)
+        summary = None  # the checks below read a well-formed summary only: the folder is then checked as one with no summary
     shard_jsons = [p for p in sorted(out.glob("*.json")) if p.name not in (SUMMARY, RECORD) and not p.name.endswith(".quality_report.json")]
     stray = [x for x in SHARD_FILES if next(out.glob(f"*{x}"), None)]  # a shard file left without its manifest keeps the checks
     no_shard = (not shard_jsons and not stray and isinstance(summary, dict) and bool(summary.get("parts"))
                 and all(e.get("status") in NO_SHARD for e in summary["parts"].values()))  # nothing to check: see the docstring
+    for name, e in sorted((summary or {}).get("parts", {}).items()):
+        why = no_shard_problem(e) if e.get("status") in NO_SHARD else None
+        if why:
+            bad(None, f"{name}: {why} (run_shards.py's no_shard_entry)")
+    if no_shard:
+        counts, had = summary.get("counts", {}), {s: sum(e.get("status") == s for e in summary["parts"].values()) for s in STATUSES}
+        for k in ("shards", "truncated"):
+            if not whole(counts.get(k)) or counts[k] != 0:
+                bad(None, f"the summary counts {k} {counts.get(k)!r}, not 0, in a folder with no shard")
+        for s in STATUSES:
+            if not whole(counts.get(s)) or counts[s] != had[s]:
+                bad(None, f"the summary counts {s} {counts.get(s)!r}, and lists {had[s]} such part(s)")
     r5_summary = isinstance(summary, dict) and "header_sha256_slots" in (summary.get("settings") or {})
     ctx = {"r5_summary": r5_summary, "keys": set(json.loads(TEMPLATE.read_text(encoding="utf-8"))) - set(pack_table.LICENCE),  # the licence fields are optional
            "table": pack_table.load(table), "tok": tok,
@@ -695,13 +797,14 @@ def main(argv=None):
         sys.exit(f"verify_shards: {problem}")
     summary = a.out / SUMMARY
     data = json.loads(summary.read_text(encoding="utf-8")) if summary.is_file() else None
-    streamed = ((data or {}).get("settings") or {}).get("provenance") == "streaming"
+    settings = data.get("settings") if isinstance(data, dict) and isinstance(data.get("settings"), dict) else {}  # else verify() names it
+    streamed = settings.get("provenance") == "streaming"
     if streamed and a.final is None:
         sys.exit(f"verify_shards: {summary} is a streamed folder: give --final <the F2 output its parts are under>")
     import provenance
     if not streamed and a.manifest is None:
         sys.exit("verify_shards: --manifest is required (the folder is not a streamed one)")
-    no_f2 = ((data or {}).get("settings") or {}).get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
+    no_f2 = settings.get("f2") == provenance.F2_NOT_RUN  # the mode is read from the settings
     stream = {"final": a.final, "f2_set": "" if no_f2 else provenance.f2_pin()} if streamed else {}
     try:
         problems, _ = verify(a.out, None if streamed else a.manifest, a.tokenizer, a.pack_table, data, spec=spec_from_args(a),
