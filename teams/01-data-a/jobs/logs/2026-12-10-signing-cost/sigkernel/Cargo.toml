@@ -1,0 +1,15 @@
+[package]
+name = "sigkernel"
+version = "0.1.0"
+edition = "2021"
+description = "Team 1 dedup: the 5-gram hashing and MinHash of part_signature.py, byte for byte, as a serve worker"
+publish = false
+
+# No dependencies: the standard library only, so it builds offline anywhere cargo runs.
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
