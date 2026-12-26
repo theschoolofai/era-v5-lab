@@ -1,0 +1,120 @@
+{
+  "stage2_simpo": {
+    "Base_36B__vs__S2_FP32Master_1e4": {
+      "pref": {
+        "diff": -0.0859375,
+        "ci_lo": -0.1640625,
+        "ci_hi": 0.0,
+        "gained": 9,
+        "lost": 20,
+        "n": 128
+      }
+    },
+    "Base_36B__vs__S2_BF16_RTN_1e4": {
+      "pref": {
+        "diff": -0.0234375,
+        "ci_lo": -0.0625,
+        "ci_hi": 0.015625,
+        "gained": 2,
+        "lost": 5,
+        "n": 128
+      }
+    },
+    "Base_36B__vs__S2_BF16_SR_1e4": {
+      "pref": {
+        "diff": -0.0859375,
+        "ci_lo": -0.171875,
+        "ci_hi": 0.0,
+        "gained": 11,
+        "lost": 22,
+        "n": 128
+      }
+    },
+    "S2_FP32Master_1e4__vs__S2_BF16_RTN_1e4": {
+      "pref": {
+        "diff": 0.0625,
+        "ci_lo": -0.0078125,
+        "ci_hi": 0.1328125,
+        "gained": 15,
+        "lost": 7,
+        "n": 128
+      }
+    },
+    "S2_FP32Master_1e4__vs__S2_BF16_SR_1e4": {
+      "pref": {
+        "diff": 0.0,
+        "ci_lo": -0.03125,
+        "ci_hi": 0.03125,
+        "gained": 2,
+        "lost": 2,
+        "n": 128
+      }
+    },
+    "S2_BF16_RTN_1e4__vs__S2_BF16_SR_1e4": {
+      "pref": {
+        "diff": -0.0625,
+        "ci_lo": -0.140625,
+        "ci_hi": 0.015625,
+        "gained": 9,
+        "lost": 17,
+        "n": 128
+      }
+    }
+  },
+  "stage3_rlvr": {
+    "Base_36B__vs__S3_FP32Master_1e4": {
+      "pass@1": {
+        "diff": 0.01953125,
+        "ci_lo": -0.01171875,
+        "ci_hi": 0.05078125,
+        "gained": 9,
+        "lost": 5,
+        "n": 64
+      },
+      "pref": {
+        "diff": -0.0234375,
+        "ci_lo": -0.0546875,
+        "ci_hi": 0.0,
+        "gained": 0,
+        "lost": 3,
+        "n": 128
+      }
+    },
+    "Base_36B__vs__S3_BF16_RTN_1e4": {
+      "pass@1": {
+        "diff": 0.01953125,
+        "ci_lo": -0.00390625,
+        "ci_hi": 0.046875,
+        "gained": 6,
+        "lost": 2,
+        "n": 64
+      },
+      "pref": {
+        "diff": -0.0234375,
+        "ci_lo": -0.0625,
+        "ci_hi": 0.0078125,
+        "gained": 1,
+        "lost": 4,
+        "n": 128
+      }
+    },
+    "S3_FP32Master_1e4__vs__S3_BF16_RTN_1e4": {
+      "pass@1": {
+        "diff": 0.0,
+        "ci_lo": -0.0234375,
+        "ci_hi": 0.0234375,
+        "gained": 5,
+        "lost": 5,
+        "n": 64
+      },
+      "pref": {
+        "diff": 0.0,
+        "ci_lo": -0.03125,
+        "ci_hi": 0.03125,
+        "gained": 2,
+        "lost": 2,
+        "n": 128
+      }
+    }
+  }
+}
