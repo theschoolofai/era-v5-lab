@@ -1,0 +1,20 @@
+Each check of the fix removed or weakened in turn; the new tests (teams/01-data-a/shards/tests/test_verify_shards_no_shard_summary.py, 40 cases):
+  the entries are not checked: 20 failed, 20 passed in 32.08s
+  no counts check in a folder with no shard: 5 failed, 35 passed in 31.33s
+  no shape check: 8 failed, 32 passed in 32.06s
+  whole() takes true: 3 failed, 37 passed in 31.35s
+  whole() takes 1.0: 2 failed, 38 passed in 31.13s
+  a listed shard passes: 1 failed, 39 passed in 32.38s
+  docs and tokens not checked: 3 failed, 37 passed in 32.59s
+  truncated not checked: 1 failed, 39 passed in 31.32s
+  rows not checked: 1 failed, 39 passed in 31.55s
+  empty and all_left_out not told apart by rows: 2 failed, 38 passed in 31.29s
+  left_out not checked: 12 failed, 28 passed in 31.69s
+  the left-out docs need not make up the rows: 2 failed, 38 passed in 31.84s
+  not_in_slice need not be whole: 1 failed, 39 passed in 31.85s
+  no check of what a list holds: 2 failed, 38 passed in 31.25s
+  no check of the doc_ids: 1 failed, 39 passed in 31.64s
+  a count need not be its list's length: 1 failed, 39 passed in 31.50s
+  main() reads settings of a non-object: 1 failed, 39 passed in 30.71s
+  settings need not be an object: 1 failed, 39 passed in 31.82s
+  shard entries need not be objects: 2 failed, 38 passed in 31.22s
