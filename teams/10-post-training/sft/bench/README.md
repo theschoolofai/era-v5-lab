@@ -49,6 +49,10 @@ training (exact; the computation is unchanged and they are FP32 again before the
 frozen weight less. `--train-marker-rows` keeps optimizer state for the marker rows only, not the whole embedding or
 head.
 
+`train.py` keeps a legacy row longer than `--max-tokens` but crops it, and counts it in the report as `cropped_legacy_rows`,
+next to `rejected`. A results note that cites a bench run as evidence states `cropped_legacy_rows` next to `rejected` when
+it is not 0: those rows were trained on a shortened copy.
+
 
 On Apple MPS use `--device mps --micro-tokens 2048 --grad-checkpointing` and set `PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.7
 PYTORCH_MPS_LOW_WATERMARK_RATIO=0.5`; it trains in FP32 at about 15 s per update on a 16 GB laptop (measured over 6 steps).
