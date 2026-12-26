@@ -886,10 +886,9 @@ def cmd_full(a) -> int:
         reason = f"no rows: {manifest['rows_scanned']} source rows scanned, none kept; top skip reasons {dict(list(manifest['skipped'].items())[:3])}"
         st.write_json(out_dir / "RUN_STATUS.json", {"status": "FAILED", "reason": reason, "committed_parts": 0, "complete": False})
         st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")     # nothing is held
-    print(json.dumps({"set": a.set, "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
+    print(json.dumps({"set": a.set, **({"reason": reason} if reason else {}), "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
                       "over": checks["rows_over_max_len"], "gz_GiB": round(gz / 2**30, 2), "ok": ok, "failed": checks["checks_failed"],
-                      "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic,
-                      **({"reason": reason} if reason else {})}))
+                      "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic}))
     return 0 if ok else 1
 
 
