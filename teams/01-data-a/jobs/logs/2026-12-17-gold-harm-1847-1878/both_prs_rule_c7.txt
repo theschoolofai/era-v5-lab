@@ -1,0 +1,13 @@
+# both PRs: #1878's own command, harm_test.py --rule C7, gold of #1847 (sci-finepdfs 199 rows)
+$ python3 -I -B teams/01-data-a/harmtest/harm_test.py --pack "$PACKS/sci-finepdfs.parquet" --gold teams/01-data-a/gold/sci-finepdfs_gold.csv --rules teams/01-data-a/spec_v1_5/clean.py --rule C7 --show 5
+pack: sci-finepdfs.parquet   gold: sci-finepdfs_gold.csv (199 documents)   rule: C7
+rules file: clean.py   code sha256: e74d03052be6542a9b3773e8f652a8d69b6bb39004c7a08b379a7e6d80d22d90
+documents changed: 1
+documents dropped: 0
+percent: 0.50% of the gold set
+limit: 1 document changed or dropped (max(1, 1% of 199))
+  affected doc_ids: eb6ad9726f2d7ddd
+result: PASS
+real 1.18
+user 0.94
+sys 0.16
