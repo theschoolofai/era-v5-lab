@@ -23,7 +23,7 @@ launch/launch.sh            every step: do it (only if not already done) → che
  7 slurmd      every GPU node registered (a node drained on purpose stays drained)
  8 health      health_check.py --mode full on every node at once · a failing node is drained ·
                fewer healthy nodes than V5_MIN_NODES → STOP
- 9 services    alert watcher + hot-spare timer (controller) · spot watcher (every node)
+ 9 services    alert watcher + eval-lag alarm (idle until V5_TEAM08_DIR and V5_CLICKHOUSE_URL are set) + hot-spare timer (controller) · spot watcher (every node)
 10 store       ckpt.py probe-store: write, read, and a stale write refused · shared folders also need the lock check below
 11 submit      main run submitted unless already queued · it claimed its epoch, restored and started
 12 status      job_queue.py status
