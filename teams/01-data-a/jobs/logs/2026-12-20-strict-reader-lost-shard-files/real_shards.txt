@@ -1,0 +1,65 @@
+== read_shards_strict.py on real shards on this laptop, before (the reader at c0a02563) and after
+$ SAMPLE_1PCT_SHARDS=... LOCAL_5PACK_SHARDS=... STREAMED_OUTS="... ..." OLD=... WORK=... bash teams/01-data-a/jobs/logs/2026-12-20-strict-reader-lost-shard-files/scripts/real_shards.sh
+SAMPLE_1PCT_SHARDS: TSAI's sample-1pct release, sample-1pct-p1536-v1 (80 shards: .bin, .idx.npy, .json)
+LOCAL_5PACK_SHARDS: a local batch pipeline run of 5 packs, 19 Nov (63 shards with all six of the writer's files, shards_summary.json, cleaning_pipeline.json)
+STREAMED_OUTS: the out folders of two local streamed runs (stream v1.3 store and its control: 2 and 3 parts, one shard each), one folder a part
+  with minhash/<split>/<pack>/part-NNNNN.json and parts/<split>/<pack>/part-NNNNN.parquet.json beside the shards
+All are p1536 shards, so every shard fails the dictionary pin on both versions (as in 2026-12-15-strict-reader-doc-count).
+
+== sample_1pct
+before: {"ok": false, "shards": 80, "failed": 80, "tokens": 10322352}  real 0.32 s
+after:  {"ok": false, "shards": 80, "failed": 80, "tokens": 10322352}  real 0.22 s
+output byte for byte the same: yes
+
+== local_5pack
+before: {"ok": false, "shards": 63, "failed": 63, "tokens": 249891963}  real 3.19 s
+after:  {"ok": false, "shards": 63, "failed": 63, "tokens": 249891963}  real 1.21 s
+output byte for byte the same: yes
+
+== streamed_corpus-v1-stream-v13-store
+before: {"ok": false, "shards": 2, "failed": 2, "tokens": 152084}  real 0.12 s
+after:  {"ok": false, "shards": 2, "failed": 2, "tokens": 152084}  real 0.11 s
+output byte for byte the same: yes
+
+== streamed_corpus-v1-stream-v13-control-store
+before: {"ok": false, "shards": 3, "failed": 3, "tokens": 249608}  real 0.11 s
+after:  {"ok": false, "shards": 3, "failed": 3, "tokens": 249608}  real 0.10 s
+output byte for byte the same: yes
+
+kept schema_version shard-v1 without payload_sha256
+== manifest_without_payload_sha256
+before: {"ok": false, "shards": 79, "failed": 79, "tokens": 9995410}  real 0.19 s
+after:  {"ok": false, "shards": 80, "failed": 80, "tokens": 9995410}  real 0.19 s
+lines only before:
+  {"ok": false, "shards": 79, "failed": 79, "tokens": 9995410}
+lines only after:
+  {"ok": false, "shards": 80, "failed": 80, "tokens": 9995410}
+  {"shard": "cadj-commits-train-000000.bin", "ok": false, "problems": ["no .bin; its other files are here: cadj-commits-train-000000.json"]}
+
+== corrupt_manifest_with_idx
+before: {"ok": false, "shards": 79, "failed": 79, "tokens": 9995410}  real 0.21 s
+after:  {"ok": false, "shards": 80, "failed": 80, "tokens": 9995410}  real 0.19 s
+lines only before:
+  {"ok": false, "shards": 79, "failed": 79, "tokens": 9995410}
+lines only after:
+  {"ok": false, "shards": 80, "failed": 80, "tokens": 9995410}
+  {"shard": "cadj-commits-train-000000.bin", "ok": false, "problems": ["no .bin; its other files are here: cadj-commits-train-000000.idx.npy, cadj-commits-train-000000.json"]}
+
+== bin_and_manifest_lost
+before: {"ok": false, "shards": 62, "failed": 62, "tokens": 245698954}  real 1.18 s
+after:  {"ok": false, "shards": 63, "failed": 63, "tokens": 245698954}  real 1.19 s
+lines only before:
+  {"ok": false, "shards": 62, "failed": 62, "tokens": 245698954}
+lines only after:
+  {"ok": false, "shards": 63, "failed": 63, "tokens": 245698954}
+  {"shard": "code-go-train-000000.bin", "ok": false, "problems": ["no .bin; its other files are here: code-go-train-000000.docs.parquet, code-go-train-000000.dump.md, code-go-train-000000.idx.npy, code-go-train-000000.quality_report.json"]}
+
+
+== timing: both readers on LOCAL_5PACK_SHARDS, three rounds, old first in each (seconds, real)
+1 old 3.49
+1 new 1.73
+2 old 1.60
+2 new 1.26
+3 old 1.39
+3 new 1.43
+The gap in the first round is the file cache; by the third round the two are level.
