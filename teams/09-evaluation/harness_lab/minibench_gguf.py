@@ -10,12 +10,15 @@ from pathlib import Path
 
 import numpy as np
 
-from lm_eval_lab import TEAM, split_pair
+from lm_eval_lab import TEAM, joint_tail, split_pair
 from minibench_items import json_bytes
 from minibench_lab import MiniBenchmark, atomic_write, score_items, scorer_parser, software_versions, summarize
 
 
 class FixedTokensLM:
+    boundary_merges = 0   # requests scored with the continuation's own ids (joint_tail, #2156); a class default, so
+                          # Team 12's VllmLM, which does not call this __init__, counts too
+
     def __init__(self, backend, artifacts, block_size, start=None):
         self.backend = backend
         self.art = artifacts
@@ -53,7 +56,12 @@ class FixedTokensLM:
         pairs = [split_pair(*request.args) for request in requests]
         texts = list(dict.fromkeys(t for prompt, continuation in pairs for t in (prompt, prompt + continuation)))
         ids = dict(zip(texts, self.token_ids(texts)))
-        return self.loglikelihood_tokens((ids[c], ids[c + x][len(ids[c]):]) for c, x in pairs)
+        tails = [joint_tail(ids[c], ids[c + x]) for c, x in pairs]
+        merged = [x for (_, x), tail in zip(pairs, tails) if tail is None]
+        ids.update(zip(merged, self.token_ids(merged)))
+        self.boundary_merges += len(merged)
+        return self.loglikelihood_tokens((ids[c], ids[x] if tail is None else tail)
+                                         for (c, x), tail in zip(pairs, tails))
 
     def loglikelihood_tokens(self, pairs, *, allow_truncation=True):
         out = []
@@ -127,6 +135,7 @@ def main():
             "n_gpu_layers": args.n_gpu_layers, "software": software_versions(),
             "heldout": heldout, "tasks": {name: summarize(rows) for name, rows in per_item.items()}, "items": per_item,
             "timing_seconds": {"load_and_heldout": end_heldout - start, "tasks": time.perf_counter() - end_heldout},
+            "boundary_merges": lm.boundary_merges,   # as in minibench_lab.py's evidence (#2156)
         }
         atomic_write(args.out, json_bytes(evidence))
     finally:

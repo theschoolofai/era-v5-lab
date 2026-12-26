@@ -12,7 +12,9 @@ teams/10-post-training/results/lab5_rollout_check.md) and so writes <role>.score
         --max-batch-tokens <tokens, at least the model's block_size> --slot-lock ./out/watcher/gpu_slot.lock
 
     The final dictionary (#1510) is a plain byte table folder: --byte-table <folder> --duplicate-rows <tsv>
-    --pos-dim <the model's ke_max_pos>; both flags go on to minibench_lab.py as given.
+    --pos-dim <the model's ke_max_pos>; both flags go on to minibench_lab.py as given, and so do the production
+    encoder's (--dictionary <package> --dictionary-sha256 <sha256> --encoder-sha256 <sha256> [--encoder <binary>]
+    [--encoder-threads N], #2433), without which minibench_lab.py stops on the final dictionary's vocabulary.
 
 - One job scores every file with the same device, dtype and hardware, so a run and its bf16 control run belong to one
   job (repeat --check-dir). rollout_check.py refuses two score files that differ in any of them.
@@ -46,6 +48,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import eval_watcher as ew  # noqa: E402  stdlib only
+import production_encoder  # noqa: E402  stdlib only at import
 import table_args  # noqa: E402  stdlib only
 
 MINIBENCH = HERE / "minibench_lab.py"
@@ -77,8 +80,10 @@ def file_sha256(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def scores(path: Path, sha256: str, step: int, rule: str, profile: str, tokenizer_sha256: str) -> bool:
-    """True when the score file exists and scores these weights at this step under this rule, profile and tokenizer.
+def scores(path: Path, sha256: str, step: int, rule: str, profile: str, tokenizer_sha256: str,
+           dictionary_sha256: str | None = None, encoder_sha256: str | None = None) -> bool:
+    """True when the score file exists and scores these weights at this step under this rule, profile and tokenizer,
+    and with the same production encoder (#2433: dictionary and encoder sha256; None on both sides without one).
 
     A file without `rule` is lab (as #1467 has it). A file without `profile` or `tokenizer_sha256` is not done: no earlier
     value exists to read it as, so it is scored once more and the new file carries both keys.
@@ -88,10 +93,12 @@ def scores(path: Path, sha256: str, step: int, rule: str, profile: str, tokenize
     except (OSError, ValueError):
         return False
     return (doc.get("model_revision") == sha256 and doc.get("step") == step and doc.get("rule", "lab") == rule
-            and doc.get("profile") == profile and doc.get("tokenizer_sha256") == tokenizer_sha256)
+            and doc.get("profile") == profile and doc.get("tokenizer_sha256") == tokenizer_sha256
+            and doc.get("dictionary_sha256") == dictionary_sha256 and doc.get("encoder_sha256") == encoder_sha256)
 
 
-def find_jobs(check_dirs: list[Path], rule: str, profile: str, tokenizer_sha256: str) -> tuple[list[Job], list[Job]]:
+def find_jobs(check_dirs: list[Path], rule: str, profile: str, tokenizer_sha256: str,
+              dictionary_sha256: str | None = None, encoder_sha256: str | None = None) -> tuple[list[Job], list[Job]]:
     """(files to score, files whose weights are gone without a score), oldest step first across folders."""
     todo, gone = [], []
     for order, root in enumerate(check_dirs):
@@ -104,7 +111,8 @@ def find_jobs(check_dirs: list[Path], rule: str, profile: str, tokenizer_sha256:
             except (OSError, ValueError, KeyError, TypeError, AttributeError):
                 continue   # not exported yet, being redone, or not a request rollout_check.py wrote
             for job in jobs:
-                if not scores(job.out, job.sha256, job.step, rule, profile, tokenizer_sha256):
+                if not scores(job.out, job.sha256, job.step, rule, profile, tokenizer_sha256, dictionary_sha256,
+                              encoder_sha256):
                     (todo if job.weights.is_file() else gone).append(job)
     rank = lambda j: (j.step, j.order, ROLE_ORDER.get(j.role, 2), j.role)  # noqa: E731
     return sorted(todo, key=rank), sorted(gone, key=rank)
@@ -116,7 +124,7 @@ def minibench_argv(job: Job, a) -> list[str]:
             "--model-config", str(job.model_config), "--weights-safetensors", str(job.weights),
             "--weights-sha256", job.sha256, "--step", str(job.step), "--out", str(job.out),
             "--tokenizer", str(a.tokenizer), "--tokenizer-sha256", a.tokenizer_sha256, "--byte-table", str(a.byte_table),
-            "--max-batch-tokens", str(a.max_batch_tokens), *table_args.table_argv(a)]
+            "--max-batch-tokens", str(a.max_batch_tokens), *table_args.table_argv(a), *production_encoder.encoder_argv(a)]
     for cache in a.cache:
         argv += ["--cache", str(cache)]
     if a.heldout_root:
@@ -145,6 +153,10 @@ class Scorer:
                     self.attempts[k] = self.attempts.get(k, 0) + 1
                 elif status in ("gave_up", "no_weights"):
                     self.attempts[k] = a.max_attempts + 1   # reported already
+
+    def encoder_pins(self) -> tuple:
+        """(dictionary_sha256, encoder_sha256) a score file must carry: the production encoder's (#2433), or (None, None)."""
+        return getattr(self.a, "dictionary_sha256", None), getattr(self.a, "encoder_sha256", None)
 
     def log(self, job: Job, status: str, queue: int, **fields) -> None:
         row = {"time": ew.now_utc(), "step": job.step, "role": job.role, "sha256": job.sha256, "status": status,
@@ -177,14 +189,15 @@ class Scorer:
             self.slot.release()
         if code != 0:
             raise RuntimeError(f"minibench_lab.py exit {code}" + (" (timeout)" if code == ew.TIMEOUT_CODE else ""))
-        if not scores(job.out, job.sha256, job.step, self.a.rule, self.a.profile, self.a.tokenizer_sha256):
+        if not scores(job.out, job.sha256, job.step, self.a.rule, self.a.profile, self.a.tokenizer_sha256,
+                      *self.encoder_pins()):
             raise ValueError("the score file does not name these weights, this step, rule, profile and tokenizer")
         return seconds, waited
 
     def pass_once(self) -> bool:
         """Score every file waiting now. False when a file failed, was refused or was given up."""
         ok = True
-        todo, gone = find_jobs(self.dirs, self.a.rule, self.a.profile, self.a.tokenizer_sha256)
+        todo, gone = find_jobs(self.dirs, self.a.rule, self.a.profile, self.a.tokenizer_sha256, *self.encoder_pins())
         for job in gone:
             if job.key() not in self.attempts:
                 self.attempts[job.key()] = self.a.max_attempts + 1
@@ -240,6 +253,7 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--tokenizer-sha256", required=True)
     p.add_argument("--byte-table", type=Path, required=True, help=table_args.BYTE_TABLE_HELP)
     table_args.add_table_args(p)
+    production_encoder.add_encoder_args(p)   # the final dictionary's encoder (#2433), passed on only when given
     p.add_argument("--cache", type=Path, action="append", required=True)
     p.add_argument("--heldout-root", type=Path)
     p.add_argument("--max-batch-tokens", type=int, required=True,

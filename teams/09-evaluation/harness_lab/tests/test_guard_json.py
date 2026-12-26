@@ -21,7 +21,7 @@ from lm_eval_lab import Team5Scorer  # noqa: E402
 
 GUARD = yaml.safe_load((HERE.parent / "eval_lab_v1.yaml").read_text(encoding="utf-8"))["guard"]
 MILU = ["milu_Hindi", "milu_Telugu", "milu_Tamil", "milu_Bengali"]
-COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored")
+COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored", "boundary_merges")
 
 
 def rec(task, value, n, primary=True):
@@ -80,52 +80,82 @@ class StandInLM:
 
 
 # what each task adds to the counters while lm-eval scores it (Bengali has the normalizer fallbacks)
-ADDS = {"mmlu": (0, 0, 2280, 570), "milu_Hindi": (0, 3, 400, 100), "milu_Telugu": (0, 4, 400, 100),
-        "milu_Tamil": (0, 5, 400, 100), "milu_Bengali": (2, 6, 400, 100)}
+ADDS = {"mmlu": (0, 0, 2280, 570, 0), "milu_Hindi": (0, 3, 400, 100, 0), "milu_Telugu": (0, 4, 400, 100, 0),
+        "milu_Tamil": (0, 5, 400, 100, 0), "milu_Bengali": (2, 6, 400, 100, 0), "arc_challenge": (0, 0, 2000, 500, 0)}
 
 
 def stand_in_evaluate_group(lm, group, spec, tm, limit=None):
     for e in group["tasks"]:
         for name, n in zip(COUNTERS, ADDS[e["task"]]):
             setattr(lm, name, getattr(lm, name) + n)
-        n = 570 if e["task"] == "mmlu" else 100
+        n = {"mmlu": 570, "arc_challenge": 500}.get(e["task"], 100)
         yield e, {"results": {e["task"]: {"acc,none": 0.3}}, "n": {e["task"]: {"effective": n, "original": n}}}
 
 
-@pytest.fixture
-def scored(monkeypatch):
-    """A Tier A Team5Scorer after score(), with lm-eval and the model replaced."""
+def run_score(monkeypatch, tier="A"):
+    """A Team5Scorer of `tier` after score(), with lm-eval and the model replaced."""
     monkeypatch.setattr(lm_eval_lab, "LabLM", StandInLM)
     monkeypatch.setattr(lm_eval_lab, "start_token", lambda *args: 1)
-    monkeypatch.setattr(lm_eval_lab, "task_manager", lambda *args, **kw: SimpleNamespace(all_tasks=["mmlu", *MILU]))
+    monkeypatch.setattr(lm_eval_lab, "task_manager",
+                        lambda *args, **kw: SimpleNamespace(all_tasks=["mmlu", *MILU, "arc_challenge"]))
     monkeypatch.setattr(lm_eval_lab, "evaluate_group", stand_in_evaluate_group)
     s = scorer()
+    s.a.tier = tier
     s.m, s.art, s.rule, s.script_sha, s.unchecked = {"block_size": 512, "vocab_size": 131072}, None, "production", "0" * 64, []
-    s.spec, s.spec_sha, s.label, s.task_dirs, s.setup_s = {}, "s" * 64, {"freeze": "freeze set (guard)"}, [], 0.0
+    s.spec, s.spec_sha, s.task_dirs, s.setup_s = {}, "s" * 64, [], 0.0
+    s.label = {"freeze": "freeze set (guard)", "diagnostic": "diagnostic"}
     seed = {"random": 0, "numpy": 0, "torch": 0, "fewshot": 0}
     s.groups = [{"name": "mini", "profile": "mini", "items": "limit", "seed": seed,
                  "tasks": [{"task": "mmlu", "num_fewshot": 0, "limit": 10, "role": "freeze", "primary": "acc"}]},
                 {"name": "code_indic", "profile": "code_indic", "items": "spec", "seed": seed,
                  "tasks": [{"task": t, "num_fewshot": 5, "role": "freeze", "primary": "acc"} for t in MILU]}]
+    if tier == "B":
+        s.groups = [{"name": "mini", "profile": "mini", "items": "limit", "seed": seed, "tasks": [
+            {"task": "arc_challenge", "num_fewshot": 0, "limit": 500, "role": "diagnostic", "primary": "acc_norm"}]}]
     records = s.score(torch.nn.Linear(1, 1), "cpu")
     return s, records
+
+
+@pytest.fixture
+def scored(monkeypatch):
+    """A Tier A Team5Scorer after score(), with lm-eval and the model replaced."""
+    return run_score(monkeypatch)
 
 
 def test_score_keeps_the_guard_and_the_counts_per_group_and_in_total(capsys, scored):
     s, records = scored
     out = capsys.readouterr().out
-    assert "encode fallbacks 2, truncated requests 18;" in out
+    assert "encode fallbacks 2, truncated requests 18, boundary merges 0;" in out
     assert "GUARD pooled freeze-set accuracy 30.0 on 970 items, complete True, below the 22.2 floor False" in out
     doc = s.guard_doc
     assert doc["schema_version"] == "eval_lab_guard_v1" and doc["tier"] == "A" and doc["limit"] is None
     assert doc["guard"]["pooled"] == 30.0 and doc["guard"]["below_floor"] is False
     assert doc["groups"] == {
-        "mini": {"encode_fallbacks": 0, "truncated_requests": 0, "requests_scored": 2280, "rows_scored": 570},
-        "code_indic": {"encode_fallbacks": 2, "truncated_requests": 18, "requests_scored": 1600, "rows_scored": 400}}
+        "mini": {"encode_fallbacks": 0, "truncated_requests": 0, "requests_scored": 2280, "rows_scored": 570,
+                 "boundary_merges": 0},
+        "code_indic": {"encode_fallbacks": 2, "truncated_requests": 18, "requests_scored": 1600, "rows_scored": 400,
+                       "boundary_merges": 0}}
     assert doc["counts"] == {"encode_fallbacks": 2, "truncated_requests": 18, "requests_scored": 3880,
-                             "rows_scored": 970}
+                             "rows_scored": 970, "boundary_merges": 0}
     # the v1 records do not change: the counts are in guard.json only (Team 8's load_jsonl.py drops unknown fields)
     assert all("truncated_requests" not in r and "encode_fallbacks" not in r for r in records)
+
+
+# ---- #2156: a boundary merge in a freeze-set run --------------------------------------------------------------------
+
+def test_a_boundary_merge_in_a_freeze_set_run_is_refused(monkeypatch):
+    """The guard compares the freeze set with a floor and a baseline scored by HFLM's joint tail. A request scored
+    with the continuation's own ids instead (#2156; none on the 970 items with p1536) is another rule: not scored."""
+    monkeypatch.setitem(ADDS, "milu_Tamil", (0, 5, 400, 100, 3))
+    with pytest.raises(SystemExit, match="3 requests .* boundary"):
+        run_score(monkeypatch)
+
+
+def test_a_boundary_merge_in_tier_b_is_scored_and_counted(monkeypatch):
+    monkeypatch.setitem(ADDS, "arc_challenge", (0, 0, 2000, 500, 4))
+    s, records = run_score(monkeypatch, tier="B")
+    assert records and s.guard_doc["guard"] is None
+    assert s.guard_doc["counts"]["boundary_merges"] == 4 and s.guard_doc["groups"]["mini"]["boundary_merges"] == 4
 
 
 # ---- write_result: the guard file next to the result ------------------------------------------------------------

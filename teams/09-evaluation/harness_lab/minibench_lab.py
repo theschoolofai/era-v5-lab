@@ -1,7 +1,11 @@
 """Score minibench_v1 through run_lab_ckpt.py or time a seeded, untrained model.
 
-A vocabulary above p1536 (the final dictionary) is refused at setup, as in lm_eval_lab.py: the items, the code rows and
-the held-out documents are encoded with the tokenizer.json, which does not give the production encoder's ids there."""
+A vocabulary above p1536 (the final dictionary) is refused at setup, as in lm_eval_lab.py, unless the scorer is given
+the run's dictionary and encoder (--dictionary, --dictionary-sha256, --encoder-sha256; production_encoder.py, #2433).
+Then the items, the code rows and the held-out documents are all encoded by the production encoder, one batch per task
+and one for the held-out set, instead of the tokenizer.json, which does not give its ids there. minibench_gguf.py and
+Team 12's minibench_vllm.py share scorer_parser(), which has no encoder flags: they encode with their own tokenizers and
+keep the stop."""
 
 from __future__ import annotations
 
@@ -20,8 +24,9 @@ from types import SimpleNamespace
 import torch
 import yaml
 
-from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, atomic_write, build_model, load_model_config, probe_loss,
-                         refuse_text_ids_above_p1536, split_pair, start_token, table_args, text_bytes, week2)
+from lm_eval_lab import (HERE, RULES, TEAM, LabLM, StartToken, atomic_write, build_model, exact_ids, load_model_config,
+                         probe_loss, production_encoder, refuse_text_ids_above_p1536, split_pair, start_token, table_args,
+                         text_bytes, week2)
 from minibench_items import item_identity, json_bytes, load_items, sha256
 
 HELDOUT = TEAM.parent / "05-architecture" / "heldout_v1" / "data"
@@ -61,6 +66,31 @@ REVISION_1_ITEM_PINS = {
     "full": "01fe24d16955131b71f7511e6daba040a2087be677fe52663e8deb0c5766556e",
     "quick": "ec2a00275f444e5064cf640c633a3b30415c3069644dedaa06080bdaa37520a0",
 }
+# How a choice's token ids are taken (#2156): HFLM's joint tail, or the choice's own ids when the joint ids do not start
+# with the prompt's (lm_eval_lab.joint_tail). In every sidecar (native, GGUF, Team 12's vLLM), so minibench_compare.py
+# refuses to pair a sidecar scored before the change with one scored after it.
+CONTINUATION_IDS = "joint_tail_or_own"
+
+
+class PreEncoded:
+    """The artifacts, with encode() answering from ids the production encoder gave beforehand in one batch (#2433), for
+    Team 5's DocumentWindows, which encodes one document at a time. encode() returns a list, as Artifacts.encode does:
+    DocumentWindows joins `[previous] + target[:-1]`, which adds the numbers of a numpy array instead. normalize_input
+    is set when the tokenizer has a normalizer: the encoder's ids rebuild the normalized text, so evaluate()'s byte
+    check compares them with that normalizer's bytes (bits per byte still divide by the original UTF-8 bytes).
+    Everything else is the artifacts' own."""
+
+    def __init__(self, artifacts, ids_by_text: dict):
+        self._artifacts, self._by_text = artifacts, ids_by_text
+        self.normalize_input = getattr(artifacts.tokenizer, "normalizer", None) is not None
+
+    def encode(self, text):
+        return list(self._by_text[text])
+
+    def __getattr__(self, name):
+        if name in ("_artifacts", "_by_text"):  # not set yet (copy, pickle): no recursion
+            raise AttributeError(name)
+        return getattr(self._artifacts, name)
 
 
 def heldout_inputs(cfg, profile, root):
@@ -128,8 +158,11 @@ def score_items(lm, tasks):
             ids = lm.token_ids([text for pair in pairs for text in pair])
             scores = iter(lm.loglikelihood_tokens(zip(ids[0::2], ids[1::2]), allow_truncation=False))
         elif is_gold:
-            tokens = ((lm.art.encode(prompt), lm.art.encode(choice)) for prompt, choice in pairs)
-            scores = iter(lm.loglikelihood_tokens(tokens, allow_truncation=False))
+            # LabLM.exact_ids: Artifacts.encode per text, or the production encoder in one batch (#2433); a backend
+            # without it (minibench_gguf.FixedTokensLM) keeps Artifacts.encode.
+            exact = getattr(lm, "exact_ids", None) or (lambda texts: [lm.art.encode(text) for text in texts])
+            ids = exact([text for pair in pairs for text in pair])
+            scores = iter(lm.loglikelihood_tokens(zip(ids[0::2], ids[1::2]), allow_truncation=False))
         else:
             scores = iter(lm.loglikelihood([SimpleNamespace(args=pair) for pair in pairs]))
         rows = []
@@ -221,7 +254,10 @@ class MiniBenchmark:
                              expected_vocab=self.m["vocab_size"], **table_args().table_kwargs(args))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise ValueError("Tokenizer byte table dimensions disagree with the checkpoint model")
-        refuse_text_ids_above_p1536(self.art, "minibench_v1")   # items, code rows and held-out text all use the tokenizer.json
+        # Items, code rows and held-out text: the production encoder when its flags are given (#2433), else the
+        # tokenizer.json, refused above p1536. minibench_gguf.py's args have no encoder flags (open_encoder gives None).
+        self.encoder = production_encoder().open_encoder(args, self.art, "minibench_v1")
+        refuse_text_ids_above_p1536(self.art, "minibench_v1", self.encoder)
         self.rule = getattr(args, "rule", "production")
         self.start = start_token(self.art, self.rule, self.m["vocab_size"])   # production: EOS 130822; lab: the BOS
         self.tasks = load_items(cfg, args.profile, args.cache, MILU_SPEC)
@@ -249,6 +285,27 @@ class MiniBenchmark:
         manifest_model = (manifest.get("config") or {}).get("model")
         if manifest_model is not None and self.m != manifest_model:
             raise ValueError("Checkpoint manifest and scorer model config disagree")
+        encoder = getattr(self, "encoder", None)
+        if encoder is not None:
+            # The production encoder's dictionary must be the one the run's training shards were written with (#2433).
+            recorded = production_encoder().recorded_dictionary(self.run_manifest(manifest))
+            if recorded is not None and recorded != encoder.identity["dictionary_sha256"]:
+                raise ValueError("Checkpoint run manifest dictionary_sha256 (batch_source.byte_table) differs from "
+                                 "--dictionary-sha256")
+
+    def run_manifest(self, manifest):
+        """The Team 5 run's manifest.json: `manifest` when it is one (main(), rollout), else --model-config when that is
+        one. Under run_lab_ckpt.py --run-dir, `manifest` is Team 7's MANIFEST.json, which records no batch_source."""
+        if "config" in manifest:
+            return manifest
+        path = Path(self.a.model_config)
+        if path.suffix != ".json":
+            return None
+        try:
+            doc = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return doc if isinstance(doc, dict) and "config" in doc else None
 
     def factory(self):
         return build_model(self.m, self.art)
@@ -257,19 +314,28 @@ class MiniBenchmark:
         return probe_loss(model)
 
     def heldout_dataset(self):
-        from week2.data import DocumentWindows
+        from week2.data import DocumentWindows, read_texts
 
-        # production: the EOS is the start token and ends every document as a scored target of 0 bytes (eos_id, #890); lab: Team 5's layout
-        art, extra = (self.art, {}) if self.rule == "lab" else (StartToken(self.art, self.start), {"eos_id": self.start})
+        encoder = getattr(self, "encoder", None)   # tests build this class without __init__
+
+        def windows(text, sources):
+            art = self.art
+            if encoder is not None:   # every document in one encoder batch (#2433); DocumentWindows encodes one at a time
+                texts = list(dict.fromkeys(read_texts(text)))
+                ids = exact_ids(self.art, texts, encoder, production_encoder().first_ids(self.art))
+                art = PreEncoded(self.art, dict(zip(texts, ids)))
+            # production: the EOS is the start token and ends every document as a scored target of 0 bytes (eos_id, #890); lab: Team 5's layout
+            art, extra = (art, {}) if self.rule == "lab" else (StartToken(art, self.start), {"eos_id": self.start})
+            return DocumentWindows(text, art, self.m["block_size"], require_ids=True, sources_path=sources, **extra)
+
         if self.a.profile == "full":
-            return DocumentWindows(self.source_root / "heldout_v1.jsonl", art, self.m["block_size"],
-                                   require_ids=True, sources_path=self.source_root / "heldout_v1_sources.jsonl", **extra)
+            return windows(self.source_root / "heldout_v1.jsonl", self.source_root / "heldout_v1_sources.jsonl")
         (HERE / "out").mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(prefix="minibench-", dir=HERE / "out") as temp:
             text, sources = Path(temp) / "text.jsonl", Path(temp) / "sources.jsonl"
             text.write_bytes(self.heldout_text)
             sources.write_bytes(self.heldout_sources)
-            return DocumentWindows(text, art, self.m["block_size"], require_ids=True, sources_path=sources, **extra)
+            return windows(text, sources)
 
     def score(self, model, device):
         from week2.evaluation import evaluate
@@ -286,7 +352,8 @@ class MiniBenchmark:
         batch = int(self.a.max_batch_tokens)   # given at run time (TSAI's stage-value rule, 6 Dec)
         print(f"stage values: block_size {self.m['block_size']} (model config), at most {batch:,} tokens per forward pass",
               flush=True)
-        lm = LabLM(model, self.art, self.m["block_size"], dev, bf16, batch, start=self.start)
+        lm = LabLM(model, self.art, self.m["block_size"], dev, bf16, batch, start=self.start,
+                   encoder=getattr(self, "encoder", None))
         heldout = evaluate(model, self.heldout_dataset(), 1, dev, lm.autocast, max_batch_tokens=batch)
         t_heldout = time.perf_counter()
         per_item = score_items(lm, self.tasks)
@@ -303,6 +370,9 @@ class MiniBenchmark:
             # Texts whose tokenizer ids do not rebuild the raw UTF-8. In this suite they are MILU Bengali (and one
             # Hindi) texts that p1536's normalizer rewrites (NFC, then nukta recomposition). Same ids as the watcher.
             "encode_fallbacks": lm.encode_fallbacks,
+            # Choice requests whose joint ids do not start with the prompt's ids: scored with the choice's own ids
+            # (#2156). On full with p1536, 152 of latex_v1_env's 200; no other task.
+            "boundary_merges": lm.boundary_merges,
         }
         item_set = sha256(json_bytes([self.suite_sha, self.items_sha]))
         records = []
@@ -324,16 +394,21 @@ class MiniBenchmark:
         return records
 
     def evidence_identity(self):
+        encoder = getattr(self, "encoder", None)   # tests build this class without __init__
         return {
             "schema_version": "minibench_cont_v1", "suite": self.name, "suite_revision": self.revision,
             "suite_sha256": self.suite_sha,
             "profile": self.a.profile, "rule": self.rule, "items_sha256": self.items_sha, "tokenizer_sha256": self.a.tokenizer_sha256,
+            "continuation_ids": CONTINUATION_IDS,
             "heldout_sha256": sha256(self.heldout_text), "heldout_sources_sha256": sha256(self.heldout_sources),
             "heldout_documents": self.doc_counts,
             # A plain byte table folder (#1528) is named by Team 5's table_file_sha256 and its duplicate_rows.tsv; a .npz
             # score keeps the fields it always had.
             **({"table_file_sha256": self.art.table_file_sha, "duplicate_rows_sha256": self.art.duplicate_rows_sha}
                if getattr(self.art, "duplicate_rows_sha", None) else {}),
+            # The production encoder's dictionary and binary (#2433): minibench_compare.py pairs only equal ones.
+            **({key: encoder.identity[key] for key in ("dictionary_sha256", "dictionary_version", "encoder_sha256")}
+               if encoder is not None else {}),
             # Labels travel with the evidence, so every copy of a score (dashboard rows, gap reports) can keep them.
             "diagnostic_tasks": sorted(UNCLEARED),
             "awaiting_approval_tasks": sorted(AWAITING_APPROVAL),
@@ -371,12 +446,20 @@ def scorer_parser(batch_required=False):
     return parser
 
 
+def team5_parser():
+    """scorer_parser() for Team 5's model, with the production encoder's flags (#2433). Not in scorer_parser():
+    minibench_gguf.py and minibench_vllm.py encode with their own tokenizers, so they must keep the stop above p1536."""
+    parser = scorer_parser(batch_required=True)
+    production_encoder().add_encoder_args(parser)
+    return parser
+
+
 def team5(argv):
-    return MiniBenchmark(scorer_parser(batch_required=True).parse_args(argv[1:] if argv[:1] == ["--"] else argv))
+    return MiniBenchmark(team5_parser().parse_args(argv[1:] if argv[:1] == ["--"] else argv))
 
 
 def main():
-    parser = scorer_parser(batch_required=True)
+    parser = team5_parser()
     model_source = parser.add_mutually_exclusive_group(required=True)
     model_source.add_argument("--init-only", action="store_true",
                               help="build an untrained seed replay for timing, never a checkpoint score")

@@ -5,10 +5,15 @@ LabLM follows lm_eval's HF model (HFLM) for log-likelihood requests, as teams/12
 does for GGUF files: trailing spaces of the context move to the continuation, the continuation tokens are the tail of
 the jointly tokenized string, the sequence is left-truncated to the model's context, and the score is the summed
 log-probability of the continuation tokens. Like Team 5's training windows (week2/data.py), every sequence starts with
-the BOS token <|begin_of_text|>.
+the BOS token <|begin_of_text|>. One change from HFLM (#2156): when the joint tokens do not start with the context's
+tokens, the tokenizer merged across the boundary and that tail is not the continuation's bytes, so the continuation's
+own tokens are scored and the request is counted ("boundary merges"). With the tokenizer.json, a freeze-set run with
+any is not scored. With the production encoder (below) they are counted in guard.json and the run is scored: its
+dictionary units span pre-tokens, every checkpoint of a run uses the same encoder, and no freeze-set score was ever
+recorded on its ids, so there is no older rule to mix with.
 
 Speed (course rule of 13 Nov: batched operations, no Python loop over tokens, no avoidable host-device syncs):
-- each distinct text is tokenized once, in one batched tokenizer call per request list;
+- each distinct text is tokenized once, in one batched tokenizer (or encoder) call per request list;
 - requests with the same input tokens share one forward row (the answer letters of a multiple-choice item);
 - rows are sorted by length and batched under --max-batch-tokens, right-padded with the `valid` mask (attention is
   causal and the MoE skips invalid rows, so padding does not change a real position);
@@ -25,9 +30,14 @@ Speed (course rule of 13 Nov: batched operations, no Python loop over tokens, no
 
 The final dictionary (#1510) is a plain byte table folder, read by Team 5's Artifacts (#1528): give
 --byte-table <folder> --duplicate-rows <duplicate_rows.tsv> --pos-dim <the model's ke_max_pos> (both required with a
-folder, refused with an .npz). After those checks the scorer stops on any vocabulary above p1536's 131,072 ids
-(refuse_text_ids_above_p1536): it encodes benchmark text with the tokenizer.json, which does not give the production
-encoder's ids there. Final-dictionary checkpoints are not scored until the scorer encodes with the production encoder.
+folder, refused with an .npz). Above p1536's 131,072 ids the tokenizer.json does not give the production encoder's
+ids, so the scorer stops on such a vocabulary (refuse_text_ids_above_p1536) unless it is given the run's dictionary
+and encoder (#2433, production_encoder.py):
+        --dictionary <package> --dictionary-sha256 <sha256> --encoder-sha256 <sha256> [--encoder <supertok_enc>]
+Every benchmark text is then encoded by KE2's UnitTokenizer (encoder v2, as the shard writer), one batch per call, and a
+repeated id is scored as its first id once Team 5 has week2.repeated_ids (#2285). The pins, the dictionary's rows
+against the byte table and the encoder's golden ids are checked at setup, before the export; the result records and
+guard.json name the dictionary and encoder ("encoder").
 
 --max-batch-tokens has no default (a stage value, TSAI's rule of 6 Dec). 16384 was the fastest of 16384, 32768 and
 65536 on a 16 GB GPU, with identical scores; a row longer than the value gets a forward pass of its own.
@@ -39,8 +49,9 @@ scored. With no run manifest.json (an arm YAML or a model
 map), the scores are written with a note that this was not checked.
 
 Next to the result file, <result>.guard.json (written first) keeps what the log line GUARD prints (pooled freeze-set
-accuracy, the floor, complete) and LabLM's counts per task group: encode fallbacks, and truncated requests (longer than
-the model's block, so cut from the left). The v1 records do not carry them: Team 8's load_jsonl.py drops unknown fields.
+accuracy, the floor, complete) and LabLM's counts per task group: encode fallbacks, truncated requests (longer than
+the model's block, so cut from the left), and boundary merges (above). The v1 records do not carry them: Team 8's
+load_jsonl.py drops unknown fields.
 
 Firewall (firewall/eval_firewall.md, section 3): with --offline it needs no network, reads only its inputs, never logs
 samples or prompts, and writes scores only. Token ids are cached in memory for one process and never written.
@@ -76,13 +87,26 @@ HEAD_CHUNK_BYTES = 256 << 20         # fp32 logits per output-head chunk (512 po
 PROBE_SHAPE, PROBE_SEED = (2, 32), 1234
 TIER_ROLE = {"A": ("freeze",), "B": ("diagnostic",), "AB": ("freeze", "diagnostic")}
 GUARD_SCHEMA = "eval_lab_guard_v1"   # <result>.guard.json, written next to each result (Team5Scorer.write_result)
-LM_COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored")   # LabLM's, kept in it
+LM_COUNTERS = ("encode_fallbacks", "truncated_requests", "requests_scored", "rows_scored",   # LabLM's, kept in it
+               "boundary_merges")
 
 
 def split_pair(context: str, continuation: str) -> tuple[str, str]:
     """HFLM's rule: trailing whitespace of the context belongs to the continuation."""
     n = len(context) - len(context.rstrip())
     return (context[:-n], context[-n:] + continuation) if n else (context, continuation)
+
+
+def joint_tail(context_ids, joint_ids):
+    """HFLM's continuation ids, the joint ids after the context's, or None when the joint ids do not start with the
+    context ids. Then the boundary fell inside one pre-token (p1536's pre-tokenizer keeps a run of punctuation in one
+    piece: ":(" for "Answer:" + "(A)", or a final "." or backslash with the newline that starts a latex_v1_env choice),
+    and that tail drops or adds bytes at the boundary (#2156). The callers then score the continuation's own ids, which
+    hold exactly its bytes, and count the request."""
+    n = len(context_ids)
+    if len(joint_ids) >= n and np.array_equal(np.asarray(joint_ids[:n]), np.asarray(context_ids)):
+        return joint_ids[n:]
+    return None
 
 
 # The start of every scored sequence (--rule). production (TSAI, G9 3 Dec; the rule of val_bpb.py, #1379): the EOS of the frozen
@@ -95,17 +119,32 @@ RULES = ("production", "lab")
 P1536_VOCAB = 131072
 
 
-def refuse_text_ids_above_p1536(artifacts, where: str) -> None:
-    """Stop on a vocabulary above p1536. These scorers encode benchmark text with the tokenizer.json, and above p1536
-    that file does not give the production encoder's ids: it never reaches a dictionary unit that spans pre-tokens, and
-    it turns a forced placeholder into p1536 pieces or into the learned piece with the same bytes. Those ids still
-    rebuild the bytes, so encode_fallbacks does not see it. The rule of val_bpb.py and verify_bpb_scorer.py (#1563),
-    applied to the benchmark scorers. P1536_VOCAB is read at call time."""
+def refuse_text_ids_above_p1536(artifacts, where: str, encoder=None) -> None:
+    """Stop on a vocabulary above p1536 unless the text is encoded by the production encoder (`encoder`, opened and
+    checked by production_encoder.open_encoder, #2433). Above p1536 the tokenizer.json does not give the production
+    encoder's ids: it never reaches a dictionary unit that spans pre-tokens, and it turns a forced placeholder into
+    p1536 pieces or into the learned piece with the same bytes. Those ids still rebuild the bytes, so encode_fallbacks
+    does not see it. The rule of val_bpb.py and verify_bpb_scorer.py (#1563), applied to the benchmark scorers.
+    P1536_VOCAB is read at call time."""
     n = len(artifacts.lengths)
-    if n > P1536_VOCAB:
-        raise SystemExit(f"{where}: the vocabulary has {n:,} ids, above p1536's {P1536_VOCAB:,}. This scorer encodes "
-                         "benchmark text with the tokenizer.json, which does not give the production encoder's ids, so "
-                         "scoring would use a segmentation the model was not trained on. Not scored.")
+    if n > P1536_VOCAB and encoder is None:
+        raise SystemExit(f"{where}: the vocabulary has {n:,} ids, above p1536's {P1536_VOCAB:,}. Without the production "
+                         "encoder this scorer encodes benchmark text with the tokenizer.json, which does not give the "
+                         "production encoder's ids, so scoring would use a segmentation the model was not trained on. "
+                         "Give --dictionary, --dictionary-sha256 and --encoder-sha256 (the run's). Not scored.")
+
+
+def production_encoder():
+    """production_encoder.py beside this file (the encoder flags and checks, #2433), loaded by its path like table_args()."""
+    name = "team9_production_encoder"
+    if name not in sys.modules:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(name, HERE / "production_encoder.py")
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
 
 
 class StartToken:
@@ -135,9 +174,39 @@ def start_token(artifacts, rule: str, vocab: int | None = None) -> int:
     return PRODUCTION_EOS
 
 
+def text_ids(art, texts: list[str], encoder=None, first_ids=None) -> list[np.ndarray]:
+    """The ids of `texts` in one call: the tokenizer's, or the production encoder's (one batch, no EOS; it stops when
+    its round-trip check says the ids do not rebuild a text's normalized bytes). Each repeated id is then written as its
+    first id (first_ids: production_encoder.first_ids, #2285; None without repeated rows or week2.repeated_ids)."""
+    if not texts:
+        return []
+    if encoder is None:
+        ids = [np.asarray(e.ids, dtype=np.int64) for e in art.tokenizer.encode_batch(texts, add_special_tokens=False)]
+    else:
+        docs = encoder.encode_batch(texts)   # the encoder never writes a special id from text (tokenize_stage.py)
+        if len(docs) != len(texts):
+            raise SystemExit(f"the production encoder gave {len(docs)} results for {len(texts)} texts. Not scored.")
+        bad = sum(getattr(doc, "rt_ok", None) is False for doc in docs)
+        if bad:
+            raise SystemExit(f"the production encoder's ids do not rebuild the normalized text of {bad} of {len(texts)} "
+                             "texts (its round-trip check): the encoder and the dictionary disagree. Not scored.")
+        ids = [np.asarray(doc.ids, dtype=np.int64) for doc in docs]
+    return production_encoder().to_first_ids(ids, first_ids)
+
+
+def exact_ids(art, texts, encoder=None, first_ids=None) -> list[list[int]]:
+    """Ids that must rebuild each text exactly (minibench's code rows and held-out documents), as lists. The tokenizer:
+    Team 5's Artifacts.encode per text, which refuses a text its ids do not rebuild. The production encoder: one batch
+    (text_ids), its round-trip check passed, repeated ids as first ids."""
+    texts = list(texts)
+    if encoder is None:
+        return [art.encode(text) for text in texts]
+    return [ids.tolist() for ids in text_ids(art, texts, encoder, first_ids)]
+
+
 class LabLM(LM):
     def __init__(self, model, artifacts, block_size: int, device, bf16: bool, max_batch_tokens: int,
-                 head_rows: int | None = None, start: int | None = None):
+                 head_rows: int | None = None, start: int | None = None, encoder=None):
         # max_batch_tokens has no default: a stage value, given at run time (TSAI's rule, 6 Dec)
         super().__init__()
         self.model, self.art, self.block = model, artifacts, int(block_size)
@@ -148,28 +217,36 @@ class LabLM(LM):
         self.head_rows = int(head_rows or max(1, HEAD_CHUNK_BYTES // (4 * model.head.out_features)))
         self.encode_fallbacks = 0      # distinct texts whose ids do not rebuild the exact UTF-8 (Team 5's strict check)
         self.truncated_requests = 0    # requests whose oldest tokens did not fit the block (the left cut below)
+        self.boundary_merges = 0       # requests scored with the continuation's own ids (joint_tail, #2156)
         self.requests_scored = 0
         self.rows_scored = 0
         self._ids: dict[str, np.ndarray] = {"": np.zeros(0, dtype=np.int64)}
+        # The production encoder (production_encoder.py, #2433), or None: the tokenizer.json's ids.
+        self.encoder = encoder
+        self.first_ids = production_encoder().first_ids(artifacts)   # #2285: a repeated id is scored as its first id
 
     # ------------------------------------------------------------------ tokenization
     def _encode_many(self, texts) -> None:
-        """Token ids of every text not seen yet. The ids are the tokenizer's, as with Team 5's Artifacts.encode. A text
-        whose ids do not rebuild its exact UTF-8 bytes from the byte table is counted: Artifacts.encode refuses it, and
-        #387 then took the same tokenizer ids."""
+        """Token ids of every text not seen yet: the tokenizer's, as with Team 5's Artifacts.encode, or the production
+        encoder's (text_ids, one call). A text whose ids do not rebuild its exact UTF-8 bytes from the byte table is counted:
+        Artifacts.encode refuses it, and #387 then took the same tokenizer ids."""
         new = [t for t in dict.fromkeys(texts) if t not in self._ids]
         if not new:
             return
         table, lengths = self.art.bytes, self.art.lengths
         cols = np.arange(table.shape[1])
-        for text, enc in zip(new, self.art.tokenizer.encode_batch(new, add_special_tokens=False)):
-            ids = np.asarray(enc.ids, dtype=np.int64)
+        # getattr: tests call LabLM._encode_many on a namespace that has only art, _ids and encode_fallbacks
+        for text, ids in zip(new, text_ids(self.art, new, getattr(self, "encoder", None), getattr(self, "first_ids", None))):
             if table[ids][cols < lengths[ids][:, None]].tobytes() != text.encode("utf-8"):
                 self.encode_fallbacks += 1
             self._ids[text] = ids
 
+    def exact_ids(self, texts) -> list[list[int]]:
+        """exact_ids() with this LabLM's artifacts and encoder: not cached and not counted."""
+        return exact_ids(self.art, texts, self.encoder, self.first_ids)
+
     def token_ids(self, texts) -> list[np.ndarray]:
-        """The tokenizer's IDs of each text (cached, fallbacks counted as above)."""
+        """The tokenizer's (or the production encoder's) IDs of each text (cached, fallbacks counted as above)."""
         texts = list(texts)
         self._encode_many(texts)
         return [self._ids[text] for text in texts]
@@ -178,7 +255,12 @@ class LabLM(LM):
     def loglikelihood(self, requests, disable_tqdm: bool = False):
         pairs = [split_pair(*req.args) for req in requests]
         self._encode_many([c for c, _ in pairs] + [c + x for c, x in pairs])
-        return self.loglikelihood_tokens((self._ids[c], self._ids[c + x][len(self._ids[c]):]) for c, x in pairs)
+        tails = [joint_tail(self._ids[c], self._ids[c + x]) for c, x in pairs]
+        merged = [x for (_, x), tail in zip(pairs, tails) if tail is None]
+        self._encode_many(merged)          # only these continuations are encoded alone (encode_fallbacks as before)
+        self.boundary_merges += len(merged)
+        return self.loglikelihood_tokens((self._ids[c], self._ids[x] if tail is None else tail)
+                                         for (c, x), tail in zip(pairs, tails))
 
     def loglikelihood_tokens(self, pairs, *, allow_truncation=True):
         """Score explicit context and continuation token IDs with the same batched forward pass."""
@@ -498,6 +580,24 @@ def lm_counts(lm) -> dict[str, int]:
     return {name: int(getattr(lm, name)) for name in LM_COUNTERS}
 
 
+def check_boundary_merges(merges: int, tier: str, encoder=None) -> None:
+    """Stop a freeze-set run with boundary merges (#2156) when the text was encoded with the tokenizer.json. Freeze-set
+    scores are compared across checkpoints, and every one recorded so far used HFLM's joint tail: with p1536 no request
+    of the 970 items (nor of Tier B's 1,500) merges across the boundary. One that does means the items, prompts,
+    lm-eval or tokenizer changed: stop, don't mix rules. With the production encoder (#2433) the merges are counted and
+    the run is scored: its units span pre-tokens, so some boundaries merge, the same ones at every checkpoint of a run,
+    and no freeze-set score was ever recorded on its ids."""
+    if not merges or "freeze" not in TIER_ROLE[tier]:
+        return
+    if encoder is not None:
+        print(f"boundary merges {merges} in a freeze-set run (tier {tier}): production encoder, scored with the "
+              "continuation's own tokens and counted in guard.json, not a stop", flush=True)
+        return
+    raise SystemExit(f"{merges} requests merged across the context-continuation boundary in a freeze-set run (tier "
+                     f"{tier}): they were scored with the continuation's own tokens, not HFLM's joint tail that every "
+                     "recorded freeze-set score used. Not scored.")
+
+
 class Team5Scorer:
     """The scorer contract of run_lab_ckpt.py (see its docstring) for a Team 5 LanguageModel."""
 
@@ -552,7 +652,9 @@ class Team5Scorer:
                              expected_vocab=self.m["vocab_size"], **table_args().table_kwargs(a))
         if self.art.pos_dim != self.m["ke_max_pos"]:
             raise SystemExit(f"byte table P {self.art.pos_dim} differs from the model's ke_max_pos {self.m['ke_max_pos']}")
-        refuse_text_ids_above_p1536(self.art, "lm_eval_lab")   # before run_lab_ckpt.py exports the checkpoint
+        # Both before run_lab_ckpt.py exports the checkpoint: the encoder and its pins (#2433), else the stop above p1536.
+        self.encoder = production_encoder().open_encoder(a, self.art, "lm_eval_lab")
+        refuse_text_ids_above_p1536(self.art, "lm_eval_lab", self.encoder)
         self.rule = getattr(a, "rule", "production")
         self.script_sha = hashlib.sha256(text_bytes(Path(__file__))).hexdigest()
         self.setup_s = time.perf_counter() - t0
@@ -604,6 +706,18 @@ class Team5Scorer:
                 checked.append(f"Team 5 {', '.join(sorted(files))}")
             else:
                 self.unchecked.append("Team 5 code not checked: the run's manifest.json has no sources")
+        encoder = getattr(self, "encoder", None)   # val_bpb_lab calls this check on its own class, without one
+        if encoder is not None:
+            # The production encoder's dictionary must be the one the run's training shards were written with (#2433).
+            pinned, recorded = encoder.identity["dictionary_sha256"], production_encoder().recorded_dictionary(run)
+            if recorded is None:
+                self.unchecked.append("dictionary pin not checked: the run's manifest.json records no "
+                                      "batch_source.byte_table.dictionary_sha256")
+            elif recorded != pinned:
+                problems.append(f"batch_source.byte_table.dictionary_sha256: run {recorded[:12]}, "
+                                f"--dictionary-sha256 {pinned[:12]}")
+            else:
+                checked.append(f"dictionary {pinned[:12]}")
         if self.a.derived_from and (run is None or run is manifest):
             problems.append("--derived-from: for a Team 7 store, with the base run's manifest.json as --model-config")
         if problems:
@@ -630,13 +744,16 @@ class Team5Scorer:
         bf16 = dev.type == "cuda" and torch.cuda.is_bf16_supported(including_emulation=False)
         model.to(dev).eval()
         hardware = torch.cuda.get_device_name(dev) if dev.type == "cuda" else (platform.processor() or platform.machine())
+        encoder = getattr(self, "encoder", None)   # tests build this class without __init__
         common = {"format": "bf16" if bf16 else "fp32", "dtype": "bfloat16" if bf16 else "float32",
                   "decoding": "loglikelihood", "derived_from": None, "hardware": hardware,
                   "harness": {"name": "lm_eval", "version": metadata.version("lm_eval"),
-                              "script_sha256": self.script_sha, "rule": self.rule}}
+                              "script_sha256": self.script_sha, "rule": self.rule,
+                              **({"encoder": dict(encoder.identity)} if encoder is not None else {})}}
         test_note = ([f"TEST RUN (--limit {a.limit}): not a result"] if a.limit else []) + self.unchecked
         lm = LabLM(model, self.art, block_size=self.m["block_size"], device=dev, bf16=bf16,
-                   max_batch_tokens=a.max_batch_tokens, start=start_token(self.art, self.rule, self.m["vocab_size"]))
+                   max_batch_tokens=a.max_batch_tokens, start=start_token(self.art, self.rule, self.m["vocab_size"]),
+                   encoder=encoder)
         print(f"stage values: block_size {self.m['block_size']} (model config), at most {a.max_batch_tokens:,} padded tokens "
               "per forward pass (a longer row gets a pass of its own)", flush=True)
         t0 = time.perf_counter()
@@ -654,12 +771,15 @@ class Team5Scorer:
             groups[g["name"]] = {name: after[name] - before[name] for name in LM_COUNTERS}
         score_s = time.perf_counter() - t0 - index_s
         print(f"lm-eval ({hardware}, {common['format']}): {lm.requests_scored} requests in {lm.rows_scored} forward "
-              f"rows, encode fallbacks {lm.encode_fallbacks}, truncated requests {lm.truncated_requests}; "
+              f"rows, encode fallbacks {lm.encode_fallbacks}, truncated requests {lm.truncated_requests}, "
+              f"boundary merges {lm.boundary_merges}; "
               f"setup {self.setup_s:.1f} s, task index {index_s:.1f} s, scoring {score_s:.1f} s", flush=True)
+        check_boundary_merges(lm.boundary_merges, a.tier, encoder)
         # Stored by write_result as <result>.guard.json. Per group, encode_fallbacks counts only texts no earlier group
         # had encoded (LabLM encodes each distinct text once per process).
         self.guard_doc = {"schema_version": GUARD_SCHEMA, "tier": a.tier, "limit": a.limit,
-                          "guard": self.print_guard(records), "counts": lm_counts(lm), "groups": groups}
+                          "guard": self.print_guard(records), "counts": lm_counts(lm), "groups": groups,
+                          **({"encoder": dict(encoder.identity)} if encoder is not None else {})}
         return records
 
     def print_guard(self, records) -> dict | None:
@@ -717,4 +837,5 @@ def team5(argv: list[str]) -> Team5Scorer:
                     help="padded tokens per forward pass (no default: a stage value; 16384 was the fastest measured on a "
                          "16 GB GPU, with the same scores as 32768 and 65536)")
     ap.add_argument("--limit", type=int, help="TEST ONLY: first N items per task (N per subject for MMLU)")
+    production_encoder().add_encoder_args(ap)
     return Team5Scorer(ap.parse_args(argv))

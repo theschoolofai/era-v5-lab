@@ -9,9 +9,10 @@ is not an arm file) are replaced.
   Artifacts; the manifest's table pin is Team 5's table_file_sha256; a folder's evidence names the table and its
   duplicate_rows.tsv, an npz's evidence keeps its fields.
 - lm_eval_lab.py: the same flags; the run manifest's duplicate_rows_sha256 is checked, or listed as not checked.
-- Both stop on a vocabulary above p1536, after the folder and pos_dim checks: they encode benchmark text with the
-  tokenizer.json, which does not give the production encoder's ids (the rule of val_bpb.py and verify_bpb_scorer.py,
-  #1563). p1536 itself (131,072 ids) is scored. The tests of the folder reading lift that stop (`lifted`).
+- Both stop on a vocabulary above p1536, after the folder and pos_dim checks, unless they are given the production
+  encoder: the tokenizer.json does not give the production encoder's ids (the rule of val_bpb.py and
+  verify_bpb_scorer.py, #1563). p1536 itself (131,072 ids) is scored. The tests of the folder reading lift that stop
+  (`lifted`); scoring with the encoder is test_production_encoder.py (#2433).
 - rollout_scorer.py: the flags go on to minibench_lab.py only when given.
 - verify_bpb_scorer.py: the independent scorer gives val_bpb.py's bits on the folder; its provenance names the table
   by Team 5's table_file_sha256 and keeps local paths out of the command. A forced row that is a vocab piece and not an
@@ -85,8 +86,8 @@ def table_flags(d, pos=POS):
 
 @pytest.fixture
 def lifted(dic, monkeypatch):
-    """The stop above p1536 has its own tests (below). This lifts it, to test the folder reading behind it: the scorers
-    need that again once they encode with the production encoder."""
+    """The stop above p1536 has its own tests (below). This lifts it, to test the folder reading behind it without
+    the production encoder (test_production_encoder.py scores with it)."""
     import lm_eval_lab
 
     monkeypatch.setattr(lm_eval_lab, "P1536_VOCAB", len(dic.rows))
