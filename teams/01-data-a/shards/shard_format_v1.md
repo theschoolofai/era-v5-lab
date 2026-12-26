@@ -17,7 +17,7 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
 
 | File | What | Format |
 |---|---|---|
-| `<shard_id>.bin` | the token IDs | a 1,024-byte header (256 little-endian int32: magic `20261025`, version `2`, token count, the tokenizer's sha256 in slots 3–10, then zeros), then the tokens as little-endian uint32. Byte-compatible with G6's shards |
+| `<shard_id>.bin` | the token IDs | a 1,024-byte header (256 little-endian int32: magic `20261025`, version `2`, token count, the pin in slots 3–10 (the tokenizer's sha256, or a dictionary shard's `dictionary_sha256`), then zeros), then the tokens as little-endian uint32. Byte-compatible with G6's shards |
 | `<shard_id>.idx.npy` | where each document starts | `np.save` of int64, `doc_count + 1` entries: the start offset of each document, then `token_count` |
 | `<shard_id>.docs.parquet` | sample metadata, one row per document in shard order | `doc_id`, `input_part`, `input_row`, `n_tokens` (EOS included), `n_chars` (characters of the stored text), `n_bytes` (UTF-8 bytes of the tokenizer-normalized text, the bytes the doc's tokens decode to), `n_raw_bytes` (UTF-8 bytes of the stored, cleaned text, before the tokenizer's normalizer: **G9's bits-per-byte denominator**), `lang_label`. IDs and counts only, no text. Shards written before the byte columns were added have neither |
 | `<shard_id>.json` | the manifest | `shard_manifest_v1.template.json` |
@@ -27,7 +27,9 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
   version. R5's sha256 in the free slots 3–10 kept version 2, as G6 asked (below).
 - **The tokenizer's sha256 in the header (R5):** slots 3–10 (bytes 12–43) hold the 32 bytes of the manifest's
   `tokenizer_sha256`, written by `shard_writer.py` after G6's `write_shard()` and before the payload's sha256 is taken
-  (`verify_shards.SHA_SLOTS`, `header_sha()`). Slots 11–255 stay zero. The version stays `2`, as G6 asked: their loader
+  (`verify_shards.SHA_SLOTS`, `header_sha()`). A dictionary shard (`shard_writer.py --dictionary`, #1540) holds its
+  `dictionary_sha256` there instead, and G6's mixture loader refuses a shard made with another dictionary (#1547).
+  Slots 11–255 stay zero. The version stays `2`, as G6 asked: their loader
   reads slots 0–2 and the size only, and `write_shard()` is not changed. A shard written before R5 has zeros there;
   `verify_shards.py` and `audit/check_shard.py` name it unless given `--allow-no-header-sha`. `verify_shards.py` names
   zeros even with that flag in a folder whose summary was written with R5 (`header_sha256_slots` in its settings), since
@@ -42,8 +44,9 @@ has `"dedup": null` and its `inputs_sha256` uses the older line format. It is re
 - **Documents, not packed sequences:** each document is its tokens followed by one EOS. A shard is not cut into
   fixed-length samples, so the sequence length is a training setting (8k now, 16k later, same shards). The `.idx.npy`
   gives the document boundaries for document masking.
-- **A document is never split across shards.** A shard is filled up to 2^26 tokens (256 MiB); a document longer than that
-  gets a shard of its own. The header's int32 count caps a shard at 2^31 − 1 tokens.
+- **A document is never split across shards.** A shard is filled up to 2^26 tokens (256 MiB); a document that alone (with its
+  EOS) is longer than that is left out as `oversize`, and so is one whose text is over `--max-doc-bytes` (32 MiB of UTF-8,
+  checked before encoding). The header's int32 count caps a shard at 2^31 − 1 tokens.
 - **One pack and one split per shard,** so mixture weights can be set per pack and language by choosing shards.
 - **`payload_bytes = 1,024 + 4 × token_count`**, which the loader checks.
 - **Bits per byte (G9):** divide by `n_raw_bytes`, the bytes of the text as stored after cleaning. `n_bytes` is the same
@@ -80,6 +83,8 @@ A document is left out, counted, and listed by doc_id in the shard's quality rep
 | a special id inside it | `tokenizers` turns a literal special string in the text (`<\|im_start\|>` in code) into its special id, even with `add_special_tokens=False`. Special ids: every added token marked special, and 130,725–131,071. The only special id in a shard is the EOS that ends each document |
 | `decode(ids)` is not the normalized text | the tokens must give back the text, as the tokenizer's normalizer changes it |
 | it encodes to no tokens | nothing to train on |
+| a credential key in its text (`secret`) | AWS, PEM private key header, GitHub, Google `AIza`, `sk-` and Stripe live keys, Slack tokens and webhook URLs, JWTs. Keys only: e-mail addresses are the cleaner's (DA-F1-005) |
+| too long (`oversize`) | alone with its EOS it is more than `--tokens`, so it fits in no shard; or its text is more than `--max-doc-bytes` (32 MiB of UTF-8), checked before encoding to bound the encoder's memory. The quality report counts the two apart (`oversize_by_reason`) |
 
 ## Where a shard's input comes from
 
@@ -187,7 +192,7 @@ any `validation` or `val` folder, are reported as `not_sharded`, which is not an
   summary; one made for another `run_id` is refused. The summary also records the `run_id` and the sha256 of `cleaning_pipeline.json`.
 - **Verification:** when the parts are done, `run_shards.py` checks the shards in `--out` against their files with
   `verify_shards.py`, not only what it just wrote: the five files and `cleaning_pipeline.json` exist with the manifest's sha256;
-  the `.bin` header (with the tokenizer's sha256) and size, the index, the special ids and the metadata agree with the manifest,
+  the `.bin` header (with its pin: the tokenizer's sha256, or the `dictionary_sha256`) and size, the index, the special ids and the metadata agree with the manifest,
   and each written part's `tokenizer_sha256` is its shards'; `language`, `script`, `domain`
   and `capability_lane` are the pack's row in `pack_table.json`; the tokenizer and F2 set are the run's; and the first and last
   document of each shard, read from the final part, encode to the tokens in the `.bin` and decode to their normalized text. A shard
@@ -234,7 +239,8 @@ lines in shard_id order), and exits 1 on a leak. The outputs are the same for an
 | `index_uri`, `index_sha256` | the `.idx.npy`: hashed separately, so a broken index is caught too |
 | `doc_count`, `token_count` | documents and tokens in the shard, EOS included |
 | `eos_token_id` | 130,822 |
-| `tokenizer_sha256` | sha256 of the `tokenizer.json` bytes that made the IDs (p1536: `e6b93a93…`); the same 32 bytes are in the `.bin` header, slots 3–10 (R5) |
+| `tokenizer_sha256` | sha256 of the `tokenizer.json` bytes that made the IDs (p1536: `e6b93a93…`); the same 32 bytes are in the `.bin` header, slots 3–10 (R5), except in a dictionary shard (next row) |
+| `dictionary_sha256`, `encoder_sha256` | only in a dictionary shard (`shard_writer.py --dictionary`, #1540): the dictionary's sha256, which the `.bin` header holds in slots 3–10, and the sha256 of the encoder binary that made the IDs. Its `tokenizer_sha256` is the p1536 file inside the dictionary |
 | `pack_id`, `language`, `script`, `domain`, `capability_lane`, `split` | what is in the shard. `split` is `train` or `validation` only: test and benchmark data are never sharded (eval firewall, G9 #269). It is taken from the input's folder: `train/` gives `train`, `heldout/` gives `validation` |
 | `programming_language`, `translation_provenance` | `programming_language`: the pack's programming language (`python`, `go`, ...) for a code pack, else `null` (a code pack that mixes languages has none). `translation_provenance`: `translated` for a pack of translated text (a pack id with `translated`, a `-sangraha-s` pack, or a source-list status with `translated`), else `native`. Placed after `split`; check DATA-06 reads them |
 | `license`, `license_source` | the pack's licence and where that licence is recorded, placed after `capability_lane`. Both come from the pack table the run is given (`run_shards.py --pack-table`, a job's `pack_metadata.json`), together or not at all: a table without them gives a manifest without them, and a pack whose licence is null there is not sharded |
