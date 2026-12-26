@@ -237,6 +237,15 @@ def test_review_0dbd759c_a_plan_with_blockers_or_no_readiness_declaration_never_
     assert r.returncode == 0 and "rehearsal" in r.stdout
 
 
+def test_a_failed_rerun_over_complete_older_parts_leaves_no_receipt(tmp_path):
+    ok = run(tmp_path, [SET_A])
+    assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.rehearsal.json").is_file()
+    bad = run(tmp_path, [SET_A], {"FAIL_SETS": SET_A})              # the older parts still reconcile as complete
+    assert bad.returncode == 1 and "POST_TRAINING_INCOMPLETE failed=1" in bad.stdout
+    assert json.loads((tmp_path / "out/POST_RESULT.json").read_text())["sets"][SET_A]["status"] == "COMPLETE"
+    assert not any((tmp_path / "out").glob("POST_RECEIPT*.json"))   # no provisional file that says complete: true
+
+
 def test_review_0dbd759c_a_failed_rerun_keeps_the_previous_good_release_receipt_out_of_a_new_attempt(tmp_path):
     ok = run(tmp_path, [SET_A], s3=True)
     assert ok.returncode == 0 and (tmp_path / "out/POST_RECEIPT.json").is_file()

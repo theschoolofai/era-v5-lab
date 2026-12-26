@@ -100,4 +100,5 @@ if [ $bad -eq 0 ] && [ $rrc -eq 0 ] && [ -s "$OUT/POST_RECEIPT.provisional.json"
   if [ "$MODE" = production ]; then mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.json"; else mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"; fi || exit 1
   echo "POST_TRAINING_DONE ($MODE)"; exit 0
 fi
+rm -f "$OUT/POST_RECEIPT.provisional.json"   # reconcile may count older parts as complete; a failed run keeps no receipt (POST_RESULT.json keeps the reconcile)
 echo "POST_TRAINING_INCOMPLETE failed=$bad reconcile=$rrc (see $LEDGER and $OUT/POST_RESULT.json)"; exit 1
