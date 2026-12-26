@@ -720,3 +720,72 @@ def test_issue_2367_oversized_rows_reaches_acceptance_and_summary_on_the_real_wo
     summary = ff.summary(mp, "east", "shared", tsv, tmp_path / "summary.json", receipts)
     assert summary["ok"] is True
     assert summary["oversized_rows_total"] == 3 and summary["packs_with_oversized_counts"] == 1
+
+
+def test_issue_2367_accept_refuses_malformed_oversized_rows_and_disagreeing_parts(tmp_path):
+    """#2367 review hardening: accept fails closed (FinishRefused) on malformed oversized_rows in a part manifest, claim.json or
+    done marker, and refuses a pack whose parts disagree on whether oversized_rows is recorded."""
+    m, mp, queues = build(tmp_path)
+    store = STORE[("east", "shared")]
+    pack = "pack-a"
+    pids = m["packs"][pack]["part_ids"]
+
+    def make_case(name):
+        rdir, local = tmp_path / name / "r", tmp_path / name / "l"
+        (rdir / "finish").mkdir(parents=True)
+        local.mkdir(parents=True)
+        (rdir / "finish/finish_receipt.json").write_text(
+            json.dumps({"status": "complete", "completion": "s3_verified", "config_sha256": "9" * 64, "code_sha256": "8" * 64}))
+        write_finish_ids(rdir, m)
+        return rdir, local
+
+    for idx, bad in enumerate((True, False, -1, 2.5, "3", None, [1])):
+        # 1. Malformed oversized_rows in a part-provenance-v1 manifest
+        rdir, local = make_case(f"pm_{idx}")
+        objs = []
+        for pid in pids:
+            key = f"out/{pid}/a1/parts/train/{pack}/{pid}.json"
+            p = local / key
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"schema": "part-provenance-v1", "clean": {"claim": {"oversized_rows": bad}}}))
+            objs.append({"key": key, "bytes": p.stat().st_size, "sha256": ff._sha(p), "part": pid})
+        (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": "east", "class": "shared"}))
+        with pytest.raises(ff.FinishRefused, match="oversized_rows"):
+            ff.accept(mp, pack, queues[pack], rdir, local, store, "east", "shared")
+
+        # 2. Malformed oversized_rows in a claim.json object
+        rdir, local = make_case(f"cl_{idx}")
+        objs = []
+        for pid in pids:
+            key = f"out/{pid}/a1/claim.json"
+            p = local / key
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps({"schema": "part-claim-v1", "oversized_rows": bad}))
+            objs.append({"key": key, "bytes": p.stat().st_size, "sha256": ff._sha(p), "part": pid})
+        (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": "east", "class": "shared"}))
+        with pytest.raises(ff.FinishRefused, match="oversized_rows"):
+            ff.accept(mp, pack, queues[pack], rdir, local, store, "east", "shared")
+
+        # 3. Malformed oversized_rows in local/done/<pid>.json
+        rdir, local = make_case(f"dn_{idx}")
+        objs = [{"key": f"out/{pid}/a1/s.bin", "bytes": 1, "sha256": hashlib.sha256(b"x").hexdigest(), "part": pid} for pid in pids]
+        (local / "done").mkdir(parents=True)
+        for pid in pids:
+            (local / "done" / f"{pid}.json").write_text(json.dumps({"part": pid, "oversized_rows": bad}))
+        (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": "east", "class": "shared"}))
+        with pytest.raises(ff.FinishRefused, match="oversized_rows"):
+            ff.accept(mp, pack, queues[pack], rdir, local, store, "east", "shared")
+
+    # 4. Pack whose parts disagree (first part records oversized_rows, second part omits it)
+    rdir, local = make_case("disagree")
+    objs = []
+    for k, pid in enumerate(pids):
+        key = f"out/{pid}/a1/parts/train/{pack}/{pid}.json"
+        p = local / key
+        p.parent.mkdir(parents=True, exist_ok=True)
+        claim = {"schema": "part-claim-v1", **({"oversized_rows": 2} if k == 0 else {})}
+        p.write_text(json.dumps({"schema": "part-provenance-v1", "clean": {"claim": claim}}))
+        objs.append({"key": key, "bytes": p.stat().st_size, "sha256": ff._sha(p), "part": pid})
+    (local / "winning_plan.json").write_text(json.dumps({"objects": objs, "store": store, "region": "east", "class": "shared"}))
+    with pytest.raises(ff.FinishRefused, match="parts record oversized_rows"):
+        ff.accept(mp, pack, queues[pack], rdir, local, store, "east", "shared")
