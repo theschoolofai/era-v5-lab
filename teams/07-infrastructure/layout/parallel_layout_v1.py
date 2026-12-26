@@ -62,6 +62,7 @@ class Shape:
     mtp: bool = False
     optimizer: str = "muon"        # muon | adamw (config v1: muon)
     dtype: str = "bf16"            # bf16 (fp32 weights, bf16 autocast) | fp32
+    dispatch: str = "loop"         # Team 5 moe.dispatch: loop (every routed expert on every token, #521) | per_expert
     source: str = ""
 
     @property
@@ -76,6 +77,8 @@ class Shape:
             p.append(f"n_kv {self.n_kv} must divide n_head {self.n_head}")
         if not 1 <= self.top_k <= self.n_exp:
             p.append(f"top_k {self.top_k} is outside 1..{self.n_exp}")
+        if self.dispatch not in ("loop", "per_expert"):
+            p.append(f"dispatch {self.dispatch!r} is loop or per_expert")
         if self.optimizer not in ("muon", "adamw"):
             p.append(f"optimizer {self.optimizer!r} is muon or adamw")
         if self.dtype not in ("bf16", "fp32"):
@@ -105,7 +108,8 @@ def shape_from_arm(arm: str) -> tuple:
     s = Shape(vocab=m["vocab_size"], seq=m["block_size"], layers=m["n_layer"], d=m["n_embd"], n_head=m["n_head"],
               n_kv=m["n_kv_head"], ffn_hidden=moe["ffn_hidden"], n_exp=moe["num_experts"], top_k=moe["top_k"],
               n_shared=moe["num_shared"], ke_pos=m["ke_max_pos"], mtp=bool(m["mtp"]),
-              optimizer=cfg["optim"]["name"], dtype=cfg["run"]["dtype"], source=str(arm))
+              optimizer=cfg["optim"]["name"], dtype=cfg["run"]["dtype"], dispatch=moe.get("dispatch", "loop"),
+              source=str(arm))
     return s, cfg["run"]
 
 
@@ -259,9 +263,16 @@ def runs_today(lay: Layout) -> str:
 def activation_terms(s: Shape, lay: Layout, device: str = "cuda") -> dict:
     """Bytes autograd keeps for one micro-batch on one device, by part (fitted to Team 5's model on CPU, see
     the test). Tokens per device T = b * s / cp; sequence parallel divides the token terms by tp.
-      per layer, per token   bf16: 34 d + top_k (10 d + 8 f) + shared (4 d + 8 f) + 40 + score_bytes * heads * s
-                             fp32: 40 d + top_k (12 d + 16 f) + shared 16 f + 40 + 4 * heads * s
-      per layer, fixed       mask s * s_c (bool) + rotary 16 * s_c * hd (fp32 angle products)
+      per layer, per token, by Team 5's moe.dispatch (E routed experts, top_k chosen per token):
+      loop (#521: every routed expert runs on every token, each token keeps its top_k)
+                             bf16: 38 d + E (8 f + 2 d + 6) + 12 top_k + shared (4 d + 8 f) + 37 + score_bytes * heads * s
+                             fp32: 40 d + E (16 f + 4 d + 8) + 12 top_k + shared 16 f + 37 + 4 * heads * s
+      per_expert (#2105: each routed expert runs only on the tokens that chose it; fitted on #2105's head)
+                             bf16: 34 d + top_k (12 d + 8 f + 32) + 4 E + shared (4 d + 8 f) + 37 + score_bytes * heads * s
+                             fp32: 40 d + top_k (12 d + 16 f + 32) + 4 E + shared 16 f + 37 + 4 * heads * s
+      per layer, fixed       mask s * s_c (bool) + rotary 16 * s_c * hd (fp32 angle products);
+                             loop in fp32 also keeps the stacked expert weights, 12 E f d (bf16: these are the
+                             autocast copies, already in cast_copies)
       outside the blocks     bf16 10 d, fp32 12 d per token (embedding, final norm); log-softmax 4 V per token
     A routed pass costs more than a shared one: the gathered input rows and the gate-weighted output are kept.
     The 40 is the per-token scalars (norm scales, router choices and gates).
@@ -270,15 +281,23 @@ def activation_terms(s: Shape, lay: Layout, device: str = "cuda") -> dict:
     sc = s.seq / lay.cp
     d, f = s.d, s.ffn_hidden
     score = SCORE_BYTES[(device, s.dtype)] * s.n_head * s.seq / lay.tp            # keys: the whole sequence
-    if s.dtype == "bf16":
-        tok = (34 * d + s.top_k * (10 * d + 8 * f) + s.n_shared * (4 * d + 8 * f) + 40) / lay.tp
+    E, k = s.n_exp, s.top_k
+    if s.dispatch == "loop" and s.dtype == "bf16":
+        tok = (38 * d + E * (8 * f + 2 * d + 6) + 12 * k + s.n_shared * (4 * d + 8 * f) + 37) / lay.tp
+    elif s.dispatch == "loop":
+        tok = (40 * d + E * (16 * f + 4 * d + 8) + 12 * k + s.n_shared * 16 * f + 37) / lay.tp
+    elif s.dtype == "bf16":
+        tok = (34 * d + k * (12 * d + 8 * f + 32) + 4 * E + s.n_shared * (4 * d + 8 * f) + 37) / lay.tp
     else:
-        tok = (40 * d + s.top_k * (12 * d + 16 * f) + s.n_shared * 16 * f + 40) / lay.tp
-    fixed = s.seq * sc + 16 * sc * s.hd
+        tok = (40 * d + k * (12 * d + 16 * f + 32) + 4 * E + s.n_shared * 16 * f + 37) / lay.tp
+    # loop stacks every routed expert's weights for its batched products: in fp32 those stacks are new tensors that
+    # autograd keeps (in bf16 they are the autocast copies, counted in cast_copies). Expert parallel splits them.
+    stacked = 12 * E * f * d / lay.ep if s.dispatch == "loop" and s.dtype == "fp32" else 0.0
+    fixed = s.seq * sc + 16 * sc * s.hd + stacked
     if lay.recompute == "full":
         layer = 4 * T * s.d / lay.tp                                                # the fp32 residual input only
     elif lay.recompute == "selective":
-        layer = T * tok + 16 * sc * s.hd
+        layer = T * tok + 16 * sc * s.hd + stacked
     else:
         layer = T * (tok + score) + fixed
     heads = 2 if s.mtp else 1

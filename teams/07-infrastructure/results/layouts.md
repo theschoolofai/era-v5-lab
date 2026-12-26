@@ -5,6 +5,12 @@ the job requests below come back. Calculator: [`layout/parallel_layout_v1.py`](.
 tests: [`layout/test_parallel_layout_v1.py`](../layout/test_parallel_layout_v1.py). It follows
 [`docs/parallel_layout_v1.md`](../docs/parallel_layout_v1.md).
 
+> **18 Dec: the activation numbers in this file are low.** They were calculated before the formula counted
+> Team 5's MoE dispatch. With `dispatch: loop` (T2 and T3), every routed expert runs on every token (#521), and the
+> calculator now counts that. One device, Muon, end of forward: T2 b=1 7.87 → 9.31 GiB, b=4 22.11 → 27.87 GiB;
+> T3 b=1 11.13 → 13.24 GiB, b=4 29.05 → 37.50 GiB. `dispatch: per_expert` (#2105) stays close to the old
+> numbers. Rerun the commands in section 5 for the rest of the tables.
+
 > **In simple words.** A layout is how one training step is split over devices. This file lists the layouts
 > for the model that config v1 describes. For each one it gives the memory per device, the bytes each device
 > sends, and whether it works with Muon, the optimizer config v1 chose. Only the one-GPU layouts can be
