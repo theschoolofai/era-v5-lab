@@ -134,9 +134,12 @@ BYTE_CODECS = {"utf-8", "utf8", "ascii", "UTF-8", "latin-1"}
 EXPECTED = {
     "09-evaluation/data_plan/eval_data_plan.py": ["False"],
     "09-evaluation/harness_lab/heldout_lengths.py": ["False"],
-    "09-evaluation/harness_lab/lm_eval_lab.py": ["False"],
+    # lm_eval_lab: the tokenizer, the production encoder (#2433: no flag, it never writes a special id from text) and
+    # exact_ids' art.encode (Team 5's Artifacts.encode, which passes False)
+    "09-evaluation/harness_lab/lm_eval_lab.py": ["False", None, None],
     "09-evaluation/harness_lab/minibench_gguf.py": ["False"],
-    "09-evaluation/harness_lab/minibench_lab.py": [None, None],   # art.encode: Team 5's Artifacts.encode, which passes False
+    "09-evaluation/harness_lab/minibench_lab.py": [None],   # art.encode: Team 5's Artifacts.encode, which passes False
+    "09-evaluation/harness_lab/production_encoder.py": [None],   # KE2's UnitTokenizer.encode_batch (#2433), no flag
     "09-evaluation/harness_lab/tokenizer_units.py": ["False", "False"],
     "09-evaluation/harness_lab/verify_bpb_scorer.py": ["False"],
     "09-evaluation/harness_code_indic/run_codegen.py": ["False", "False"],

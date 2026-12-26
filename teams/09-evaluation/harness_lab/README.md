@@ -51,11 +51,23 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
   `table_file_sha256` (the sha256 of its `byte_table.sha256` text) and `duplicate_rows_sha256`; the run manifest's pins
   are compared with both, and a run that records no `duplicate_rows_sha256` gets a "not checked" note. After those
   checks, `lm_eval_lab.py` and `minibench_lab.py` (so also `minibench_gguf.py`, `rollout_scorer.py` and Team 12's
-  `minibench_vllm.py`) stop on a vocabulary above p1536's 131,072 ids, before any export: they encode benchmark text
-  with the tokenizer.json, which does not give the production encoder's ids there (the rule of `val_bpb.py` and
-  `verify_bpb_scorer.py`, #1563). Final-dictionary checkpoints are not scored until they encode with the production
-  encoder. Tests: `tests/test_scorers_plain_folder.py` (32, CPU, about 2 min), `tests/test_table_args.py`; log
+  `minibench_vllm.py`) stop on a vocabulary above p1536's 131,072 ids, before any export: the tokenizer.json does not
+  give the production encoder's ids there (the rule of `val_bpb.py` and `verify_bpb_scorer.py`, #1563). Tests: `tests/test_scorers_plain_folder.py` (32, CPU, about 2 min), `tests/test_table_args.py`; log
   `../val_bpb/logs/scorers_plain_folder_cpu.log`.
+- **The final dictionary's encoder** (#2433, `production_encoder.py`): with `--dictionary <package> --dictionary-sha256
+  <sha256> --encoder-sha256 <sha256>` (no defaults; the main run's are indic3 `12940dda…9584` and encoder v2
+  `f88045b1…1b44`, Team 3's TOKENIZER_CARD section 0) and optionally `--encoder <supertok_enc>` (else `$SUPERTOK_ENC`,
+  then PATH) and `--encoder-threads`, `lm_eval_lab.py` and `minibench_lab.py` encode every benchmark text, code row and
+  held-out document with KE2's `UnitTokenizer` (encoder v2, the client Team 1's shard writer uses), one batch per call,
+  and score that vocabulary. Before any export: the binary's sha256, the package's MANIFEST digest and file hashes, the
+  dictionary's size, EOS and every row against the `--byte-table`, and the encoder's golden ids. A text whose ids do
+  not rebuild its normalized bytes (the encoder's round-trip check) stops the run. Once Team 5 has `week2.repeated_ids`
+  (#2285), an id whose bytes repeat a lower id's is scored as that first id. The run manifest's
+  `batch_source.byte_table.dictionary_sha256` must equal the pin (lm_eval_lab: "not checked" note when it is not
+  recorded). Records carry `harness.encoder`, `guard.json` and the minibench sidecar the pins; `minibench_compare.py`
+  pairs only sidecars with the same dictionary and encoder. `rollout_scorer.py` passes the flags on. `minibench_gguf.py`
+  and Team 12's `minibench_vllm.py` have no encoder flags and keep the stop (Team 12's own GGUF route is #2271). Tests:
+  `tests/test_production_encoder.py` (CPU, on Data A's stand-in package and fake encoder through KE2's real client).
 - **The run's manifest.json:** checked before the export.
   - With `--team5-run`, it is the folder's own `manifest.json`. The model map from `--model-config` must equal its
     `config.model`.
@@ -91,7 +103,9 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
   so the scorer scores the continuation's own tokens and counts the request. With p1536 there are none on the 2,470
   Tier A and B items; minibench's `latex_v1_env` has 152 of its 200 full requests. A run that scores the freeze set
   (Tier A or AB) with any boundary merge stops before writing a result: every freeze-set score recorded so far used
-  HFLM's tail. The minibench sidecar keeps the count as `boundary_merges` (native and GGUF) and names the rule as
+  HFLM's tail. With the production encoder (above) the merges are counted in `guard.json` and the run is scored: its
+  units span pre-tokens, so some boundaries merge, the same ones at every checkpoint of a run, and no freeze-set score
+  was recorded on its ids. The minibench sidecar keeps the count as `boundary_merges` (native and GGUF) and names the rule as
   `continuation_ids`; `minibench_compare.py` refuses to pair a sidecar from before this change with one from after.
 - **Speed** (course rule of 13 Nov): every distinct text is tokenized once in one batched call;
   requests with the same input tokens (the answer letters of one item) share one forward row; rows are length-sorted

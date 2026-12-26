@@ -29,6 +29,9 @@ def compare(baseline, candidate, allow_device_change=False):
         raise ValueError("Comparison requires the same rule (production or lab)")
     if baseline.get("continuation_ids") != candidate.get("continuation_ids"):   # none: scored before #2156
         raise ValueError("Comparison requires the same continuation ids rule (#2156): rescore the side that has none")
+    for field in ("dictionary_sha256", "encoder_sha256"):   # none on both: the tokenizer.json's ids (before #2433)
+        if baseline.get(field) != candidate.get(field):
+            raise ValueError(f"Comparison requires the same {field}: the ids came from another dictionary or encoder (#2433)")
     if baseline["schema_version"] != "minibench_cont_v1":
         raise ValueError("Expected minibench_cont_v1 evidence")
     if set(baseline["items"]) != set(candidate["items"]):
