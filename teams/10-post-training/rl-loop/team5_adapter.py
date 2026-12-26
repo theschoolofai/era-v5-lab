@@ -723,6 +723,12 @@ class Bundle:
                 twin.amp_dtype, twin.head_checkpoint = self.amp_dtype, self.head_checkpoint
                 return twin
 
+            def __deepcopy__(self, memo):
+                # copy.deepcopy(policy) leaves closure-captured `bundle` pointing at the live learner; rebind to the copied model
+                twin = self.with_model(copy.deepcopy(self.model, memo))
+                memo[id(self)] = twin
+                return twin
+
         pol = Team5Policy(self.model, lambda m, ids, mask: bundle.forward(ids, mask),
                           self.special["tokens"]["end_of_turn"]["id"], self.device,
                           hidden=lambda m, ids, mask: bundle.hidden(ids, mask), head=lambda m, h: bundle.head(h))
