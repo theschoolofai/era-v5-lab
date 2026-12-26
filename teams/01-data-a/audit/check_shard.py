@@ -12,6 +12,9 @@ shards), --allow-no-header-sha (shards written before R5), --require-lineage (th
 <folder> holds <shard_id>.json and whichever of the shard's files you have. In single-shard mode, an omitted file
 (for example a sample bundle without payloads) is reported NOT CHECKED. Folder mode requires all files that each
 present manifest names: a missing file is FAIL, including with --subset (which permits missing whole shards).
+A manifest that is not an object, or whose fields are missing, null or of another type, never stops its checks: the
+field FAILs (the template and empty-value rows, or "<key> is a file name"), and the checks that need it are NOT CHECKED
+or FAIL, so a folder audit goes on to its other shards.
 The F2 set a shard must name depends on its run, read from cleaning_pipeline.json: F2 v2 in a batch run, F2 v3.2 or
 empty in a streamed one. Without that file the run is unknown, so a streamed run's set is NOT CHECKED there.
 With the .bin it also checks the header (magic, version, token count, the manifest's tokenizer_sha256 in slots 3-10 (R5),
@@ -71,6 +74,7 @@ LICENCE = ("license", "license_source")  # in the template; a pack table row may
 DICTIONARY_PINS = ("dictionary_sha256", "encoder_sha256")  # a dictionary shard's pins (shard_writer.py), not in the template
 OPTIONAL_PAIRS = (LICENCE, DICTIONARY_PINS)  # each pair: both fields or neither
 NULLABLE = {"programming_language"}  # null for a pack that is not code, or code in more than one language (PA-005)
+URI_KEYS = ("payload_uri", "index_uri", "sample_metadata_uri", "quality_report_uri")  # the manifest's names of a shard's other files
 CODE_LANGUAGE_NOT_ONE = ("code",)  # the language of a code pack in more than one language (pack_table.py)
 PROVENANCE = ("native", "translated")  # translation_provenance (PA-005)
 SANGRAHA_SYNTHETIC = "-sangraha-s"  # the pack id ending of a Sangraha synthetic (translated) pack (pack_table.py)
@@ -214,6 +218,9 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
     man_path = folder / f"{shard_id}.json"
     m = json.loads(man_path.read_text())
     check("manifest file sha256 (recorded)", True, "", sha(man_path))
+    if not isinstance(m, dict):
+        check("the manifest is a JSON object", False, "an object", type(m).__name__)
+        return rows
     cp = folder / RECORD
     c = json.loads(cp.read_text()) if cp.exists() else None  # cleaning_pipeline.json: a batch or a streamed run (section 2)
     streamed = isinstance(c, dict) and c.get("mode") == "streaming"  # provenance.streaming_record()
@@ -291,20 +298,26 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
               HEADER_BYTES + 4 * tc, m.get("payload_bytes"))
 
     # 2. Hashes of every file the manifest names
-    for uri_key, sha_key in [("payload_uri", "payload_sha256"), ("index_uri", "index_sha256"),
-                             ("sample_metadata_uri", "sample_metadata_sha256"),
-                             ("quality_report_uri", "quality_report_sha256")]:
-        p = folder / Path(m[uri_key]).name
-        if p.exists():
+    files = {}  # uri key -> folder / its file name, or None: a missing or null name FAILs above, one of another type here
+    for uri_key in URI_KEYS:
+        v = m.get(uri_key)
+        files[uri_key] = folder / Path(v).name if isinstance(v, str) and Path(v).name else None
+        if v is not None and files[uri_key] is None:
+            check(f"{uri_key} is a file name", False, "a file name", repr(v)[:40])
+    for uri_key, sha_key in zip(URI_KEYS, ("payload_sha256", "index_sha256", "sample_metadata_sha256", "quality_report_sha256")):
+        p = files[uri_key]
+        if p is None:
+            check(sha_key, None, short(m.get(sha_key)), f"the manifest names no file ({uri_key})")
+        elif p.exists():
             got = sha(p)
-            check(f"{sha_key} ({p.name})", got == m[sha_key], short(m[sha_key]), short(got))
+            check(f"{sha_key} ({p.name})", got == m.get(sha_key), short(m.get(sha_key)), short(got))
         else:
-            check(f"{sha_key} ({p.name})", False if require_files else None, short(m[sha_key]), "file not present")
+            check(f"{sha_key} ({p.name})", False if require_files else None, short(m.get(sha_key)), "file not present")
     if cp.exists():
         got = sha(cp)
-        check("cleaning_pipeline_sha256", got == m["cleaning_pipeline_sha256"], short(m["cleaning_pipeline_sha256"]), short(got))
-        check("cleaning_pipeline F2 set = manifest decontam set", c.get("f2_set_sha256") == m["decontam_set_sha256"],
-              short(m["decontam_set_sha256"]), short(c.get("f2_set_sha256")))
+        check("cleaning_pipeline_sha256", got == m.get("cleaning_pipeline_sha256"), short(m.get("cleaning_pipeline_sha256")), short(got))
+        check("cleaning_pipeline F2 set = manifest decontam set", c.get("f2_set_sha256") == m.get("decontam_set_sha256"),
+              short(m.get("decontam_set_sha256")), short(c.get("f2_set_sha256")))
         d = c.get("dedup")
         check("cleaning_pipeline records a dedup run", isinstance(d, dict), "the dedup record (#56)", short(d) if d else d)
         if isinstance(d, dict) and streamed:  # provenance.streaming_record(): no dedup run to record
@@ -328,12 +341,12 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
             check("cleaning_pipeline clean.py is a clean.py in this checkout", got in known, " or ".join(known.values()),
                   f"{known.get(got, 'none of them')} {short(got)}")
     else:
-        check("cleaning_pipeline_sha256", False if require_files else None, short(m["cleaning_pipeline_sha256"]), "file not present")
+        check("cleaning_pipeline_sha256", False if require_files else None, short(m.get("cleaning_pipeline_sha256")), "file not present")
 
     # 3. Index and token counts
     idx = None
-    ip = folder / Path(m["index_uri"]).name
-    if ip.exists():
+    ip = files["index_uri"]
+    if ip is not None and ip.exists():
         try:
             idx = np.load(ip, allow_pickle=False)
         except (ValueError, EOFError, OSError) as exc:
@@ -346,18 +359,19 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
     if idx is not None:
         lens = np.diff(idx)
         check("index dtype int64", idx.dtype == np.int64, "int64", idx.dtype)
-        check("index length = doc_count + 1", len(idx) == dc + 1, dc + 1, len(idx))
+        check("index length = doc_count + 1", isinstance(dc, int) and len(idx) == dc + 1, dc + 1 if isinstance(dc, int) else f"doc_count {dc!r}", len(idx))
         check("index starts at 0", len(idx) > 0 and int(idx[0]) == 0, 0, int(idx[0]) if len(idx) else "empty")
         check("index ends at token_count", len(idx) > 0 and int(idx[-1]) == tc, tc, int(idx[-1]) if len(idx) else "empty")
         check("every document has >= 2 tokens (text + EOS)", bool(len(lens)) and bool((lens >= 2).all()), ">= 2",
               int(lens.min()) if len(lens) else "no docs")
         check("document lengths sum to token_count", int(lens.sum()) == tc, tc, int(lens.sum()))
-        check("shard within 2^26 tokens, or one document", tc <= 2**26 or dc == 1, "<= 67108864", tc)
-    elif not ip.exists():
-        check("index checks", None, "", "index not present")
+        check("shard within 2^26 tokens, or one document", isinstance(tc, int) and (tc <= 2**26 or dc == 1), "<= 67108864", tc)
+    elif ip is None or not ip.exists():
+        check("index checks", None, "", "index not present" if ip is not None else "the manifest names no index")
 
-    qp = folder / Path(m["quality_report_uri"]).name
-    if qp.exists():
+    qp = files["quality_report_uri"]
+    has_q = qp is not None and qp.exists()
+    if has_q:
         q = json.loads(qp.read_text())
         left = q.get("left_out", {})
         lists = {k: len(v) for k, v in q.get("left_out_docs", {}).items()}
@@ -370,10 +384,10 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
         check("left_out counts = left_out_docs lists", lists == left, left, lists)
 
     # 4. The .bin itself
-    bp = folder / Path(m["payload_uri"]).name
-    if bp.exists():
+    bp = files["payload_uri"]
+    if bp is not None and bp.exists():
         size = bp.stat().st_size
-        check(".bin size = payload_bytes", size == m["payload_bytes"], m["payload_bytes"], size)
+        check(".bin size = payload_bytes", size == m.get("payload_bytes"), m.get("payload_bytes"), size)
         head = np.fromfile(bp, dtype="<i4", count=HEADER_BYTES // 4)
         check(".bin header magic", int(head[0]) == MAGIC, MAGIC, int(head[0]))
         check(".bin header version", int(head[1]) == VERSION, VERSION, int(head[1]))
@@ -420,10 +434,10 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
             else:
                 check(f"special ids below {SPECIAL_LO} inside a document", None, "", "no --specials-from tokenizer given")
     else:
-        check(".bin checks (size, header, ids, EOS)", None, "", ".bin not present")
+        check(".bin checks (size, header, ids, EOS)", None, "", ".bin not present" if bp is not None else "the manifest names no .bin")
 
-    mp = folder / Path(m["sample_metadata_uri"]).name
-    if mp.exists():
+    mp = files["sample_metadata_uri"]
+    if mp is not None and mp.exists():
         import pyarrow.parquet as pq
         cols = pq.read_schema(mp).names
         t = pq.read_table(mp, columns=[c for c in ("doc_id", "n_tokens", "input_part", "input_row") if c in cols]).to_pydict()
@@ -435,10 +449,10 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
             check("docs.parquet n_tokens = index lengths", same, "equal", "equal" if same else "differ")
         if "input_part" in t and n:
             parts = sorted(set(t["input_part"]))
-            want = (q.get("upstream") or {}).get("input_part") if qp.exists() else None
+            want = (q.get("upstream") or {}).get("input_part") if has_q else None
             check("docs.parquet rows come from one input part", len(parts) == 1 and (want is None or parts == [want]),
                   want or "one part", parts if len(parts) > 1 else parts[0])
-        if "input_row" in t and n and qp.exists() and "first_row" in q:
+        if "input_row" in t and n and has_q and isinstance(q.get("first_row"), int) and isinstance(q.get("rows_read"), int):
             r = np.asarray(t["input_row"], dtype=np.int64)
             ok = bool((np.diff(r) > 0).all()) and int(r[0]) >= q["first_row"] and int(r[-1]) < q["rows_read"]
             check("docs.parquet input_row increasing, inside first_row..rows_read-1", ok,
@@ -447,7 +461,7 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
         for r in lineage_rows(pq.read_table(mp, columns=lineage), require_lineage):
             check(*r)
     else:
-        check(".docs.parquet checks", None, "", ".docs.parquet not present")
+        check(".docs.parquet checks", None, "", ".docs.parquet not present" if mp is not None else "the manifest names no .docs.parquet")
     return rows
 
 
