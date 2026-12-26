@@ -1,6 +1,6 @@
 # Run report: KE2 (first draft)
 
-**Date:** 9 Dec 2026
+**Date:** 14 Dec 2026
 **Owner of this section:** KE2
 **Outline:** `report/report_outline.md`
 
@@ -33,6 +33,46 @@ C3 and p1536 are names of tokenizer candidates. The lab froze p1536 for training
 
 The KE2 team checked its code against references that do the same maths in float64 (double precision).
 Its checks of speed and correctness are in the section Training Speed and Correctness.
+This part lists its other checks.
+The part Where each claim comes from links each claim to its pull requests, and says what their tests check.
+
+#### A proof, with a test for each step
+
+The KE2 team wrote a proof about [text: waiting for TSAI, what the proof shows] in its first week ([#99](https://github.com/theschoolofai/era-v5-lab/pull/99)).
+Tests check each lemma and theorem of the proof on strings built to reach every case.
+Another test checks the main theorem on every token of the tokenizer that the lab used at the time.
+That test needs the files of that tokenizer, so it is skipped without them.
+
+#### The same token IDs on a GPU, in every run
+
+For Gate 2, the KE2 team ran a check on a GPU ([#268](https://github.com/theschoolofai/era-v5-lab/pull/268), merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349)).
+It checked that [text: waiting for TSAI, the input side of the model] maps every token ID back to itself.
+It ran the check in fresh processes, at several batch sizes, in float32 with TF32 off.
+TF32 is a GPU setting that computes float32 matrix products with fewer bits.
+In every run, every ID came back as itself, the same as a float64 reference on a CPU.
+The float scores repeated bit for bit within one batch size, but not across batch sizes.
+So the team compares scores across batch sizes or machines with a tolerance, and token IDs exactly.
+This check used the tokenizer of the lab at Gate 2, before the lab froze p1536.
+
+#### Other teams' copies of the KE2 output head
+
+The Performance team copied the Architecture team's version of the KE2 output head into its own code.
+The KE2 team checked that copy against the reference values that it gave Architecture ([#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007)).
+The check covers every token ID of p1536, on a CPU and on a GPU.
+It compares the scores, the dropout and every gradient with a float64 reference.
+It also runs with faults put in on purpose, such as swapped bytes, and each fault makes it fail.
+The check pins the copied file by its hash.
+If the file changes, the check ends STALE instead of PASS, so an old pass cannot stand for new code ([#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059)).
+
+#### A second form of the output head
+
+For Capstone Lab 5, the KE2 team wrote [text: waiting for TSAI, a second form of the output head] ([#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069)).
+On every token ID of p1536, it gave the same scores and gradients as the head in training, within the tolerance of each check.
+TSAI's review asked for more checks, and the team added them ([#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070)).
+Over two optimiser steps, the parameters and the scores of both forms stay equal within a tolerance.
+The saved state of each form loads into the other, and every loaded tensor is equal.
+
+#### Bytes that are not whole characters
 
 The team also studied the frozen tokenizer p1536 ([#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448)).
 Some token IDs hold only part of a character, so their bytes are not valid text on their own.
@@ -188,6 +228,23 @@ Those few were one Punjabi prompt, where random weights give nearly equal scores
 Every test above used stand-in checkpoints or small heads, not a trained checkpoint of the main run.
 The size, speed and quality of the quantized files go in the section Quantization and Serving, after the main run.
 
+### Where each claim comes from
+
+Each row names the pull requests that hold the code and the results, and says in words what their tests check.
+Some tests need files or a GPU that a machine may not have, and they are skipped without them.
+The tests of the output head stay out of the public release copy until TSAI decides.
+The parts What the KE2 team did and Experiments for Capstone Lab 5 report decisions and results.
+Their sources are the pull requests that they cite.
+
+| Claim | Pull requests | What the tests check | Tests in the public release copy |
+|---|---|---|---|
+| A proof, with a test for each step | [#99](https://github.com/theschoolofai/era-v5-lab/pull/99) | Each lemma and theorem of the proof, on strings built to reach every case. The main theorem on every token of the tokenizer of that time, when its files are present | Yes |
+| The same token IDs on a GPU, in every run | [#268](https://github.com/theschoolofai/era-v5-lab/pull/268), merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349) | On a CPU: the GPU code finds the same IDs as the float64 reference. A run passes only when every batch size matches it. On a GPU, when asked for: every token ID comes back as itself | Yes, without the records of the GPU runs |
+| Other teams' copies of the KE2 output head | [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059) | The copy gives the scores, the dropout and the gradients of the float64 reference. Each planted fault makes the check fail, and a changed copy ends STALE | No, held back until TSAI decides |
+| A second form of the output head | [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | Both forms give the same scores and gradients, and stay equal within a tolerance over two optimiser steps. The saved state of each form loads into the other, and a wrong second form fails the check | No, held back until TSAI decides |
+| Bytes that are not whole characters | [#1444](https://github.com/theschoolofai/era-v5-lab/pull/1444), [#1448](https://github.com/theschoolofai/era-v5-lab/pull/1448) | Which token IDs hold only part of a character, on hand-made byte strings and on the KE2 table of raw bytes. The counts per cause, with a stand-in tokenizer written by hand | Yes |
+| A converter for the data pipeline | [#1462](https://github.com/theschoolofai/era-v5-lab/pull/1462), [#1489](https://github.com/theschoolofai/era-v5-lab/pull/1489), [#1511](https://github.com/theschoolofai/era-v5-lab/pull/1511) | Each non-empty line is one document, for any size of byte range and any cut between files. The written parts rebuild every file byte for byte, and bad input stops the work | Yes |
+
 ### What this section cannot tell
 
 This section states no part of the KE2 design, and no result that TSAI has not approved.
@@ -200,6 +257,8 @@ A run that the kill rule stopped has no final score.
 The tokenizer study read a sample of each language's file, not the whole file, and the rarest causes rest on few occurrences.
 It did not measure the sources that come as Parquet files.
 The tokenizer is frozen, so these are findings for the decoder, the dictionary and the cleaner, not changes to the tokenizer.
+The checks of the output head ran on p1536, not on the dictionary of the main run (see the section Tokenizer).
+The GPU check of token IDs ran on one machine, with the tokenizer of the lab at Gate 2.
 [text: waiting for TSAI. The limits that apply to the published design go here]
 
 ---
@@ -247,3 +306,9 @@ Parts written by another team (kept in their own table, so that this record, [#1
 | Part | Owner team | Source | Lead OK |
 |---|---|---|---|
 | Running a KE2 model outside the lab code | Quantization, with KE2 for the wording on KE2 | `teams/12-quantization/docs/unsupported_parts.md`, `teams/12-quantization/ollama/`, [#185](https://github.com/theschoolofai/era-v5-lab/pull/185), [#424](https://github.com/theschoolofai/era-v5-lab/pull/424), [#427](https://github.com/theschoolofai/era-v5-lab/pull/427), [#467](https://github.com/theschoolofai/era-v5-lab/pull/467), [#646](https://github.com/theschoolofai/era-v5-lab/pull/646), [#762](https://github.com/theschoolofai/era-v5-lab/pull/762), [#777](https://github.com/theschoolofai/era-v5-lab/pull/777), [#780](https://github.com/theschoolofai/era-v5-lab/pull/780), [#834](https://github.com/theschoolofai/era-v5-lab/pull/834), [#838](https://github.com/theschoolofai/era-v5-lab/pull/838), [#1476](https://github.com/theschoolofai/era-v5-lab/pull/1476), [#1859](https://github.com/theschoolofai/era-v5-lab/pull/1859), [#1890](https://github.com/theschoolofai/era-v5-lab/pull/1890) | Quantization: no; KE2: no |
+
+Parts that KE2 added after this record (kept in their own table, so that this record, [#1980](https://github.com/theschoolofai/era-v5-lab/pull/1980), [#2000](https://github.com/theschoolofai/era-v5-lab/pull/2000) and [#2042](https://github.com/theschoolofai/era-v5-lab/pull/2042) do not overlap):
+
+| Part | Owner team | Source | Lead OK |
+|---|---|---|---|
+| How the team checked its work: the checks added before Bytes that are not whole characters, and the part Where each claim comes from | KE2 | [#99](https://github.com/theschoolofai/era-v5-lab/pull/99), [#268](https://github.com/theschoolofai/era-v5-lab/pull/268) (merged through [#349](https://github.com/theschoolofai/era-v5-lab/pull/349)), [#1007](https://github.com/theschoolofai/era-v5-lab/pull/1007), [#1059](https://github.com/theschoolofai/era-v5-lab/pull/1059), [#1069](https://github.com/theschoolofai/era-v5-lab/pull/1069), [#1070](https://github.com/theschoolofai/era-v5-lab/pull/1070) | KE2: no |
