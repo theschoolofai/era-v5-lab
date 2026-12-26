@@ -7,7 +7,8 @@ scripts require), and is run with --config on that copy:
   clean     input_root = the stage's "input", output_root = <clean folder>, and the input set's description from the stage:
             manifest (default: sample_manifest.json in the input folder), manifest_sha256, expected_parts, sample.
             clean_job.py also takes one --only <part> per part of the stage's "only" list (a trial on some parts)
-  overlap   inputs = <clean folder>, out = <overlap folder>
+  overlap   inputs = <clean folder>, out = <overlap folder>; with clean's "only", expected_packs = [] and splits = the splits
+            those parts are in (the clean folder has no other split folder, and overlap.py stops on a missing one)
   h3        inputs = <clean folder>, out = <h3 folder>, cache = <run>/h3_cache
   dedup     results = <overlap folder>, inputs = <clean folder>, out = <dedup folder>
             and, when H3 is configured, h3.matches = <h3 folder>/h3_matches.csv with h3.remove = stages.h3.remove
@@ -64,8 +65,9 @@ STAGES = {  # {config key: the stage whose folder it names}
 
 
 # Settings a partial run (--only: some parts of the sample) has to change in a generated config: overlap.py would otherwise
-# stop because the packs of the whole sample are missing.
+# stop because the packs of the whole sample are missing. partial() also narrows overlap's "splits" to the parts' splits.
 PARTIAL = {"overlap": {"expected_packs": []}}
+OVERLAP_SPLITS = ["train", "heldout"]  # overlap.py's default "splits"
 
 
 PATH_KEYS = ("input_root", "manifest", "inputs", "results", "out", "output_root")  # the generated keys that name a file or folder
@@ -100,17 +102,33 @@ def manifest_path(spec):
     return str(spec.get("manifest") or (Path(spec["input"]) / "sample_manifest.json").as_posix())
 
 
-def check_manifest(spec, repo):
-    """The sample manifest is there, is the pinned file and describes a consistent input set: clean_manifest.validate, the
-    same check the clean job runs when it starts. --plan runs it too."""
+def check_manifest(spec, repo, only=()):
+    """The sample manifest is there, is the pinned file, describes a consistent input set and holds every part of `only`
+    (stages.clean.only): clean_manifest.validate, the same check the clean job runs when it starts. --plan runs it too."""
     p = Path(manifest_path(spec))
     p = p if p.is_absolute() else Path(repo) / p
     try:
-        clean_manifest.validate(p, spec["manifest_sha256"], spec["expected_parts"])
+        clean_manifest.validate(p, spec["manifest_sha256"], spec["expected_parts"], only)
     except clean_manifest.ManifestError as exc:
         hint = (" (without stages.clean.manifest it is sample_manifest.json in the input folder)"
                 if not p.is_file() and not spec.get("manifest") else "")
         raise ConfigError(f"stages.clean: {exc}{hint}") from None
+
+
+def partial(stage, settings, only):
+    """What a partial run (stages.clean.only) changes in the stage's generated config, or None. For overlap: no expected
+    packs, and only the splits the parts are in, in the settings' order. A part's path starts with its split
+    (clean_manifest.validate), and the clean job writes only those parts, so the clean folder has no other split folder."""
+    if not only or stage not in PARTIAL:
+        return None
+    extra = dict(PARTIAL[stage])
+    if stage == "overlap":
+        splits = json.loads(Path(settings).read_text(encoding="utf-8")).get("splits", OVERLAP_SPLITS)
+        if isinstance(splits, list):  # anything else overlap.py refuses itself
+            extra["splits"] = [s for s in splits if s in {part.split("/", 1)[0] for part in only}]
+            if not extra["splits"]:
+                raise ConfigError(f"stages.clean.only: none of its parts is in a split overlap reads ({', '.join(map(str, splits))})")
+    return extra
 
 
 H3_JOIN = Path(__file__).resolve().parents[1] / "dedup" / "h3_join.py"  # how dedup.py reads h3.remove
@@ -169,7 +187,8 @@ def build(stage, spec, folders, cfg_dir, repo, write=True, only=(), h3_remove=Fa
     """The command for a run-mode stage from its run-config entry `spec` ("settings", optional "script", "input",
     "settings_sha256"), the stage folders {"clean", "overlap", "dedup"} (absolute) and where generated configs go.
     write=False checks everything and names the generated config without writing it (its config_sha256 is then None).
-    only: sample parts for a trial run (clean gets one --only per part; overlap's generated config gets PARTIAL).
+    only: sample parts for a trial run (clean gets one --only per part, and the manifest must hold them; overlap's generated
+    config gets partial(): no expected packs, and only the splits the parts are in).
     h3_remove: stages.h3.remove, which dedup's generated config hands to dedup.py."""
     if stage not in STAGES:
         raise ConfigError(f"{stage}: no script of the runner takes paths this way; give an explicit stages.{stage}.command")
@@ -205,9 +224,8 @@ def build(stage, spec, folders, cfg_dir, repo, write=True, only=(), h3_remove=Fa
                           ("expected_parts", "the part counts per split")):
             if not spec.get(key):
                 raise ConfigError(f"stages.clean.{key} ({what}) is missing: it describes the input set, which the settings file does not")
-        check_manifest(spec, repo)
-    config = generated_config(stage, settings, folders, cfg_dir, repo, write, PARTIAL.get(stage) if only else None, spec,
-                              h3_remove)
+        check_manifest(spec, repo, only)
+    config = generated_config(stage, settings, folders, cfg_dir, repo, write, partial(stage, settings, only), spec, h3_remove)
     command = [*script, "--config", config.as_posix()]  # / on every OS, like the "config" field
     if stage == "clean":
         for part in only:
