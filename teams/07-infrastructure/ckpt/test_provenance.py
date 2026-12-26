@@ -141,7 +141,7 @@ def test_restore_test_entry_point_writes_provenance(tmp_path):
     env["CUDA_VISIBLE_DEVICES"] = ""
     subprocess.run([sys.executable, str(TEAM / "jobs" / "restore_test" / "restore_test.py"), "--out",
                     str(tmp_path / "out")], cwd=tmp_path, env=env, check=True, capture_output=True, timeout=300)
-    man = json.loads(next((tmp_path / "out" / "ckpt_store").glob("restore-b/main/step_*/MANIFEST.json")).read_text())
+    man = json.loads(next((tmp_path / "out" / "ckpt_store").glob("b/main/step_*/MANIFEST.json")).read_text())
     if HEAD:
         assert (man["env"]["git_sha"], man["env"]["git_sha_source"]) == (HEAD, "git")
     assert len(man["env"]["code_sha256"]) == 64
