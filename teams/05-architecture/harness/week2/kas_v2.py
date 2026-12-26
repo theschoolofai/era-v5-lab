@@ -83,20 +83,31 @@ class KASInput(nn.Module):
         self.projection = nn.Linear(2048, width, bias=False)
         nn.init.normal_(self.projection.weight, std=2048 ** -0.5)
 
+    def lookup(self):
+        """Build the canonical position-byte lookup used by input and export paths.
+
+        The returned tensor has shape [32 * 256, width] in position-major,
+        byte-minor order. Keep this reduction order shared with forward so
+        exporting the vocabulary cannot silently drift from training.
+        """
+        weight = self.projection.weight
+        with torch.autocast(device_type=weight.device.type, enabled=False):
+            rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(weight.dtype), weight.reshape(-1, 64, 32))
+            return torch.einsum("bc,pcd->pbd", self.codec.G.to(weight.dtype), rotated).reshape(8192, -1)
+
     def forward(self, ids):
+        return self.forward_from_lookup(ids, self.lookup())
+
+    def forward_from_lookup(self, ids, lookup):
+        """Embed IDs with a lookup returned by ``lookup()`` (export may reuse it)."""
         shape = ids.shape
         flat = ids.reshape(-1)
         rows, lengths = self.rows[flat], self.lengths[flat]
         with torch.autocast(device_type=ids.device.type, enabled=False):
-            weight = self.projection.weight
-            # K @ W is evaluated via a position/byte lookup, without allocating
-            # token x 2048 codes or token x position x model-width gathers.
-            rotated = torch.einsum("pk,dck->pcd", self.codec.Phi.to(weight.dtype), weight.reshape(-1, 64, 32))
-            lookup = torch.einsum("bc,pcd->pbd", self.codec.G.to(weight.dtype), rotated).reshape(8192, -1)
             valid = torch.arange(rows.shape[1], device=ids.device)[None, :] < lengths[:, None]
             indices = (torch.arange(rows.shape[1], device=ids.device)[None, :] * 256 + rows.long())[valid]
             offsets = F.pad(lengths.cumsum(0), (1, 0))
-            scales = lengths.to(weight.dtype).rsqrt().repeat_interleave(lengths)
+            scales = lengths.to(lookup.dtype).rsqrt().repeat_interleave(lengths)
             output = F.embedding_bag(indices, lookup, offsets, mode="sum", per_sample_weights=scales,
                                      include_last_offset=True)
         return output.reshape(*shape, self.projection.out_features)
