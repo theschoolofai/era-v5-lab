@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 
 SUPPORTED_MODE = "single_turn_sync"
 
@@ -26,10 +27,10 @@ class CapabilityError(ValueError):
 ALLOWED = {
     "train": frozenset({
         "algo", "autocast", "clip_eps", "cohort_eval_k", "deadline_unix", "dt", "dt_gate_optim", "eval_every", "eval_k",
-        "exposure_budget", "extra_eval_max_new", "fail_on_lost_update", "fp32_master", "freeze_shared_experts", "grad_clip", "head_checkpoint", "heldout_max_new", "k",
+        "exposure_budget", "extra_eval_max_new", "fail_on_lost_update", "fp32_lm_head", "fp32_master", "freeze_shared_experts", "grad_clip", "head_checkpoint", "heldout_max_new", "hidden_cfa_anchors", "hidden_cfa_batch", "hidden_cfa_lambda", "hidden_cfa_seed", "hidden_cfa_seq_len", "k",
         "keep_zero", "kl_coef", "kl_to_start", "log_zero_share", "logprob_gate", "lora", "lr", "max_new", "max_steps_this_call",
         "max_train_seconds", "micro_rows", "min_stored_update_ratio", "muon_lr", "optimizer", "paid_launch", "ppo_epochs", "prompts_per_step",
-        "quant", "retry_attempts", "reward_pool", "reward_workers", "rollout_check", "route_replay", "router_trainable", "routing_log",
+        "quant", "rescreen_every", "retry_attempts", "reward_pool", "reward_workers", "rollout_check", "route_replay", "router_trainable", "routing_log",
         "routing_probe", "sampler", "sampler_max_rows", "save_trainable", "save_trainable_dtype", "screen", "state_dir",
         "state_every", "steps", "temperature", "time_sync", "tis_clip", "tis_mode", "tr_epsilon", "trainable", "update_mode",
         "verify_sync", "vllm", "weight_decay"}),
@@ -52,6 +53,24 @@ def check_capabilities(cfg: dict) -> str:
     for section, allowed in ALLOWED.items():
         unknown = sorted(k for k in (cfg.get(section) or {}) if k not in allowed)
         problems += [f"{section}.{k}" for k in unknown]
+    t = cfg.get("train") or {}
+    if isinstance(t, dict):
+        if "fp32_lm_head" in t and not isinstance(t.get("fp32_lm_head"), bool):
+            problems.append("train.fp32_lm_head must be a boolean")
+        lam = t.get("hidden_cfa_lambda")
+        if lam is not None and (isinstance(lam, bool) or not isinstance(lam, (int, float))
+                                or not math.isfinite(float(lam)) or float(lam) < 0.0):
+            problems.append("train.hidden_cfa_lambda must be a finite number >= 0.0")
+        for key in ("hidden_cfa_anchors", "hidden_cfa_seq_len", "hidden_cfa_batch"):
+            v = t.get(key)
+            if v is not None and (isinstance(v, bool) or not isinstance(v, int) or v <= 0):
+                problems.append(f"train.{key} must be a positive integer")
+        seed_v = t.get("hidden_cfa_seed")
+        if seed_v is not None and (isinstance(seed_v, bool) or not isinstance(seed_v, int)):
+            problems.append("train.hidden_cfa_seed must be an integer")
+        rs = t.get("rescreen_every")
+        if rs is not None and (isinstance(rs, bool) or not isinstance(rs, int) or rs < 0):
+            problems.append("train.rescreen_every must be an integer >= 0")
     if problems:
         raise CapabilityError("only the single-turn synchronous RL route is implemented, and only the settings its trainer reads are "
                               "allowed; refused: " + "; ".join(problems))
