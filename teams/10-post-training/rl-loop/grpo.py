@@ -143,11 +143,21 @@ def mismatch(old_lp: torch.Tensor, rollout_lp: torch.Tensor, mask: torch.Tensor)
 
 def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, mask: torch.Tensor, algo: str,
                 clip_eps: float = 0.2, ref_lp: torch.Tensor | None = None, kl_coef: float = 0.0,
-                is_weight: torch.Tensor | None = None) -> tuple[torch.Tensor, dict]:
+                is_weight: torch.Tensor | None = None, clip_eps_high: float | None = None) -> tuple[torch.Tensor, dict]:
     """new_lp, old_lp, ref_lp, mask: [k, T]; adv: [k]; is_weight: tis_weights() or None. Returns (loss, stats).
 
     With algo gspo the stats also carry gspo_ratio_stats() of the sequence ratio, and a clip_eps above
-    GSPO_CLIP_WARN_ABOVE emits a GSPOClipWarning (the loss is unchanged; see the module docstring)."""
+    GSPO_CLIP_WARN_ABOVE emits a GSPOClipWarning (the loss is unchanged; see the module docstring).
+
+    clip_eps_high (default None = clip_eps, the symmetric clip every run used so far): the upper bound of the token ratio's clip is 1 + clip_eps_high
+    while the lower stays 1 - clip_eps (DAPO's clip-higher, arXiv 2503.14476, which uses 0.2 below and 0.28 above; the RL recipe of the post
+    https://sadhikamalladi.github.io/blog/2026/12/16/end-to-end-scaling/ lists the same asymmetric 0.2 / 0.28). Not for gspo, whose clip is on a sequence ratio."""
+    if clip_eps_high is not None:
+        if algo == "gspo":
+            raise ValueError("clip_eps_high is for the token-level clips (grpo, dr_grpo, rloo, cispo), not gspo's sequence ratio")
+        if not (0.0 <= clip_eps_high < float("inf")):
+            raise ValueError("clip_eps_high must be finite and >= 0")
+    hi = clip_eps if clip_eps_high is None else clip_eps_high
     if algo == "gspo" and clip_eps > GSPO_CLIP_WARN_ABOVE:
         warnings.warn(f"gspo clip_eps={clip_eps:g} on the sequence ratio is a token-level value; the GSPO paper "
                       f"(arXiv 2507.18071) clips the sequence ratio at 1 - {GSPO_PAPER_CLIP[0]:g} / "
@@ -189,16 +199,17 @@ def policy_loss(new_lp: torch.Tensor, old_lp: torch.Tensor, adv: torch.Tensor, m
         a = adv[:, None]
         if algo == "cispo":
             # Clipped-IS policy gradient: stop-gradient ratio clamp multiplies log-prob directly (constant normaliser).
-            surr = ratio.clamp(1 - clip_eps, 1 + clip_eps).detach() * new_lp * a * m
+            surr = ratio.clamp(1 - clip_eps, 1 + hi).detach() * new_lp * a * m
         else:
-            surr = torch.minimum(ratio * a, ratio.clamp(1 - clip_eps, 1 + clip_eps) * a) * m
+            surr = torch.minimum(ratio * a, ratio.clamp(1 - clip_eps, 1 + hi) * a) * m
         if is_weight is not None:
             surr = surr * is_weight
         if algo == "grpo":
             loss = -(surr.sum(-1) / n_tok).mean()
         else:  # dr_grpo, rloo, cispo: constant normaliser, no per-sequence length division
             loss = -surr.sum() / (m.shape[0] * m.shape[1])
-        clipped = ((((ratio - 1).abs() > clip_eps).float() * m).sum() / m.sum().clamp_min(1))
+        outside = (ratio - 1).abs() > clip_eps if clip_eps_high is None else (ratio < 1 - clip_eps) | (ratio > 1 + hi)  # default: the old expression
+        clipped = ((outside.float() * m).sum() / m.sum().clamp_min(1))
         ratio_mean = (ratio * m).sum() / m.sum().clamp_min(1)
         extra = {}
     kl = torch.zeros((), device=new_lp.device)

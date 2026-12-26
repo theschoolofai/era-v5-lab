@@ -530,6 +530,10 @@ def write_train_config(a, out: Path, init_state: Path | None, init_sha: str | No
                      "grad_clip": 1.0, "weight_decay": 0.0, "tr_epsilon": a.tr_epsilon, "fp32_master": True,
                      "autocast": "bf16" if a.device.startswith("cuda") else None, "eval_every": a.updates, "eval_k": a.eval_k,
                      "reward_workers": 4, "reward_pool": a.reward_pool,
+                     # opt-in reports (rl-loop/train.py); absent unless asked, so a default run's config and identity are unchanged
+                     **({"heldout_pass_at_k": a.heldout_pass_at_k} if getattr(a, "heldout_pass_at_k", None) else {}),
+                     **({"search_report": True} if getattr(a, "search_report", False) else {}),
+                     **({"active_params": a.active_params} if getattr(a, "active_params", None) else {}),
                      # rows per forward in old_lp and the update (train.py chunked_logprobs / backward_objective_v1).
                      # Whole groups of 8 x 2,048 do not fit: job RLG measured 10.2 GiB for ONE row on a T4 (KAS V2,
                      # bf16 autocast over fp32 weights, AdamW state held) and an OOM at 2; 8 rows extrapolate to 37-62 GiB
@@ -722,6 +726,8 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
                peak_gpu_memory_gb=summary.get("peak_gpu_memory_gb"),
                trainable_weight_change=summary.get("trainable_weight_change"), router_unchanged=summary.get("router_unchanged"),
                router_bias_unchanged=summary.get("router_bias_unchanged"),
+               completion_ends=summary.get("completion_ends"), heldout_coverage=summary.get("heldout_coverage"),
+               search_learning=summary.get("search_learning"),
                logprob_gate=summary.get("logprob_gate"), update_mode=summary.get("update_mode", "train"),
                update_mode_resolution=summary.get("update_mode_resolution"),
                decision=decide_rl(summary["heldout_change"], wrong[0] if wrong else None, wrong[-1] if wrong else None,
@@ -950,6 +956,16 @@ def parse_args(argv=None):
     ap.add_argument("--screen-n", default="auto", help="auto = largest of 64/128/256 that fits 10 minutes, or a fixed number")
     ap.add_argument("--heldout-n", type=int, default=64, help="first N held-out pool ids in file order, unfiltered (0 = all 255); Amendment 2")
     ap.add_argument("--eval-k", type=int, default=4)
+    ap.add_argument("--heldout-pass-at-k", metavar="K,K,...",
+                    help="default off: also report the unbiased pass@k, and -ln of it, on the held-out samples (e.g. 1,4,32), so a gain in pass@1 can be told from "
+                         "sharpening. Needs --eval-k >= the largest k (the check is made here, before any model loads); a larger --eval-k costs "
+                         "held-out decode time. Reward must be 0/1, else the report says binary: false")
+    ap.add_argument("--search-report", action="store_true",
+                    help="default off: log per step and total, in completion tokens, what the rollouts generated against what trained the model "
+                         "(groups with tied rewards are dropped, their tokens were generated for nothing)")
+    ap.add_argument("--active-params", type=int,
+                    help="with --search-report: the model's active parameter count N; the report then adds analytic FLOPs (2 N per generated token, "
+                         "6 N per trained token per epoch), a lower bound for comparing runs")
     ap.add_argument("--tricks-limit", type=int, default=128, help="screen candidates the no-skill programs are scored on")
     ap.add_argument("--reward-pool", type=int, default=16, help="scorer worker processes (score_pool); must be > 0")
     ap.add_argument("--no-logprob-gate", dest="logprob_gate", action="store_false",
@@ -1004,6 +1020,17 @@ def parse_args(argv=None):
         ap.error("--reward-pool must be > 0 (the scorer goes through score_pool)")
     if not 0 < a.max_truncated <= 1:  # also refuses nan
         ap.error("--max-truncated must be in (0, 1]")
+    if a.heldout_pass_at_k is not None:
+        import heldout  # noqa: PLC0415  (torch; only when asked)
+        try:
+            a.heldout_pass_at_k = heldout.parse_ks(a.heldout_pass_at_k)
+            heldout.check_ks(a.heldout_pass_at_k, a.eval_k)
+        except ValueError as exc:
+            ap.error(f"--heldout-pass-at-k: {exc}")
+    if a.active_params is not None and not a.search_report:
+        ap.error("--active-params is for --search-report")
+    if a.active_params is not None and a.active_params < 1:
+        ap.error("--active-params must be >= 1")
     if a.keep_mask and not a.start_weights:
         ap.error("--keep-mask needs --start-weights")
     if a.canary_sha256s and not a.keep_mask:
