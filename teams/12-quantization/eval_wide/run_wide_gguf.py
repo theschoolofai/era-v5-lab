@@ -15,6 +15,9 @@ A task already in summary.json is skipped, so an interrupted run resumes.
 
 Per task it writes <out>/<format>/<task>.samples.jsonl (one row per item: task, doc_id, filter, metric values; no
 item text, Team 9's firewall) and updates <out>/<format>/summary.json after every task.
+
+A lab model above p1536 (the final dictionary) is scored from the production encoder's ids (../eval_mini/dictionary_lm.py):
+add --dictionary <package> --dictionary-sha256 <pin> [--encoder <supertok_enc>]. Without --dictionary nothing changes.
 """
 from __future__ import annotations
 
@@ -59,6 +62,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--model", required=True)
     ap.add_argument("--revision", required=True)
+    from dictionary_lm import add_dictionary_args, make_lm
+    add_dictionary_args(ap)
     args = ap.parse_args()
 
     tasks = args.tasks or list(WIDE)
@@ -90,7 +95,7 @@ def main() -> None:
 
     tm = TaskManager(include_path=str(args.g9_dir / "tasks"))
     t0 = time.perf_counter()
-    lm = CountingLM(str(args.gguf), n_ctx=args.n_ctx, n_gpu_layers=args.n_gpu_layers, seed=args.seed)
+    lm, dictionary = make_lm(CountingLM, args.gguf, args, n_ctx=args.n_ctx, n_gpu_layers=args.n_gpu_layers, seed=args.seed)
     summary["run_meta"] = {
         "model": args.model, "model_revision": args.revision, "format": args.format, "gguf": args.gguf.name,
         "gguf_bytes": args.gguf.stat().st_size, "eval_set": "G12 wide pass", "cap": args.cap,
@@ -100,6 +105,8 @@ def main() -> None:
         "run_date": datetime.date.today().isoformat(),
         "runner_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()[:16],
     }
+    if dictionary:
+        summary["run_meta"]["dictionary"] = dictionary
 
     for name in todo:
         shots, metric, _, _ = WIDE[name]
