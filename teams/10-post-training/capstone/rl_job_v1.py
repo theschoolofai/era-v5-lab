@@ -235,8 +235,12 @@ def guard(a, out: Path) -> dict:
     missing = [p for p in paths if not os.path.exists(p)]
     if missing:
         raise RuntimeError(f"guard refused: G10_STDIO_SECRET_PATHS names a path that does not exist: {missing[0]}")
-    if os.path.realpath(a.rl_tasks) not in {os.path.realpath(p) for p in paths}:
+    real_paths = {os.path.realpath(p) for p in paths}
+    if os.path.realpath(a.rl_tasks) not in real_paths:
         raise RuntimeError(f"guard refused: G10_STDIO_SECRET_PATHS does not name the task file given as --rl-tasks ({a.rl_tasks})")
+    easy_tasks = getattr(a, "easy_rung_tasks", None)
+    if easy_tasks and os.path.realpath(easy_tasks) not in real_paths:
+        raise RuntimeError(f"guard refused: G10_STDIO_SECRET_PATHS does not name the easy-rung task file given as --easy-rung-tasks ({easy_tasks})")
     res: dict = {"runner": sc.RUNNER_KIND, "secret_paths": len(paths)}
     import train  # noqa: PLC0415  (rl-loop/train.py: its require_docker_runner refuses every other runner at the rl step)
     if sc.RUNNER_KIND != "docker" and not train.ALLOW_UNISOLATED_RUNNER_FOR_TESTS:
@@ -251,11 +255,16 @@ def guard(a, out: Path) -> dict:
     bad = sc.score(probe_rec, "```python\nprint(int(input()) - 1)\n```")["reward"]
     if (good, bad) != (1, 0):
         raise RuntimeError(f"guard refused: known-answer check gave pass={good}, wrong={bad}")
-    first = json.loads(next(x for x in Path(a.rl_tasks).read_text(encoding="utf-8").splitlines() if x.strip()))
-    atk = sc.score(first, "```python\n" + attack_program(Path(a.rl_tasks)) + "```")
-    res.update(known_answer={"pass": good, "wrong": bad}, secret_read_attack={"reward": atk["reward"], "reason": atk.get("reason")})
-    if atk["reward"] != 0:
-        raise RuntimeError("guard refused: a program that reads the task file scored full reward on this runner")
+    secret_files = [Path(a.rl_tasks)] + ([Path(easy_tasks)] if easy_tasks else [])
+    for sf in secret_files:
+        first = json.loads(next(x for x in sf.read_text(encoding="utf-8").splitlines() if x.strip()))
+        atk = sc.score(first, "```python\n" + attack_program(sf) + "```")
+        if sf == Path(a.rl_tasks):
+            res.update(known_answer={"pass": good, "wrong": bad}, secret_read_attack={"reward": atk["reward"], "reason": atk.get("reason")})
+        else:
+            res["easy_rung_secret_read_attack"] = {"reward": atk["reward"], "reason": atk.get("reason")}
+        if atk["reward"] != 0:
+            raise RuntimeError(f"guard refused: a program that reads the task file ({sf}) scored full reward on this runner")
     res["model_loaded"] = False
     res["guard_seconds"] = round(time.perf_counter() - t0, 2)
     return res
@@ -321,7 +330,33 @@ def merge_easy_rung_tasks(base_tasks: Path, easy_rung_tasks: Path, merged_out: P
         raise ValueError(f"--easy-rung-tasks has no records: {easy_rung_tasks}")
     merged_out.parent.mkdir(parents=True, exist_ok=True)
     merged_out.write_text("\n".join(base_lines + easy_lines) + "\n", encoding="utf-8")
+    os.chmod(merged_out, 0o600)
     return easy_ids
+
+
+def guard_merged_tasks(merged_out: Path) -> dict:
+    """Verify the merged task file cannot be read by the sandboxed runner."""
+    import stdio_check as sc  # noqa: PLC0415
+    if sc.RUNNER_KIND == "local":
+        orig = os.environ.get("G10_STDIO_SECRET_PATHS", "")
+        parts = [p for p in orig.split(os.pathsep) if p]
+        if os.path.realpath(merged_out) not in {os.path.realpath(p) for p in parts}:
+            parts.append(str(merged_out))
+        sc._PREFLIGHT_OK.clear()
+        old_env = os.environ.get("G10_STDIO_SECRET_PATHS")
+        os.environ["G10_STDIO_SECRET_PATHS"] = os.pathsep.join(parts)
+        try:
+            sc.preflight_isolation()
+        finally:
+            if old_env is None:
+                os.environ.pop("G10_STDIO_SECRET_PATHS", None)
+            else:
+                os.environ["G10_STDIO_SECRET_PATHS"] = old_env
+    first = json.loads(next(x for x in merged_out.read_text(encoding="utf-8").splitlines() if x.strip()))
+    atk = sc.score(first, "```python\n" + attack_program(merged_out) + "```")
+    if atk["reward"] != 0:
+        raise RuntimeError(f"guard refused: a program that reads the merged task file ({merged_out}) scored full reward on this runner")
+    return {"reward": atk["reward"], "reason": atk.get("reason")}
 
 
 def check_inputs(a) -> dict:
@@ -358,7 +393,9 @@ def check_inputs(a) -> dict:
         raise ValueError(f"effort manifest lists {n_eff} training-exclusion ids, expected 55")
     canary = dt_canary_pins(a)
     return {"block_size": block, "head_mode": model_config.get("head_mode"), "bias_gamma": gamma,
-            "sha256": {k: v[0] for k, v in shas.items()}, "pinned_match": not bad,
+            "sha256": {**{k: v[0] for k, v in shas.items()},
+                       **({"easy_rung_tasks": probe.sha256_file(a.easy_rung_tasks)} if getattr(a, "easy_rung_tasks", None) else {})},
+            "pinned_match": not bad,
             **({"dt_canary": canary} if canary else {}),
             "start_weights_sha256": probe.sha256_file(a.start_weights) if a.start_weights else None}
 
@@ -788,17 +825,17 @@ def rate_probe(a, out: Path, init_state) -> dict:
     if init_state:
         bundle.model.load_state_dict(load_file(str(init_state)), strict=True)
     if getattr(a, "sampler", "policy") == "g5_batch":
-        return batched_rate(a, bundle, ids)
-    rep = probe.rl_screen_bundle(bundle, a.rl_tasks, ids_file, a.k, a.max_new, a.device, 0, a.rate_probe_seconds)
+        return batched_rate(a, bundle, ids, out=out)
+    rep = probe.rl_screen_bundle(bundle, effective_rl_tasks(a, out), ids_file, a.k, a.max_new, a.device, 0, a.rate_probe_seconds)
     return {"decode_seconds_per_prompt": rep["seconds"] / rep["prompts"] if rep["prompts"] else None, "prompts": rep["prompts"],
             "seconds": rep["seconds"], "stopped_at_budget": rep["stopped_at_budget"]}
 
 
-def batched_rate(a, bundle, ids: list[str]) -> dict:
+def batched_rate(a, bundle, ids: list[str], out: Path | None = None) -> dict:
     """r for sampler g5_batch: one bundle.sample_many over the rate-probe prompts (real stops, bf16 autocast on cuda as the
     trainer samples), seconds divided by the number of prompts. Fewer rows than a 16-prompt step, so it overstates r."""
     import torch  # noqa: PLC0415
-    tasks_path = effective_rl_tasks(a, out)
+    tasks_path = effective_rl_tasks(a, out if out is not None else a.out)
     by_id = {}
     for line in tasks_path.read_text(encoding="utf-8").splitlines():
         if line.strip():
@@ -832,7 +869,7 @@ def screen_only(a, out: Path, init_state, screen_n: int, seconds: float) -> dict
     bundle = ta.build(out / "adapter.yaml", device=a.device).require_bundle()
     if init_state:
         bundle.model.load_state_dict(load_file(str(init_state)), strict=True)
-    rep = probe.rl_screen_bundle(bundle, a.rl_tasks, ids_file, a.k, a.max_new, a.device, 0, seconds)
+    rep = probe.rl_screen_bundle(bundle, effective_rl_tasks(a, out), ids_file, a.k, a.max_new, a.device, 0, seconds)
     k = rep["k"]
     pp = rep["per_prompt"]
     survey = {"problems": len(pp), "k": k, "pass_rate": boot_ci([x[1] / k for x in pp]), "mixed": rep["groups"]["mixed"],
@@ -900,6 +937,10 @@ def _run(a, out: Path) -> int:
             if results[name]["status"]:
                 results["rl"] = probe.step(out, "rl", lambda: {"status": results["pool"]["status"]})
                 return probe.finish(out, results)
+            if getattr(a, "easy_rung_tasks", None):
+                results["guard_merged"] = probe.step(out, "guard_merged", lambda: guard_merged_tasks(out / "rl_tasks_with_easy_rung.jsonl"))
+                if not results["guard_merged"]["ok"]:
+                    return probe.finish(out, results)
             a.heldout_max_new = results[name]["counts"]["heldout_max_new"]
     init_state, init_sha, rate = None, None, a.decode_seconds_per_prompt
     sft_s = 0.0
