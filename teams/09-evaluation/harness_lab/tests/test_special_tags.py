@@ -140,7 +140,7 @@ EXPECTED = {
     "09-evaluation/harness_lab/minibench_gguf.py": ["False"],
     "09-evaluation/harness_lab/minibench_lab.py": [None],   # art.encode: Team 5's Artifacts.encode, which passes False
     "09-evaluation/harness_lab/production_encoder.py": [None],   # KE2's UnitTokenizer.encode_batch (#2433), no flag
-    "09-evaluation/harness_lab/tokenizer_units.py": ["False", "False"],
+    "09-evaluation/harness_lab/tokenizer_units.py": ["False", "False", "False", "False"],
     "09-evaluation/harness_lab/verify_bpb_scorer.py": ["False"],
     "09-evaluation/harness_code_indic/run_codegen.py": ["False", "False"],
     "09-evaluation/harness_code_indic/codegen_2023_protocol.py": [None, "False"],   # HF tokenizer of the CodeGen run
