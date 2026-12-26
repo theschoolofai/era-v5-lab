@@ -1,0 +1,16 @@
+stages: read 0.56 s | dictionary 2.40 s | pre-checks 0.25 s | encode 1.81 s | normalize 0.16 s | checks 0.06 s | write 0.02 s | total 5.26 s
+{"shard_id": "heldout_v1-validation-000000", "docs": 1059, "tokens": 373938}
+{"set": "heldout_v1", "input_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb", "shards": 1, "docs": 1059, "tokens": 373938, "dictionary_sha256": "12940ddad79d", "encoder_sha256": "f88045b11fb7"}
+
+real	0m8.673s
+user	0m4.597s
+sys	0m0.616s
+exit 0
+heldout_v1-validation-000000: 38 PASS, 0 FAIL, 0 NOT CHECKED (held-out shard: no quality report, cleaning record or F2 set to check)
+held-out set: 4 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 42, 'FAIL': 0, 'NOT CHECKED': 0}
+
+real	0m0.619s
+user	0m1.183s
+sys	0m0.086s
+exit 0
