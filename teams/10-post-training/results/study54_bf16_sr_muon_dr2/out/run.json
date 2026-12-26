@@ -1,0 +1,86 @@
+{
+  "study": 54,
+  "hardware": "one cloud GPU",
+  "signature": "a264a031cf49bbcef03c3232403c524afe0d66c132b2abfd376bb265c1b6696d",
+  "input_sha256": {
+    "train": "c39626735fe7c25f28821a6252e65df394201396d713460f781e4685f0e9b3e5",
+    "dev": "29f69de4c467c27a80126b373c9820c6d7d40210225efe932a0406f7c7888538",
+    "heldout": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb",
+    "heldout_sources": "95585a25bdccb077130432d49b6427c5ff5f756d5b43b9c7033803326f65e0d6",
+    "forgetting": "863ea6afe871adc50980773a7b5b2de02553fb241fa6f127ed0f6fb9ac656259",
+    "decoder": "af61cd0d6c0a6249d90e3150d7531f07f33b17994f4b58c80eec40df0c6c5301",
+    "checkpoint": "010db1b2640783941b05033d5e4b599c14ce4ddaefc2299c821f1d0f58b226d1",
+    "closure_prompts": "9308c1b232d3f964dc49840ea8467a2072e7bc64e47c491bebd3ecef32a10e9a"
+  },
+  "pinned_repo": "724dbd8d862091c0874e9c4d68a8a149b83fe85c",
+  "oracle_gate": {
+    "eval_nll": 5.18,
+    "eval_nll_tolerance": 0.03,
+    "max_slice": 0.064,
+    "max_slice_tolerance": 0.015
+  },
+  "marker_rows": 9,
+  "marker_optimizer": "pinned elementwise control",
+  "displacement_reference": "native checkpoint before any storage conversion",
+  "eval_steps": [
+    243
+  ],
+  "trainer_save_steps": [
+    61,
+    122,
+    183,
+    243
+  ],
+  "status": "DONE",
+  "stage": "complete",
+  "completed_arms": [
+    "Base_DR2",
+    "SFT_FP32Master_4e3",
+    "SFT_BF16_RTN_4e3",
+    "SFT_BF16_SR_4e3",
+    "LowLR_FP32Master_2e4",
+    "LowLR_BF16_RTN_2e4",
+    "LowLR_BF16_SR_2e4",
+    "LowLR_BF16_RTN_2e4_s4242",
+    "LowLR_BF16_SR_2e4_s4242"
+  ],
+  "staged_rows": {
+    "train": 3903,
+    "eval": 147
+  },
+  "cfa_multidepth_stats": {
+    "n_rows": 256,
+    "seq_len": 256,
+    "d_model": 512,
+    "target_blocks": [
+      4,
+      5,
+      7
+    ],
+    "apply_final_norm_on_last": true,
+    "mean_entropy_nats": 8.507505536079407,
+    "mean_varentropy": 7.075504451990128,
+    "w_tilde_min": 0.44851747155189514,
+    "w_tilde_max": 2.9610559940338135,
+    "w_tilde_std": 0.20178449153900146,
+    "base_layer_ms": {
+      "block_4": 25.90812147,
+      "block_5": 37.19893785,
+      "block_7": 0.83343559
+    },
+    "scale_denom": {
+      "block_4": 31.08593114,
+      "block_5": 44.63324837,
+      "block_7": 1.0
+    },
+    "h_star_dtypes": {
+      "block_4": "torch.float16",
+      "block_5": "torch.float16",
+      "block_7": "torch.float16"
+    },
+    "cache_bytes": 201588736,
+    "raw_drift_rows": 0
+  },
+  "stop_reason": null,
+  "session_wall_seconds": 527.6585062969999
+}
