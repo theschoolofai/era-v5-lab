@@ -52,6 +52,7 @@ SPOT_LOSS = "Server.SpotInstanceTermination"
 REQUIRED = ("V5_RUN_ID", "V5_REMOTE_ROOT", "V5_LAUNCH_TEMPLATE", "V5_CODE_URL", "V5_CODE_SHA", "V5_TRAIN_CMD")
 DEFAULTS = {
     "V5_LAUNCH_TEMPLATE_VERSION": "$Default",
+    "V5_VERIFY_MODE": "head",              # commit re-check: the SHA-256 S3 kept at upload, no download (#2049)
     "V5_RESUME_ARGS": "--resume-committed",
     "V5_FRESH_ARGS": "--checkpoint-at-start",
     "V5_CODE_DIR": "/opt/v5/code",
@@ -64,7 +65,7 @@ DEFAULTS = {
     "V5_POLL_S": "30",
 }
 # Passed through to the node (the S3 settings the checkpoint store reads; no keys: the node uses its role).
-NODE_PASSTHROUGH = ("V5_S3_ENDPOINT", "V5_S3_REGION", "AWS_REGION", "AWS_DEFAULT_REGION")
+NODE_PASSTHROUGH = ("V5_S3_ENDPOINT", "V5_S3_REGION", "AWS_REGION", "AWS_DEFAULT_REGION", "V5_VERIFY_MODE")
 
 
 class Hold(Exception):
@@ -101,6 +102,8 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
     missing = [k for k in REQUIRED if not cfg.get(k)]
     if missing:
         raise Hold(f"missing settings: {', '.join(missing)}")
+    if cfg["V5_VERIFY_MODE"] not in ("head", "full"):    # ckpt.py treats any other word as full, silently
+        raise Hold(f"V5_VERIFY_MODE={cfg['V5_VERIFY_MODE']}: head or full")
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", cfg["V5_RUN_ID"]):
         raise Hold("V5_RUN_ID: letters, digits, dots, dashes and underscores only")
     if not re.fullmatch(r"[0-9a-f]{40}", cfg["V5_CODE_SHA"]):
