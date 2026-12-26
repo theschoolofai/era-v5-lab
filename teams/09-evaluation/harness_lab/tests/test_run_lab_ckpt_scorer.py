@@ -124,6 +124,15 @@ def test_deterministic_algorithms_are_on_for_the_export_only(store, tmp_path):
         torch.set_num_threads(saved[1])
 
 
+def test_a_scorer_without_write_result_is_written_atomically(store, tmp_path, monkeypatch):
+    real, written = rl.write_atomic, []
+    monkeypatch.setattr(rl, "write_atomic", lambda path, raw: (written.append(path), real(path, raw)))
+    out = tmp_path / "o.json"
+    assert rl.main(["--run-dir", str(store), "--step", "10", "--scorer", "stub_scorer:make", "--out", str(out)]) == 0
+    assert written == [out]
+    assert json.loads(out.read_text(encoding="utf-8"))["records"][0]["checkpoint"]["step"] == 10
+
+
 def test_a_scorer_can_refuse_a_checkpoint(store, tmp_path):
     with pytest.raises(SystemExit, match="refused step 10"):
         rl.main(["--run-dir", str(store), "--scorer", "stub_scorer:make", "--out", str(tmp_path / "o.json"),
