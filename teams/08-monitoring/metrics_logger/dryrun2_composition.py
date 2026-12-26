@@ -47,9 +47,11 @@ def add_composition(lines, shard_tokens: float = SHARD_TOKENS, lane: str = LANE)
         if isinstance(tokens, (int, float)) and not isinstance(tokens, bool) and tokens > 0:
             row["indic_share"] = 1.0 if lane == "indic" else 0.0
             row["lane_share_tokens"] = {lane: 1.0}
-            if isinstance(nbytes, (int, float)) and not isinstance(nbytes, bool) and nbytes > 0:
+            if not (isinstance(nbytes, (int, float)) and not isinstance(nbytes, bool) and nbytes > 0):
+                nbytes = None   # unknown, not 0: data_bytes_seen is then left out, as composition.py does (#2148)
+            if nbytes is not None:
                 row["lane_share_bytes"] = {lane: 1.0}
-            row.update(position.update(tokens=tokens, bytes=nbytes or 0, words=None))
+            row.update(position.update(tokens=tokens, bytes=nbytes, words=None))
         yield row
 
 

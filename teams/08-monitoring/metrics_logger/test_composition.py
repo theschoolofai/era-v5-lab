@@ -183,3 +183,15 @@ def test_explicit_lane_and_pack_table_fields_in_a_batch():
                               {"pack": "anything", "lane": "math", "tokens": 20}])
     assert comp["lane_share_tokens"] == pytest.approx({"code": 0.5, "indic": 0.3, "math": 0.2})
     assert math.isclose(comp["indic_share"], 0.3)
+
+
+def test_dryrun2_composition_does_not_count_a_missing_byte_count_as_zero():
+    """A training row without train/utf8_bytes has unknown bytes: data_bytes_seen stops, it is not under-counted."""
+    rows = [json.dumps({"step": 1, "train/input_positions": 100, "train/utf8_bytes": 400}),
+            json.dumps({"step": 2, "train/input_positions": 100}),
+            json.dumps({"step": 3, "train/input_positions": 100, "train/utf8_bytes": 400})]
+    out = list(add_composition(rows))
+    assert out[0]["data_bytes_seen"] == 400.0
+    assert "data_bytes_seen" not in out[1] and "lane_share_bytes" not in out[1]
+    assert "data_bytes_seen" not in out[2]          # the total is no longer complete
+    assert out[2]["data_tokens_seen"] == 300.0
