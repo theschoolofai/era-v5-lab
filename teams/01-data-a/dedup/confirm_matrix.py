@@ -240,11 +240,22 @@ def main(argv=None):
         "train_heldout_pairs": sum(1 for a, b in pairs if {split_of(a), split_of(b)} == {"train", "heldout"}),
     }
 
-    # Step 6: the group of empty documents
+    # Step 6: the empty documents (no shingles) are in no H1 group; a run from before that rule had one group of them
     E = summary.get("empty_documents", 0)
     h1 = groups(p for p, m in zip(pairs, matches) if m["rule"] == "H1")
     cand = [g for g in h1 if len(g) == E] if E >= 2 else []
     empty = {"empty_documents": E, "h1_groups": len(h1), "h1_group_sizes": dict(sorted(Counter(map(len, h1)).items()))}
+    if docs:
+        import numpy as np
+        import pyarrow.parquet as pq
+        zero = set(np.flatnonzero(pq.read_table(docs, columns=["shingles"])["shingles"].to_numpy() == 0).tolist())
+        in_h1 = [(a, b) for (a, b), m in zip(pairs, matches) if m["rule"] == "H1" and (a in zero or b in zero)]
+        checks.add("no H1 pair holds an empty document (no shingles)", not in_h1,
+                   f"{len(zero)} empty documents; H1 pairs with one: {len(in_h1)}"
+                   + (" (a run from before the empty-key rule)" if in_h1 else ""))
+    else:
+        checks.add("no H1 group has the size of the empty documents (by size: --docs not given)", not cand,
+                   f"{E} empty documents; H1 groups of that size: {len(cand)}")
     if len(cand) == 1:
         eg = set(cand[0])
         kept = [p for p in pairs if not (p[0] in eg and p[1] in eg)]
@@ -258,8 +269,6 @@ def main(argv=None):
             "changed_cells": [{"from": a, "to": b, "before": cnt[a, b][0], "after": after[a, b][0], "total": cnt[a, b][1]}
                               for a, b in sorted(cnt) if cnt[a, b][0] != after[a, b][0]],
         })
-    checks.add("the empty documents form exactly one H1 group", E < 2 or len(cand) == 1,
-               f"{E} empty documents; H1 groups of that size: {len(cand)}")
     report["empty_document_group"] = empty
 
     report["checks"] = checks.items

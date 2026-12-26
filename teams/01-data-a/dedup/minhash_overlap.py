@@ -60,7 +60,7 @@ from pathlib import Path  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from h1_sha256 import NORMALIZE_ID, h1_key, write_csv  # noqa: E402
+from h1_sha256 import EMPTY_KEY_SHA256, NORMALIZE_ID, h1_key, write_csv  # noqa: E402
 from jaccard_matrix import THRESHOLDS as LEVELS, shingles  # noqa: E402
 from overlap_report import write_matrix  # noqa: E402
 from overlap_rules import NUMBERS, THRESHOLDS, code_shingles, domain  # noqa: E402
@@ -533,7 +533,9 @@ def main():
     order = np.argsort(inv, kind="stable")          # rows grouped by key, each group in row order
     first = order[np.r_[0, np.cumsum(counts)[:-1]]]  # smallest row of each group
     h1_a = first[inv]
-    h1_mask = (counts[inv] > 1) & (np.arange(N) != h1_a)
+    empty_key = D["sha"] == EMPTY_KEY_SHA256        # an empty key matches nothing: in no group
+    group_size = np.where(empty_key, 1, counts[inv])
+    h1_mask = (group_size > 1) & (np.arange(N) != h1_a)
     H1 = np.stack([h1_a[h1_mask], np.arange(N)[h1_mask]], axis=1)
     empty = np.flatnonzero(sizes == 0)
     times["h1"] = round(time.time() - t, 1)
@@ -726,7 +728,10 @@ def main():
 
     files = {f: {"bytes": (out / f).stat().st_size, "sha256": sha256_file(out / f)} for f in (*RETURNED, *JOB_STORAGE)}
     per_split = Counter(zip(D["pack"].tolist(), D["split"].tolist()))
-    h1_groups = counts[counts > 1]
+    h1_labels = np.ones(len(counts), bool)
+    if empty_key.any():
+        h1_labels[inv[empty_key][0]] = False            # the label of the empty key is no group
+    h1_groups = counts[(counts > 1) & h1_labels]
     summary = {
         "status": "complete",
         "method": "minhash_lsh",
@@ -743,6 +748,7 @@ def main():
         "h1_exact_groups": int(len(h1_groups)),
         "documents_in_h1_exact_groups": int(h1_groups.sum()),
         "empty_documents": int(len(empty)),
+        "empty_key_documents": int(empty_key.sum()),
         "minhash": {"hashes": cfg["hashes"], "bands": cfg["bands"], "rows_per_band": r, "seed": cfg["seed"],
                     "parts_reused": reused, "step1": step1, "word": word_stats,
                     "code": {**code_stats, "candidate_pairs": int(len(ca)), "eligible_documents": int(code_ok.sum())},
