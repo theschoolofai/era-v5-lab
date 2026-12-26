@@ -87,6 +87,25 @@ def test_run_raises_with_log_tail(tmp_path):
     assert "boom" in log.read_text()
 
 
+def test_decontam_passes_the_historical_v2_set_to_both_tools(tmp_path, monkeypatch):
+    import subprocess  # noqa: PLC0415
+
+    calls = []
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(stage.subprocess, "run", fake_run)
+    docs = [{"id": "d1", "text": "ordinary text"}]
+    assert stage.decontam(docs, tmp_path / "docs.jsonl", tmp_path / "stage.log") == set()
+    expected = str(stage.REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
+    assert len(calls) == 2
+    for cmd in calls:
+        assert "--fingerprints" in cmd
+        assert cmd[cmd.index("--fingerprints") + 1] == expected
+
+
 import push  # noqa: E402
 
 SHA = "0123456789abcdef0123456789abcdef01234567"

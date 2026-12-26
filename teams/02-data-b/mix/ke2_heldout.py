@@ -42,7 +42,9 @@ def read(fs, cfg, cap):
 def f2(repo, path, flagged_out):
     """G9's decontam_check.py on one parquet: (flagged ids, set line, summary line)."""
     tool = os.path.join(repo, "teams", "09-evaluation", "decontam", "decontam_check.py")
-    p = subprocess.run([sys.executable, tool, path, "--id-field", "id", "--text-field", "text"],
+    fingerprints = os.path.join(repo, "teams", "09-evaluation", "fingerprints", "v2")
+    p = subprocess.run([sys.executable, tool, path, "--fingerprints", fingerprints,
+                        "--id-field", "id", "--text-field", "text"],
                        capture_output=True, text=True, check=True)
     open(flagged_out, "w").write(p.stdout)
     ids = {json.loads(l)["doc_id"] for l in p.stdout.splitlines() if l.strip()}

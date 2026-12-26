@@ -138,6 +138,6 @@ Environment: Windows, Python 3.14.4, tokenizers 0.23.3, pyarrow 26.0.0, numpy 2.
 
 ```bash
 python teams/09-evaluation/decontam/decode_shard.py <shard>.bin --tokenizer <p1536>/tokenizer.json --out <dir>
-python teams/09-evaluation/decontam/decontam_check.py <dir>/<shard_id>.text.parquet
-python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
+python teams/09-evaluation/decontam/decontam_check.py <dir>/<shard_id>.text.parquet --fingerprints teams/09-evaluation/fingerprints/v2
+python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet --fingerprints teams/09-evaluation/fingerprints/v2
 ```

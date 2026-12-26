@@ -55,8 +55,8 @@ def test_every_shipped_set_has_a_pin():
     assert shipped == set(fpset.PINS)
 
 
-def test_production_set_is_v32_and_the_default_stays_v2():
-    # Not tied to fpset.VERSION: a later set (v33) can ship without a change to the production pin.
+def test_production_set_is_v32_and_v2_remains_available_for_history():
+    # Not tied to fpset.VERSION: a later set can ship without changing the production pin.
     assert fpset.PRODUCTION_VERSION == "v32"
     assert fpset.PINS["v32"] == "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c"
     assert fpset.DEFAULT_VERSION == "v2"

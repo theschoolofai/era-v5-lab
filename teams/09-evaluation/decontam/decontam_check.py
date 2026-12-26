@@ -1,10 +1,10 @@
 """Check documents against the benchmark fingerprints (G9).
 
-    python decontam_check.py pack.parquet                 # Parquet with doc_id and text columns
-    python decontam_check.py docs.jsonl --id-field id     # one JSON object per line
-    python decontam_check.py a.txt b.txt                  # plain text files
-    python decontam_check.py pack.parquet --benchmarks mmlu gsm8k
-    python decontam_check.py heldout_v1.jsonl --id-field id --exclude heldout_g5_v1   # a protected set itself
+    python decontam_check.py pack.parquet --fingerprints ../fingerprints/v32  # Parquet with doc_id and text columns
+    python decontam_check.py docs.jsonl --fingerprints ../fingerprints/v32 --id-field id
+    python decontam_check.py a.txt b.txt --fingerprints ../fingerprints/v32
+    python decontam_check.py pack.parquet --fingerprints ../fingerprints/v32 --benchmarks mmlu gsm8k
+    python decontam_check.py heldout_v1.jsonl --fingerprints ../fingerprints/v32 --id-field id --exclude heldout_g5_v1   # a protected set itself
 
 A document is flagged when it shares at least --min-hits n-grams with one benchmark item.
 The script writes one JSON line per flagged document (use --all for every document)
@@ -18,14 +18,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from fpset import DEFAULT_VERSION, VERSION, Fingerprints
+from fpset import PINS, PRODUCTION_VERSION, Fingerprints
 from fpset import pin_arg as fpset_pin_arg
-
-# The folder used when --fingerprints is not given. Pinned to fpset.DEFAULT_VERSION (v2) so adding v3
-# does not silently change what an existing job checks against; see fpset.py and TSAI review #909 point 3.
-DEFAULT_SET = Path(__file__).resolve().parent.parent / "fingerprints" / DEFAULT_VERSION
-LATEST_SET = Path(__file__).resolve().parent.parent / "fingerprints" / VERSION
-
 
 def read_docs(paths, id_field, text_field):
     for p in paths:
@@ -55,7 +49,10 @@ def read_docs(paths, id_field, text_field):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="+")
-    ap.add_argument("--fingerprints", default=str(DEFAULT_SET), help="fingerprint set folder")
+    ap.add_argument("--fingerprints", required=True, metavar="FOLDER", type=Path,
+                    help=f"required fingerprint set folder; production uses "
+                         f"teams/09-evaluation/fingerprints/{PRODUCTION_VERSION}; use "
+                         "teams/09-evaluation/fingerprints/v2 only for a historical run")
     ap.add_argument("--expect-set-sha256", metavar="SHA256", type=fpset_pin_arg,
                     help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--benchmarks", nargs="+", metavar="ID", help="check only these benchmarks (default: all)")
@@ -73,10 +70,14 @@ def main():
     args = ap.parse_args()
 
     try:
+        manifest = json.loads((args.fingerprints / "MANIFEST.json").read_text(encoding="utf-8"))
+        version = manifest.get("version")
+        if version not in PINS:
+            raise ValueError(f"unknown fingerprint version {version!r}; known versions: {', '.join(sorted(PINS))}")
         fp = Fingerprints(args.fingerprints, args.benchmarks, tags=args.tags, exclude=args.exclude,
                           expect_sha256=args.expect_set_sha256)
-    except ValueError as e:
-        ap.error(str(e))
+    except (OSError, ValueError, KeyError) as e:
+        ap.error(f"{args.fingerprints}: {e}")
     if args.benchmarks or args.tags:
         scope = f"PARTIAL: {' '.join(fp.benchmarks)}"
     elif args.exclude:

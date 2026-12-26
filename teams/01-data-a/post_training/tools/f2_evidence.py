@@ -6,8 +6,8 @@ Reads the build's summary.json, checks that rl_math_pool_v1.parquet and rl_math_
 projection: doc_id, text = question + "\n\n" + answer) have the sha256 it records, then runs Team 9's formal tools on
 the projection, unchanged, exactly as written in "commands" below (it stops unless F2 used the agreed full set,
 fingerprints v2 2826a3b8…, and both tools checked every row):
-  decontam_check.py <projection> --max-items 100000     (fingerprints v2, full set; flagged docs on stdout)
-  canary_scan.py <projection>                           (canary strings; hits on stdout)
+  decontam_check.py <projection> --fingerprints teams/09-evaluation/fingerprints/v2 --max-items 100000
+  canary_scan.py <projection> --fingerprints teams/09-evaluation/fingerprints/v2
 and writes <evidence.json>: the two files' sha256, the commands, the tools' sha256, and from their output the set
 sha256, docs checked, docs flagged (with doc_ids and benchmark item ids only, never text) and canary hits. It stops if
 a tool fails, or if the docs they report checking are not the pool's rows.
@@ -82,8 +82,10 @@ def main(argv=None):
     pool, proj = out_dir / "rl_math_pool_v1.parquet", out_dir / "rl_math_pool_v1_text.parquet"
     if sha256(pool) != s["parquet_sha256"] or sha256(proj) != s["audit_text_parquet_sha256"]:
         stop(f"{out_dir}: the files are not the ones summary.json records")
-    f2_cmd = [sys.executable, "-s", str(D / "decontam_check.py"), str(proj), "--max-items", "100000"]
-    canary_cmd = [sys.executable, "-s", str(D / "canary_scan.py"), str(proj)]
+    fingerprints = str(REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
+    f2_cmd = [sys.executable, "-s", str(D / "decontam_check.py"), str(proj), "--fingerprints", fingerprints,
+              "--max-items", "100000"]
+    canary_cmd = [sys.executable, "-s", str(D / "canary_scan.py"), str(proj), "--fingerprints", fingerprints]
     f2 = run(f2_cmd)
     canary = run(canary_cmd, ok=(0, 1))
     f2r, cr = parse_f2(f2.stderr, f2.stdout), parse_canary(canary.stderr, canary.stdout)
@@ -101,8 +103,8 @@ def main(argv=None):
         "audit_projection": {"file": proj.name, "sha256": s["audit_text_parquet_sha256"],
                              "columns": ["doc_id", "text"], "text": "question + \"\\n\\n\" + answer"},
         "commands": [
-            "python -s teams/09-evaluation/decontam/decontam_check.py <out>/rl_math_pool_v1_text.parquet --max-items 100000",
-            "python -s teams/09-evaluation/decontam/canary_scan.py <out>/rl_math_pool_v1_text.parquet",
+            "python -s teams/09-evaluation/decontam/decontam_check.py <out>/rl_math_pool_v1_text.parquet --fingerprints teams/09-evaluation/fingerprints/v2 --max-items 100000",
+            "python -s teams/09-evaluation/decontam/canary_scan.py <out>/rl_math_pool_v1_text.parquet --fingerprints teams/09-evaluation/fingerprints/v2",
         ],
         "tools_sha256": {rel(p): sha256(p) for p in (D / "decontam_check.py", D / "canary_scan.py", D / "fpset.py")},
         "f2": f2r, "canary": cr,

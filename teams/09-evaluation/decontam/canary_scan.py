@@ -1,9 +1,9 @@
 """Scan documents for canary strings (G9).
 
-    python canary_scan.py shard.parquet                      # Parquet with doc_id and text columns
-    python canary_scan.py docs.jsonl --id-field id            # one JSON object per line
-    python canary_scan.py some/folder                         # every file below it with a suffix in SUFFIXES
-    python canary_scan.py shard.parquet --canary "my string"  # also look for an extra string
+    python canary_scan.py shard.parquet --fingerprints ../fingerprints/v32  # Parquet with doc_id and text columns
+    python canary_scan.py docs.jsonl --fingerprints ../fingerprints/v32 --id-field id
+    python canary_scan.py some/folder --fingerprints ../fingerprints/v32     # every file below it with a suffix in SUFFIXES
+    python canary_scan.py shard.parquet --lab-only --canary "my string"     # only the lab and extra canaries
     python canary_scan.py shard.parquet --lab-only            # only the lab canary, no fingerprint set needed
 
 It looks for the lab canary (lab_canary.py) and for every benchmark canary in the fingerprint set
@@ -34,7 +34,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from decontam_check import DEFAULT_SET
+from fpset import PRODUCTION_VERSION
 from fpset import pin_arg, verify_set
 from lab_canary import find, load_canaries
 
@@ -87,14 +87,17 @@ def main(argv=None):
     ap.add_argument("--id-field", default="doc_id")
     ap.add_argument("--text-field", default="text")
     src = ap.add_mutually_exclusive_group()
-    src.add_argument("--fingerprints", default=str(DEFAULT_SET),
-                     help="fingerprint set folder for the benchmark canaries (default: the shipped set)")
+    src.add_argument("--fingerprints", metavar="FOLDER",
+                     help=f"fingerprint set folder for benchmark canaries (required unless --lab-only); "
+                          f"production uses teams/09-evaluation/fingerprints/{PRODUCTION_VERSION}")
     src.add_argument("--lab-only", action="store_true", help="look only for the lab canary (and --canary strings)")
     ap.add_argument("--canary", action="append", default=[], metavar="STRING", help="an extra string to look for")
     ap.add_argument("--expect-set-sha256", metavar="SHA256", type=pin_arg,
                     help="the pinned set_sha256 of --fingerprints. The whole set is checked against it "
                          "(fpset.verify_set), and a set with another set_sha256 is refused.")
     args = ap.parse_args(argv)
+    if not args.lab_only and args.fingerprints is None:
+        ap.error("either --fingerprints FOLDER or --lab-only is required")
     if any(not c.strip() for c in args.canary):
         ap.error("--canary must not be empty")
 
