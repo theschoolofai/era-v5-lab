@@ -100,6 +100,10 @@ def test_the_real_report_and_the_real_sheet():
     assert cards[1].packs == ["code-go"] and "code-python" in cards[0].packs
     sheet = (TEAM / "spec_v1_1" / "sheets" / "specv1_1.md").read_text(encoding="utf-8")
     after = mrc.swapped_sheet(sheet, cards)
-    diff = "".join(difflib.unified_diff(sheet.splitlines(True), after.splitlines(True), n=3))
-    assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+    # the sheet already holds part of a card's change, so the number of changed places is not fixed: check where they are
+    spans = [(sheet[:m.start(1)].count("\n") + 1, sheet[:m.end(1)].count("\n") + 1) for m in (mrc.sheet_block(sheet, c.old_id) for c in cards)]
+    diff = "".join(difflib.unified_diff(sheet.splitlines(True), after.splitlines(True), n=0))
+    starts = [int(a) for a in re.findall(r"^@@ -(\d+)", diff, re.M)]
+    assert starts and all(any(lo - 1 <= a <= hi for lo, hi in spans) for a in starts)  # every change is inside the two cards
+    assert all(any(lo - 1 <= a <= hi for a in starts) for lo, hi in spans)  # and both cards change
     assert after.count('RULE_ID = "DA-A6-001"') == sheet.count('RULE_ID = "DA-A6-001"')  # the ID is kept, not duplicated
