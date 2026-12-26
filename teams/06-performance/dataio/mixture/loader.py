@@ -1067,16 +1067,26 @@ class MixtureLoader:
     @_locked
     def next_batch_id(self) -> dict:
         """{"position": global batch number, "sha256": hash of the whole next global batch}, without consuming it.
-        The same on every rank: the Checkpointer saves rank 0's and every rank checks its own against it at restore."""
+        The same on every rank: the Checkpointer saves rank 0's and every rank checks its own against it at restore.
+        A cap-exhausted cursor has an explicit identity instead of a fabricated batch hash; next() still refuses."""
         n = self._resolve()
-        return {"position": n, "sha256": batch_sha256(self.global_batch(n))}
+        try:
+            batch = self.global_batch(n)
+        except CapReached:
+            return {"position": n, "status": "exhausted", "reason": "CapReached"}
+        return {"position": n, "sha256": batch_sha256(batch)}
 
     @_locked
     def next_trainer_batch_id(self) -> dict:
         """next_batch_id() of the Trainer view: {"position", "sha256"}, sha256 of the whole next global batch in the
-        Trainer's format (trainer_sha256 of its tokens, mask and doc_ids), without consuming it."""
+        Trainer's format (trainer_sha256 of its tokens, mask and doc_ids), without consuming it.
+        At a cap it returns the same explicit exhausted identity as the packed-batch view."""
         n = self._resolve()
-        tokens, mask, doc_ids, _ = to_trainer_rows(self.global_batch(n), self.stage(n).seq_len, self.mtp_depths(n))
+        try:
+            batch = self.global_batch(n)
+        except CapReached:
+            return {"position": n, "status": "exhausted", "reason": "CapReached"}
+        tokens, mask, doc_ids, _ = to_trainer_rows(batch, self.stage(n).seq_len, self.mtp_depths(n))
         return {"position": n, "sha256": trainer_sha256(tokens, mask, doc_ids)}
 
     def next_trainer(self):
@@ -1197,6 +1207,24 @@ class MixtureLoader:
             out.append({"n": lay.n, "sha256": h.hexdigest()})
         return out
 
+    def _next_layouts_under_caps(self, plan: Plan, caps: dict) -> list:
+        """Counterfactual layout check under saved caps; caller holds the loader lock."""
+        previous = self._cap_of, self._cap_hit, self._always_capped, self._capped_groups
+        try:
+            _, rules = self._caps(caps)
+            self._cap_of = [(math.inf, "")] * len(self.packs)
+            for name, _, limit, packs in rules:
+                i = self.pack_ix[packs[0]]
+                if limit < self._cap_of[i][0]:
+                    self._cap_of[i] = (limit, name)
+            self._cap_hit = None
+            self._always_capped, self._capped_groups = set(), set()
+            with warnings.catch_warnings():
+                warnings.filterwarnings("ignore", message=".*reached its cap.*inside always-on")
+                return self._next_layouts(plan)
+        finally:
+            self._cap_of, self._cap_hit, self._always_capped, self._capped_groups = previous
+
     @_locked
     def state_dict(self) -> dict:
         """One global ledger, the same on every rank (no rank or world in it): position, skips, the plan there, and
@@ -1271,7 +1299,10 @@ class MixtureLoader:
         saved, mine = d.get("next_layouts"), self._next_layouts(plan)
         if not isinstance(saved, list):
             raise ValueError("state next_layouts is not a list (the resume check)")
-        if not saved and mine:
+        caps_changed = saved_caps is not None and saved_caps != self.cap_config
+        if not saved and mine and (
+            not caps_changed or self._next_layouts_under_caps(plan, saved_caps)
+        ):
             raise ValueError("the saved run had reached its caps here, this loader has not (changed code, library or "
                              "config): refusing to resume")
         stage_then = lambda n: max((s for s in d["stages"] if int(s["from_batch"]) <= n),
