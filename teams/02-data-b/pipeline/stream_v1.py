@@ -2410,6 +2410,8 @@ def done_record(out, script_commit, expected=None):
     teams/04-ke2/txt_pieces/txt_to_part.py), the sha256 of the piece's own bytes as downloaded; every part manifest must
     give the key and the same 64 lowercase hex (a null, a number, a list or an object fails the part). A part whose claim has
     no such key (a parquet Hub file) gets none.
+    oversized_rows (#2367): when the part manifests' clean.claim records one (general_to_part_v1.py's skipped rows above
+    MAX_ROW_BYTES), the sum of those whole-number counts; a malformed or partially missing value fails the part.
 
     PinsMissing, naming each problem, when the output holds no manifest of either kind, a pin is missing, malformed or
     not the same in two manifests, a count is not a whole number, a piece_sha256 is malformed or not the same in every
@@ -2487,6 +2489,13 @@ def done_record(out, script_commit, expected=None):
             extra["piece_sha256"] = vals[0]
         else:  # null, not a string, not 64 lowercase hex, in one part manifest and not in another, or two values
             bad.append(f"piece_sha256 {[repr(v)[:20] if g else 'missing' for v, g in zip(vals, given, strict=True)]}")
+    over_given = [isinstance(c, dict) and "oversized_rows" in c for c in claims]
+    if any(over_given):  # #2367: general_to_part_v1's oversized-row count, kept in clean.claim
+        vals = [c["oversized_rows"] if g else None for c, g in zip(claims, over_given, strict=True)]
+        if all(type(v) is int and v >= 0 for v in vals):
+            extra["oversized_rows"] = sum(vals)
+        else:  # null, bool, negative, not an int, or in one part manifest and not in another
+            bad.append(f"oversized_rows {[repr(v)[:20] if g else 'missing' for v, g in zip(vals, over_given, strict=True)]}")
     if bad:
         raise PinsMissing("no done marker: the last stage's manifests do not give " + "; ".join(bad))
     return {"pins": pins, "counts": counts, **extra}

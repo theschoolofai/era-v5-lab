@@ -1072,6 +1072,25 @@ def test_a_kept_doc_traces_to_its_source_row_and_the_part_manifest_keeps_the_ext
     assert manifest["programming_language"] == "go" and manifest["translation_provenance"] == "native"
 
 
+def test_oversized_rows_from_the_claim_reaches_the_part_manifest_and_refuses_a_malformed_one(cfg, table, tmp_path, dictionary):
+    """#2367: oversized_rows from general_to_part_v1's claim is preserved in clean.claim and filter_counters; malformed values stop."""
+    work = tmp_path / "work" / "pk-a-00000"
+    stream_part(work, cfg, "train", "pk-a/part-00000.parquet", traced_rows(), f2_drop=("a1",))
+    settings = {"format": ".jsonl", "split": "train", "filters": [], "max_text_bytes": 0}
+    claim = {**claim_of(work), "hub_id": "hub/set", "revision": "r" * 40, "settings": settings,
+             "source_rows": 23, "filtered_rows": 5, "repeated_rows": 1, "too_long_rows": 0, "oversized_rows": 3}
+    edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim=claim)
+    out = tmp_path / "02-shards"
+    assert shards(work, cfg, table, out, dictionary) == 0
+    part = json.loads((out / "parts/train/pk-a/part-00000.parquet.json").read_text(encoding="utf-8"))
+    assert part["clean"]["claim"]["oversized_rows"] == 3
+    assert part["filter_counters"]["oversized_rows"] == 3
+    for bad in (None, True, False, -1, "3", [3]):
+        edit_json(work / "00-clean/job_summary.json", scope="streaming (claim)", claim=dict(claim, oversized_rows=bad))
+        with pytest.raises(provenance.Stop, match="oversized_rows"):
+            provenance.load(work / "01-f2/train/pk-a/part-00000.parquet", cfg.parent.parent / "pipeline_manifest.json")
+
+
 def test_a_part_without_source_columns_has_a_null_source_row(work, cfg, table, tmp_path, dictionary):
     out = tmp_path / "02-shards"
     assert shards(work, cfg, table, out, dictionary) == 0

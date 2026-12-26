@@ -264,12 +264,18 @@ def test_a_claim_with_a_piece_sha256_keeps_it_in_the_recorded_claim(sample):
 
 def test_a_claim_keeps_the_source_revision_settings_and_counters(tmp_path):
     """PA-005: the converter's hub_id, revision, settings and filter counters are kept in the recorded claim; other keys are not."""
-    extra = {"hub_id": "o/d", "revision": "b" * 40, "settings": {"filters": ["a=b"]}, "source_rows": 9, "filtered_rows": 2, "repeated_rows": 0}
+    extra = {"hub_id": "o/d", "revision": "b" * 40, "settings": {"filters": ["a=b"]}, "source_rows": 9, "filtered_rows": 2,
+             "repeated_rows": 0, "too_long_rows": 1, "oversized_rows": 3}
     path = tmp_path / "claim.json"
     path.write_text(json.dumps({"schema": "part-claim-v1", "part": "train/en-dclm/part-1.parquet", "sha256": "a" * 64, "bytes": 5, "rows": 3,
                                 "unknown_key": 1, **extra}))
     _, kept = job.claimed(path)
     assert {k: kept[k] for k in extra} == extra and "unknown_key" not in kept
+    for bad in (None, True, False, -1, "3", [3], {"n": 3}):
+        path.write_text(json.dumps({"schema": "part-claim-v1", "part": "train/en-dclm/part-1.parquet", "sha256": "a" * 64,
+                                    "bytes": 5, "rows": 3, "oversized_rows": bad}))
+        with pytest.raises(job.JobError, match="oversized_rows"):
+            job.claimed(path)
 
 
 def test_a_claim_does_not_go_with_only(sample):

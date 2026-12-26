@@ -256,6 +256,13 @@ the claim it records, Team 1's `shards/provenance.py` copies it into the part ma
 `piece_sha256`, so the hash can be checked after download. Every part manifest of the part must give the same 64 hex, or
 the part fails like a bad pin. A part whose claim has none (a parquet Hub file) gets no such key.
 
+The over-long-row count of a general-converter part (#2367): `general_to_part_v1.py` counts source rows above
+`MAX_ROW_BYTES` in its claim as `oversized_rows`; `clean_job.py` and Team 1's `shards/provenance.py` keep it in the
+part manifest's `clean.claim`, and `done_record()` sums it into the done marker as `oversized_rows` so
+`finish_fetch.py accept` can record it in `ACCEPTED.json`. Every part manifest of the part must give a non-negative
+whole number when any gives the key, or the part fails; a part whose converter writes no such key (`hub_to_part_v1.py`,
+`txt_to_part.py`) gets none.
+
 `script_commit` is `git rev-parse HEAD` of the checkout that runs. The run is refused (exit 2) when a tracked file has
 changes that are not committed, because the commit would not name the code that runs. `--script-commit <40 hex>` names
 it where there is no `.git` (a copied folder on a worker); anything else is refused.
