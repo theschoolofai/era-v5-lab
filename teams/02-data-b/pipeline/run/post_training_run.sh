@@ -21,6 +21,17 @@ lim() { $PY -I "$TEAM/post_plan.py" limits --plan "$PLAN" --key "$1"; }
 BUDGET=$(lim budget_gb) && GLOBAL=$(lim global_budget_gb) && HUB=$(lim max_hub_gb) && THREADS=$(lim threads) && ROLL=$(lim roll_mb) || { echo "POST_TRAINING_REFUSED: limits"; exit 2; }
 echo "limits budget_gb=$BUDGET global_budget_gb=$GLOBAL max_hub_gb=$HUB threads=$THREADS roll_mb=$ROLL" | tee "$OUT/LIMITS.txt"
 bad=0
+# OCR-2 rows take their withheld questions from a lookup built by ocr2_questions.py: a plan with that set needs the lookup as a file pinned by sha256 (OCR2_QUESTIONS,
+# OCR2_QUESTIONS_SHA256), checked here, before the first set; convert.py reads it as G10_OCR2_QUESTIONS
+if printf '%s\n' "$SETS" | grep -qx 'sft-code-opencodereasoning-2'; then
+  [ -n "${OCR2_QUESTIONS:-}" ] && [ -n "${OCR2_QUESTIONS_SHA256:-}" ] || { echo "POST_TRAINING_REFUSED: the plan has sft-code-opencodereasoning-2: give its question lookup as OCR2_QUESTIONS (a file) and OCR2_QUESTIONS_SHA256"; exit 2; }
+  got=$($PY -I -c 'import hashlib,sys
+h=hashlib.sha256()
+with open(sys.argv[1],"rb") as f:
+    for b in iter(lambda: f.read(1<<22), b""): h.update(b)
+print(h.hexdigest())' "$OCR2_QUESTIONS") && [ "$got" = "$OCR2_QUESTIONS_SHA256" ] || { echo "POST_TRAINING_REFUSED: OCR2_QUESTIONS does not hash to OCR2_QUESTIONS_SHA256"; exit 2; }
+  export G10_OCR2_QUESTIONS=$OCR2_QUESTIONS
+fi
 while IFS= read -r set || [ -n "$set" ]; do
   [ -n "$set" ] || continue
   stage=$($PY -I -c "import json,sys;print(next(s['stage'] for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set")
