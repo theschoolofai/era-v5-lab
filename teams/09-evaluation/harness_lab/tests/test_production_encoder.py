@@ -495,3 +495,18 @@ def test_rollout_scorer_passes_the_encoder_flags_on_only_when_given(tmp_path):
     k = with_encoder.index("--dictionary")
     assert with_encoder[k: k + 10] == flags + ["--encoder-threads", "4"]
     assert with_encoder[:k] + with_encoder[k + 10:] == plain                  # nothing else moves
+
+
+def test_rollout_scorer_rescores_a_file_made_with_another_encoder(tmp_path):
+    """A restart skips a score file only if it was made with the same dictionary and encoder (or neither)."""
+    import rollout_scorer as rs
+
+    path, key = tmp_path / "learner.score.json", ("cd" * 32, 10, "lab", "quick", "ab" * 32)
+    done = {"model_revision": key[0], "step": key[1], "rule": key[2], "profile": key[3], "tokenizer_sha256": key[4]}
+    path.write_text(json.dumps(done), encoding="utf-8")
+    assert rs.scores(path, *key)                                              # before #2433: still done
+    assert not rs.scores(path, *key, "a" * 64, "b" * 64)                     # now scored with the encoder
+    path.write_text(json.dumps({**done, "dictionary_sha256": "a" * 64, "encoder_sha256": "b" * 64}), encoding="utf-8")
+    assert rs.scores(path, *key, "a" * 64, "b" * 64)
+    assert not rs.scores(path, *key, "a" * 64, "c" * 64)                     # another encoder
+    assert not rs.scores(path, *key)                                         # back to the tokenizer.json
