@@ -244,11 +244,12 @@ def test_a_dictionary_without_a_pin_is_refused(plain):
 
 def test_committed_pins_match_the_dictionary_files_on_main():
     """The committed pair for indic3 is #1510's: the digest of its MANIFEST.json and the sha256 of its byte_table.sha256
-    (main's copy in teams/04-ke2/tests/data)."""
+    (main's copy in teams/04-ke2/tests/data). The record is read with LF line ends, as the repo has it: Git on Windows
+    (core.autocrlf=true) checks it out as CRLF, which changes its sha256."""
     pins = mc.read_byte_table_pins(mc.BYTE_TABLE_PINS)
     listing = mc.TEAM5.parent / "04-ke2" / "tests" / "data" / "byte_table_1510_indic3.sha256"
     indic3 = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"
-    assert pins[indic3]["byte_table_sha256"] == _sha(listing.read_bytes())
+    assert pins[indic3]["byte_table_sha256"] == _sha(listing.read_bytes().replace(b"\r\n", b"\n"))
     assert listing.read_text().splitlines()[0] == "rows 1287967"
 
 
