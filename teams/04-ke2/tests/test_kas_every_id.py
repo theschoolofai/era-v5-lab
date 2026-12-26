@@ -26,6 +26,12 @@ Codecs: ``onehot8192`` (G = I(256), Phi = I(32), D = 8192, the production defaul
 5. Negative controls: the checks above must be able to fail. Two IDs' byte rows swapped in the table given to the
    input (or to the head) but not to the reference are flagged on exactly those two IDs; one projection weight cell
    perturbed is flagged on exactly the IDs that use that cell.
+6. Training loss: the trainer does not call ``KASHead.forward``; it calls ``head_ce.fused_kas_ce`` (``stream.py`` on
+   CPU). Its softcapped cross-entropy and the gradients of ``h``, ``W_out``, ``beta``, ``unigram``, ``tok_u`` and
+   ``tok_c`` are compared with a float64 autograd reference written from the bytes and the codec's ``G`` (it does not
+   use ``codec.positions`` and builds no token x D code). ``dunigram`` has one entry per ID, so all 131,072 IDs are
+   checked; two weighted heads and a vocabulary chunk that splits the vocabulary mid-way are covered, and so is the
+   5% row dropout (the step's mask, zero gradient on every dropped row, one mask per step).
 
 Environment:
   KE2_FROZEN_TABLE=PATH     the p1536 raw_table_P32.npz; default: the committed ``results/tables/p1536-s0/raw_table_P32.npz``
@@ -56,6 +62,8 @@ for _p in (TEAMS_DIR / "06-performance",):
 
 from correctness.framework import TOLERANCES  # noqa: E402  Team 6
 from head_v5.embedding_head import KAS, KASCodec, KASHead, KASInput  # noqa: E402  Team 6
+from head_v5.head_ce import fused_kas_ce_multi  # noqa: E402  Team 6
+from kernels.kas_head import stream  # noqa: E402  Team 6
 
 # Aliases: pr-guard's email check misreads dotted pytest decorators as addresses.
 fixture = pytest.fixture
@@ -463,3 +471,166 @@ def test_kas_wrapper_shares_one_codec(table):
         ref = kas.codec.codes(rows[ids], lengths[ids]) @ kas.input.projection.weight.detach().double().T
         err = float(((kas.input(ids).double() - ref).norm(dim=1) / ref.norm(dim=1)).max())
     assert err <= FP32_OUT_TOL
+
+
+# --- 6. the training loss: head_ce.fused_kas_ce (CPU: kernels/kas_head/stream.py) -----------------------------------
+# Training does not call KASHead.forward: the loss comes from head_ce.fused_kas_ce (stream.py on CPU, the Triton v10 on
+# CUDA). Here the same contract is written a third time, in float64 with autograd, from the bytes and the codec's G
+# (not codec.positions, and without building any V x D code): the byte term of one logit is
+# beta[L] / sqrt(L) * sum_{p < L} S[byte_p, p], with S = G applied to (h @ W_out).reshape(C, 32).
+
+LOSS_CAP = 15.0  # the V4 softcap, fused_kas_ce's default
+IGNORE = -100
+LOSS_PARAMS = ("W_out", "beta", "unigram", "tok_u", "tok_c")
+
+
+def loss_head(c: KASCodec, rows, lengths, seed: int = 0) -> KASHead:
+    """head_module with a milder unigram (std 4), so the softcapped softmax is not one-hot at 15."""
+    head = head_module(c, rows, lengths, seed=seed)
+    with torch.no_grad():
+        head.unigram.copy_(torch.randn(len(rows), generator=torch.Generator().manual_seed(seed + 5)) * 4.0)
+    return head
+
+
+def own_value_errors(got_g, ref_g, keep=None):
+    """Each ID against its own float64 value, so one wrong ID cannot hide inside a norm over 131,072: the worst relative
+    error of `unigram` (one entry per ID) and of the `tok_u` rows (their norm, over the rows in `keep` when given)."""
+    own = (got_g["unigram"] - ref_g["unigram"]).abs() / ref_g["unigram"].abs().clamp_min(1e-30)
+    rows = slice(None) if keep is None else keep
+    rowu = (got_g["tok_u"][rows] - ref_g["tok_u"][rows]).norm(dim=1) / ref_g["tok_u"][rows].norm(dim=1).clamp_min(1e-30)
+    return float(own.max()), float(rowu.max())
+
+
+def loss_targets(t: ByteTable, extra=()) -> torch.Tensor:
+    """Both ends of the vocabulary, a one-byte and a 32-byte token, a role token, and one ignored row (-100)."""
+    lens = t.lengths
+    ids = [0, V - 1, int(np.flatnonzero(lens == 1)[0]), int(np.flatnonzero(lens == lens.max())[0]), ROLE_IDS[1], *extra]
+    return torch.tensor([*ids, IGNORE], dtype=torch.long)
+
+
+def float64_loss(head: KASHead, c: KASCodec, rows, lengths, items, mask=None):
+    """(loss, {name: grad}) in float64 with autograd. items: [(h [n, width], y [n], weight)]; mask: the step's [V, 1]
+    inverted dropout mask on tok_u (None = no dropout). loss = sum_k w_k * mean over valid rows of (lse(zc) - zc[y])."""
+    prm = {k: getattr(head, k).detach().double().clone().requires_grad_() for k in LOSS_PARAMS}
+    hs = [h.double().clone().requires_grad_() for h, _, _ in items]
+    cells = torch.arange(32)[None, :]
+    live = (cells < lengths[:, None])[None]  # [1, V, 32]
+    scale = prm["beta"][lengths] * lengths.double().rsqrt()  # [V]
+    u = prm["tok_u"] if mask is None else prm["tok_u"] * mask.double()
+    total = torch.zeros((), dtype=torch.float64)
+    for hh, (_, y, weight) in zip(hs, items, strict=True):
+        S = (hh @ prm["W_out"]).reshape(len(hh), c.C, 32)
+        T = torch.einsum("ncp,bc->npb", S, c.G.double())  # [n, 32, 256]: score of byte b at position p
+        byte = torch.where(live, T[:, cells, rows.long()], torch.zeros((), dtype=torch.float64)).sum(-1) * scale
+        z = byte + prm["unigram"] + (hh @ prm["tok_c"].T) @ u.T
+        zc = LOSS_CAP * torch.tanh(z / LOSS_CAP)
+        ok = y != IGNORE
+        nll = torch.logsumexp(zc, 1) - zc.gather(1, y.clamp_min(0)[:, None])[:, 0]
+        total = total + weight * (nll * ok).sum() / ok.sum()
+    grads = torch.autograd.grad(total, [*prm.values(), *hs])
+    out = dict(zip((*prm, *(f"h{i}" for i in range(len(hs)))), grads, strict=True))
+    return float(total.detach()), out
+
+
+def fast_loss(head: KASHead, items, vocab_chunk=None):
+    """The production loss on CPU. vocab_chunk=None: head_ce.fused_kas_ce_multi (what the trainer calls); an int: the
+    streamed module directly with that vocabulary chunk, so chunk boundaries fall inside the vocabulary."""
+    hs = [h.clone().requires_grad_() for h, _, _ in items]
+    pairs = [(hh, y, w) for hh, (_, y, w) in zip(hs, items, strict=True)]
+    if vocab_chunk is None:
+        loss = fused_kas_ce_multi(head, pairs)  # the default softcap, which must be the V4 value LOSS_CAP
+    else:
+        cfg = stream.Config(softcap=LOSS_CAP, compute_dtype=torch.float32, vocab_chunk=vocab_chunk, compiled=False)
+        loss = stream.kas_head_ce_multi(head, pairs, cfg, keep=None if head._row_mask is None else head._row_mask > 0)
+    head.zero_grad()
+    loss.backward()
+    grads = {k: getattr(head, k).grad.detach().double().clone() for k in LOSS_PARAMS}
+    grads.update({f"h{i}": hh.grad.double() for i, hh in enumerate(hs)})
+    return float(loss.detach()), grads
+
+
+def grad_errors(got: dict, ref: dict) -> dict[str, float]:
+    return {k: float((got[k] - ref[k]).norm() / ref[k].norm().clamp_min(1e-30)) for k in ref}
+
+
+def loss_items(width: int, targets: torch.Tensor, weights=(1.0,)) -> list:
+    g = torch.Generator().manual_seed(11)
+    return [(torch.randn(len(targets), width, generator=g) * 3.0, targets.roll(i), w) for i, w in enumerate(weights)]
+
+
+@parametrize("vocab_chunk", [None, 3001], ids=["fused_kas_ce_multi", "stream_chunk_3001"])
+def test_training_loss_and_gradients_match_float64(table, codec, vocab_chunk):
+    """Loss and every parameter gradient of the training path equal the float64 autograd contract. dunigram has one
+    entry per ID, so the softmax gradient reaches all 131,072 IDs. Two weighted heads (the NTP and an MTP head) share one
+    pass; chunk 3001 puts targets on and across chunk boundaries. Each ID is also checked against its own float64 value
+    (`unigram`, and the `tok_u` rows), so one wrong ID cannot hide in a norm. The single-chunk errors of h and tok_c are
+    the tightest (up to 1.4e-5 of 5e-5 on some machines): fp32 summation over 131,072 rows in one product, not a fault."""
+    rows, lengths = rows_of(table)
+    head = loss_head(codec, rows, lengths)
+    extra = (3000, 3001, 6001, 6002) if vocab_chunk else ()
+    items = loss_items(HEAD_WIDTH, loss_targets(table, extra), weights=(1.0, 0.1))
+    ref_loss, ref_g = float64_loss(head, codec, rows, lengths, items)
+    got_loss, got_g = fast_loss(head, items, vocab_chunk)
+    loss_err = abs(got_loss - ref_loss) / abs(ref_loss)
+    errs = grad_errors(got_g, ref_g)
+    per_id_worst, tok_u_row_worst = own_value_errors(got_g, ref_g)
+    record(check="kas_training_loss", codec=codec_name(codec), vocab_chunk=vocab_chunk, loss=ref_loss, loss_rel_err=loss_err,
+           tol=FP32_OUT_TOL, grad_tol=FP32_GRAD_TOL, per_id_dunigram_worst=per_id_worst, tok_u_row_worst=tok_u_row_worst, **{f"{k}_rel_err": v for k, v in errs.items()})
+    assert loss_err <= FP32_OUT_TOL, f"loss {got_loss} vs float64 {ref_loss}: rel err {loss_err:.3e}"
+    for k, e in errs.items():
+        assert e <= FP32_GRAD_TOL, f"gradient of {k}: rel err {e:.3e} > {FP32_GRAD_TOL}"
+    assert per_id_worst <= FP32_GRAD_TOL, f"worst per-ID dunigram relative error {per_id_worst:.3e}"
+    assert tok_u_row_worst <= FP32_GRAD_TOL, f"worst tok_u row relative error {tok_u_row_worst:.3e}"
+
+
+def test_training_loss_with_row_dropout(table, codec):
+    """Training mode, tok_dropout 0.05: one [V, 1] inverted mask per step (0 or 1/0.95). The loss and gradients equal the
+    float64 contract with that mask, the rows it drops get exactly zero gradient on tok_u (checked on every dropped ID),
+    two calls in one step see the same mask, and a step that was never opened is refused."""
+    rows, lengths = rows_of(table)
+    head = loss_head(codec, rows, lengths)
+    head.tok_dropout = 0.05
+    head.train()
+    items = loss_items(HEAD_WIDTH, loss_targets(table))
+    with pytest.raises(RuntimeError, match="open head step"):
+        fast_loss(head, items)
+    with head.step(torch.Generator().manual_seed(7)):
+        mask = head._row_mask.detach().clone()
+        keep = mask.flatten() > 0
+        n_drop = int((~keep).sum())
+        assert set(mask.unique().tolist()) <= {0.0, float(torch.tensor(1 / 0.95, dtype=torch.float32))}, "the mask is not {0, 1/(1 - p)}"
+        assert abs(n_drop - 0.05 * V) <= 5 * (V * 0.05 * 0.95) ** 0.5, f"{n_drop} of {V} rows dropped"
+        ref_loss, ref_g = float64_loss(head, codec, rows, lengths, items, mask=mask)
+        got_loss, got_g = fast_loss(head, items)
+        again, _ = fast_loss(head, items)
+    assert again == got_loss, "a second call in the same step drew another mask"
+    errs = grad_errors(got_g, ref_g)
+    record(check="kas_training_loss_dropout", codec=codec_name(codec), dropped=n_drop, loss_rel_err=abs(got_loss - ref_loss) / abs(ref_loss),
+           **{f"{k}_rel_err": v for k, v in errs.items()})
+    assert abs(got_loss - ref_loss) / abs(ref_loss) <= FP32_OUT_TOL
+    for k, e in errs.items():
+        assert e <= FP32_GRAD_TOL, f"gradient of {k}: rel err {e:.3e} > {FP32_GRAD_TOL}"
+    per_id_worst, tok_u_row_worst = own_value_errors(got_g, ref_g, keep)
+    assert per_id_worst <= FP32_GRAD_TOL, f"worst per-ID dunigram relative error {per_id_worst:.3e}"
+    assert tok_u_row_worst <= FP32_GRAD_TOL, f"worst tok_u row relative error (kept rows) {tok_u_row_worst:.3e}"
+    assert bool((got_g["tok_u"][~keep] == 0).all()), "a dropped row received a tok_u gradient"
+    assert bool((got_g["tok_u"][keep].abs().sum(1) > 0).all()), "a kept row received no tok_u gradient"
+    # the byte term and unigram are not dropped: their gradients reach the dropped IDs too
+    assert bool((got_g["unigram"][~keep] != 0).all())
+
+
+def test_control_swapped_rows_in_head_change_the_training_loss(table, codec):
+    """The loss check can fail: two IDs' rows swapped in the head (not in the reference), one of them the target, move the
+    loss and the gradient well past the tolerance (more than 10 times)."""
+    rows, lengths = rows_of(table)
+    a, b = pick_swap(table, ids_under_test(table))
+    head = loss_head(codec, rows, lengths)
+    items = loss_items(HEAD_WIDTH, loss_targets(table, (a, b)))
+    ref_loss, ref_g = float64_loss(head, codec, rows, lengths, items)
+    r2, n2 = swap_two_ids(rows, lengths, a, b)
+    wrong = loss_head(codec, r2, n2)  # same seed: same parameters, other table
+    wrong_loss, wrong_g = fast_loss(wrong, items)
+    clean_loss, _ = fast_loss(head, items)
+    assert abs(clean_loss - ref_loss) / abs(ref_loss) <= FP32_OUT_TOL
+    assert abs(wrong_loss - ref_loss) / abs(ref_loss) > 10 * FP32_OUT_TOL, "the swap did not move the loss"
+    assert grad_errors(wrong_g, ref_g)["unigram"] > 10 * FP32_GRAD_TOL, "the swap did not move the gradient"
