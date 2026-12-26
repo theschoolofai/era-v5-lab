@@ -54,7 +54,7 @@ def _phase2(c, p1, n):
 
 
 def test_row28a_the_setup_reads_about_half_the_pack_in_phase1(tmp_path):
-    """Guards the fixture the xfail below relies on, so that test fails for the reason it names."""
+    """Guards the fixture the phase-2 re-read test below relies on."""
     c, p1, n, seen = _phase1(tmp_path)
     ndocs = p1.tables[PACK].docs
     assert ndocs // 2 <= len(seen) < ndocs
@@ -70,7 +70,7 @@ def test_row28a_phase2_rereads_phase1_documents_first_and_unseen_ones_wait(tmp_p
     phase 1's order, because where a document lands in a batch depends on the lane weights, so this test checks the
     share, not the sequence. Measured on this fixture, on CPU: 41 of the first 43 documents phase 2 starts were read
     in phase 1; the other 2 are unseen ones that happen to be placed early. A phase that preferred unseen documents
-    would give 0.
+    would give far fewer than the full overlap.
     """
     c, p1, n, seen = _phase1(tmp_path)
     ndocs = p1.tables[PACK].docs
@@ -85,3 +85,8 @@ def test_row28a_phase2_rereads_phase1_documents_first_and_unseen_ones_wait(tmp_p
     assert reread >= 0.9 * len(first), f"only {reread} of phase 2's first {len(first)} {PACK} documents are re-reads"
     waiting = set(range(ndocs)) - seen - set(first)
     assert len(waiting) > (ndocs - len(seen)) // 2          # most documents phase 1 never reached are still waiting
+    src_epochs = p2.composition(m - 1, hashes=False)["source_epochs"][p2.sources[PACK]]
+    distinct_share = len(seen | set(first)) / ndocs
+    assert src_epochs >= 0.9, f"expected source_epochs near 1 epoch, got {src_epochs}"
+    assert distinct_share < 0.65, f"expected distinct coverage near half, got {distinct_share:.3f}"
+    assert src_epochs > distinct_share + 0.3
