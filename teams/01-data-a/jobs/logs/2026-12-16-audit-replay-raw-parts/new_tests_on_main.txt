@@ -1,0 +1,43 @@
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/tests/audit/test_audit_replay.py
+.............FFFFFFFF                                                    [100%]
+=================================== FAILURES ===================================
+E   FileNotFoundError: <pytest tmp>/test_raw_parts_in_the_organize0/organized/train/en-dclm/part-00000.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_raw_parts_in_the_organize0/organized/train/en-dclm/part-00000.parquet
+E   FileNotFoundError: <pytest tmp>/test_a_renamed_raw_part_is_fou0/input/train/en-dclm/part-00000.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_a_renamed_raw_part_is_fou0/input/train/en-dclm/part-00000.parquet
+E   FileNotFoundError: <pytest tmp>/test_a_streamed_part_alone_in_0/stream/train/en-fineweb-edu/part-00000.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_a_streamed_part_alone_in_0/stream/train/en-fineweb-edu/part-00000.parquet
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 2}
+----------------------------- Captured stderr call -----------------------------
+ERROR: 2 document(s) did not replay as the job cleaned them: en-fineweb-edu train-en-fineweb-edu-0-one, en-fineweb-edu train-en-fineweb-edu-0-two
+teams/01-data-a/tests/audit/test_audit_replay.py:228: Failed: DID NOT RAISE JobError
+E   FileNotFoundError: <pytest tmp>/test_a_missing_raw_part_is_nam0/input/train/en-dclm/part-00001.parquet
+<site-packages>/pyarrow/dataset.py:437: FileNotFoundError: <pytest tmp>/test_a_missing_raw_part_is_nam0/input/train/en-dclm/part-00001.parquet
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 4}
+teams/01-data-a/tests/audit/test_audit_replay.py:250: Failed: DID NOT RAISE JobError
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 4}
+teams/01-data-a/tests/audit/test_audit_replay.py:250: Failed: DID NOT RAISE JobError
+E   Failed: DID NOT RAISE JobError
+----------------------------- Captured stdout call -----------------------------
+{"documents": 8, "pack": "en-dclm", "replay_ok": 8}
+{"documents": 4, "pack": "en-fineweb-edu", "replay_ok": 4}
+teams/01-data-a/tests/audit/test_audit_replay.py:250: Failed: DID NOT RAISE JobError
+=========================== short test summary info ============================
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_raw_parts_in_the_organized_pack_split_layout_are_found
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_renamed_raw_part_is_found_by_its_sha256
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_streamed_part_alone_in_the_input_root_is_found
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_raw_part_that_is_not_the_file_the_job_read_is_refused_before_anything_is_written
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_missing_raw_part_is_named_before_anything_is_written
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_part_without_a_readable_report_is_refused[missing]
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_part_without_a_readable_report_is_refused[not JSON]
+FAILED teams/01-data-a/tests/audit/test_audit_replay.py::test_a_part_without_a_readable_report_is_refused[no input_sha256]
+8 failed, 13 passed in 5.40s
