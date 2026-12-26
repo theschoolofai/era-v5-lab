@@ -1,0 +1,11 @@
+== main 5f5e5d46 with this PR rebased (pin e74d0305)
+$ /usr/bin/time -p python3 -I -B teams/01-data-a/jobs/logs/2026-12-11-c7-005-narrowed/scan_c7e.py teams/01-data-a/spec_v1_5/clean.py out/c7e_drops_pr.csv "$DIAG" "$PART1" "$HELDOUT"
+start 16 Dec 2026 20:45:12 IST
+Python 3.12.10, clean.py SHA-256 e74d03052be6542a9b3773e8f652a8d69b6bb39004c7a08b379a7e6d80d22d90
+documents read: {'DIAG sci-finepdfs.parquet': 500, 'PART1 Cap1-packs/sci-finepdfs/Part_1/part-00000.parquet': 6011, 'HELDOUT Cap1-packs/sci-finepdfs/Heldout/part-00000.parquet': 63}
+drops per rule: {'DA-F1-006': 9, 'DA-C4-003': 2, 'DA-C3-006': 1, 'f1_rule.py': 1, 'DA-C7-005': 45, 'DA-C9-002': 29, 'DA-B6-001': 42}
+DA-C7-005 drops written: 45 -> out/c7e_drops_pr.csv
+seconds: 59.5
+real 59.79
+user 58.67
+sys 1.05

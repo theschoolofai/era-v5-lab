@@ -1,0 +1,23 @@
+Gold harm test, sci-finepdfs, --rule C7, on main 5f5e5d46. harm_test.py unchanged from main. DIAG: the 500-document sci-finepdfs diagnosis pack.
+
+$ python3 -I -B teams/01-data-a/harmtest/harm_test.py --pack "$DIAG" --gold teams/01-data-a/gold/sci-finepdfs_gold.csv --rules teams/01-data-a/spec_v1_5/clean.py --rule C7 --show 5
+
+== main (34b4e63e)
+pack: sci-finepdfs.parquet   gold: sci-finepdfs_gold.csv (202 documents)   rule: C7
+rules file: clean.py   code sha256: 34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb
+documents changed: 3
+documents dropped: 1
+percent: 1.98% of the gold set
+limit: 2 documents changed or dropped (max(1, 1% of 202))
+  affected doc_ids: 4b958ac1f45443b5, d0a0a41263e845f5, eb6ad9726f2d7ddd, b6fd81dbf90b0d17
+result: FAIL
+
+== this PR, rebased (e74d0305)
+pack: sci-finepdfs.parquet   gold: sci-finepdfs_gold.csv (202 documents)   rule: C7
+rules file: clean.py   code sha256: e74d03052be6542a9b3773e8f652a8d69b6bb39004c7a08b379a7e6d80d22d90
+documents changed: 3
+documents dropped: 0
+percent: 1.49% of the gold set
+limit: 2 documents changed or dropped (max(1, 1% of 202))
+  affected doc_ids: 4b958ac1f45443b5, d0a0a41263e845f5, eb6ad9726f2d7ddd
+result: FAIL

@@ -1,0 +1,33 @@
+Gold harm test, sci-finepdfs, --rule C7. harm_test.py unchanged from main. DIAG: the 500-document sci-finepdfs diagnosis pack.
+
+$ python3 -I -B teams/01-data-a/harmtest/harm_test.py --pack "$DIAG" --gold teams/01-data-a/gold/sci-finepdfs_gold.csv --rules teams/01-data-a/spec_v1_5/clean.py --rule C7 --show 5
+
+== main (v1.5, caabce25)
+pack: sci-finepdfs.parquet   gold: sci-finepdfs_gold.csv (202 documents)   rule: C7
+rules file: clean.py   code sha256: caabce2574781dcaf3ddf14bbb0fa5c4d6429ae05706677be90279818c5a26f5
+documents changed: 3
+documents dropped: 1
+percent: 1.98% of the gold set
+limit: 2 documents changed or dropped (max(1, 1% of 202))
+  affected doc_ids: 4b958ac1f45443b5, d0a0a41263e845f5, eb6ad9726f2d7ddd, b6fd81dbf90b0d17
+result: FAIL
+
+== commit 1, DA-C7-005 narrowed (685c2ea0)
+pack: sci-finepdfs.parquet   gold: sci-finepdfs_gold.csv (202 documents)   rule: C7
+rules file: clean.py   code sha256: 685c2ea07cfd2b1fd654493dadb71474b83c6ff6f9353937417db03d87fdef33
+documents changed: 3
+documents dropped: 0
+percent: 1.49% of the gold set
+limit: 2 documents changed or dropped (max(1, 1% of 202))
+  affected doc_ids: 4b958ac1f45443b5, d0a0a41263e845f5, eb6ad9726f2d7ddd
+result: FAIL
+
+== this PR, commit 2 adds "image-url" to DA-C7-004 (5bd81fdd)
+pack: sci-finepdfs.parquet   gold: sci-finepdfs_gold.csv (202 documents)   rule: C7
+rules file: clean.py   code sha256: 5bd81fdda533e3dbbcc0c7d5fe4fef6f3a8b81b204dc46472575dfe4281de702
+documents changed: 3
+documents dropped: 0
+percent: 1.49% of the gold set
+limit: 2 documents changed or dropped (max(1, 1% of 202))
+  affected doc_ids: 4b958ac1f45443b5, d0a0a41263e845f5, eb6ad9726f2d7ddd
+result: FAIL

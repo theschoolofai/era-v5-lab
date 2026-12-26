@@ -1,0 +1,21 @@
+Tests on main 5f5e5d46 with this PR rebased (clean.py e74d0305). One laptop, CPU only, Python 3.12.10. From the repository root.
+
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/spec_v1_5/tests/test_clean_v1_5.py teams/01-data-a/spec_v1_5/tests/test_c7_005_narrowed.py teams/01-data-a/spec_v1_5/tests/test_c7_004_image_url.py
+.....................................................                    [100%]
+53 passed in 0.74s
+
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/spec_v1_5/tests teams/02-data-b/pipeline/test_stream_v1.py -k "c7 or clean_v1_5 or audit or pin or Pin"
+........................................................................ [ 82%]
+...............                                                          [100%]
+87 passed, 357 deselected in 2.65s
+
+$ python3 -m pytest -q -p no:cacheprovider -rfE --tb=line teams/01-data-a/spec_v1_5/tests teams/02-data-b/pipeline/test_stream_v1.py teams/01-data-a/onboarding/tests teams/01-data-a/pipeline/tests teams/02-data-b/pipeline/test_pack_stages.py teams/02-data-b/pipeline/test_pack_batch_16dec.py teams/02-data-b/registry/tests/test_release_contract.py
+(progress lines not shown; the 10 warnings are DeprecationWarnings about fork() in a multi-threaded process, from teams/01-data-a/pipeline/tests/test_clean_job.py)
+FAILED teams/02-data-b/pipeline/test_pack_batch_16dec.py::test_longmino_zst_file_drops_the_large_metadata_column[en-dolma3-longmino-mix]
+FAILED teams/02-data-b/pipeline/test_pack_batch_16dec.py::test_longmino_zst_file_drops_the_large_metadata_column[en-dolma3-longmino-pool]
+2 failed, 2340 passed, 11 skipped, 10 warnings, 55 subtests passed in 716.44s (0:11:56)
+
+The 2 failures are main's #2209 tests of the longmino .zst converter: this laptop has no zstandard package. The same file on main 5f5e5d46, in the same environment:
+== the same test file on main 5f5e5d46 (this environment has no zstandard package)
+2 failed, 39 passed in 9.69s
+E   ModuleNotFoundError: No module named 'zstandard'

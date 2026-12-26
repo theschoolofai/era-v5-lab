@@ -1,0 +1,11 @@
+== commit 1
+start 11 Dec 2026 10:09:42 IST
+Python 3.12.10
+685c2ea07cfd2b1fd654493dadb71474b83c6ff6f9353937417db03d87fdef33
+documents read: {'DIAG sci-finepdfs.parquet': 500, 'PART1 Cap1-packs/sci-finepdfs/Part_1/part-00000.parquet': 6011, 'HELDOUT Cap1-packs/sci-finepdfs/Heldout/part-00000.parquet': 63}
+drops per rule: {'DA-F1-006': 9, 'DA-C4-003': 2, 'DA-C3-006': 1, 'f1_rule.py': 1, 'DA-C7-005': 45, 'DA-C9-002': 29, 'DA-B6-001': 42}
+DA-C7-005 drops written: 45 -> out/c7e_drops.csv
+seconds: 59.3
+real 59.75
+user 58.69
+sys 1.21

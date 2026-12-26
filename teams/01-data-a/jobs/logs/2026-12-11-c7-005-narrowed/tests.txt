@@ -1,0 +1,3 @@
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/spec_v1_5/tests/test_clean_v1_5.py teams/01-data-a/spec_v1_5/tests/test_c7_005_narrowed.py teams/01-data-a/spec_v1_5/tests/test_c7_004_image_url.py
+.....................................................                    [100%]
+53 passed in 0.44s
