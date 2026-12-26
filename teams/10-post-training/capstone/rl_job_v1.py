@@ -722,6 +722,7 @@ def rl_step(a, out: Path, init_state, init_sha, deadline_unix, screen_n) -> dict
                peak_gpu_memory_gb=summary.get("peak_gpu_memory_gb"),
                trainable_weight_change=summary.get("trainable_weight_change"), router_unchanged=summary.get("router_unchanged"),
                router_bias_unchanged=summary.get("router_bias_unchanged"),
+               completion_ends=summary.get("completion_ends"),
                logprob_gate=summary.get("logprob_gate"), update_mode=summary.get("update_mode", "train"),
                update_mode_resolution=summary.get("update_mode_resolution"),
                decision=decide_rl(summary["heldout_change"], wrong[0] if wrong else None, wrong[-1] if wrong else None,
