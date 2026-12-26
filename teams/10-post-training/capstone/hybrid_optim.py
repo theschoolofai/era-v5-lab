@@ -104,8 +104,33 @@ def zeropower_batched(G: torch.Tensor, steps: int = 5, eps: float = 1e-7) -> tor
     return X.transpose(1, 2) if transpose else X
 
 
+def to_bf16_stochastic(
+    x_fp32: torch.Tensor,
+    generator: torch.Generator | None = None,
+) -> torch.Tensor:
+    """Vectorized IEEE-754 FP32-to-BF16 stochastic rounding (zero extra model/optimizer state).
+
+    Adds a uniform 16-bit integer draw in [0, 65536) to the low 16 bits of each finite FP32
+    value before truncating to BF16. Because FP32 is sign-magnitude, adding 1 to the high 16
+    bits moves either sign away from zero with probability low/65536, preserving exact values
+    (low == 0), NaN payloads, infinities, and unbiased expectation for both signs.
+    """
+    if x_fp32.dtype != torch.float32:
+        raise TypeError(f"to_bf16_stochastic requires float32 input, got {x_fp32.dtype}")
+    bits = x_fp32.contiguous().view(torch.int32)
+    high = bits >> 16
+    low = bits & 0xFFFF
+    threshold = torch.randint(
+        0, 65536, bits.shape, dtype=torch.int32, device=bits.device, generator=generator
+    )
+    rounded = high + (threshold < low).to(torch.int32)
+    special = (bits & 0x7F800000) == 0x7F800000
+    special_high = high | ((low != 0) & ((high & 0x7F) == 0)).to(torch.int32)
+    return torch.where(special, special_high, rounded).to(torch.int16).contiguous().view(torch.bfloat16)
+
+
 class Muon(torch.optim.Optimizer):
-    """Batched Newton-Schulz5 Muon optimizer with weight_decay=0.0 and optional idle-expert zero-grad guard."""
+    """Batched Newton-Schulz5 Muon optimizer with optional idle-expert guard and BF16 stochastic rounding."""
 
     def __init__(
         self,
@@ -116,6 +141,8 @@ class Muon(torch.optim.Optimizer):
         ns_steps: int = 5,
         weight_decay: float = 0.0,
         skip_zero_grad: bool = True,
+        bf16_stochastic_rounding: bool = False,
+        sr_seed: int | None = None,
     ):
         super().__init__(
             params,
@@ -126,8 +153,45 @@ class Muon(torch.optim.Optimizer):
                 ns_steps=int(ns_steps),
                 weight_decay=float(weight_decay),
                 skip_zero_grad=bool(skip_zero_grad),
+                bf16_stochastic_rounding=bool(bf16_stochastic_rounding),
+                sr_seed=None if sr_seed is None else int(sr_seed),
             ),
         )
+        self._sr_generators: dict[tuple[str, int | None], torch.Generator] = {}
+
+    def _sr_generator(self, device: torch.device, seed: int | None) -> torch.Generator | None:
+        if seed is None:
+            return None
+        key = (device.type, device.index)
+        gen = self._sr_generators.get(key)
+        if gen is None:
+            gen = torch.Generator(device=device)
+            gen.manual_seed(seed)
+            self._sr_generators[key] = gen
+        return gen
+
+    def state_dict(self):
+        sd = super().state_dict()
+        if self._sr_generators:
+            sd["sr_generator_states"] = {
+                f"{dev_type}:{'' if dev_idx is None else dev_idx}": gen.get_state().cpu()
+                for (dev_type, dev_idx), gen in self._sr_generators.items()
+            }
+        return sd
+
+    def load_state_dict(self, state_dict):
+        sr_states = state_dict.get("sr_generator_states")
+        clean = {k: v for k, v in state_dict.items() if k != "sr_generator_states"} if sr_states is not None else state_dict
+        super().load_state_dict(clean)
+        self._sr_generators.clear()
+        if sr_states:
+            for key_str, raw_state in sr_states.items():
+                dev_type, idx_str = key_str.split(":", 1)
+                dev_idx = None if idx_str == "" else int(idx_str)
+                dev = torch.device(dev_type) if dev_idx is None else torch.device(dev_type, dev_idx)
+                gen = torch.Generator(device=dev)
+                gen.set_state(raw_state.to(dtype=torch.uint8, device="cpu") if dev.type == "cpu" else raw_state.to(dtype=torch.uint8))
+                self._sr_generators[(dev_type, dev_idx)] = gen
 
     @_no_grad()
     def step(self, closure=None):
@@ -138,21 +202,35 @@ class Muon(torch.optim.Optimizer):
         for group in self.param_groups:
             by_shape: dict[tuple[tuple[int, ...], torch.dtype], list[torch.Tensor]] = {}
             skip_zero = bool(group.get("skip_zero_grad", True))
+            use_bf16_sr = bool(group.get("bf16_stochastic_rounding", False))
+            sr_seed = group.get("sr_seed", None)
             for p in _active_muon_params(group["params"], skip_zero):
                 state = self.state[p]
                 if "buf" not in state:
                     state["buf"] = torch.zeros_like(p.grad)
                 by_shape.setdefault((tuple(p.shape), p.dtype), []).append(p)
-            for (shape, _), ps in by_shape.items():
+            for (shape, p_dtype), ps in by_shape.items():
                 bufs = [self.state[p]["buf"] for p in ps]
                 grads = [p.grad for p in ps]
                 torch._foreach_lerp_(bufs, grads, 1.0 - group["momentum"])
                 gs = torch._foreach_lerp(grads, bufs, group["momentum"]) if group["nesterov"] else bufs
                 U = zeropower_batched(torch.stack(gs), group["ns_steps"])
-                if group["weight_decay"]:
-                    torch._foreach_mul_(ps, 1.0 - group["lr"] * group["weight_decay"])
                 alpha = -group["lr"] * (max(1.0, shape[0] / shape[1]) ** 0.5)
-                torch._foreach_add_(ps, [u.to(p.dtype) for u, p in zip(U.unbind(0), ps)], alpha=alpha)
+                if use_bf16_sr and p_dtype == torch.bfloat16:
+                    # Round per matrix so transient FP32/int32 buffers stay O(1 matrix),
+                    # not O(group_size * matrix) across routed experts sharing one shape.
+                    wd_factor = (1.0 - group["lr"] * group["weight_decay"]) if group["weight_decay"] else 1.0
+                    gen = self._sr_generator(ps[0].device, sr_seed)
+                    for p, u in zip(ps, U.unbind(0)):
+                        w = p.float()
+                        if wd_factor != 1.0:
+                            w.mul_(wd_factor)
+                        w.add_(u.float(), alpha=alpha)
+                        p.copy_(to_bf16_stochastic(w, generator=gen))
+                else:
+                    if group["weight_decay"]:
+                        torch._foreach_mul_(ps, 1.0 - group["lr"] * group["weight_decay"])
+                    torch._foreach_add_(ps, [u.to(p.dtype) for u, p in zip(U.unbind(0), ps)], alpha=alpha)
         return loss
 
 
@@ -255,6 +333,8 @@ def build_optimizer(
     marker_lr: float | None = None,
     dt_gate_optim: str = "shape",
     skip_zero_grad_muon: bool = True,
+    bf16_stochastic_rounding: bool = False,
+    muon_sr_seed: int | None = None,
 ) -> HybridOptimizer:
     """Build either shape-based Hybrid Muon (`hybrid_muon`) or plain `adamw` behind one interface."""
     if kind not in ("hybrid_muon", "adamw"):
@@ -279,6 +359,8 @@ def build_optimizer(
         raise ValueError("No trainable parameters passed to build_optimizer")
 
     if kind == "adamw":
+        if bf16_stochastic_rounding:
+            raise ValueError("bf16_stochastic_rounding=True requires kind='hybrid_muon'")
         main = [p for _, p in trainable if p is not marker_param]
         groups: list[dict] = []
         if main:
@@ -332,7 +414,15 @@ def build_optimizer(
         muon_cfg = {**MUON_DEFAULTS, "ns_steps": int(muon_ns_steps)}
         named_opts.append((
             "muon",
-            Muon(mgroups, lr=muon_lr, weight_decay=float(muon_wd), skip_zero_grad=skip_zero_grad_muon, **muon_cfg),
+            Muon(
+                mgroups,
+                lr=muon_lr,
+                weight_decay=float(muon_wd),
+                skip_zero_grad=skip_zero_grad_muon,
+                bf16_stochastic_rounding=bool(bf16_stochastic_rounding),
+                sr_seed=muon_sr_seed,
+                **muon_cfg,
+            ),
         ))
     if adamw_main or adamw_marker:
         agroups: list[dict] = []
@@ -343,6 +433,14 @@ def build_optimizer(
             agroups.append({"params": adamw_marker, "lr": mlr, "base_lr": mlr})
         named_opts.append(("adamw", torch.optim.AdamW(agroups, lr=lr, betas=betas, eps=eps, weight_decay=wd)))
 
+    muon_all = muon_main + muon_shared + muon_marker
+    bf16_muon_matrices = sum(1 for p in muon_all if p.dtype == torch.bfloat16)
+    if bf16_stochastic_rounding and bf16_muon_matrices == 0:
+        raise ValueError(
+            "bf16_stochastic_rounding=True requires at least one bfloat16 Muon parameter; "
+            f"found 0 of {len(muon_all)} Muon matrices in bfloat16"
+        )
+
     meta = {
         "kind": "hybrid_muon",
         "rule": f"shape (ndim==2 -> Muon wd={float(muon_wd)}; non-2D -> AdamW)",
@@ -350,11 +448,13 @@ def build_optimizer(
         "muon_wd": float(muon_wd),
         "shared_muon_lr": None if shared_muon_lr is None else float(shared_muon_lr),
         "adamw_lr": lr,
-        "muon_params": sum(p.numel() for p in muon_main + muon_shared + muon_marker),
+        "muon_params": sum(p.numel() for p in muon_all),
         "muon_shared_params": sum(p.numel() for p in muon_shared),
         "adamw_params": sum(p.numel() for p in adamw_main + adamw_marker),
         "dt_gate_optim": dt_gate_optim,
         "skip_zero_grad_muon": skip_zero_grad_muon,
+        "bf16_stochastic_rounding": bool(bf16_stochastic_rounding),
+        "bf16_sr_matrices": bf16_muon_matrices if bf16_stochastic_rounding else 0,
         **MUON_DEFAULTS,
         "ns_steps": int(muon_ns_steps),
         "ns_coefficients": list(NS_COEFFS),
