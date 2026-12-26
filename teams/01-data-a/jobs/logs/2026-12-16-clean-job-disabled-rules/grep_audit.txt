@@ -1,0 +1,17 @@
+Static audit of the changed and added Python files (TSAI speed rule), from the repository root:
+
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' teams/01-data-a/pipeline/clean_job.py teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py teams/01-data-a/jobs/logs/2026-12-16-clean-job-disabled-rules/compare_runs.py teams/01-data-a/jobs/logs/2026-12-16-clean-job-disabled-rules/make_run.py
+(no hits)
+
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' teams/01-data-a/pipeline/clean_job.py teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py teams/01-data-a/jobs/logs/2026-12-16-clean-job-disabled-rules/compare_runs.py teams/01-data-a/jobs/logs/2026-12-16-clean-job-disabled-rules/make_run.py
+(no hits)
+
+$ grep -nE 'for .* in .*(experts|tokens)' teams/01-data-a/pipeline/clean_job.py teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py teams/01-data-a/jobs/logs/2026-12-16-clean-job-disabled-rules/compare_runs.py teams/01-data-a/jobs/logs/2026-12-16-clean-job-disabled-rules/make_run.py
+(no hits)
+
+Loops the change adds to clean_job.py (git diff, added lines):
++    return sorted(rid for rid in off if pack is None or pack in clean.SCOPE[rid])
++    return [rid for rid in clean._RULE if pack in clean.SCOPE[rid] and rid not in off]
++    aggregate = {rid: Counter() for rid in clean._RULE if rid not in off}   # a switched-off rule has no row
+
+Each runs over the cleaner's rule ids (253; 6 switched off), once per part (applicable_rules, disabled_rules) or once per job (write_aggregate), not over rows or documents.

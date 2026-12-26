@@ -3,8 +3,10 @@
   python -m pytest teams/01-data-a/shards/tests/test_pack_table.py
 """
 import csv
+import io
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -20,7 +22,8 @@ SCRIPT = {"bn": "Beng", "gu": "Gujr", "hi": "Deva", "kn": "Knda", "ml": "Mlym", 
           "brx": "Deva", "mni": "Beng"}
 # The 11 non-parquet packs added on 5 Dec 2026 (TSAI; teams/02-data-b/supply/non_parquet_v1.csv, #1402), with their family
 # The five registered packs outside the new Indic languages (7 Dec 2026, the registration PR): licence columns of the source list too
-SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math", "math-nemotron-cc-math", "en-finepdfs-edu", "code-nemotron-code-v2", "code-nemotron-cc-code", "fr-fw2", "de-fw2", "es-fw2"}
+SOURCE_LIST_PACKS = {"code-ling-coder-sqa", "code-stack-v3", "en-finephrase", "en-smollm-cosmopedia-v2", "math-open-web-math", "math-nemotron-cc-math", "en-finepdfs-edu", "code-nemotron-code-v2", "code-nemotron-cc-code", "fr-fw2", "de-fw2", "es-fw2",
+                    "code-ifm-code-reasoning", "en-dolma3-longmino-mix", "en-dolma3-longmino-pool", "stem-nemotron-spec-v1", "code-nemotron-spec-v1-1", "en-nemotron-spec-v1-2"}
 NEW_LANGS_SOURCE = re.compile(r"https://huggingface\.co/datasets/[\w./-]+@[0-9a-f]{40} \(card license: [\w.-]+\); same dataset as .*")
 NON_PARQUET = {"ind-pa-indiccorp": "indic", "ind-as-indiccorp": "indic", "ind-ne-indiccorp": "indic", "ind-mai-indiccorp": "indic",
                "ind-gom-indiccorp": "indic", "ind-doi-indiccorp": "indic", "ind-brx-indiccorp": "indic",
@@ -33,9 +36,9 @@ def table():
 
 
 def test_table_has_the_38_week2_packs_the_11_non_parquet_packs_and_the_27_registered(table):
-    kinds = {k: sorted(p for p in table if p.startswith(k + "-")) for k in ("cadj", "code", "en", "ind", "math", "sci", "fr", "de", "es")}
-    assert [len(v) for v in kinds.values()] == [3, 12, 7, 51, 5, 2, 1, 1, 1]
-    assert sum(len(v) for v in kinds.values()) == len(table) == 83
+    kinds = {k: sorted(p for p in table if p.startswith(k + "-")) for k in ("cadj", "code", "en", "ind", "math", "sci", "fr", "de", "es", "stem")}
+    assert [len(v) for v in kinds.values()] == [3, 14, 10, 51, 5, 2, 1, 1, 1, 1]
+    assert sum(len(v) for v in kinds.values()) == len(table) == 89
     assert set(NON_PARQUET) <= set(table) and {p: table[p]["domain"] for p in NON_PARQUET} == NON_PARQUET
 
 
@@ -55,7 +58,8 @@ def test_indic_rows_follow_the_pack_name(table):
 def test_code_rows_follow_the_pack_name(table):
     # the two non-parquet code packs are not named after a language: swallow-code-v2 is Python only, opc-annealing mixes them
     language = {"code-swallow-code-v2": "python", "code-opc-annealing": "code", "code-ling-coder-sqa": "code", "code-stack-v3": "code",
-                "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code"}
+                "code-nemotron-code-v2": "code", "code-nemotron-cc-code": "code",
+                "code-ifm-code-reasoning": "code", "code-nemotron-spec-v1-1": "code"}
     for pack, r in table.items():
         if pack.startswith("code-"):
             assert {k: r[k] for k in pack_table.FIELDS} == {"language": language.get(pack, pack[5:]), "script": "Latn",
@@ -73,6 +77,8 @@ def test_row_matches_the_committed_sample():
 LICENCE_SOURCE = re.compile(r"teams/10-post-training/licences/licence_table\.md@[0-9a-f]{40} \(Stage 0\)")
 SOURCE_LIST = SHARDS.parents[1] / "02-data-b" / "supply" / "source_list_v1.csv"
 SOURCE_LIST_SOURCE = re.compile(r"teams/02-data-b/supply/source_list_v1\.csv@[0-9a-f]{40} \(licence_source: (.*)\)")
+SOURCE_LIST_COMMIT = re.compile(r"teams/02-data-b/supply/source_list_v1\.csv@([0-9a-f]{40}) \(licence_source: (.*)\)")
+REPO = SHARDS.parents[2]
 
 
 def test_every_pack_has_a_licence_and_where_it_is_recorded(table):
@@ -95,17 +101,44 @@ def test_every_pack_has_a_licence_and_where_it_is_recorded(table):
         assert pack_table.row(pack, table)["license"] == r["license"], pack
 
 
+def test_a_source_list_licence_source_names_a_commit_that_holds_the_row(table):
+    """A licence_source of the form source_list_v1.csv@<commit> names a commit of this repository whose source list holds
+    the pack's row, with the same licence and licence_source. The value is written into every shard manifest, and
+    verify_shards.py compares the manifest with this table, so it cannot be corrected once shards exist. (17 Dec 2026: ten
+    rows named the base commit of the PR that added them, where the row did not exist yet; three named a commit that
+    is not in the repository.)"""
+    shallow = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True)
+    if shallow.returncode != 0 or shallow.stdout.strip() != "false":
+        pytest.skip("needs a full git checkout of the repository")
+    lists, checked = {}, 0
+    for pack, r in table.items():
+        match = SOURCE_LIST_COMMIT.fullmatch(r["license_source"])
+        if not match:
+            continue
+        commit, kept = match.groups()
+        if commit not in lists:
+            shown = subprocess.run(["git", "-C", str(REPO), "show", f"{commit}:teams/02-data-b/supply/source_list_v1.csv"],
+                                   capture_output=True, text=True)
+            lists[commit] = {x["pack_id"]: x for x in csv.DictReader(io.StringIO(shown.stdout))} if shown.returncode == 0 else None
+        rows = lists[commit]
+        assert rows is not None, (pack, commit, "not a commit of this repository, or it has no source_list_v1.csv")
+        assert pack in rows, (pack, commit, "the source list at this commit has no row for the pack")
+        assert (rows[pack]["licence"], rows[pack]["licence_source"]) == (r["license"], kept), (pack, commit)
+        checked += 1
+    assert checked, "no row names a source-list commit"
+
+
 def test_every_pack_has_a_lane_from_the_agreed_six(table):
     assert pack_table.LANES == ("code", "code-adjacent", "english", "indic", "math", "science")
     assert {pack: r["lane"] for pack, r in table.items() if r["lane"] not in pack_table.LANES} == {}
 
 
 def test_lane_counts_and_rule(table):
-    lane_of = {"cadj": "code-adjacent", "code": "code", "en": "english", "ind": "indic", "math": "math", "sci": "science", "fr": "english", "de": "english", "es": "english"}
+    lane_of = {"cadj": "code-adjacent", "code": "code", "en": "english", "ind": "indic", "math": "math", "sci": "science", "fr": "english", "de": "english", "es": "english", "stem": "math"}
     for pack, r in table.items():
         assert r["lane"] == lane_of[pack.split("-")[0]], pack
     counts = {lane: sum(r["lane"] == lane for r in table.values()) for lane in pack_table.LANES}
-    assert counts == {"code": 12, "code-adjacent": 3, "english": 10, "indic": 51, "math": 5, "science": 2}
+    assert counts == {"code": 14, "code-adjacent": 3, "english": 13, "indic": 51, "math": 6, "science": 2}
 
 
 def test_a_null_lane_is_refused(tmp_path):

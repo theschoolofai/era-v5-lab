@@ -27,7 +27,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -60,16 +62,40 @@ def sh(cmd: list[str], **kw) -> str:
     return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw).stdout
 
 
+def _cache_file(key: str) -> Path | None:
+    """G10_GH_CACHE names a folder of saved GitHub answers. Written on a machine where `gh` is logged in (fetch_gh_cache.py), read on a run node that has no GitHub login
+    (set G10_GH_OFFLINE=1 there: a missing answer is then an error, never a silent call)."""
+    folder = os.environ.get("G10_GH_CACHE")
+    if not folder:
+        return None
+    return Path(folder) / (re.sub(r"[^A-Za-z0-9._-]+", "_", key) + ".json")
+
+
+def _cached(key: str, fetch):
+    f = _cache_file(key)
+    if f is not None and f.is_file():
+        return json.loads(f.read_text(encoding="utf-8"))
+    if f is not None and os.environ.get("G10_GH_OFFLINE") == "1":
+        raise RuntimeError(f"offline: no saved GitHub answer for {key!r} in {f.parent} (run fetch_gh_cache.py where gh is logged in)")
+    value = fetch()
+    if f is not None:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(value), encoding="utf-8")
+    return value
+
+
 def gh_json(path: str) -> dict | list:
-    return json.loads(sh(["gh", "api", path]))
+    return _cached("api-" + path, lambda: json.loads(sh(["gh", "api", path])))
 
 
 def gh_graphql_issues(owner: str, name: str, number: int) -> list[dict]:
     q = """query($o:String!,$n:String!,$p:Int!){repository(owner:$o,name:$n){pullRequest(number:$p){
       closingIssuesReferences(first:5){nodes{number title body url createdAt author{login}}}}}}"""
-    out = json.loads(sh(["gh", "api", "graphql", "-f", f"query={q}", "-F", f"o={owner}", "-F", f"n={name}",
-                         "-F", f"p={number}"]))
-    return out["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+
+    def fetch():
+        out = json.loads(sh(["gh", "api", "graphql", "-f", f"query={q}", "-F", f"o={owner}", "-F", f"n={name}", "-F", f"p={number}"]))
+        return out["data"]["repository"]["pullRequest"]["closingIssuesReferences"]["nodes"]
+    return _cached(f"issues-{owner}-{name}-{number}", fetch)
 
 
 def check_dates(pr: dict, issues: list[dict], cutoff: str = import_pool.CUTOFF) -> list[str]:
@@ -96,8 +122,18 @@ def python_for(year: int) -> str:
 
 
 def image_digest(ref: str) -> str:
-    out = sh(["docker", "buildx", "imagetools", "inspect", ref])
-    return re.search(r"^Digest:\s+(sha256:[0-9a-f]+)", out, re.M).group(1)
+    """The sha256 digest of an image tag. `docker buildx imagetools inspect` when the buildx plugin exists; without it (a plain Docker engine) the tag is pulled and the
+    digest is read from the image's RepoDigests, which holds the same index digest the registry lists."""
+    try:
+        out = sh(["docker", "buildx", "imagetools", "inspect", ref])
+        return re.search(r"^Digest:\s+(sha256:[0-9a-f]+)", out, re.M).group(1)
+    except (subprocess.CalledProcessError, AttributeError, OSError):
+        sh(["docker", "pull", "--quiet", ref])
+        out = sh(["docker", "image", "inspect", ref, "--format", "{{json .RepoDigests}}"])
+        digests = [d.split("@", 1)[1] for d in json.loads(out) if "@sha256:" in d]
+        if not digests:
+            raise RuntimeError(f"no registry digest for {ref}")
+        return digests[0]
 
 
 def dockerfile(base_image: str, repo: str, sha: str, install: str, lang: str = "python") -> str:
@@ -222,9 +258,14 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("date check failed: " + "; ".join(date_problems))
 
     instance_id = f"{owner}__{name}-{args.pr}".lower()
-    env_dir = (args.out_dir or HERE) / instance_id
-    if env_dir.exists() and not args.force:
-        raise SystemExit(f"{env_dir} exists (use --force)")
+    final_dir = (args.out_dir or HERE) / instance_id
+    if final_dir.exists() and not args.force:
+        raise SystemExit(f"{final_dir} exists (use --force)")
+    # Everything is built in a staging folder next to the final one. It is moved into place only after the gold check has found a
+    # FAIL_TO_PASS test, so an unfinished spec (empty test sets) is never visible as an environment.
+    env_dir = final_dir.parent / ".staging" / instance_id
+    if env_dir.exists():
+        shutil.rmtree(env_dir)
 
     cache = CACHE / f"{owner}__{name}"
     if not cache.exists():
@@ -319,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         "timeout_s": 300,
         "FAIL_TO_PASS": [],
         "PASS_TO_PASS": [],
+        "state": "built",
         "quality_verdict": "unreviewed",  # set to keep / keep-flagged after a SWE-bench Verified style review
     }
     (env_dir / "env.json").write_text(json.dumps(env, indent=1) + "\n", encoding="utf-8")
@@ -327,9 +369,20 @@ def main(argv: list[str] | None = None) -> int:
     f2p, p2p, notes = flips(env_dir, env, gold)
     if not f2p:
         raise SystemExit(f"no FAIL_TO_PASS test (fail_after={notes['fail_after'][:5]})")
-    env.update(FAIL_TO_PASS=f2p, PASS_TO_PASS=p2p, build_notes=notes)
+    image_id = verify.ensure_image(env_dir, env)  # the tag `image` is mutable; this id is what the validated tests ran on
+    env.update(FAIL_TO_PASS=f2p, PASS_TO_PASS=p2p, build_notes=notes, image_id=image_id)
+    env["state"] = verify.env_state(env)  # validated here; approved only after a review sets quality_verdict
     (env_dir / "env.json").write_text(json.dumps(env, indent=1) + "\n", encoding="utf-8")
-    print(json.dumps({"instance_id": instance_id, "f2p": len(f2p), "p2p": len(p2p),
+    if final_dir.exists():
+        old = final_dir.with_name(final_dir.name + ".old")
+        if old.exists():
+            shutil.rmtree(old)
+        os.replace(final_dir, old)
+        os.replace(env_dir, final_dir)
+        shutil.rmtree(old)
+    else:
+        os.replace(env_dir, final_dir)
+    print(json.dumps({"instance_id": instance_id, "state": env["state"], "image_id": image_id, "f2p": len(f2p), "p2p": len(p2p),
                       "flaky_dropped": len(notes["flaky_dropped"]), "fail_after": len(notes["fail_after"])}))
     return 0
 

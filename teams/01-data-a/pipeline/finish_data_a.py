@@ -1,10 +1,11 @@
 """Data A's post-stream phase of a streamed run, as one command: store check, R2b, reconcile (check, then stamp), the stamped
 store check, verify_shards.py --final on one sampled part per pack, and the sync-up of the stamped part manifests with the
-S3 read-back of the whole store, in that order, stopping at the first failure.
+S3 read-back of the whole store, and last the freeze of the verified store into the training view, in that order, stopping
+at the first failure.
 
   python -I teams/01-data-a/pipeline/finish_data_a.py --config <finish config>.json [--plan]
 
-The documentation is teams/01-data-a/pipeline/RUNBOOK_streamed_run.md (steps 5 to 8). This script never reimplements a
+The documentation is teams/01-data-a/pipeline/RUNBOOK_streamed_run.md (steps 5 to 9). This script never reimplements a
 step: each one is the team's script, run as it is (python -I <script>, from the repository root), and this script checks
 that each step follows from the one before (counts and sha256 links, below) before it starts the next.
 
@@ -28,6 +29,23 @@ STEPS (the step's report and log go to <out>/<step>/ and <out>/logs/<step>.log)
                       upload-time read-back of stream_v1.py checks each object once, at write time; this catches a later
                       overwrite or delete, and shows the stamped manifests reached S3. With "s3": null it does not run,
                       and the receipt says so.
+  8 freeze            pipeline/frozen_store_view.py freeze --store --view, then check --view: the training view, made once from
+                      the verified store, with the loader's two pins (TSAI's row 28a ruling, #1996: "complete release. The finish
+                      step freezes the verified store once and writes the view path and both pins into the finish receipt. Later
+                      parts at a stage boundary are not used."). On a resume, a view this store already froze is only checked
+                      (check --view), never frozen again. The pins are Team 6's own values (dataio.mixture.shards), so this step
+                      needs Team 6's loader importable (the trainer environment, torch, until #2274 merges); without it the view
+                      has no pins and the step fails. With "s3": null it still runs (on the local store the checks saw).
+                      With "view": null it does not run, and the receipt says so: the per-pack finish (#2309's finish_pack.sh)
+                      runs on a local copy of one pack's store that is deleted after its receipt, so a view frozen there would
+                      link to a deleted out/ and would not be the release's view. Where the release-wide view is made after
+                      #2309 is TSAI's to decide; until a finish freezes it, no receipt hands a training view over.
+                      It runs for the main run's case: MinHash off (the run of record's "minhash": false, since 7 Dec) and
+                      dictionary mode (shards.dictionary set: indic3). Otherwise it is skipped with the reason, and the
+                      receipt's training_view is null: with MinHash on, step 4's stamp rewrote the part manifests in place,
+                      so they no longer match their done markers and frozen_store_view.py refuses the store (the loader's
+                      own store check would too); in tokenizer mode (p1536) the shards name no dictionary_sha256, and Team
+                      6's loader reads only dictionary shards (dataio.mixture.shards.read_shards).
 
 LINKS (checked after each step; a link that does not hold fails that step)
   - every step exits 0 and its report says ok (R2b: status complete and every invariant true)
@@ -42,6 +60,10 @@ LINKS (checked after each step; a link that does not hold fails that step)
     and the restamped and synced counts equal to the queue's part count (every stamped part manifest is in S3 with its
     new bytes); with minhash off (no stamp), both are 0: a part manifest that differs from its upload list changed
     without a stamp, and stops the step
+  - the freeze (step 8): FROZEN.json names this store, its parts are the queue's parts, the done markers in the view (the files
+    themselves, and FROZEN.json's markers_sha256) are exactly the queued parts, every one the store's marker byte for byte (the
+    store the steps before checked), and loader_pins holds both pins (64 hex digits each); on a resume after a freeze passed in
+    this out folder, FROZEN.json is the one that finish recorded (its frozen_sha256), so a view replaced since is refused
 
 CONFIG (JSON; every key is required, no value has a default: TSAI fills them in at run time. A key starting with "_" is
 a comment; any other unknown key is refused. A relative path is relative to the repository root.)
@@ -56,6 +78,11 @@ a comment; any other unknown key is refused. A relative path is relative to the 
                    is skipped, since each worker verifies its shards before the upload and keeps no cleaned part; one
                    cleaned part per pack, the first part by id, is kept by the stages and checked here)
   out              this script's folder: the step reports, the logs and finish_receipt.json
+  view             the training view's folder (frozen_store_view.py --view): new, or one this store already froze (a
+                   resume). Not the store, not out. Team 6's loader reads it (shards.roots), never the live store. Or null:
+                   then step 8 does not run and the receipt records it as skipped (the per-pack finish of #2309, whose
+                   store is a local copy deleted after its receipt). The key is still required: a config that leaves the
+                   choice out is refused.
   s3               the store's S3 prefix, s3://<bucket>/<store prefix> (the folder `store` is synced from), or null: then
                    step 7 does not run and the receipt records it as skipped. Credentials: boto3's own chain.
   shards           the shard values, as the stage file passed them to run_shards.py:
@@ -72,27 +99,45 @@ script's sha256, and per step its command, exit code, seconds, the sha256 of its
 "status" is "complete" when every step that runs passed; a step 7 that did not run ("s3": null) is "skipped" in "steps".
 "completion" (only on a complete run) is "s3_verified" when step 7's read-back passed, else "local_only": only
 "s3_verified" is a production handover (the local checks saw the synced copy, not S3).
+"training_view" (only on a complete run whose step 8 ran) is the hand-over to Team 6: the view's path, the split, its shard count, the two
+loader pins (shard_list_sha256, catalog_sha256: the stage config's shards: block) and FROZEN.json's sha256.
+"training_handover" (only on a complete run) is "ready" when training_view is set, that is when step 8 froze or checked a view
+of this store and both loader pins are in it; otherwise "blocked", with "training_handover_reason" (step 8's skip reason).
+A blocked receipt is still a data handover (completion), never a training one: the training handover stays blocked until a
+valid frozen view with both loader pins exists.
 The receipt's "verify_sample" holds the rule, the sample file's sha256 and {pack: part}; step 6 holds every sampled
 part's exit code. "status" is "complete" only when every step that runs passed; otherwise "failed" with the step and the
 reason. A failed step 6 stops the stage: tell the team channel which sampled part failed (the receipt and
 logs/verify_shards.log say why).
 
 RESUME  Run the same command again. R2b keeps the jobs it finished (.done files); the stamp leaves a manifest that already
-names this drop list as it is; the checks run again. A receipt in <out> for another config is refused.
+names this drop list as it is; the checks run again; a view this store already froze is checked, not frozen again, and only
+the view the last successful freeze in <out> recorded is accepted (the receipt's bound_frozen_sha256 keeps that sha256 across
+runs, also across a run that failed before step 8); once a freeze passed here, freeze is never run again: if that view
+is gone, step 8 stops before any command, so no view is made a second time (a
+view folder that is not empty and has no FROZEN.json, from a freeze that stopped, is refused: remove it, it holds only
+copies of done markers and a link to the store's out/). A receipt in <out> for another config is refused.
 
 --plan checks the config and prints every step's command, without running or writing anything.
-EXIT 0 when every step passed, 1 when a step failed, 2 when the config is refused.
+WHERE IT RUNS  Where Team 6's loader imports: step 1 (part_invariants.py) checks every shard header with Team 6's
+dataio.loader.open_shard and steps 6 and 8 import Team 6's code too. Until #2274 merges, Team 6's loader imports torch, so
+that is the trainer environment; after it, dataio.loader.open_shard and dataio.mixture.shards import without torch. Before
+anything is written, the finish checks that dataio.loader and dataio.mixture.shards import (python -I) and refuses with
+exit 2 if not.
+
+EXIT 0 when every step passed, 1 when a step failed, 2 when the config is refused or Team 6's loader does not import.
 """
 from __future__ import annotations
 
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json, os, subprocess, time  # noqa: E402,E401
+import argparse, hashlib, json, os, re, subprocess, time  # noqa: E402,E401
 from pathlib import Path  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+PERFORMANCE = REPO / "teams" / "06-performance"
 sys.path.insert(0, str(HERE))
 import store_layout  # noqa: E402  (a part's upload folder comes from its done marker's keys, #1604)
 import verify_sample as vs  # noqa: E402
@@ -100,15 +145,16 @@ SCRIPTS = {"part_invariants": "teams/01-data-a/pipeline/part_invariants.py",
            "r2b": "teams/01-data-a/dedup/global_dedup_sharded.py",
            "reconcile": "teams/01-data-a/shards/reconcile_drop_list.py",
            "verify_shards": "teams/01-data-a/shards/verify_shards.py",
-           "s3_readback": "teams/01-data-a/pipeline/s3_readback.py"}
-KEYS = ("store", "queue", "r2b_config", "run_of_record", "expect_pins", "pack_table", "verify_sample", "out", "shards", "s3")
+           "s3_readback": "teams/01-data-a/pipeline/s3_readback.py",
+           "frozen_store_view": "teams/01-data-a/pipeline/frozen_store_view.py"}
+KEYS = ("store", "queue", "r2b_config", "run_of_record", "expect_pins", "pack_table", "verify_sample", "out", "view", "shards", "s3")
 SHARD_KEYS = ("tokenizer", "dictionary", "encoder", "threads", "byte_table", "byte_table_sha256", "tokenizer_sha256", "vocab_size", "eos_id", "special_start", "special_end", "forced_rows",
               "forced_start", "forced_placeholders")
 FORCED = ("forced_rows", "forced_start", "forced_placeholders")
 DICTIONARY_ONLY = ("encoder", "threads", "byte_table", "byte_table_sha256")
 MODE = ("tokenizer", "dictionary") + DICTIONARY_ONLY
 NULLABLE = MODE + ("special_start", "special_end") + FORCED
-STEPS = ("store_check", "r2b", "reconcile_check", "reconcile_stamp", "stamped_check", "verify_shards", "s3_readback")
+STEPS = ("store_check", "r2b", "reconcile_check", "reconcile_stamp", "stamped_check", "verify_shards", "s3_readback", "freeze")
 DEDUP_STEPS = ("r2b", "reconcile_check", "reconcile_stamp", "stamped_check")   # need the MinHash signature files: skipped when the run of record has minhash off
 
 
@@ -120,6 +166,49 @@ def minhash_off(cfg):
     except (OSError, ValueError):
         return False
 RECEIPT = "finish_receipt.json"
+FROZEN = "FROZEN.json"   # frozen_store_view.py's record in the view
+VIEW_SCHEMA = "frozen-store-view-v2"
+HEX64 = re.compile(r"[0-9a-f]{64}")
+STAMPED_STORE = ("minhash on: the stamp (step 4) rewrote every part manifest in place, so they differ from their done markers and "
+                 "frozen_store_view.py refuses the store (the loader's store check would too); #1996 row 28a's freeze is for the "
+                 "minhash-off run")
+VIEW_NULL = ("view is null: the per-pack finish (#2309's finish_pack.sh) runs on a local copy of one pack's store that is deleted "
+             "after its receipt, so no training view is frozen from it; the release-wide view is made once elsewhere (#2309, "
+             "TSAI): no training handover from this receipt")
+TOKENIZER_MODE = ("tokenizer mode (shards.tokenizer, p1536): the shards name no dictionary_sha256 and Team 6's loader reads only "
+                  "dictionary shards (dataio.mixture.shards.read_shards), so there is no training view to freeze; #1996 row 28a's "
+                  "freeze is for the dictionary-mode run (indic3)")
+
+
+def freeze_skipped(cfg, off):
+    """Why step 8 does not run for this config, or None when it runs (a view folder, minhash off and dictionary mode: the main run)."""
+    if cfg["view"] is None:
+        return VIEW_NULL
+    if not off:
+        return STAMPED_STORE
+    if cfg["shards"]["dictionary"] is None:
+        return TOKENIZER_MODE
+    return None
+
+
+def training_handover(freeze_entry, training_view):
+    """The receipt's training handover: ready only with a training view (step 8 froze or checked a view of this store and its links
+    held, both loader pins among them); otherwise blocked, with step 8's reason. The training handover stays blocked until a valid
+    frozen view with both loader pins exists."""
+    if training_view and all(HEX64.fullmatch(str(training_view.get(k))) for k in ("shard_list_sha256", "catalog_sha256")):
+        return {"training_handover": "ready"}
+    return {"training_handover": "blocked",
+            "training_handover_reason": freeze_entry.get("reason") or "step 8 recorded no training view with both loader pins"}
+
+
+def bound_frozen_sha256(prev):
+    """The FROZEN.json sha256 a resumed freeze must find: the one the last successful freeze in this out folder recorded (its receipt's
+    step 8), or the binding an earlier receipt already carried. None before any freeze passed here."""
+    fz = (prev.get("steps") or {}).get("freeze") or {}
+    if fz.get("status") == "passed" and HEX64.fullmatch(str((fz.get("checked") or {}).get("frozen_sha256"))):
+        return fz["checked"]["frozen_sha256"]
+    b = prev.get("bound_frozen_sha256")
+    return b if HEX64.fullmatch(str(b)) else None
 
 
 class Refused(Exception):
@@ -180,8 +269,10 @@ def load_config(path):
     if sh["tokenizer"] is not None and any(sh[k] is not None for k in DICTIONARY_ONLY):
         raise Refused(f"shards: with tokenizer, {', '.join(DICTIONARY_ONLY)} are null (they belong to dictionary mode)")
     for k in KEYS:
-        if k not in ("shards", "s3") and (not isinstance(cfg[k], str) or not cfg[k]):
+        if k not in ("shards", "s3", "view") and (not isinstance(cfg[k], str) or not cfg[k]):
             raise Refused(f"{k} must be a non-empty string")
+    if cfg["view"] is not None and (not isinstance(cfg["view"], str) or not cfg["view"]):
+        raise Refused("view must be a non-empty string or null")
     s3 = cfg["s3"]
     if s3 is not None and (not isinstance(s3, str) or not s3.startswith("s3://") or len(s3[5:].strip("/").split("/", 1)) != 2):
         raise Refused(f"s3 must be s3://<bucket>/<store prefix> or null, not {s3!r}")
@@ -207,6 +298,11 @@ def load_config(path):
             raise Refused(f"r2b_config's {k} is {r2b[k]}, not this run's {cfg[k]}")
     if path_of(cfg["out"]).resolve() == path_of(r2b["out"]).resolve():
         raise Refused("out must not be R2b's out folder")
+    if cfg["view"] is not None:
+        view = path_of(cfg["view"]).resolve()
+        for k in ("store", "out"):
+            if view == path_of(cfg[k]).resolve():
+                raise Refused(f"view must be its own folder, not the {k}")
     return cfg, r2b
 
 
@@ -247,8 +343,9 @@ def spec_argv(sh):
     return argv
 
 
-def commands(cfg, r2b, parts, sample):
-    """{step: [command, ...]}: every command each step runs, from the repository root."""
+def commands(cfg, r2b, parts, sample, bound=None):
+    """{step: [command, ...]}: every command each step runs, from the repository root. bound: the FROZEN.json sha256 of the
+    last successful freeze in this out folder (bound_frozen_sha256), if any."""
     py, out, r2b_out = sys.executable, path_of(cfg["out"]), path_of(r2b["out"])
     dl, gs = str(r2b_out / "drop_list.csv"), str(r2b_out / "global_dedup_summary.json")
     inv = [py, "-I", SCRIPTS["part_invariants"], "--store", cfg["store"], "--queue", cfg["queue"],
@@ -267,7 +364,19 @@ def commands(cfg, r2b, parts, sample):
             "reconcile_stamp": [rec + ["--out", str(out / "reconcile_stamp" / "reconcile.json"), "--stamp"]],
             "stamped_check": [inv + ["--drop-list", dl, "--stamped", "--out", str(out / "stamped_check")]],
             "verify_shards": verify,
-            "s3_readback": s3}
+            "s3_readback": s3,
+            "freeze": freeze_commands(cfg, py, bound) if cfg["view"] is not None else []}
+
+
+def freeze_commands(cfg, py, bound=None):
+    """freeze then check; on a resume only check: the view is made once (#1996, row 28a). A resume is one where the view holds
+    a FROZEN.json, or where a successful freeze is recorded in this out folder (bound, its FROZEN.json sha256): then freeze is
+    never scheduled, even if the view is gone, so a missing view is refused, not made again (Data A lead review, 21 Dec)."""
+    fsv, view = SCRIPTS["frozen_store_view"], cfg["view"]
+    check = [py, "-I", fsv, "check", "--view", view]
+    if bound or (path_of(view) / FROZEN).is_file():
+        return [check]
+    return [[py, "-I", fsv, "freeze", "--store", cfg["store"], "--view", view], check]
 
 
 def read_json(path, step):
@@ -365,6 +474,44 @@ def check_step(step, cfg, r2b, parts, state):
                 "stamped_manifests": [{k: o.get(k) for k in ("part", "key", "sha256", "manifest", "manifest_sha256",
                                                              "done_marker_sha256", "drop_list_sha256")} for o in bound],
                 "restamped": counts.get("restamped"), "synced": counts.get("synced")}
+    if step == "freeze":
+        view = path_of(cfg["view"])
+        f = view / FROZEN
+        rec = read_json(f, step)
+        link(step, rec.get("schema") == VIEW_SCHEMA, f"{f} is {rec.get('schema')}, not {VIEW_SCHEMA}")
+        bound = state.get("bound_frozen_sha256")
+        link(step, bound is None or sha256(f) == bound,
+             f"{f} has sha256 {sha256(f)}, not the {bound} that the last successful finish in this out folder recorded: the view was "
+             "replaced or frozen again since that finish handed it over, and a view is made once (#1996, row 28a). Restore that view, "
+             "or start a new finish with a new out folder and a new view")
+        store = path_of(cfg["store"]).resolve()
+        link(step, Path(str(rec.get("store"))).resolve() == store,
+             f"the view was frozen from {rec.get('store')}, not this run's store {store}")
+        link(step, rec.get("parts") == sorted(parts) and rec.get("part_count") == n,
+             f"the view holds {rec.get('part_count')} parts, the queue has {n}"
+             f" (not in the view: {sorted(set(parts) - set(rec.get('parts') or []))[:5]},"
+             f" not queued: {sorted(set(rec.get('parts') or []) - set(parts))[:5]})")
+        held = sorted(m.stem for m in (view / "done").glob("*.json"))             # the frozen markers themselves, not what FROZEN.json says
+        listed = sorted(rec.get("markers_sha256") or {})
+        link(step, held == sorted(parts) and listed == sorted(parts),
+             f"the view's done markers are not exactly the queued parts: {len(held)} marker files, {len(listed)} in FROZEN.json's "
+             f"markers_sha256, {n} queued (queued, no marker: {sorted(set(parts) - set(held))[:5]}, marker, not queued: "
+             f"{sorted(set(held) - set(parts))[:5]}, FROZEN.json's markers_sha256 differs from the queue in: {sorted(set(listed) ^ set(parts))[:5]})")
+        changed = sorted(p for p in parts if not (store / "done" / f"{p}.json").is_file()
+                         or sha256(view / "done" / f"{p}.json") != sha256(store / "done" / f"{p}.json")
+                         or rec["markers_sha256"][p] != sha256(store / "done" / f"{p}.json"))
+        link(step, not changed, f"done markers that differ from the store's now (the verified store): {changed[:5]}")
+        pins = rec.get("loader_pins")
+        note = str(rec.get("loader_pins_note"))
+        fix = ("run the finish where Team 6's loader imports (the trainer environment, torch)" if "could not be imported" in note
+               else "the view's train shards are not ones the loader reads: report it, do not hand over")
+        link(step, isinstance(pins, dict) and all(HEX64.fullmatch(str(pins.get(k))) for k in ("shard_list_sha256", "catalog_sha256")),
+             f"the view has no loader pins ({note}). TSAI's row 28a ruling (#1996) puts both pins in the finish receipt, and "
+             f"they are Team 6's own values: {fix}. Then remove {view} (copies of done markers and a link to out/) and run "
+             "the same command again")
+        return {"view": str(view.resolve()), "frozen_sha256": sha256(f), "frozen_at": rec.get("frozen_at"),
+                "part_count": rec["part_count"], "store_catalog_sha256": rec.get("store_catalog_sha256"),
+                "loader_pins": pins}
     raise AssertionError(step)
 
 
@@ -392,30 +539,51 @@ def run_command(cmd, log):
     return rc
 
 
+def loader_importable():
+    """None when Team 6's loader imports here as the steps run it (python -I), else the error's last line."""
+    code = (f"import sys; sys.path.insert(0, {str(PERFORMANCE)!r}); "
+            "import dataio.loader, dataio.mixture.shards")
+    r = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
+    return None if r.returncode == 0 else ((r.stderr.strip().splitlines() or [f"exit {r.returncode}"])[-1])
+
+
 def finish(config_path):
     cfg, r2b = load_config(config_path)
+    err = loader_importable()
+    if err:
+        raise Refused(f"Team 6's loader does not import here ({err}): step 1 checks every shard header with it and step 9 "
+                      "computes the loader pins with it, so run the finish where it imports: the trainer environment (torch), until #2274 merges")
     parts = queue_parts(cfg["queue"])
     sample = sample_of(cfg, parts)
     out = path_of(cfg["out"])
     config_sha = sha256(config_path)
     old = out / RECEIPT
+    prev = {}
     if old.is_file():
         prev = json.loads(old.read_text(encoding="utf-8"))
         if prev.get("config_sha256") != config_sha:
             raise Refused(f"{old} is the receipt of another config ({prev.get('config_sha256')}); use another out folder")
+    bound = bound_frozen_sha256(prev)
     (out / "logs").mkdir(parents=True, exist_ok=True)
-    cmds = commands(cfg, r2b, parts, sample)
+    cmds = commands(cfg, r2b, parts, sample, bound)
     receipt = {"tool": "finish_data_a.py", "code_sha256": sha256(__file__), "config": cfg, "config_sha256": config_sha,
                "scripts_sha256": {k: sha256(REPO / v) for k, v in SCRIPTS.items()}, "queue_parts": len(parts),
                "verify_sample": {"rule": vs.RULE, "file_sha256": sha256(path_of(cfg["verify_sample"])), "parts": sample},
                "status": "running", "steps": {}, "failed_step": None, "reason": None}
-    state = {"sample": sample}
+    if bound:
+        receipt["bound_frozen_sha256"] = bound     # every later receipt keeps it, so a failed run between two others does not lose it
+    state = {"sample": sample, "bound_frozen_sha256": bound}
     off = minhash_off(cfg)
     for step in STEPS:
         if off and step in DEDUP_STEPS:
             receipt["steps"][step] = {"status": "skipped", "reason": "the run of record has minhash off: no signature files, no global dedup drop list"}
             write_receipt(out, receipt)
             print(f"finish_data_a: {step} skipped (minhash off)", flush=True)
+            continue
+        if step == "freeze" and freeze_skipped(cfg, off):
+            receipt["steps"][step] = {"status": "skipped", "reason": freeze_skipped(cfg, off)}
+            write_receipt(out, receipt)
+            print(f"finish_data_a: {step} skipped ({freeze_skipped(cfg, off).split(':')[0]})", flush=True)
             continue
         if step == "s3_readback" and not cfg["s3"]:
             receipt["steps"][step] = {"status": "skipped", "reason": "s3 is null: the S3 read-back did not run"}
@@ -428,7 +596,9 @@ def finish(config_path):
         (out / step).mkdir(exist_ok=True)
         missing = [p for p in sample.values() if not (store_layout.upload_dir_strict(path_of(cfg["store"]), p) / vs.SAMPLE_DIR).is_dir()] \
             if step == "verify_shards" else []
-        codes = [] if missing else [run_command(c, log) for c in cmds[step]]
+        # a successful freeze is recorded here but its view is gone: refuse before any command, so no view is made again
+        lost_view = step == "freeze" and bound and not (path_of(cfg["view"]) / FROZEN).is_file()
+        codes = [] if missing or lost_view else [run_command(c, log) for c in cmds[step]]
         entry = {"commands": cmds[step] if step != "verify_shards" else len(cmds[step]), "exit": codes,
                  "seconds": round(time.time() - t0, 1), "log": str(log)}
         if step == "verify_shards":
@@ -438,6 +608,10 @@ def finish(config_path):
             if missing:
                 raise Failed(f"{step}: sampled parts with no {vs.SAMPLE_DIR}/ in their upload (the keep stage did not "
                              f"run or its files were not uploaded): {missing[:10]}")
+            if lost_view:
+                raise Failed(f"{step}: the last successful freeze in this out folder recorded a view with FROZEN.json sha256 {bound}, "
+                             f"and {path_of(cfg['view']) / FROZEN} is gone; nothing was run, and no view is made again (a view is made "
+                             "once, #1996 row 28a). Restore that view, or start a new finish with a new out folder and a new view")
             bad = [(c, i) for i, c in enumerate(codes) if c != 0]
             if bad:
                 what = (f"verify_shards.py found problems in {len(bad)} of {len(codes)} sampled parts: "
@@ -457,6 +631,12 @@ def finish(config_path):
     # the handover contract: only "s3_verified" (the read-back of step 7 passed) is a production handover; "local_only"
     # (s3 null) checked the local copy of the store, not what is in S3
     receipt["completion"] = "s3_verified" if receipt["steps"]["s3_readback"].get("status") == "passed" else "local_only"
+    # TSAI's row 28a ruling (#1996): the view path and both pins in the receipt, for Team 6's stage config (shards:)
+    fz = receipt["steps"]["freeze"].get("checked")
+    receipt["training_view"] = None if fz is None else {"view": fz["view"], "split": fz["loader_pins"].get("split"), "shards": fz["loader_pins"].get("shards"),
+                                "shard_list_sha256": fz["loader_pins"]["shard_list_sha256"],
+                                "catalog_sha256": fz["loader_pins"]["catalog_sha256"], "frozen_sha256": fz["frozen_sha256"]}
+    receipt.update(training_handover(receipt["steps"]["freeze"], receipt["training_view"]))
     write_receipt(out, receipt)
     return receipt
 
@@ -470,8 +650,14 @@ def main(argv=None):
         if a.plan:
             cfg, r2b = load_config(a.config)
             parts = queue_parts(cfg["queue"])
-            for step, cmds in commands(cfg, r2b, parts, sample_of(cfg, parts)).items():
+            skip = freeze_skipped(cfg, minhash_off(cfg))
+            old = path_of(cfg["out"]) / RECEIPT
+            bound = bound_frozen_sha256(json.loads(old.read_text(encoding="utf-8"))) if old.is_file() else None
+            for step, cmds in commands(cfg, r2b, parts, sample_of(cfg, parts), bound).items():
                 print(f"== {step}")
+                if step == "freeze" and skip:
+                    print(f"  (does not run: {skip})")
+                    continue
                 for c in cmds:
                     print("  " + " ".join(c))
                 if not cmds:
@@ -484,6 +670,12 @@ def main(argv=None):
     if r["status"] != "complete":
         print(f"finish_data_a: FAILED at {r['failed_step']}: {r['reason']}", file=sys.stderr)
         return 1
+    tv = r["training_view"]
+    if tv:
+        print(f"finish_data_a: training view {tv['view']}: shard_list_sha256 {tv['shard_list_sha256']}, "
+              f"catalog_sha256 {tv['catalog_sha256']} (the stage config's shards: block)")
+    else:
+        print(f"finish_data_a: training handover blocked: {r['training_handover_reason'].split(':')[0]}")
     if r["steps"]["r2b"].get("status") == "skipped":
         print(f"finish_data_a: complete ({r['completion']}); minhash off, no drop list, {r['queue_parts']} parts; "
               f"receipt {path_of(r['config']['out']) / RECEIPT}")

@@ -1,0 +1,591 @@
+{
+ "excluded": {
+  "rl-code-code-contests-noncf#heldout": "held-out RL evaluation rows: never in RL or SFT training",
+  "rl-code-code-contests-noncf-graded": "no immutable checkpoint named: grading is a later stage (needs a served model)",
+  "rl-code-topup-cf": "proposed top-up: not admitted",
+  "rl-math-hendrycks-math-train": "reserved: separate part, not in the RL pool until TSAI admits Hendrycks MATH for RL",
+  "sft-chat-dolci-think-sft-no-wildchat": "no 40-hex pin for allenai/Dolci-Think-SFT",
+  "sft-chat-nemotron-if-v2": "no 40-hex pin for nvidia/Nemotron-SFT-Instruction-Following-Chat-v2",
+  "sft-indic-gsm8k-tamil-all": "no 40-hex pin for Vishal0407/GSM8K_TAMIL",
+  "sft-indic-telugu-multitask-77k-all": "no 40-hex pin for narendarcodes/Telugu-MultiTask-Instruct-77K",
+  "sft-math-numinamath-tir-all": "no 40-hex pin for AI-MO/NuminaMath-TIR",
+  "sft-reasoning-generalthought-430k-all": "no 40-hex pin for GeneralReasoning/GeneralThought-430K",
+  "swe-envs": "no planned environment id list given"
+ },
+ "frozen_at": 1797742949.0,
+ "limits": {
+  "budget_gb": 30,
+  "global_budget_gb": 800,
+  "max_hub_gb": 60,
+  "roll_mb": 400,
+  "threads": 4
+ },
+ "production_blockers": [
+  "rl-distilabel-math-dpo: needs an approved threshold or immutable roots",
+  "rl-intel-orca-dpo: needs an approved threshold or immutable roots",
+  "rl-nectar-rm: needs an approved threshold or immutable roots",
+  "rl-nvidia-helpsteer2: needs an approved threshold or immutable roots",
+  "rl-nvidia-helpsteer3: needs an approved threshold or immutable roots",
+  "rl-safety-hh-rlhf: needs an approved threshold or immutable roots",
+  "rl-skywork-reward-80k: needs an approved threshold or immutable roots",
+  "rl-ultrafeedback-clean: needs an approved threshold or immutable roots",
+  "rl-code-code-contests-noncf: needs an approved threshold or immutable roots"
+ ],
+ "production_ready": false,
+ "revisions_sha256": "95ec54f7315058d6ba7ce726524d65bf1993f2e98bb38f000bb380317a641490",
+ "run_id": "era-v5-10t-run2",
+ "schema": "era-post-plan/1",
+ "sets": [
+  {
+   "id": "sft-agentic-afm-webagent-sft-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-claude-code-fable",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-claude-code-mimo",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-glaive-function-calling-v2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-hermes-function-calling-v1",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-nemotron-agentic-v1",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-nemotron-sft-agentic-v2-tool-calling",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-smoltalk2-smolagents",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-swe-smith-trajectories",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-toolace",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-toolmind",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-toucan",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-agentic-when2call",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-bespoke-stratos-17k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-capybara",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-flan-flan-zs",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-flan-niv2-zs",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-flan-t0-zs",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-llama-nemotron-chat",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-llama-nemotron-safety",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-magpie-llama33-pro-1m",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-magpie-qwen25-pro-300k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-chat-v4",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-if-v1",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-if-v3",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v1-code",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v1-math",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v1-stem",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v1-tool",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-chat",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-code",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-de",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-es",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-fr",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-it",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-ja",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-math",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-nemotron-ptd-v2-stem",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-openhermes-2-5",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-openorca",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-puffin-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-smoltalk2-smoltalk",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-the-tome",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-tulu-3-sft-mixture",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-chat-wizardlm-evol-v2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-afm-codeagent",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-codefeedback",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-codeforces-cots",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-commitpackft",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-legoflow-swe",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-llama-nemotron-code",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-magicoder-oss",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nebius-swe-agent-trajectories",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-cascade-swe",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-cp-v2-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-cuda",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-opencode",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-swe-v3",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-nemotron-terminal",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-open-swe-traces",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-opencodeinstruct",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-opencodereasoning",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-opencodereasoning-2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-self-oss-instruct",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-fixer",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-gym-trajectories",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-hero-openhands",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-rebench-openhands",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-zero-12m",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-swe-zero-openhands",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-code-ultrainteract-sft-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-dolly-15k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-aya-collection",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-aya-dataset",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-aya-tamil-complete",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-code-oss-codes-coding",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-code-oss-codes-cs",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-indic-align-dolly-t",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-indic-align-oasst-t",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-math-aryabhatta-orca-hi-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-math-orca-math-hi-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-samvaad-hi-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-indic-tamil-open-instruct-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-longctx-nemotron-long-context-transduction",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-longctx-smoltalk2-longalign",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-big-math-verified",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-deepmath-103k-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-hendrycks-math-train",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-llama-nemotron-math",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-nemotron-math-v2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-nemotron-proofs",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-nemotron-proofs-v3-sft",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-nemotron-sft-math-v4",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-numinamath-1-5-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-numinamath-cot-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-openmathinstruct-2-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-openr1-math",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-openr1-math-raw",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-math-s1k-1-1-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-oasst2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-glaive-reasoning-v1",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-mixture-of-thoughts-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-openthoughts-114k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-openthoughts2-1m-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-sky-t1-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-synthetic-1",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-reasoning-synthetic-2-sft-verified",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-rl-code-rstar-coder",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-rl-math-openmathreasoning",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-safety-nemotron-sft-v2-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-safety-wildguardmix-train",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-safety-wildjailbreak-train",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-salesforce-xlam-60k",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-science-glm51-phd",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-science-llama-nemotron-science",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-science-nemotron-science",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-science-nemotron-science-v2",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-stem-code-openthoughts3",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-tool-apigen-function-calling-all",
+   "stage": "sft"
+  },
+  {
+   "id": "sft-tool-hermes-reasoning-tool-use-all",
+   "stage": "sft"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-distilabel-math-dpo",
+   "output": "pref/rl-distilabel-math-dpo/manifest.json",
+   "revision": "440a59870da94a4c252c8f0031e7412cd1dfe3f2",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-intel-orca-dpo",
+   "output": "pref/rl-intel-orca-dpo/manifest.json",
+   "revision": "624952e3f420ae18d88b31977ee2ea436c833abb",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-nectar-rm",
+   "output": "pref/rl-nectar-rm/manifest.json",
+   "revision": "3c6b4c47fa1cc38869f9f32dce1699f7abad8b06",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-nvidia-helpsteer2",
+   "output": "pref/rl-nvidia-helpsteer2/manifest.json",
+   "revision": "990b2711a36180dd19d9c94b8627844866f8982a",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-nvidia-helpsteer3",
+   "output": "pref/rl-nvidia-helpsteer3/manifest.json",
+   "revision": "f6d145777bcbde96137596340fab89793acd1031",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-safety-hh-rlhf",
+   "output": "pref/rl-safety-hh-rlhf/manifest.json",
+   "revision": "09be8c5bbc57cb3887f3a9732ad6aa7ec602a1fa",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-skywork-reward-80k",
+   "output": "pref/rl-skywork-reward-80k/manifest.json",
+   "revision": "9757870d81894c90216e92536bad48f41475d5d0",
+   "stage": "preference"
+  },
+  {
+   "dictionary_sha256": "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
+   "expected": 1,
+   "id": "rl-ultrafeedback-clean",
+   "output": "pref/rl-ultrafeedback-clean/manifest.json",
+   "revision": "770076f077c4c5e298498fa32f804857f46d5134",
+   "stage": "preference"
+  },
+  {
+   "artifact": "tasks",
+   "expected": 3251,
+   "id": "rl-code-code-contests-noncf",
+   "output": "rl/rl-code-code-contests-noncf.tasks.jsonl",
+   "stage": "rl"
+  }
+ ]
+}

@@ -1,0 +1,22 @@
+{
+ "schema": "era-stage-allocation/2",
+ "profile": "proposed-flex-reserve-v1",
+ "status": "proposed",
+ "authority": "ERA engineering PROPOSAL from the 18 Dec review (02_AGENT_DIRECTIVE_SCALING.md). The owner has NOT confirmed this meter or this split. The approved profile stays stage_allocation_10t.json, unchanged and immutable. Compiling this file launches nothing and rewrites no run.",
+ "meter": "native_learner_passes",
+ "unit": "native non-padding token passes (integer tokens). Repeated optimisation passes count again; supervised targets are not counted again; padding is never counted. This is a different unit from the approved profile's approximate p1536 planning tokens: the two are never added or compared without an explicit conversion.",
+ "parent_profile": {"file": "stage_allocation_10t.json", "unit": "approximate p1536 tokens, trillions"},
+ "ceiling_tokens": 10000000000000,
+ "stages_tokens": {"D1": 7290000000000, "D2": 1500000000000, "D3": 150000000000, "SFT": 50000000000, "preference": 10000000000, "RL": 0, "unassigned_reserve": 1000000000000},
+ "transfers": [],
+ "resource_policy": {
+  "rl_planning_share_of_modeled_compute": 0.20,
+  "scenario_shares_never_simultaneous": [0.10, 0.20, 0.30],
+  "hard_limits": {"gpu_hours": null, "cpu_hours": null, "monetary_usd": null},
+  "rule": "No stage can spend past a funded GPU-hour, CPU-hour or monetary grant. A money stop overrides remaining tokens. Never grant on tokens alone."
+ },
+ "counters": ["planned_p1536_tokens", "source_bytes_selected", "source_bytes_downloaded", "native_tokens_retained", "native_tokens_processed", "sft_supervised_tokens",
+              "preference_prompt_tokens", "preference_branch_tokens", "rl_generated_tokens", "rl_discarded_tokens", "rl_update_tokens", "rl_search_flops", "rl_learning_flops",
+              "verifier_cpu_seconds", "gpu_hours", "monetary_spend"],
+ "note": "Do not add another 1T of source material to the acquisition queue: the reserve is future learner exposure."
+}

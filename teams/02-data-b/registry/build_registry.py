@@ -22,6 +22,40 @@ ADAPTERS = {
     "nvidia/nemotron-sft-instruction-following-chat-v4": "convert.ADAPTERS sft-chat-nemotron-chat-v4 (registered once its licence row exists, #1608)",
     "nvidia/when2call": "convert.ADAPTERS sft-agentic-when2call (#1635)",
     "open-thoughts/openthoughts3-1.2m": "convert.ADAPTERS sft-stem-code-openthoughts3",
+    # code and agentic SFT sets whose adapter is in sft/convert.py ADAPTERS (added 16 Dec 2026)
+    "agent-ark/toucan-1.5m": "convert.ADAPTERS sft-agentic-toucan",
+    "bigcode/self-oss-instruct-sc2-exec-filter-50k": "convert.ADAPTERS sft-code-self-oss-instruct",
+    "internlm/swe-fixer-train-110k": "convert.ADAPTERS sft-code-swe-fixer",
+    "ise-uiuc/magicoder-oss-instruct-75k": "convert.ADAPTERS sft-code-magicoder-oss",
+    "m-a-p/codefeedback-filtered-instruction": "convert.ADAPTERS sft-code-codefeedback",
+    "microsoft/rstar-coder": "convert.ADAPTERS sft-rl-code-rstar-coder",
+    "nebius/swe-rebench-openhands-trajectories": "convert.ADAPTERS sft-code-swe-rebench-openhands",
+    "nvidia/nemotron-agentic-v1": "convert.ADAPTERS sft-agentic-nemotron-agentic-v1",
+    "nvidia/nemotron-cascade-sft-swe": "convert.ADAPTERS sft-code-nemotron-cascade-swe",
+    "nvidia/nemotron-sft-agentic-v2": "convert.ADAPTERS sft-agentic-nemotron-sft-agentic-v2-tool-calling",
+    "nvidia/nemotron-sft-cuda-v1": "convert.ADAPTERS sft-code-nemotron-cuda",
+    "nvidia/nemotron-sft-opencode-v1": "convert.ADAPTERS sft-code-nemotron-opencode",
+    "nvidia/nemotron-sft-swe-v3": "convert.ADAPTERS sft-code-nemotron-swe-v3",
+    "nvidia/nemotron-terminal-corpus": "convert.ADAPTERS sft-code-nemotron-terminal",
+    "nvidia/open-swe-traces": "convert.ADAPTERS sft-code-open-swe-traces",
+    "nvidia/opencodeinstruct": "convert.ADAPTERS sft-code-opencodeinstruct",
+    "nvidia/opencodereasoning": "convert.ADAPTERS sft-code-opencodereasoning",
+    "nvidia/opencodereasoning-2": "convert.ADAPTERS sft-code-opencodereasoning-2",
+    "nvidia/swe-hero-openhands-trajectories": "convert.ADAPTERS sft-code-swe-hero-openhands",
+    "nvidia/swe-zero-openhands-trajectories": "convert.ADAPTERS sft-code-swe-zero-openhands",
+    "open-r1/codeforces-cots": "convert.ADAPTERS sft-code-codeforces-cots",
+    "oss-codes/coding-conversational-dataset-indic": "convert.ADAPTERS sft-indic-code-oss-codes-coding",
+    "oss-codes/computer-science-conversational-dataset-indic": "convert.ADAPTERS sft-indic-code-oss-codes-cs",
+    "personalailab/afm-codeagent-sft-dataset": "convert.ADAPTERS sft-code-afm-codeagent",
+    "swe-bench/swe-smith-trajectories": "convert.ADAPTERS sft-agentic-swe-smith-trajectories",
+    "swe-gym/openhands-sft-trajectories": "convert.ADAPTERS sft-code-swe-gym-trajectories",
+    "teknium/openhermes-2.5": "convert.ADAPTERS sft-chat-openhermes-2-5",
+    "open-r1/mixture-of-thoughts": "convert.ADAPTERS sft-reasoning-mixture-of-thoughts-all",
+    "primeintellect/synthetic-1": "convert.ADAPTERS sft-reasoning-synthetic-1",
+    "open-thoughts/openthoughts2-1m": "convert.ADAPTERS sft-reasoning-openthoughts2-1m-all",
+    "glaiveai/glaive-function-calling-v2": "convert.ADAPTERS sft-agentic-glaive-function-calling-v2",
+    "nousresearch/hermes-function-calling-v1": "convert.ADAPTERS sft-agentic-hermes-function-calling-v1",
+    "team-ace/toolace": "convert.ADAPTERS sft-agentic-toolace",
     # Only a REGISTERED converter counts (sft/convert.py ADAPTERS). Helper functions in post_adapters.py (when2call_config, helpsteer3_pair,
     # rstar_seed_sft_positive, problem_family) are not adapters: a source that has only a helper stays HELD_NO_ROUTE (audit PT-009).
 }
@@ -94,13 +128,16 @@ def pack_admission(packs):
         if cap is None or cap <= 0:
             why.append("no positive cap")
         rows = files.get(p, [])
-        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not H40.fullmatch((x.get("revision") or "").strip()))
+        bad = sum(1 for x in rows if not H64.fullmatch((x.get("sha256") or "").strip()) or not admission.revision_ok((x.get("revision") or "").strip(), x.get("url")))
         if not rows:
             why.append("no file rows")
         elif bad:
             why.append(f"{bad} of {len(rows)} files lack a 64-hex sha256 or 40-hex revision")
         out[p] = why
     return out
+
+
+ID_FIXES = json.loads((HERE / "id_fixes_17dec.json").read_text(encoding="utf-8"))   # dataset ids that are not real Hub repos, with the evidence and the real id
 
 
 def build():
@@ -140,7 +177,7 @@ def build():
             adm_block = " | ".join(f"{p}: {'; '.join(w)}" for p, w in adm.items() if w)
             rows.append({
                 "dataset_id": ds, "decision": dec, "active": "yes" if status == "READY" and (admitted or not packs) else "no", "recommended_stage": r.get("recommended_stage", ""),
-                "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join(problems) if active else "",
+                "packs": ";".join(packs), "adapter": adapter, "status": status, "blockers": " | ".join((problems if active else []) + ([ID_FIXES[key]] if key in ID_FIXES else [])) if (active or key in ID_FIXES) else "",
                 "pilot_ceiling_bytes": PILOT_CEILING["bytes"] if dec == "PILOT" else "", "pilot_ceiling_tokens": PILOT_CEILING["tokens"] if dec == "PILOT" else "",
                 "revision_pin": r.get("revision_pin", ""), "licence_note": r.get("reviewed_license_note", ""),
                 "admitted_packs": ";".join(admitted), "admission_blockers": adm_block,

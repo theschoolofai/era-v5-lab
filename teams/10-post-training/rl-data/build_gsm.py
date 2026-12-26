@@ -115,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--heldout", type=int, default=256)
     ap.add_argument("--exclude", type=Path, help="ids to drop, e.g. the decontam_check.py report of this build")
     args = ap.parse_args(argv)
+    import acquired; ACQUIRED = acquired.inputs([args.parquet])  # POST-011: the input must be a file of the acquisition receipt
     import pyarrow.parquet as pq  # noqa: PLC0415  (only the CLI needs it)
     rows = pq.read_table(args.parquet, columns=["messages", "ground_truth"]).to_pylist()
     records, skipped = build(rows)

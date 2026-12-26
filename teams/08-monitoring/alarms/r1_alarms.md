@@ -14,6 +14,7 @@ second drop. For each one: the rule, where it goes, and a test with a fake metri
 | No new step for 10 min | `no_new_step`: newest metrics row is `stall_s` (600 s) old | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
 | Node lost, Spot loss | `node_lost`: one node wrote no event line for `lost_s` (300 s) while another node did | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
 | Data part fails twice | `data_part_failed`: a data-run part is `failed` at attempt `fail_limit` (2) or later | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
+| Data part exceeds its time | `part_overdue`: a part's current attempt (`state/<part>.json` `started`, no done marker) has been in progress for `part_limit_s` (3,600 s), or stream_v1 ended one of its stages for its time (StageTimeout) | `r1_rules.py` (new, 9 Dec) | page | Telegram, email, G8 channel |
 | Worker with no event | `worker_no_event`: a data worker wrote no event for `silent_s` (600 s), or an expected worker wrote none since the watch began | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
 
 The first three rules run when a metrics row arrives. A hung trainer writes no rows, so the new rules check the
@@ -37,6 +38,14 @@ rows, then asks the clock rules whether time has run out.
   per part step (at most one line a minute) and `worker_beacon(<id>, end=True)` at idle shutdown, which stops the
   watch on it. `--expect-workers w0,w1` names the launcher's workers, so a worker that never starts also pages.
   `node_lost` ignores lines with a `worker` id, so the two rules stay apart.
+- `part_overdue` (added 9 Dec, the data-run requirement "a part that exceeds its time") reads the same `state/`
+  folder and the store's `done/` folder next to it (a done part's state stays `uploaded`). A part whose current
+  attempt is downloading, downloaded, processed or uploaded, with no done marker, pages once its `started` is
+  `--part-limit-s` (3,600 s) old; once per part and attempt, and a new attempt re-arms it. It also pages at once when
+  the state is failed with stream_v1's StageTimeout text ("ran past its deadline of N s", "made no progress for N s"):
+  stream_v1 kills a stage past its deadline (default max(7,200 s, input bytes / 20,000 B/s)) or stall limit (1,800 s),
+  but that covers stages only and the part would otherwise page only after a second failure. The clock here covers the
+  whole attempt, download and upload included. Set `--part-limit-s` above the slowest healthy part.
 
 Each alarm is printed as one JSON line in the shape `alarms.py` prints, so `clickhouse/load_run_events.py --alarms`
 loads it with no change. Panel 39 ("Alarm state per rule") now lists the four new rules. A data part has no training

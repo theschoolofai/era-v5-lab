@@ -534,8 +534,8 @@ def test_a_piece_is_linked_by_the_queued_files_sha256(store):
     assert r["parts"]["train/pk-a/part-00000.parquet"]["raw_link"] == "piece file_sha256"
 
 
-def test_a_real_hub_to_part_manifest_links_to_its_queue_line():
-    """A real ind-sa-fw2 part made by hub_to_part_v1 on main 0863fad3 and its queue line, which failed the old check."""
+def sa_fw2_part():
+    """(part manifest, queue entry) of a real ind-sa-fw2 part made by hub_to_part_v1 on main 0863fad3."""
     m = {"raw_input": {"part": "train/ind-sa-fw2/part-000_00000.parquet",
                        "sha256": "f921444314d0287ba8abd187ec8f8dde4a48ba43a23435220163b6f2f090901a"},
          "clean": {"claim": {"bytes": 135603692, "filtered_rows": 0, "hub_id": "HuggingFaceFW/fineweb-2",
@@ -548,9 +548,144 @@ def test_a_real_hub_to_part_manifest_links_to_its_queue_line():
          "claim_file": "data__san_Deva__train__000_00000.parquet",
          "files": [{"name": "000_00000.parquet", "url": HUB, "bytes": 88005869,
                     "sha256": "4faaa6415db18902d18a0627d59babb158e13b7b3f2baf00c3497b9dc78cb6c7"}]}
+    return m, q
+
+
+def test_a_real_hub_to_part_manifest_links_to_its_queue_line():
+    """A real ind-sa-fw2 part made by hub_to_part_v1 on main 0863fad3 and its queue line, which failed the old check."""
+    m, q = sa_fw2_part()
     assert pi.raw_link(m, q) == ("converter claim", None)
     q["files"][0]["url"] = HUB.replace("af9c1333", "00001333")
     assert pi.raw_link(m, q)[0] is None
+
+
+# --- the raw link of a stream piece (make_stream_queue.py: "files": [] and a "stream" record) ------------------------------
+# The IndicCorpV2 packs are queued as one byte stream per pack; the part stage, txt_to_part.py, fetches its piece's own range,
+# so the queue entry names no file. The cleaner keeps the claim's part, sha256, rows and piece_sha256 (clean_job.claimed), and
+# the part is linked to its entry by the part name txt_to_part.py gives the piece. Found by running ind-brx-indiccorp end to
+# end at 9e6c2f54 (#2343): its finish failed store_check with "(0 files queued)".
+
+PIECE_SHA = "5" * 64
+FINEMATH = ("https://huggingface.co/datasets/HuggingFaceTB/finemath/resolve/e92b25a616738fe95dc186b64dfb19f9c8525594/"
+            "finemath-4plus/train-00000-of-00064.parquet")
+
+
+def stream_modules():
+    """make_stream_queue.py (Data B: the stream queue's own builder) and txt_to_part.py (KE2: the stream part stage)."""
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b" / "pipeline" / "run"))
+    import make_stream_queue  # noqa: E402  (puts teams/04-ke2/txt_pieces on sys.path)
+    import txt_to_part  # noqa: E402
+    return make_stream_queue, txt_to_part
+
+
+def piece_claim(txt_to_part, q, raw="6" * 64, rows=4):
+    """The claim of q's piece as it reaches the part manifest: txt_to_part.py's part name and piece_sha256, the keys
+    clean_job.claimed keeps (part, sha256, bytes, rows)."""
+    pack, path, index = txt_to_part.parse_part(q["part"])
+    return {"schema": "part-claim-v1", "part": f"{txt_to_part.SPLIT}/{pack}/part-{Path(path).stem}-p{index:05d}.parquet",
+            "sha256": raw, "bytes": 1000, "rows": rows, "piece_sha256": PIECE_SHA}
+
+
+def manifest_of(claim):
+    return {"raw_input": {"sha256": claim["sha256"]}, "clean": {"claim": claim}}
+
+
+def restream(store, pack, piece_id):
+    """Make pack's queue line a stream entry for piece_id, as make_stream_queue.py writes one (the store keeps its part id)."""
+    lines = [json.loads(x) for x in (store / "queue.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
+    for q in lines:
+        if q["part"] == part_id(pack):
+            q.update(files=[], pack=pack, claim_file=piece_id, stream={"index": 0, "of": 1, "piece_bytes": 128000000})
+    (store / "queue.jsonl").write_text("".join(json.dumps(q) + "\n" for q in lines), encoding="utf-8")
+
+
+def stream_problems(r):
+    return [p for p in r["problems"] if "stream piece" in p]
+
+
+def test_a_stream_piece_passes_the_store_check_by_its_part_name(store):
+    piece = "pk-a--data__pk.txt--p00000"
+    restream(store, "pk-a", piece)
+    r = check(store)
+    assert not r["ok"] and "no claim that names the piece" in stream_problems(r)[0]  # the stand-in part has no claim yet
+    claim = {"schema": "part-claim-v1", "part": "train/pk-a/part-pk-p00000.parquet", "bytes": 1000, "rows": 4, "piece_sha256": PIECE_SHA}
+    edit(part_manifest(store, "pk-a"), lambda d: d["clean"].update(claim=dict(claim, sha256=d["raw_input"]["sha256"])))
+    r = check(store)
+    assert r["ok"], r["problems"]
+    assert r["parts"]["train/pk-a/part-00000.parquet"]["raw_link"] == "stream piece claim"
+    assert r["parts"]["train/pk-b/part-00000.parquet"]["raw_link"] == "queue sha256"
+    restream(store, "pk-a", "pk-a--data__pk.txt--p00001")  # the claim is of piece 0, the entry of piece 1
+    assert "part 'train/pk-a/part-pk-p00000.parquet', the piece's 'train/pk-a/part-pk-p00001.parquet'" in stream_problems(check(store))[0]
+    restream(store, "pk-a", piece)
+    edit(part_manifest(store, "pk-a"), lambda d: d["clean"]["claim"].pop("piece_sha256"))
+    assert "no piece_sha256" in stream_problems(check(store))[0]
+
+
+@pytest.mark.parametrize("pack", ["ind-as-indiccorp", "ind-brx-indiccorp", "ind-doi-indiccorp", "ind-gom-indiccorp",
+                                  "ind-hi-indiccorp", "ind-mai-indiccorp", "ind-ne-indiccorp", "ind-pa-indiccorp"])
+def test_every_piece_of_the_eight_indiccorp_packs_links_through_the_stream_path(pack):
+    """The real queue entries of each IndicCorpV2 pack (make_stream_queue.py over the pinned source list, every piece), each
+    with its piece's claim: all link, and none links to the next piece's entry."""
+    msq, txt_to_part = stream_modules()
+    assert msq.is_stream_pack(pack)
+    entries = msq.stream_parts(pack, txt_to_part.SOURCE_FILES, "shared")[0]
+    assert entries and all(q["files"] == [] and q["stream"]["of"] == len(entries) for q in entries)
+    for q, nxt in zip(entries, entries[1:] + entries[:1]):
+        m = manifest_of(piece_claim(txt_to_part, q))
+        assert pi.raw_link(m, q) == ("stream piece claim", None), q["part"]
+        if nxt is not q:
+            assert pi.raw_link(m, nxt)[0] is None, (q["part"], nxt["part"])
+
+
+def test_the_converters_own_claim_links_to_the_queue_entry_across_a_file_joint(tmp_path):
+    """txt_to_part.convert and clean_job.claimed for real, on a made-up two-file pack in small pieces: every piece's
+    recorded claim links to make_stream_queue.py's entry, also the pieces of the second file (stream index != piece index)."""
+    msq, txt_to_part = stream_modules()
+    import clean_job  # noqa: E402  (teams/01-data-a/pipeline: what the cleaner keeps of a claim)
+    src, files, rows = tmp_path / "src", [], []
+    src.mkdir()
+    for name, n in (("hi-1.txt", 30), ("hi-2.txt", 20)):
+        data = "".join(f"line {name} {k} {'x' * (k % 7)}\n" for k in range(n)).encode()
+        (src / name).write_bytes(data)
+        rows.append({"lane": "indic", "pack_id": "ind-xx-indiccorp", "hub_id": "ai4bharat/IndicCorpV2", "revision": "2" * 40,
+                     "path": f"data/{name}", "bytes": len(data), "sha256": sha(src / name), "url": ""})
+    source_list = tmp_path / "source_list.csv"
+    with open(source_list, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    entries = msq.stream_parts("ind-xx-indiccorp", source_list, "shared", piece_bytes=256)[0]
+    assert len({txt_to_part.parse_part(q["part"])[1] for q in entries}) == 2
+    assert any(txt_to_part.parse_part(q["part"])[2] != q["stream"]["index"] for q in entries)  # second-file pieces
+    for q in entries:
+        out = tmp_path / "out" / q["part"]
+        txt_to_part.convert(q["part"], out, in_dir=src, source_list=source_list, piece_bytes=256)
+        kept = clean_job.claimed(out / "claim.json")[1]
+        assert pi.raw_link(manifest_of(kept), q) == ("stream piece claim", None), q["part"]
+
+
+def test_the_three_converters_link_side_by_side_and_never_by_another_ones_claim():
+    """hub_to_part_v1 (a real ind-sa-fw2 part), general_to_part_v1 (a math-finemath row-group sub-part) and the stream
+    converter (txt_to_part, the real first ind-brx-indiccorp entry) in one test: each links by its own path, and a claim
+    put against another converter's entry does not link."""
+    msq, txt_to_part = stream_modules()
+    hub = sa_fw2_part()
+    fine_claim = {"schema": "part-claim-v1", "part": "train/math-finemath/part-train-00000-of-00064.parquet", "sha256": "7" * 64,
+                  "bytes": 98000000, "rows": 50210, "source_rows": 50210, "filtered_rows": 0, "repeated_rows": 0,
+                  "hub_id": "HuggingFaceTB/finemath", "revision": "e92b25a616738fe95dc186b64dfb19f9c8525594",
+                  "settings": {"format": ".parquet", "split": "train", "text_column": "text", "id_column": "-", "lang_label": "en"}}
+    fine = (manifest_of(fine_claim),
+            {"part": "math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047", "pack": "math-finemath",
+             "split": "train", "claim_file": "finemath-4plus__train-00000-of-00064.parquet--rg0000-0047",
+             "files": [{"name": "train-00000-of-00064.parquet", "url": FINEMATH, "bytes": 287370835, "sha256": "8" * 64,
+                        "row_groups": [0, 47], "rows": 50210}]})
+    brx_q = msq.stream_parts("ind-brx-indiccorp", txt_to_part.SOURCE_FILES, "shared")[0][0]
+    brx = (manifest_of(piece_claim(txt_to_part, brx_q)), brx_q)
+    cases = {"converter claim (hub_to_part_v1)": hub, "converter claim (general_to_part_v1)": fine, "stream piece claim": brx}
+    for name, (m, q) in cases.items():
+        assert pi.raw_link(m, q) == (name.split(" (")[0], None), name
+    for (a, (m, _)), (b, (_, q)) in ((x, y) for x in cases.items() for y in cases.items() if x[0] != y[0]):
+        assert pi.raw_link(m, q)[0] is None, f"the {a} part linked to the {b} entry"
 
 
 # --- Team 1 tasks 5 and 6 (14 Dec 2026): one dictionary, one encoder and one code commit per run ----------------------------

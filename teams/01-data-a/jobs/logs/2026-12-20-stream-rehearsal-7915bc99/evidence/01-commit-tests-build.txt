@@ -1,0 +1,82 @@
+# Steps 1 to 6: commit, tests, caps, queues, archive, manifest, node release checks
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 00-head.txt   (the commit)
+7915bc992226757df8aeb199f3546704b5ce546f
+
+===== 01-footer-cache-x5.txt   (test_footer_plans_v5.py, five runs)
+17 passed in 0.23s
+17 passed in 0.19s
+17 passed in 0.19s
+17 passed in 0.19s
+17 passed in 0.19s
+
+===== 01b-store-invariants.txt   (test_store_invariants.py, with the stream-link tests)
+59 passed, 2 skipped in 7.11s
+
+===== 02-make-queues.txt
+ind-brx-indiccorp 1 parts
+ind-sa-fw2 1 parts
+math-finemath 6 parts
+queues built: 3 of 3
+-rw-rw-r-- 1 ubuntu ubuntu 5113 Dec 20 05:20 out/control.tgz
+QUEUES_COMPLETE
+
+real	0m2.593s
+user	0m6.854s
+sys	0m0.329s
+
+===== 02b-queue-parts.txt   (parts per pack; the brx queue line has files: [])
+ind-sa-fw2 1 parts
+ind-brx-indiccorp 1 parts
+math-finemath 6 parts
+{"admission": "1c3dbec2fef54dcb9c23a97f32776e5ab4740530d3702a253c50824706910f57", "claim_file": "ind-brx-indiccorp--data__bd.txt--p00000", "files": [], "first_shard": 0, "lane": "indic-brx", "lane_cap_b": 0.0, "max_shards": 64, "pack": "ind-brx-indiccorp", "part": "ind-brx-indiccorp--data__bd.txt--p
+
+===== 03-code-archive.txt
+BUNDLE_COMMIT 7915bc992226757df8aeb199f3546704b5ce546f
+CODE_SHA256 3dd9ef55442231ddfe7555104c5b9d05d62d2d64dad10975a55da312aec194ea
+
+===== 04-split.txt
+east 1 packs 0.3 B tokens (79.9%)
+west 2 packs 0.076 B tokens (20.1%)
+
+===== 05-manifest.txt   (manifest and control check)
+out/run_manifest.json: 3 packs, 8 parts, digest da02c8bd0558, file sha256 b3a7e5e3aa6ad8853fa93fb838e2d91e7a6d35eb80235df0a57fd47e3a88117b
+manifest da02c8bd0558: 3 packs, 8 parts, 0 problems
+CONTROL_CHECK PASS
+
+===== 05b-workers.txt   (worker plan)
+WORKERS=2 THREADS=4 LIMITED_BY=cpu
+
+===== 06-release.txt   (node release checks, both regions)
+ok manifest da02c8bd0558 run rs-7915bc99 commit 7915bc992226 packs 3
+ok code archive 3dd9ef554422
+ok control bundle east 376bea2c7e5d
+ok dictionary archive 23d45067bbff
+ok cleaner configuration cfg/clean.json 617e447d2502
+ok stages 1 packs render with the pinned cleaner configuration
+ok manifest da02c8bd0558 run rs-7915bc99 commit 7915bc992226 packs 3
+ok code archive 3dd9ef554422
+ok control bundle west 11e16581eebc
+ok dictionary archive 23d45067bbff
+ok cleaner configuration cfg/clean.json 617e447d2502
+ok stages 2 packs render with the pinned cleaner configuration
+ok cleaner configuration cfg/clean.json 617e447d2502
+ok imports
+
+===== 06b-env.txt   (the node environment from the manifest)
+export RUN_ID=rs-7915bc99
+export RUN_OF_RECORD=teams/01-data-a/jobs/2026-12-07-corpus-v1-stream-v14/run_of_record
+export CLEAN_CONFIG_SHA256=617e447d2502c91d7d4df8abffd2849b92577fd0481b648d8b604d7e2302f399
+export SCRIPT_COMMIT=7915bc992226757df8aeb199f3546704b5ce546f
+export DICTIONARY_SHA256=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584
+export BYTE_TABLE_SHA256=5e8ba0108010c3c75944ad357e0763da610daf3d7240885ed3a0f08db58b1edb
+export ENCODER_SHA256=f88045b11fb765172cebb7c0cab4eb6e5d8eb6fd4eb9b3b952010834359b1b44
+export CLEANER_SHA256=34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb
+export MANIFEST_DIGEST=da02c8bd0558b0c0aed96574cc6a9dc7ac96f8d1c7455e03c763eb2a0c2f6416
+commit ok: 7915bc992226757df8aeb199f3546704b5ce546f
+
+===== 06c-regions.txt
+east: math-finemath 
+west: ind-brx-indiccorp ind-sa-fw2 
+

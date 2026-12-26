@@ -74,6 +74,9 @@ FORMATS = (".jsonl.zst", ".jsonl.gz", ".json.gz", ".jsonl", ".parquet")  # the l
 COLUMNS = ["doc_id", "pack_id", "source", "lang_label", "url", "text", "meta"]
 SCHEMA = pa.schema([(c, pa.string()) for c in COLUMNS])
 BATCH_ROWS = 10_000  # documents written at a time
+BATCH_BYTES = 128 << 20      # PT-004: a batch also ends when its text and metadata reach this many UTF-8 bytes (checked after every document, inside a row's fan-out)
+MAX_ROW_BYTES = 512 << 20    # PT-004: a JSON line or Parquet row above this many bytes is not decoded: it is skipped, counted and listed in the claim (never silently, never truncated)
+READ_BATCH_BYTES = 256 << 20  # PT-004: a Parquet record batch above this many bytes halves the rows asked for in the next batch
 NO_ID = "-"
 COMMIT_MODE = "@commit"  # a named text mode: one document per commit row (bigcode/commitpackft)
 
@@ -172,12 +175,109 @@ def keeps(row, filters, where):
 
 # ---- readers -----------------------------------------------------------------------------------------------------------
 
+class Oversized:
+    """Marker row yielded instead of a row too large to decode: its index and size reach the claim."""
+    def __init__(self, nbytes):
+        self.nbytes = nbytes
+
+
+def _utf8_len(text):
+    """The UTF-8 bytes of a decoded string (the unit the Parquet reader counts in): an ASCII string is its length, anything else is encoded to count."""
+    return len(text) if text.isascii() else len(text.encode("utf-8"))
+
+
+def _bounded_lines(stream, limit):
+    """Lines of a text stream, none above `limit` BYTES of UTF-8 (the newline not counted), and none of more than `limit` + 1 characters held in memory. A longer line is read through in blocks
+    without keeping it and yielded as Oversized(bytes); a line within `limit` characters but above `limit` bytes (multi-byte text) is dropped the same way, so `bytes` means the same
+    in JSON and in Parquet claims (Team 12's review of #2390 at 43607cc9: it was characters here)."""
+    while True:
+        line = stream.readline(limit + 1)
+        if not line:
+            return
+        if len(line) > limit and not line.endswith("\n"):
+            total = _utf8_len(line)
+            while True:
+                rest = stream.readline(1 << 20)
+                total += _utf8_len(rest)
+                if not rest or rest.endswith("\n"):
+                    total -= 1 if rest else 0                  # the newline that ends the line is not part of the row
+                    break
+            yield Oversized(total)
+            continue
+        size = _utf8_len(line) - (1 if line.endswith("\n") else 0)
+        if size > limit:
+            yield Oversized(size)
+            continue
+        yield line
+
+
+def _batch_bytes(batch):
+    """The bytes the batch holds, or None when pyarrow cannot say (a view type). No row of a batch is bigger than the batch, so a batch within MAX_ROW_BYTES has no oversized row
+    and is converted without measuring its rows (Data B's review of #2390)."""
+    try:
+        return batch.nbytes
+    except (pa.ArrowException, ValueError, TypeError):
+        return None
+
+
+def _nested_row_bytes(col, i):
+    one = col.slice(i, 1)
+    try:
+        return one.nbytes
+    except (pa.ArrowException, ValueError, TypeError):          # a view type inside a nested column has no byte ranges: its Python value is the measure
+        return len(repr(one.to_pylist()))
+
+
+def _row_bytes(batch):
+    """Decoded bytes of each row of a batch above MAX_ROW_BYTES, without converting the rows: text and binary columns by their value lengths (vectorised; the view types are cast
+    to the plain ones first, a dictionary column is decoded first so a row is charged its value and not the whole dictionary), fixed-width columns by their width, and a type with
+    no fixed width (list, struct, ...) by slicing that column's row out. The JSON path bounds a line; this bounds a Parquet row the same way (PT-004)."""
+    import pyarrow.compute as pc
+    n = batch.num_rows
+    total = pa.array([0] * n, pa.int64())
+    for col in batch.columns:
+        if pa.types.is_dictionary(col.type):
+            col = col.dictionary_decode()
+        t = col.type
+        if pa.types.is_string_view(t):
+            col, t = col.cast(pa.string()), pa.string()
+        elif pa.types.is_binary_view(t):
+            col, t = col.cast(pa.binary()), pa.binary()
+        if pa.types.is_string(t) or pa.types.is_large_string(t) or pa.types.is_binary(t) or pa.types.is_large_binary(t):
+            total = pc.add(total, pc.fill_null(pc.cast(pc.binary_length(col), pa.int64()), 0))
+        elif pa.types.is_fixed_size_binary(t):
+            total = pc.add(total, pa.array([t.byte_width] * n, pa.int64()))
+        elif pa.types.is_null(t):
+            continue
+        elif pa.types.is_boolean(t):
+            total = pc.add(total, pa.array([1] * n, pa.int64()))
+        elif pa.types.is_primitive(t):
+            total = pc.add(total, pa.array([t.bit_width // 8] * n, pa.int64()))
+        else:
+            total = pc.add(total, pa.array([_nested_row_bytes(col, i) for i in range(n)], pa.int64()))
+    return total.to_pylist()
+
+
 def iter_rows(path, suffix):
-    """Dicts of the file's rows in file order. Parquet in record batches; the JSON formats line by line."""
+    """Dicts of the file's rows in file order. Parquet in record batches whose size adapts to the bytes they hold; the JSON formats line by line, with no line decoded above MAX_ROW_BYTES
+    (such a row comes back as an Oversized marker, in its place, so row numbers stay the file's). A Parquet row above MAX_ROW_BYTES is skipped the same way."""
     if suffix == ".parquet":
         with pq.ParquetFile(path, pre_buffer=False, buffer_size=1 << 20) as src:
-            for batch in src.iter_batches(batch_size=BATCH_ROWS):
-                yield from batch.to_pylist()
+            for g in range(src.num_row_groups):
+                md = src.metadata.row_group(g)
+                per_row = max(1, md.total_byte_size // max(1, md.num_rows))        # decoded bytes of an average row of THIS row group (skewed groups get their own batch size)
+                want = max(1, min(BATCH_ROWS, READ_BATCH_BYTES // per_row))
+                for batch in src.iter_batches(batch_size=want, row_groups=[g]):
+                    held = _batch_bytes(batch)
+                    if held is not None and held <= MAX_ROW_BYTES:             # no row is bigger than its batch: nothing to measure (almost every batch)
+                        yield from batch.to_pylist()
+                        continue
+                    sizes = _row_bytes(batch)
+                    if max(sizes, default=0) <= MAX_ROW_BYTES:
+                        yield from batch.to_pylist()
+                        continue
+                    for i, nbytes in enumerate(sizes):             # a row above the bound is not converted to Python: it comes back as an Oversized marker in its place
+                        yield Oversized(nbytes) if nbytes > MAX_ROW_BYTES else batch.slice(i, 1).to_pylist()[0]
         return
     if suffix == ".jsonl.zst":
         try:
@@ -193,7 +293,10 @@ def iter_rows(path, suffix):
         raw = None
         stream = open(path, "r", encoding="utf-8", newline="\n")
     try:
-        for n, line in enumerate(stream):
+        for n, line in enumerate(_bounded_lines(stream, MAX_ROW_BYTES)):
+            if isinstance(line, Oversized):
+                yield line
+                continue
             if not line.strip():
                 continue
             try:
@@ -279,18 +382,27 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
     dest = Path(out_dir) / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
     seen, n_rows, n_read, n_filtered, n_repeated, n_long = set(), 0, 0, 0, 0, 0
+    oversized, n_oversized, batches, max_batch_docs, max_batch_bytes, cur_bytes = [], 0, 0, 0, 0, 0
     try:
         with pq.ParquetWriter(dest, SCHEMA) as writer:
             cols = {c: [] for c in COLUMNS}
 
             def flush():
+                nonlocal batches, max_batch_docs, max_batch_bytes, cur_bytes
                 if cols["doc_id"]:
+                    batches, max_batch_docs, max_batch_bytes = batches + 1, max(max_batch_docs, len(cols["doc_id"])), max(max_batch_bytes, cur_bytes)
                     writer.write_table(pa.table({c: pa.array(cols[c], pa.string()) for c in COLUMNS}))
                     for c in COLUMNS:
                         cols[c].clear()
+                    cur_bytes = 0
             for i, row in enumerate(iter_rows(src, suffix)):
                 n_read += 1
                 where = f"{file_name}: row {i}"
+                if isinstance(row, Oversized):
+                    n_oversized += 1
+                    if len(oversized) < 100:
+                        oversized.append({"row": i, "bytes": row.nbytes})
+                    continue
                 if not keeps(row, flt, where):
                     n_filtered += 1
                     continue
@@ -322,14 +434,18 @@ def convert(part_id, hub_id, src_dir, out_dir, *, split, text_column, id_column,
                     cols["text"].append(text)
                     cols["meta"].append(json.dumps(meta, ensure_ascii=False, default=str))
                     n_rows += 1
-                if len(cols["doc_id"]) >= BATCH_ROWS:
-                    flush()
+                    cur_bytes += len(text.encode("utf-8")) + len(cols["meta"][-1].encode("utf-8"))
+                    if len(cols["doc_id"]) >= BATCH_ROWS or cur_bytes >= BATCH_BYTES:   # inside the fan-out: one row of many documents cannot grow the batch without bound
+                        flush()
             flush()
     except BaseException:
         dest.unlink(missing_ok=True)  # no half-written part
         raise
     claim = {"schema": "part-claim-v1", "part": rel, "sha256": sha256_of(dest), "bytes": dest.stat().st_size, "rows": n_rows,
              "source_rows": n_read, "filtered_rows": n_filtered, "repeated_rows": n_repeated, "too_long_rows": n_long,
+             "oversized_rows": n_oversized, "oversized_first": oversized,
+             "limits": {"batch_rows": BATCH_ROWS, "batch_bytes": BATCH_BYTES, "max_row_bytes": MAX_ROW_BYTES, "read_batch_bytes": READ_BATCH_BYTES},
+             "batches": {"count": batches, "max_documents": max_batch_docs, "max_bytes": max_batch_bytes},
              "hub_id": hub_id, "revision": revision or os.environ.get("AXIOM_SOURCE_REVISION") or None,
              "settings": {"format": suffix, "split": split, "text_column": text_column, "id_column": id_column, "lang_label": lang_label,
                           "url_column": url_column, "filters": list(filters), "meta_drop": list(meta_drop), "heldout_names": list(heldout_names), "max_text_bytes": max_text_bytes}}

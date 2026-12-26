@@ -1,0 +1,180 @@
+# What a run leaves: every store object with its size (local east and west, and the S3 store), and the temporary files
+# Stream-piece rehearsal on main 7915bc99, 20 Dec 2026. Each section is one file of the run's evidence folder, as written on the VM.
+
+===== 11-layout/summary.txt   (files per store, the claim.json count, the brx claim as the part manifest keeps it)
+east: 80 files, 604M; folders: done out allocation state claims 
+west: 30 files, 264M; folders: done out allocation state claims 
+s3: 28 objects
+/home/ubuntu/v5bench/rs-7915bc99/11-layout/store_east-files.tsv:0
+/home/ubuntu/v5bench/rs-7915bc99/11-layout/store_west-files.tsv:0
+/home/ubuntu/v5bench/rs-7915bc99/11-layout/store_west_s3-files.tsv:0
+part manifest clean.claim: {"bytes": 21266371, "part": "train/ind-brx-indiccorp/part-bd-p00000.parquet", "piece_sha256": "59e67eff8c97a358f4070f7f6de0ff35f281327be180fd6cafb7f47a5b7778ef", "rows": 87074, "schema": "part-claim-v1", "sha256": "22a4e8f19d84a1f6c6e2a0bd12cecdd440e1370d6739621aafcb40b7990da15c"}
+
+===== 11-layout/temp-sizes.txt   (what is left on the node after the run)
+44K	out/work_east_math-finemath
+32K	out/work_s3_ind-brx-indiccorp
+20K	out/work_s3_ind-sa-fw2
+32K	out/work_west_ind-brx-indiccorp
+20K	out/work_west_ind-sa-fw2
+4.0K	/home/ubuntu/v5bench/rs_fwork_east
+4.0K	/home/ubuntu/v5bench/rs_fwork_s3
+4.0K	/home/ubuntu/v5bench/rs_fwork_west
+out/work_west_ind-brx-indiccorp
+out/work_west_ind-brx-indiccorp/.verified
+out/work_west_ind-brx-indiccorp/.verified/ddbb75eac86ecdff
+out/work_west_ind-brx-indiccorp/.verified/ddbb75eac86ecdff/ind-brx-indiccorp--data__bd.txt--p00000.lock
+out/work_west_ind-brx-indiccorp/.verified/ddbb75eac86ecdff/ind-brx-indiccorp--data__bd.txt--p00000.json
+out/work_west_ind-brx-indiccorp/stages_west.json
+out/work_west_ind-brx-indiccorp/west-w1
+out/work_west_ind-brx-indiccorp/west-w2
+
+===== 11-layout/store_west-files.tsv   (local west store: size, key)
+689	allocation/ind-brx-indiccorp.json
+682	allocation/ind-sa-fw2.json
+320	claims/ind-brx-indiccorp--data__bd.txt--p00000.json
+0	claims/ind-brx-indiccorp--data__bd.txt--p00000.json.lock
+333	claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json
+0	claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json.lock
+3701	done/ind-brx-indiccorp--data__bd.txt--p00000.json
+3706	done/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json
+408	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/cleaning_pipeline.json
+17443247	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/final_sample/train/ind-brx-indiccorp/part-bd-p00000.parquet
+25288976	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.bin
+3925926	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.docs.parquet
+2396	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.dump.md
+696728	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.idx.npy
+1930	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.json
+1588	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.quality_report.json
+2114	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/parts/train/ind-brx-indiccorp/part-bd-p00000.parquet.json
+2011	out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/shards_summary.json
+408	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/cleaning_pipeline.json
+86380603	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/final_sample/train/ind-sa-fw2/part-000_00000.parquet
+141020072	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/ind-sa-fw2-train-000000.bin
+1661367	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/ind-sa-fw2-train-000000.docs.parquet
+2315	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/ind-sa-fw2-train-000000.dump.md
+166600	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/ind-sa-fw2-train-000000.idx.npy
+1787	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/ind-sa-fw2-train-000000.json
+1597	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/ind-sa-fw2-train-000000.quality_report.json
+2981	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/parts/train/ind-sa-fw2/part-000_00000.parquet.json
+1992	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/e50eb82c2f4f-001/shards_summary.json
+2941	state/ind-brx-indiccorp--data__bd.txt--p00000.json
+3029	state/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json
+
+===== 11-layout/store_west_s3-files.tsv   (S3 store of step 9: size, key)
+689	allocation/ind-brx-indiccorp.json
+682	allocation/ind-sa-fw2.json
+320	claims/ind-brx-indiccorp--data__bd.txt--p00000.json
+334	claims/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json
+3701	done/ind-brx-indiccorp--data__bd.txt--p00000.json
+3706	done/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json
+408	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/cleaning_pipeline.json
+17443247	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/final_sample/train/ind-brx-indiccorp/part-bd-p00000.parquet
+25288976	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/ind-brx-indiccorp-train-000000.bin
+3925926	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/ind-brx-indiccorp-train-000000.docs.parquet
+2396	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/ind-brx-indiccorp-train-000000.dump.md
+696728	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/ind-brx-indiccorp-train-000000.idx.npy
+1930	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/ind-brx-indiccorp-train-000000.json
+1588	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/ind-brx-indiccorp-train-000000.quality_report.json
+2114	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/parts/train/ind-brx-indiccorp/part-bd-p00000.parquet.json
+2011	out/ind-brx-indiccorp--data__bd.txt--p00000/ea1558f4ac87-001/shards_summary.json
+408	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/cleaning_pipeline.json
+86380603	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/final_sample/train/ind-sa-fw2/part-000_00000.parquet
+141020072	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/ind-sa-fw2-train-000000.bin
+1661367	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/ind-sa-fw2-train-000000.docs.parquet
+2315	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/ind-sa-fw2-train-000000.dump.md
+166600	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/ind-sa-fw2-train-000000.idx.npy
+1787	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/ind-sa-fw2-train-000000.json
+1597	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/ind-sa-fw2-train-000000.quality_report.json
+2981	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/parts/train/ind-sa-fw2/part-000_00000.parquet.json
+1992	out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/64bf2c9c60b1-001/shards_summary.json
+2941	state/ind-brx-indiccorp--data__bd.txt--p00000.json
+3029	state/ind-sa-fw2--data__san_Deva__train__000_00000.parquet.json
+
+===== 11-layout/store_east-files.tsv   (local east store: size, key)
+687	allocation/math-finemath.json
+354	claims/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047.json
+0	claims/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047.json.lock
+354	claims/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096.json
+0	claims/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096.json.lock
+354	claims/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104.json
+0	claims/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104.json.lock
+354	claims/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047.json
+0	claims/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047.json.lock
+354	claims/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095.json
+0	claims/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095.json.lock
+354	claims/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104.json
+0	claims/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104.json.lock
+4030	done/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047.json
+3731	done/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096.json
+3724	done/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104.json
+3731	done/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047.json
+3731	done/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095.json
+3724	done/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104.json
+408	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/cleaning_pipeline.json
+89465997	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/final_sample/train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0000-0047.parquet
+122654032	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000000.bin
+1811973	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000000.docs.parquet
+2566	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000000.dump.md
+351216	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000000.idx.npy
+1803	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000000.json
+1645	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000000.quality_report.json
+3460	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/parts/train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0000-0047.parquet.json
+2041	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/308325cbb498-001/shards_summary.json
+408	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/cleaning_pipeline.json
+125124496	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/math-finemath-train-000064.bin
+1850470	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/math-finemath-train-000064.docs.parquet
+2570	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/math-finemath-train-000064.dump.md
+359416	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/math-finemath-train-000064.idx.npy
+1803	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/math-finemath-train-000064.json
+1674	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/math-finemath-train-000064.quality_report.json
+3461	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/parts/train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0048-0096.parquet.json
+2042	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/1b4affa2529b-001/shards_summary.json
+408	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/cleaning_pipeline.json
+19106060	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/math-finemath-train-000128.bin
+323319	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/math-finemath-train-000128.docs.parquet
+2553	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/math-finemath-train-000128.dump.md
+56368	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/math-finemath-train-000128.idx.npy
+1800	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/math-finemath-train-000128.json
+1637	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/math-finemath-train-000128.quality_report.json
+3446	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/parts/train/math-finemath/part-finemath-4plus__train-00000-of-00064__rg0097-0104.parquet.json
+2036	out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/1b4affa2529b-001/shards_summary.json
+408	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/cleaning_pipeline.json
+122707540	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000192.bin
+1812066	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000192.docs.parquet
+2569	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000192.dump.md
+351280	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000192.idx.npy
+1803	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000192.json
+1643	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/math-finemath-train-000192.quality_report.json
+3461	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/parts/train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0000-0047.parquet.json
+2043	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/308325cbb498-001/shards_summary.json
+408	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/cleaning_pipeline.json
+121093984	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/math-finemath-train-000256.bin
+1809987	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/math-finemath-train-000256.docs.parquet
+2568	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/math-finemath-train-000256.dump.md
+351288	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/math-finemath-train-000256.idx.npy
+1803	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/math-finemath-train-000256.json
+1639	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/math-finemath-train-000256.quality_report.json
+3459	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/parts/train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0048-0095.parquet.json
+2043	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095/308325cbb498-001/shards_summary.json
+408	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/cleaning_pipeline.json
+22645808	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/math-finemath-train-000320.bin
+362807	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/math-finemath-train-000320.docs.parquet
+2552	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/math-finemath-train-000320.dump.md
+63920	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/math-finemath-train-000320.idx.npy
+1800	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/math-finemath-train-000320.json
+1637	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/math-finemath-train-000320.quality_report.json
+3446	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/parts/train/math-finemath/part-finemath-4plus__train-00001-of-00064__rg0096-0104.parquet.json
+2036	out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104/1b4affa2529b-001/shards_summary.json
+3353	state/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047.json
+3054	state/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096.json
+3051	state/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104.json
+3054	state/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047.json
+3054	state/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0048-0095.json
+3051	state/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0096-0104.json
+
+===== 11-layout/brx-state.json
+{"attempt": 1, "attempt_prefix": "6a6090ba459c-001", "downloaded": "2026-12-20T05:40:26Z", "error": null, "fingerprint": "5676e6850e52bf6c4708b360d078652f9a0da2b6ce933c224f9d2a0bd5940b4a", "identity": {"code": "55efa90eb9145e1a4de13e662a58fb958b953b1126a84ec084eebc98b3a3d73f", "part": "ce9ccc17c5cba2ff1ec15fb03bceb20b686f4033b6ff2740e068d3e16d01f392", "pins": "25e60a495b03a351685006edbb2c3c5c7a506056c0b815915271bdae062b3200", "schema": "part-identity-v2", "skip": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945", "stages": "db9843da1d1b49b99ec97129a7411275a2db9a91fe13b6f41cec24630507c033", "upload": "79852511c4609f16f5024e3086ff79f6be25f3f4400d438354e57b9be80a8744"}, "left_out": [], "outputs": [{"bytes": 408, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/cleaning_pipeline.json", "sha256": "752364b816cd10038342084b80f128b1a7b78aa9b9c19076e4416436d344f237"}, {"bytes": 17443247, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/final_sample/train/ind-brx-indiccorp/part-bd-p00000.parquet", "sha256": "7a79f6d49986ee9a81b1768c6f315f4172104517805b2f985102d1fcd1e54b56"}, {"bytes": 25288976, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.bin", "sha256": "9318a79af87e955f7f0f82a07288224ea601e9c7c462452610324d3365214538"}, {"bytes": 3925926, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.docs.parquet", "sha256": "6fd922a4212484b281238309738b6e440422928e2056bf651d34046c30052678"}, {"bytes": 2396, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.dump.md", "sha256": "8c80a8ac8c02bff4318003758dca1a8789b13a7e679cd107e2498947502995a0"}, {"bytes": 696728, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.idx.npy", "sha256": "5932e16d8bdb9bb5b98ec05e75b383bdddf4b2f49b1e5ab82904ae348293d36b"}, {"bytes": 1930, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.json", "sha256": "a06fe0e42d2511ebe2fea33fba08ba3c0acdc0195a860849ce0f5065a842c5ff"}, {"bytes": 1588, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/ind-brx-indiccorp-train-000000.quality_report.json", "sha256": "7abef0334379d3a11fb8eb72bb5fde47a1d4c93d27c4bc0aaa47019b65a62632"}, {"bytes": 2114, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/parts/train/ind-brx-indiccorp/part-bd-p00000.parquet.json", "sha256": "05e4aa485d9c51ee0bdbc9d9216509c0c46824f24547af5a685df9aedc864093"}, {"bytes": 2011, "key": "out/ind-brx-indiccorp--data__bd.txt--p00000/6a6090ba459c-001/shards_summary.json", "sha256": "93b6c1d514ef1453e6a85d884606ef13ebc1c91cc92daeb54503016eaaaebfc0"}], "part": "ind-brx-indiccorp--data__bd.txt--p00000", "started": "2026-12-20T05:40:26Z", "status": "uploaded", "updated": "2026-12-20T05:41:03Z"}
+
+===== 11-layout/brx-claim.json
+{"at": "2026-12-20T05:41:03Z", "expires": 1797745503.566474, "fingerprint": "5676e6850e52bf6c4708b360d078652f9a0da2b6ce933c224f9d2a0bd5940b4a", "host": "<host>", "part": "ind-brx-indiccorp--data__bd.txt--p00000", "pid": 4891, "run": "6a6090ba459c4633bcc44359f7ee53d4", "status": "claimed", "worker": "west-w1"}
+

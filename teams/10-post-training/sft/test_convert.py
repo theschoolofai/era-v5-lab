@@ -299,9 +299,9 @@ def test_excluded_or_unknown_sets_are_refused(tmp_path):
         convert.licence_row("sft-missing", table)
     # excluded sets in the real table are refused too (including StarCoder2 OpenRAIL-M)
     with pytest.raises(SystemExit):
-        convert.check_allowed(convert.licence_row("sft-openhermes-2.5"))
+        convert.check_allowed(convert.licence_row("sft-indic-aya-collection-sentiment"))
     with pytest.raises(SystemExit):
-        convert.check_allowed(convert.licence_row("sft-code-self-oss-instruct"))
+        convert.check_allowed(convert.licence_row("sft-code-nemotron-cp-v2"))
 
 
 def test_every_adapter_set_is_allowed_in_the_licence_table():
@@ -564,6 +564,7 @@ def test_rolling_sink_writes_whole_parts(tmp_path):
     sink = convert.RollingSink(tmp_path / "set", 0.00005)  # 50 bytes
     for i in range(7):
         sink.write(json.dumps({"id": i}) + "\n")
+        sink.chunk_done({"next_index": i + 1, "finished": False})   # a part ends only at a chunk boundary (POST-004)
     assert not list(tmp_path.glob("*.tmp")) or len(list(tmp_path.glob("*.tmp"))) <= 1
     sink.close()
     parts = sorted(tmp_path.glob("set.part*.jsonl"))
@@ -617,7 +618,9 @@ def test_local_copy_of_a_repo_is_read_instead_of_the_hub(tmp_path, monkeypatch):
     pq.write_table(pa.table({"a": [4, 5]}), data / "x-1.parquet")
     (data / "x-2.jsonl").write_text('{"a": 6}\n{"a": 7}', encoding="utf-8")  # last line without a newline
     (data / "other.parquet").write_bytes(b"")
+    import acquisition
     monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(acquisition.make_for_tree(tmp_path, {"org/repo": "1" * 40}, tmp_path / "acq.json")))
     assert convert.expand_paths("org/repo", "glob:data/x-") == ["data/x-0.parquet", "data/x-1.parquet", "data/x-2.jsonl"]
     assert convert.expand_paths("org/repo", "glob:data/*.jsonl") == ["data/x-2.jsonl"]
     rows = list(convert.hf_file_rows("org/repo", "glob:data/x-", 0, 100))
@@ -681,8 +684,127 @@ def test_commitpackft_reads_every_language_file_so_the_pipeline_can_run_it():
     assert convert.ADAPTERS["sft-code-commitpackft"][2] == ("file", "glob:data/*/data.jsonl")
 
 
-def test_a_json_array_file_needs_a_local_copy(tmp_path, monkeypatch):
+def test_a_json_array_file_is_streamed_from_the_hub_and_a_local_copy_is_read_whole(tmp_path, monkeypatch):
+    import io
+    rows = [{"i": i} for i in range(6)]
+    raw = json.dumps(rows).encode()
+
+    class R(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    import acquisition
     monkeypatch.setitem(convert.REVISIONS, "org/repo", "1" * 40)  # PT-009: pinned explicitly
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda *a, **k: pytest.fail("the Hub must not be read in local mode"))
+    (tmp_path / "org" / "repo").mkdir(parents=True)
+    (tmp_path / "org" / "repo" / "x.json").write_bytes(raw)
     monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
-    with pytest.raises(SystemExit, match="G10_LOCAL_ROOT"):
-        list(convert._one_file_rows("org/repo", "x.json", 0, 5))
+    monkeypatch.delenv("G10_ACQ_RECEIPT", raising=False)
+    with pytest.raises(SystemExit, match="G10_ACQ_RECEIPT"):                  # POST-011: no receipt, no local mode
+        list(convert._one_file_rows("org/repo", "x.json", 4, 5))
+    rcpt = acquisition.make_for_tree(tmp_path, {"org/repo": "1" * 40}, tmp_path / "acq.json")
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(rcpt))
+    assert [r["i"] for r in convert._one_file_rows("org/repo", "x.json", 4, 5)] == [4, 5]   # a receipt file is read from disk, never from the Hub
+    with pytest.raises(SystemExit, match="not in the acquisition receipt"):   # a file that is not in the receipt is refused, not fetched
+        list(convert._one_file_rows("org/repo", "y.json", 0, 1))
+
+
+def test_local_mode_refuses_a_missing_extra_or_changed_file_and_a_wrong_commit(tmp_path, monkeypatch):
+    import acquisition
+    d = tmp_path / "org" / "repo" / "data"
+    d.mkdir(parents=True)
+    (d / "a-0.jsonl").write_text('{"a": 1}\n')
+    (d / "a-1.jsonl").write_text('{"a": 2}\n')
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "2" * 40)
+    monkeypatch.setenv("G10_LOCAL_ROOT", str(tmp_path))
+    monkeypatch.setenv("G10_ACQ_RECEIPT", str(acquisition.make_for_tree(tmp_path, {"org/repo": "2" * 40}, tmp_path / "acq.json")))
+    monkeypatch.setattr(convert.urllib.request, "urlopen", lambda *a, **k: pytest.fail("no network in local mode"))
+    assert convert.expand_paths("org/repo", "glob:data/a-") == ["data/a-0.jsonl", "data/a-1.jsonl"]
+    (d / "a-9.jsonl").write_text('{"a": 9}\n')                                  # an EXTRA file cannot change the selection
+    assert convert.expand_paths("org/repo", "glob:data/a-") == ["data/a-0.jsonl", "data/a-1.jsonl"]
+    (d / "a-1.jsonl").write_text('{"a": 7}\n')                                  # same length, other bytes
+    with pytest.raises(SystemExit, match="does not match the acquisition receipt"):
+        list(convert.hf_file_rows("org/repo", "glob:data/a-", 0, 10))
+    (d / "a-1.jsonl").write_text('{"a": 2}\n')
+    (d / "a-0.jsonl").unlink()                                                   # a MISSING file never falls back to the Hub
+    with pytest.raises(SystemExit, match="never falls back to the network"):
+        list(convert.hf_file_rows("org/repo", "glob:data/a-", 0, 10))
+    monkeypatch.setitem(convert.REVISIONS, "org/repo", "3" * 40)                 # the receipt names another commit than the converter pins
+    with pytest.raises(SystemExit, match="not the pinned commit"):
+        convert.expand_paths("org/repo", "glob:data/a-")
+
+
+def test_hub_tree_follows_the_next_page_link(monkeypatch):
+    import io
+    pages = {"p1": ([{"path": "data/a-0.parquet"}], '<p2>; rel="next"'), "p2": ([{"path": "data/a-1.parquet"}], "")}
+    class R(io.BytesIO):
+        def __init__(self, body, link):
+            super().__init__(json.dumps(body).encode()); self.headers = {"Link": link}
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    seen = []
+    def opener(url, timeout=0):
+        key = "p1" if "recursive=1" in url else url
+        seen.append(key); body, link = pages[key]
+        return R(body, link)
+    monkeypatch.setattr(convert, "hub_revision", lambda d: "r" * 40)
+    out = convert.hub_tree("x/y", opener)
+    assert [e["path"] for e in out] == ["data/a-0.parquet", "data/a-1.parquet"] and seen == ["p1", "p2"]
+
+
+# ---- POST-004: parts end at chunk boundaries with an exact cursor, and a resumed run equals an uninterrupted one ----
+def _rows(n):
+    return [dict(COMMITPACK, commit=f"c{i}", instruction=("" if i % 7 == 3 else f"Write add{i}(a, b)."), response=f"def add{i}(a, b):\n    return a + b + {i}\n") for i in range(n)]
+
+
+def _run(tmp_path, name, rows, first=0, start=0, carry=None, carry_parts=()):
+    sink = convert.RollingSink(tmp_path / name, 0.0006, start)   # about 600 bytes: several parts
+    _, man = convert.convert("sft-code-commitpackft", rows, None, None, first, sink, None, carry=carry, carry_parts=carry_parts)
+    sink.close()
+    return sink, man
+
+
+def test_a_resumed_run_has_the_same_parts_manifest_and_hash_as_an_uninterrupted_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(convert, "CHUNK_ROWS", 4)
+    rows = _rows(41)
+    full_sink, full = _run(tmp_path, "full", rows)
+    assert len(full_sink.parts) >= 3 and full["skipped"]
+    side = [json.loads(Path(f"{p}.cursor.json").read_text()) for p in full_sink.parts]
+    assert side[-1]["finished"] and all(not s["finished"] for s in side[:-1])
+    k = 1                                                 # pretend the run died after part k was committed
+    cur = side[k]
+    assert cur["next_index"] > 0 and cur["next_index"] % 4 == 0
+    committed = full_sink.parts[:k + 1]
+    res_sink, res = _run(tmp_path, "res", rows[cur["next_index"]:], first=cur["next_index"], start=k + 1, carry=cur, carry_parts=committed)
+    assert res["content_sha256"] == full["content_sha256"]
+    for key in ("rows_scanned", "rows_in", "rows", "skipped", "effort"):
+        assert res[key] == full[key], key
+    assert [p.read_bytes() for p in res_sink.parts] == [p.read_bytes() for p in full_sink.parts[k + 1:]]   # the later parts are byte-identical
+    assert [p.name.split(".part")[1] for p in res_sink.parts] == [p.name.split(".part")[1] for p in full_sink.parts[k + 1:]]
+
+
+def test_ids_after_a_resume_continue_from_the_cursor(tmp_path, monkeypatch):
+    monkeypatch.setattr(convert, "CHUNK_ROWS", 4)
+    rows = _rows(16)
+    full_sink, _ = _run(tmp_path, "full", rows)
+    cur = json.loads(Path(f"{full_sink.parts[0]}.cursor.json").read_text())
+    res_sink, _ = _run(tmp_path, "res", rows[cur["next_index"]:], first=cur["next_index"], start=1, carry=cur, carry_parts=full_sink.parts[:1])
+    ids = lambda parts: [json.loads(l)["id"] for p in parts for l in p.read_text().splitlines()]   # noqa: E731
+    assert ids(full_sink.parts[:1]) + ids(res_sink.parts) == ids(full_sink.parts)
+
+
+def test_data_a_review_a_resumed_aya_run_equals_the_full_run_at_every_stop_point(monkeypatch):
+    sizes = [100, 40, 60, 30, 80, 20, 50, 90]
+    subsets = list(convert.AYA_COLLECTION_SUBSETS)[:len(sizes)] if len(convert.AYA_COLLECTION_SUBSETS) >= len(sizes) else list(convert.AYA_COLLECTION_SUBSETS)
+    sizes = sizes[:len(subsets)]
+    table = {sub: [{"id": f"{sub}-{i}"} for i in range(m)] for sub, m in zip(subsets, sizes)}
+
+    def fake_hf_file_rows(dataset, path, offset, n):
+        return iter([dict(r) for r in table[path][offset:offset + n]])
+
+    monkeypatch.setattr(convert, "hf_file_rows", fake_hf_file_rows)
+    full = [r["source_key"] for r in convert.aya_collection_rows("d", "", 0, 10**9)]
+    assert len(full) == sum(sizes)
+    for stop in (0, 3, 7, 50, 100, sum(sizes) - 1, sum(sizes)):
+        resumed = [r["source_key"] for r in convert.aya_resume_rows("d", "", stop, 10**9)]
+        assert full[:stop] + resumed == full, stop

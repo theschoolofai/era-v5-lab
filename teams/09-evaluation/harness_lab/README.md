@@ -132,7 +132,8 @@ python teams/09-evaluation/harness_lab/run_lab_ckpt.py --run-dir <remote_root>/<
 
 `eval_watcher.py` follows one run in the checkpoint store. For each new line in the run's `commits.jsonl` it runs
 `run_lab_ckpt.py --step <N>` in its own process and loads the eval-mini v1 file into Team 8's `eval_mini` table
-with `teams/08-monitoring/clickhouse/load_jsonl.py`. The watcher itself needs only the Python standard library.
+with `teams/08-monitoring/clickhouse/load_jsonl.py`. The watcher itself needs only the Python
+standard library, plus `boto3` when `--run-dir` is an `s3://` store.
 
 ```bash
 # CPU test on Team 7's tiny store; --no-load parses the rows exactly as the load would, without ClickHouse
@@ -307,6 +308,33 @@ and `t2.yaml`, `tests/check_strip_team5.py`, `logs/check_strip_team5.log`) the s
 loads strictly and gives the saved probe bits; a commit sharded by FSDP2 over 2 ranks strips to exactly the full
 tensors. The design and the numbers per 1B parameters are in `../eval_server_design.md`, sections 4 and 6.
 
+## Bits per byte of every commit (`val_bpb_lab:team5`, #2057)
+
+The benchmark scorers stop at the final dictionary's vocabulary (#1945). `val_bpb_lab:team5` gives each store commit a
+bits-per-byte score at any vocabulary, so the watcher keeps scoring the main run with no person in the loop. It is the
+scoring of `val_bpb.py --shards` (one loop, `val_bpb.score_shards`), behind `run_lab_ckpt.py`'s scorer contract, with
+`lm_eval_lab`'s run check, model and probe. Records: one per pack (`val_bpb.<pack>`), one per lane
+(`val_bpb.lane.<lane>`) and the total (`val_bpb`, primary), metric `bpb` (lower is better).
+
+An eval profile is bound to ONE checkpoint file (#1795), and the watcher scores many commits, so this scorer takes one
+**run profile** (schema `eval-run-profile/1`), pinned once per run with
+`shard_contract.py make-run-profile --run-id <run_id> ... --out <file>`. It is bound to the `run_id` that every commit's
+MANIFEST.json records, so a profile from another run is refused. Team 9 chose it over a profile per commit (15 Dec):
+nobody owns writing a profile at every commit, and a missed one would lose that commit's score.
+
+```bash
+python teams/09-evaluation/harness_lab/eval_watcher.py --run-dir <store>/<run> --label bpb --slot-lock <lock> \
+    --scorer val_bpb_lab:team5 -- --device cuda --model-config <run manifest.json> \
+    --tokenizer <tokenizer.json> --tokenizer-sha256 <sha256> --byte-table <dictionary>/byte_table \
+    --duplicate-rows <duplicate_rows.tsv> --pos-dim <ke_max_pos> --shards <validation store> --manifest-list <pin> \
+    --dictionary-sha256 <sha256> --encoder-sha256 <sha256> --max-batch-tokens 16384 \
+    --run-profile <eval_run_profile.json>
+python -m pytest teams/09-evaluation/harness_lab/tests/test_val_bpb_lab.py -q   # CPU tests
+```
+
+The profile is checked against the loaded tokenizer, byte table, EOS id and native pins in `bind()`, before the export.
+`run_lab_ckpt.py` calls a scorer's `bind(facts, run_dir)` when it has one; the other scorers are unchanged.
+
 ## What is and is not done
 
 | | State |
@@ -314,11 +342,13 @@ tensors. The design and the numbers per 1B parameters are in `../eval_server_des
 | Pointer, manifest, `model_revision`, `checkpoint` block, export, `check(doc, 0)` | Done, tested on the tiny MoE and on a Team 5 `LanguageModel` on CPU |
 | `--scorer smoke` (next-token accuracy on Team 5's seeded stream) | Done. It tests the pipeline. It is not an eval-mini task and says nothing about quality. Output byte-identical to before the scorer contract |
 | lm-eval tasks on a Team 5 `LanguageModel` in Team 7's layout (`lm_eval_lab:team5`) | Done, CPU end to end in `logs/watcher_cpu_test.log` |
-| `eval_watcher.py`: each new commit scored and loaded, restarts, retries, tiers, slot lock | Done; tests without GPU or ClickHouse. The store must be a local or mounted path, as for `run_lab_ckpt.py` |
+| `eval_watcher.py`: each new commit scored and loaded, restarts, retries, tiers, slot lock | Done; tests without GPU or ClickHouse. The store is a local or mounted path, or `s3://<bucket>/<prefix>/<run_id>` (next line), as for `run_lab_ckpt.py` |
+| `--run-dir s3://...` in `eval_watcher.py` and `run_lab_ckpt.py` (`store_path.py`) | Done on CPU with a stand-in for `boto3` under Team 7's real `S3Store`. Watching `commits.jsonl` was also checked on a real bucket (16 Dec); scoring a checkpoint from a real bucket was not. Needs `boto3`, and read access with `s3:ListBucket`. The watcher never lists the bucket: S3 needs this permission to report a missing object as missing. Without it S3 answers 403, and the watcher waits. `strip_ckpt.py` still needs a local or mounted path |
 | The watcher survives SIGKILL and SIGTERM at any point of a run (task 3) | Done: `watcher_restart_test.py` on the dry run 2 commit log, `logs/watcher_restart_test.log`. The scorer is a fake: the GPU scoring of the dry run 2 commits waits for the step 1,221 weights from TSAI |
 | Team 5 `checkpoint.pt` + `manifest.json` layout (section 6, last paragraph): dry run 1 | Done: `--team5-run <folder>` in `run_lab_ckpt.py` and `eval_watcher.py` (below). Tested on a stub model; the real run is the job request `../jobs/2026-11-15-eval-watcher-dry-run-1.md` |
 | `--run-name` for queue jobs (`<job_run_id>/<arm>`) | Done, not tested on a real queue job |
 | `strip_ckpt.py` and `run_lab_ckpt.py --weights` (one strip per commit) | Done, 24 tests (one on a 2-rank FSDP2 commit, one that the export and `--weights` write the same v1 record) and the real Team 5 model check, measured on a commit of dry run 2's split (`logs/strip_bench.log`). The watcher does not call it yet (after #896 and #902) |
+| Bits per byte of every commit (`val_bpb_lab:team5`, #2057) | Done, CPU tests on a Team 5 model in Team 7's layout (equal to `val_bpb.py --weights-safetensors` on its strip). Not run on a GPU or by a real watcher yet. |
 
 ## Schema point to confirm
 
