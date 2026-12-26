@@ -85,10 +85,14 @@ def screen_metrics(g: dict | None, rl: dict | None, gen_ids: list[str] | None, r
     if gen_ids is not None and "per_row" in g:
         keep = set(gen_ids)
         rows = [r for r in g["per_row"] if r[0] in keep]
-        n = max(len(rows), 1)
-        out.update({"format_prompts": len(rows), "format_validity": sum(r[1] for r in rows) / n,
-                    "closed_im_end": sum(r[2] for r in rows) / n, "hit_budget": sum(r[3] for r in rows) / n,
-                    "mean_gen_tokens": sum(r[4] for r in rows) / n})
+        if not rows:
+            out.update({"format_prompts": 0, "format_validity": None, "closed_im_end": None,
+                        "hit_budget": None, "mean_gen_tokens": None})
+        else:
+            n = len(rows)
+            out.update({"format_prompts": n, "format_validity": sum(r[1] for r in rows) / n,
+                        "closed_im_end": sum(r[2] for r in rows) / n, "hit_budget": sum(r[3] for r in rows) / n,
+                        "mean_gen_tokens": sum(r[4] for r in rows) / n})
     else:
         out.update({k: g.get(k) for k in ("format_validity", "closed_im_end", "hit_budget", "mean_gen_tokens")})
     if rl:
@@ -96,11 +100,19 @@ def screen_metrics(g: dict | None, rl: dict | None, gen_ids: list[str] | None, r
             keep = set(rl_ids)
             pp = [x for x in rl["per_prompt"] if x[0] in keep]
             k, n = rl["k"], len(pp)
-            ns = max(n * rl["k"], 1)
-            out.update({"rl_prompts": n, "rl_pass_rate": sum(x[1] for x in pp) / ns,
-                        "rl_mixed_groups": sum(0 < x[1] < k for x in pp), "rl_code_fence_share": sum(x[3] for x in pp) / ns,
-                        "rl_runs_share": sum(x[2] for x in pp) / ns, "rl_skipped_too_long": rl["skipped_too_long"],
-                        "rl_screened_before_budget": rl["prompts"]})
+            if not pp:
+                out.update({"rl_prompts": 0, "rl_pass_rate": None, "rl_mixed_groups": 0,
+                            "rl_code_fence_share": None, "rl_runs_share": None,
+                            "rl_skipped_too_long": rl["skipped_too_long"],
+                            "rl_screened_before_budget": rl["prompts"]})
+            else:
+                ns = max(n * k, 1)
+                out.update({"rl_prompts": n, "rl_pass_rate": sum(x[1] for x in pp) / ns,
+                            "rl_mixed_groups": sum(0 < x[1] < k for x in pp),
+                            "rl_code_fence_share": sum(x[3] for x in pp) / ns,
+                            "rl_runs_share": sum(x[2] for x in pp) / ns,
+                            "rl_skipped_too_long": rl["skipped_too_long"],
+                            "rl_screened_before_budget": rl["prompts"]})
         else:
             n = max(rl["prompts"] * rl["k"], 1)
             reasons = rl.get("reasons", {})
@@ -163,6 +175,10 @@ def sft_cmd(a, cfg: Path, rows: Path, dev: Path, arm_out: Path, steps: int, no_b
                "--rl-seconds", str(a.rl_seconds)] if a.rl_tasks and a.rl_ids else []),
             *(["--no-before"] if no_before else []),
             *(["--slice-receipt", str(rows.parent / "slice.json")] if native_block(a) else []),
+            *(["--grad-checkpointing"] if getattr(a, "grad_checkpointing", False) else []),
+            *(["--micro-tokens", str(a.micro_tokens)] if getattr(a, "micro_tokens", None) is not None else []),
+            *(["--exposure-budget", str(a.exposure_budget)] if getattr(a, "exposure_budget", None) else []),
+            *(["--paid-launch"] if getattr(a, "paid_launch", False) else []),
             *(["--keep-weights-dir", str(a.keep_weights_dir), "--keep-run-id", keep_run_id] if keep_run_id else []),
             *optimizer_args(a),
             "--out", str(arm_out)]
@@ -191,6 +207,8 @@ def check_run_and_inputs(a) -> dict:
     """Before any row is built: every input file present, the run folder's block size equal to the slice limit (the
     slice hashes in the request are for 2,048), and the RL pool the pinned file. Raises with the input named."""
     need = {"run folder checkpoint.pt": a.run_folder / "checkpoint.pt", "run folder manifest.json": a.run_folder / "manifest.json",
+            "heldout": a.heldout,
+            **({"heldout_sources": a.heldout_sources} if a.heldout_sources else {}),
             **{f"pack shard {i} (OCR-2 pack job #565, out/firewalled)": p for i, p in enumerate(a.packs)}}
     if a.rl_tasks:
         need["RL pool cc.jsonl (RL data v1 pool job #564, out/run/out/v1)"] = a.rl_tasks
@@ -328,8 +346,10 @@ def run(a, out: Path) -> int:
     results["sft_a2"] = probe.step(out, "sft_a2", lambda: run_arm(
         out, "a2", sft_cmd(a, cfg, inp / "a2_train.jsonl", dev, out / "sft_a2", a.steps, False, keep_id("a2")), left(), canary_dest("a2")))
     a2 = results["sft_a2"]
-    steps_a4 = a2.get("steps_completed") or a.steps
-    before = a2.get("before") if a2["ok"] else None
+    if not a2["ok"]:
+        return probe.finish(out, results)
+    steps_a4 = a2["steps_completed"] if a2.get("steps_completed") is not None else a.steps
+    before = a2.get("before")
     results["sft_a4"] = probe.step(out, "sft_a4", lambda: run_arm(
         out, "a4", sft_cmd(a, cfg, inp / "a4_train.jsonl", dev, out / "sft_a4", steps_a4, before is not None, keep_id("a4")), left(), canary_dest("a4")))
 
@@ -339,11 +359,17 @@ def run(a, out: Path) -> int:
         if len(reps) < 2:
             raise RuntimeError(f"only {sorted(reps)} finished: no comparison")
         afters = [reps[x].get("after") or {} for x in ("a2", "a4")]
-        # arms are compared on the prompts both screens reached within their time budgets (same ids, same order)
-        gen_ids = common_prefix([x.get("generation") for x in afters], "per_row")
-        rl_ids = common_prefix([x.get("rl_screen") for x in afters], "per_prompt")
-        m = {arm.upper(): arm_metrics(rep, before or rep.get("before"), gen_ids, rl_ids) for arm, rep in reps.items()}
         base = before or reps["a2"].get("before") or {}
+        gen_screens = [x.get("generation") for x in afters]
+        rl_screens = [x.get("rl_screen") for x in afters]
+        if base.get("generation"):
+            gen_screens.append(base["generation"])
+        if base.get("rl_screen"):
+            rl_screens.append(base["rl_screen"])
+        # arms (and base) are compared on the prompts all screens reached within their time budgets (same ids, same order)
+        gen_ids = common_prefix(gen_screens, "per_row")
+        rl_ids = common_prefix(rl_screens, "per_prompt")
+        m = {arm.upper(): arm_metrics(rep, before or rep.get("before"), gen_ids, rl_ids) for arm, rep in reps.items()}
         return {"arms": m, "steps_matched": m["A2"]["steps"] == m["A4"]["steps"], "decision": decide(m["A2"], m["A4"]),
                 "compared_on": {"format_rows": None if gen_ids is None else len(gen_ids),
                                 "rl_prompts": None if rl_ids is None else len(rl_ids)},
@@ -404,6 +430,10 @@ def parse_args(argv=None):
     ap.add_argument("--marker-lr", type=float, default=1e-3)
     ap.add_argument("--steps", type=int, default=300)
     ap.add_argument("--batch", type=int, default=16)
+    ap.add_argument("--micro-tokens", type=int, default=None, help="forwarded to sft_g5.py --micro-tokens when set")
+    ap.add_argument("--grad-checkpointing", action="store_true", help="forward --grad-checkpointing to sft_g5.py")
+    ap.add_argument("--exposure-budget", type=Path, default=None, help="forward --exposure-budget to sft_g5.py")
+    ap.add_argument("--paid-launch", action="store_true", help="forward --paid-launch to sft_g5.py")
     ap.add_argument("--max-train-seconds", type=float, default=1200.0, help="training cap of the A2 arm")
     ap.add_argument("--deadline-minutes", type=float, default=0.0,
                     help="wall-clock cap of the whole job from its start: an arm still running then is killed and "
@@ -441,6 +471,8 @@ def parse_args(argv=None):
         ap.error("--keep-canary-state-dir needs --method dt_markers: only a DT run writes the mask files")
     if a.eval_batch_tokens < 1:
         ap.error("--eval-batch-tokens must be at least 1; there is no default")
+    if a.micro_tokens is not None and a.micro_tokens < 1:
+        ap.error("--micro-tokens must be at least 1")
     return a
 
 
