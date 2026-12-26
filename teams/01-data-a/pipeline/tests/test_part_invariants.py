@@ -600,7 +600,8 @@ def test_gate_refuses_a_receipt_made_without_the_local_check(run, uploaded, tmp_
 def test_left_out_keys_are_the_writers_and_counts_whole_numbers(run):
     sys.path.insert(0, str(PIPELINE.parent / "shards"))
     import shard_writer
-    assert pi.LEFT_OUT == shard_writer.LEFT_OUT
+    import reconcile_shards  # the reasons run_pipeline.py's drop counts as unusable
+    assert pi.LEFT_OUT == shard_writer.LEFT_OUT == reconcile_shards.REASONS
     edit_json(run / "shards/shards_summary.json",
               lambda d: d["parts"]["train/code-go/part-00000.parquet"]["left_out"].update(dropped_by_r2=1, empty=-1))
     problems = check(run)["problems"]
