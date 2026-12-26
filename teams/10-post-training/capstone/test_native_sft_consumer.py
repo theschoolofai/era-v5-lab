@@ -33,7 +33,8 @@ import sft_slice_v1  # noqa: E402
 
 REAL_MASK_CHECKS, REAL_GENERATE = sft_g5.mask_checks, sft_g5.generate_and_judge   # taken before the stand-in fixture replaces them
 
-INDIC = [{"role": "user", "content": "नमस्ते कैसे हो"}, {"role": "assistant", "content": "मैं ठीक हूँ"}]
+INDIC = [{"role": "user", "content": "\u0928\u092e\u0938\u094d\u0924\u0947 \u0915\u0948\u0938\u0947 \u0939\u094b"},
+         {"role": "assistant", "content": "\u092e\u0948\u0902 \u0920\u0940\u0915 \u0939\u0942\u0901"}]
 MATH = [{"role": "user", "content": "what is 12 * 12"}, {"role": "assistant", "content": "144"}]
 ALL_KINDS = [CONVOS[0], CONVOS[1], INDIC, MATH, CONVOS[2]]       # chat, selected-turn, Indic, math, tool-call-only
 NAMES = ["chat", "chatv4", "indic", "math", "tool"]
@@ -49,6 +50,8 @@ def indic_codec():
 def kinds(codec, split, n=None):
     out = []
     for i, msgs in enumerate(ALL_KINDS * 2 if n is None else (ALL_KINDS * n)[:n]):
+        if split == "eval":  # Keep all five message kinds but hold out distinct prompts.
+            msgs = [dict(msgs[0], content="Review: " + msgs[0]["content"]), *msgs[1:]]
         effort, text, spans = g10.finish_row(msgs, [codec.count(s) for s in g10.prepare_row(msgs)])
         rec = g10._native().build_record(f"{split}/{NAMES[i % 5]}-{i}", NAMES[i % 5], codec, text, spans, msgs, effort)
         out.append(rec)
