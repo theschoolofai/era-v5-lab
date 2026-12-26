@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+from concurrent.futures import Future, ThreadPoolExecutor
 from itertools import islice
 from pathlib import Path
 
@@ -123,34 +125,71 @@ def prepare(shards: list[Path], scan_rows: int, output: Path) -> None:
     print(f"Prepared {len(tasks)} of {scanned} source rows ({before - len(tasks)} repeated problems dropped).")
 
 
-def _score_clean(clean_path: Path) -> tuple[list[dict], list[dict], list[dict]]:
+def _score_one(task: dict, reference: str) -> tuple[dict | None, dict | None, dict | None]:
+    """Gold-check one clean task and run the negative control. Returns (task, result, skipped)."""
+    gold = stdio_check.score(task, reference)
+    if gold["reason"].startswith("runner exited"):
+        raise RuntimeError(f"Docker runner failed for {task['id']}: {gold['reason']}")
+    if gold["reward"] != 1:
+        return None, None, {"id": task["id"], "reason": gold["reason"]}
+    wrong = stdio_check.score(task, WRONG)
+    if wrong["reward"] != 0 or wrong["reason"] != "wrong answer on a test":
+        raise RuntimeError(f"negative control failed for {task['id']}: {wrong['reason']}")
+    return (
+        task,
+        {"id": task["id"], "correct": gold["reward"], "wrong": wrong["reward"], "tests": gold["total"]},
+        None,
+    )
+
+
+def _results_in_order(futures: list[Future]) -> list[tuple[dict | None, dict | None, dict | None]]:
+    """Wait for futures in submission order, so output order and the first error follow the input lines."""
+    outcomes = []
+    for index, future in enumerate(futures):
+        try:
+            outcomes.append(future.result())
+        except BaseException:
+            for pending in futures[index + 1:]:
+                pending.cancel()
+            raise
+    return outcomes
+
+
+def _score_clean(clean_path: Path, *, workers: int = 1) -> tuple[list[dict], list[dict], list[dict]]:
+    if workers < 1:
+        raise ValueError("workers must be at least 1")
     if stdio_check.RUNNER_KIND != "docker":
         raise ValueError("DeepCoder references must be scored with the Docker runner")
 
-    tasks = []
-    results = []
-    skipped = []
+    entries = []
     with clean_path.open(encoding="utf-8") as f:
         for line in f:
             task = json.loads(line)
-            reference = task.pop("reference")
-            gold = stdio_check.score(task, reference)
-            if gold["reason"].startswith("runner exited"):
-                raise RuntimeError(f"Docker runner failed for {task['id']}: {gold['reason']}")
-            if gold["reward"] != 1:
-                skipped.append({"id": task["id"], "reason": gold["reason"]})
-                continue
-            wrong = stdio_check.score(task, WRONG)
-            if wrong["reward"] != 0 or wrong["reason"] != "wrong answer on a test":
-                raise RuntimeError(f"negative control failed for {task['id']}: {wrong['reason']}")
-            tasks.append(task)
-            results.append({"id": task["id"], "correct": gold["reward"], "wrong": wrong["reward"],
-                            "tests": gold["total"]})
+            entries.append((task, task.pop("reference")))
 
+    if workers == 1:
+        outcomes = [_score_one(task, reference) for task, reference in entries]
+    else:
+        # stdio_check.score launches Docker subprocesses, so threads give concurrency without pickling.
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = [pool.submit(_score_one, task, reference) for task, reference in entries]
+            outcomes = _results_in_order(futures)
+        # Re-score any parallel timeout sequentially so host contention cannot drop a slow reference.
+        for idx, (task, _result, skip) in enumerate(outcomes):
+            if task is None and skip is not None and "timeout" in str(skip.get("reason", "")).lower():
+                outcomes[idx] = _score_one(*entries[idx])
+
+    tasks, results, skipped = [], [], []
+    for task, result, skip in outcomes:
+        if task is not None:
+            tasks.append(task)
+            results.append(result)
+        else:
+            skipped.append(skip)
     return tasks, results, skipped
 
 
-def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
+def validate(record_path: Path, output: Path, manifest_path: Path, *, workers: int = 1) -> None:
     """Gold-check clean tasks, then export training records and text-free evidence."""
     record = json.loads(record_path.read_text(encoding="utf-8"))
     if (
@@ -167,7 +206,7 @@ def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
     clean_path = record_path.parent / clean["name"]
     if sha256_file(clean_path) != clean["sha256"]:
         raise ValueError("clean tasks do not match the decontamination record")
-    tasks, results, skipped = _score_clean(clean_path)
+    tasks, results, skipped = _score_clean(clean_path, workers=workers)
 
     if not tasks:
         raise ValueError("no clean reference passed the verifier")
@@ -175,8 +214,8 @@ def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
     manifest = {
         "dataset": DATASET,
         "revision": REVISION,
-        "shard": f"primeintellect/{SHARD}",
-        "shard_sha256": SHARD_SHA256,
+        "shards": sorted(SHARD_SHA256S),
+        "shard_sha256s": SHARD_SHA256S,
         "fingerprint_set_sha256": FINGERPRINT_SHA256,
         "candidate_sha256": record["inputs"][0]["sha256"],
         "candidates_screened": record["rows_in"],
@@ -192,9 +231,11 @@ def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
     print(f"Verified {len(tasks)} of {record['rows_kept']} clean tasks.")
 
 
-def verify_without_decontamination(candidates: Path, output: Path, manifest_path: Path) -> None:
+def verify_without_decontamination(
+    candidates: Path, output: Path, manifest_path: Path, *, workers: int = 1
+) -> None:
     """Gold-check the candidates directly. TSAI decided on 15 and 16 Dec 2026 that no decontamination filter runs, so there is no Team 9 record."""
-    tasks, results, skipped = _score_clean(candidates)
+    tasks, results, skipped = _score_clean(candidates, workers=workers)
     if not tasks:
         raise ValueError("no candidate reference passed the verifier")
     write_tasks(output, tasks)
@@ -208,7 +249,7 @@ def verify_without_decontamination(candidates: Path, output: Path, manifest_path
     print(f"Verified {len(tasks)} of {len(tasks) + len(skipped)} candidates (no decontamination).")
 
 
-def main() -> None:
+def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     prepare_parser = commands.add_parser("prepare")
@@ -219,8 +260,15 @@ def main() -> None:
     validate_parser = commands.add_parser("verify")
     validate_parser.add_argument("--record", type=Path, help="Team 9 decontamination record")
     validate_parser.add_argument("--candidates", type=Path, help="candidates.jsonl from prepare; verifies without decontamination (TSAI decision)")
+    validate_parser.add_argument("--workers", type=int, default=1,
+                                 help="scoring threads for the Docker runner (default: 1; values >1 retry timeouts sequentially)")
     validate_parser.add_argument("--out", type=Path, required=True)
     validate_parser.add_argument("--manifest", type=Path, required=True)
+    return parser
+
+
+def main() -> None:
+    parser = _parser()
     args = parser.parse_args()
     if args.command == "prepare":
         if args.scan_rows < 0:
@@ -229,10 +277,12 @@ def main() -> None:
     else:
         if bool(args.record) == bool(args.candidates):
             parser.error("give exactly one of --record or --candidates")
+        if args.workers < 1:
+            parser.error("--workers must be at least 1")
         if args.candidates:
-            verify_without_decontamination(args.candidates, args.out, args.manifest)
+            verify_without_decontamination(args.candidates, args.out, args.manifest, workers=args.workers)
         else:
-            validate(args.record, args.out, args.manifest)
+            validate(args.record, args.out, args.manifest, workers=args.workers)
 
 
 if __name__ == "__main__":
