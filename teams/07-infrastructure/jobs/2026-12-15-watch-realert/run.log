@@ -1,0 +1,27 @@
+$ python3 -B time_watch.py teams/07-infrastructure <events folder> <new alerts folder>
+
+== main 67fc56b4 (before #2014)
+wrote 142,565 events
+round 1: exit 0, 1.23 s, alerts ['CK-07', 'Q-02', 'Q-04']
+round 2: exit 0, 1.24 s, alerts ['CK-07', 'Q-02', 'Q-04']
+round 3: exit 0, 1.20 s, alerts ['CK-07', 'Q-02', 'Q-04']
+
+== main 47b0d28a (after #2014), same events
+round 1: exit 0, 1.36 s, alerts ['CK-07', 'Q-02', 'Q-04']
+round 2: exit 0, 1.42 s, alerts []
+round 3: exit 0, 1.23 s, alerts []
+
+$ python3 -B time_startup.py teams/07-infrastructure <events folder> <alerts folder>
+== main 47b0d28a, same events plus the 3 alert.fired events written above
+142,568 events, 3 alert.fired; read-back state: ['CK-07', 'Q-02', 'Q-04']; median and fastest of 7:
+  each round: read_all              371.6 ms     347.3 ms
+  each round: compute               833.9 ms     733.6 ms
+  once at start: raised_before       21.9 ms      20.0 ms
+
+$ python3 -B restart_without_run_id.py teams/07-infrastructure <events folder> <new alerts folder>
+== main 67fc56b4 (before #2014)
+round 1: exit 0, alerts ['CK-07', 'Q-02', 'Q-04']
+round 2: exit 0, alerts ['CK-07', 'Q-02', 'Q-04']
+== main 47b0d28a (after #2014)
+round 1: exit 0, alerts ['CK-07', 'Q-02', 'Q-04']
+round 2: exit 0, alerts []
