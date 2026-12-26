@@ -40,10 +40,13 @@ def team5():
 
 
 def random_table(vocab=VOCAB):
-    """Random bytes with lengths 1..8, like real BPE tokens."""
+    """Random bytes with lengths 2..8, like real BPE tokens. The first two bytes are the id, so no row repeats another, as
+    in p1536: Team 5's head gives a repeated row no logit (#2055) and this copy does not."""
     g = torch.Generator().manual_seed(0)
-    return (torch.randint(0, 256, (vocab, 32), generator=g, dtype=torch.uint8),
-            torch.randint(1, 9, (vocab,), generator=g))
+    rows = torch.randint(0, 256, (vocab, 32), generator=g, dtype=torch.uint8)
+    ids = torch.arange(vocab)
+    rows[:, 0], rows[:, 1] = ids // 256, ids % 256
+    return rows, torch.randint(2, 9, (vocab,), generator=g)
 
 
 def small_gpt(**over):
