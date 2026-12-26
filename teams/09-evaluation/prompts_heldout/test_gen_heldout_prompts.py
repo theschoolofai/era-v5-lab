@@ -39,8 +39,9 @@ def test_self_test_passes():
 
 
 def test_regenerating_gives_byte_identical_files():
-    """The files are the record, so --write must not change them."""
-    before = {n: p.read_bytes() for n, p in FILES.items()}
+    """The files are the record, so --write must not change them. The record is read with LF
+    line ends, as the repo has it: Git on Windows (core.autocrlf=true) checks it out as CRLF."""
+    before = {n: p.read_bytes().replace(b"\r\n", b"\n") for n, p in FILES.items()}
     r = subprocess.run([sys.executable, str(GEN), "--write"], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     for n, p in FILES.items():
