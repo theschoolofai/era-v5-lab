@@ -97,3 +97,33 @@ def test_unparseable_extra_answer_is_a_hedge():
     assert score(_task(), "<answer>-3</answer><answer>-2</answer>")["reason"] == "more than one distinct answer"
     assert score(_task(), "<answer>three</answer>")["reason"] == "no parseable number in the answer"
 
+
+def test_multidigit_fraction_chained_division_and_commas():
+    assert parse_number("12/3") == F(4, 1)
+    assert parse_number("100/4") == F(25, 1)
+    assert parse_number("1/2/2") is None
+    assert parse_number("1/2/3") is None
+    assert parse_number("(1/2)/3") == F(1, 6)
+    assert parse_number("1/(2/3)") == F(3, 2)
+    assert parse_number("1/(2/2)") == F(1, 1)
+    assert parse_number(r"\frac{1}{\frac{2}{3}}") == F(3, 2)
+    assert parse_number("1 2/3") is None
+    assert parse_number("1(2/3)") is None
+    assert parse_number("1,234") == F(1234, 1)
+    assert parse_number("1,234,567") == F(1234567, 1)
+    assert parse_number("1,234.5") == F(2469, 2)
+    assert parse_number("1,00,000") == F(100000, 1)
+    assert parse_number("10,00,000") == F(1000000, 1)
+    assert parse_number("1,23,456") == F(123456, 1)
+    assert parse_number("1,00,000.5") == F(200001, 2)
+    assert parse_number("1,2") is None
+    assert parse_number("12,34") is None
+    assert parse_number("12,34,56") is None
+    assert parse_number("0.1,234") is None
+    assert parse_number("1.5,000") is None
+    assert parse_number("0.1,00,000") is None
+    assert score(prepare({"answer_type": "number"}, ["4"], []), "<answer>12/3</answer>")["reward"] == 1
+    assert score(prepare({"answer_type": "number"}, ["1"], []), "<answer>1/2/2</answer>")["reward"] == 0
+    assert score(prepare({"answer_type": "number"}, ["1/4"], []), "<answer>1/2/2</answer>")["reward"] == 0
+    assert score(prepare({"answer_type": "number"}, ["12"], []), "<answer>1,2</answer>")["reward"] == 0
+
