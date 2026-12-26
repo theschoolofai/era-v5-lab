@@ -142,7 +142,10 @@ For each pack of the manifest (this region, this class), in order:
    `txt_to_part.py` count no oversized rows, so their packs stay `null`.
 
 A pack that fails keeps its scratch copy with its per-object receipts, so the retry fetches only what is missing, and the
-run exits 1. At the end `finish_fetch.py summary` writes `$RECEIPTS/FINISH_RESULT_<region>_<class>.json`.
+run exits 1. `finish_all.sh` goes on with the next pack meanwhile, so the finish disk needs room for the copies of the
+packs that failed plus 1.1 times the largest pack (`run/README.md`, step 6); a later pack's plan refuses, before any
+transfer, when it is short. An accepted pack's copy is removed, also on a retry after a run that was stopped before it
+could be. At the end `finish_fetch.py summary` writes `$RECEIPTS/FINISH_RESULT_<region>_<class>.json`.
 
 **Requeue a part whose winner a fenced attempt committed** (the `plan` refusal of item 3, in a managed run). Rerunning the
 part does nothing: it has a done marker, so no worker claims it again. `finish_fetch.py requeue` takes the marker away, a
@@ -257,13 +260,11 @@ With p1536, the same auditor command without `--dictionary`: `check_dictionary_s
 **Check:** exit 0 for the sampled part. A FAIL row stops the hand-over, as a failed `verify_shards.py` does: tell the
 team channel which part and which row (`$CHECKS/audit/<part id>.json`).
 
-Two cases cannot meet that check yet, and an audit in either state has not passed. The hand-over (step 9) waits for
-the merge and for the audit run again:
-- **Until #2090 merges, every shard of this run FAILs three rows.** The auditor knows only the v1 and v1.1 cleaners and
-  the F2 v2 set, so cleaner v1.5 and the empty set of a run without F2 fail `cleaning_pipeline clean.py is a clean.py in
-  this checkout`, `decontam_set_sha256 is F2 v2` and `no empty or placeholder values`.
-- **A sampled part that the cleaner or F2 emptied has no shard.** Until #2413 merges, the auditor stops on it with
-  `no shard manifest` (exit 1), though step 8's `verify_shards.py` passes it (#2263).
+The auditor checks this run's shards as they are: since #2090 it knows the v1.3 to v1.5 cleaners and the empty F2 set
+of a streamed run without F2. One case cannot meet that check yet: **a sampled part that the cleaner or F2 emptied has no
+shard.** Until #2413 merges, the auditor stops on it with `no shard manifest` (exit 1), though step 8's `verify_shards.py`
+passes it (#2263). An audit in that state has not passed: the hand-over (step 9) waits for the merge and for the audit
+run again.
 
 Then the release, once, after `finish_all.sh` has run for every store of the run:
 
@@ -301,8 +302,8 @@ classes it covers and who runs it are TSAI's to decide (the proposal and its thr
   `dictionary_sha256` of `teams/02-data-b/pipeline/pins_v1.json`. #2279 makes `freeze` record `vocabulary_pins` and `check`
   compare them with the view's manifests. Until #2279 merges, a view has no `vocabulary_pins`, the check below fails on it,
   and the hand-over waits.
-- **A passing independent audit** (step 8) of every pack's sampled part: exit 0, with no FAIL row. An audit that FAILs the
-  rows waiting on #2090, or stops on an emptied part waiting on #2413, has not passed.
+- **A passing independent audit** (step 8) of every pack's sampled part: exit 0, with no FAIL row. An audit that stops on
+  an emptied part waiting on #2413 has not passed.
 
 The first three, as one fail-fast bash script (the audit's results are `$RECEIPTS/<pack>/finish/audit/`):
 
@@ -442,7 +443,6 @@ Then add `--leak-check=$LEAK_OUT/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, nex
 | 8, `s3_readback` | an object in S3 differs from the upload list, or is missing | re-upload that part's object from the worker's record, rerun `finish_all.sh`, and report |
 | 8, the audit stops before the auditor runs | `FLEET_SPEC` is not set in a managed run, the manifest, the queue, the verify sample or `ACCEPTED.json` does not check, or the re-fetch's winners are not `d3_catalog.json`'s | the pack is not the accepted one: do not audit or hand it over; report it with the failing command's output |
 | 8, the audit: a FAIL row | the sampled part's shards, shard map or lineage do not pass the auditor | do not hand over; tell the team channel which part and which row (`$CHECKS/audit/<part id>.json`) |
-| 8, the audit: FAIL on `cleaning_pipeline clean.py ...`, `decontam_set_sha256 is F2 v2` and `no empty or placeholder values` only | the auditor on main knows only the v1 and v1.1 cleaners and F2 v2; #2090 adds v1.5 and the rows for a run without F2 | the audit has not passed: do not count it as passed, and do not hand over. Report any other FAIL row at once; run the audit again when #2090 merges |
 | 8, the audit: `no shard manifest` on a sampled part | the cleaner or F2 emptied that part (`shards_summary.json` lists it `empty` or `all_left_out`), and #2413 has not merged | the audit has not passed for that part, though step 8's `verify_shards.py` passed it (#2263): run the audit again when #2413 merges |
 | 8, the release refuses | a pack of the manifest is not accepted, or an acceptance record no longer matches | finish that pack (rerun `finish_all.sh` for its store), then run the release again |
 | 9, `freeze` skipped: `view is null`, `training_handover` `blocked` | a per-pack finish, as intended: no view is frozen from a per-pack copy | none for the pack; the training view comes from the release-wide freeze (TSAI, #2267). Do not hand a training view over from this receipt |
