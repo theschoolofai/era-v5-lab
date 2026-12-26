@@ -451,6 +451,65 @@ def test_watcher_pages_a_restarted_worker_whose_new_file_sorts_first(run):
     assert [(h["rule"], h["worker"]) for h in hits] == [("worker_no_event", "w0")]
 
 
+def run_line(events, proc, worker, t, run_id, event="worker.alive"):
+    # stream_v1's worker_event shape: one file per process, run_id from $RUN_ID (None: no run_id key)
+    rec = {"schema": "v5-event/1", "time": iso(t), "host": "n1", "run_id": run_id, "job_id": "",
+           "event": event, "worker": worker}
+    if run_id is None:
+        del rec["run_id"]
+    with open(events / f"{proc}.jsonl", "a") as f:
+        f.write(json.dumps(rec) + "\n")
+
+
+def test_watcher_with_run_id_pages_an_expected_worker_despite_an_old_runs_done(run):
+    # start_workers.sh (#2125) defaults V5_EVENTS_DIR to /var/log/v5/events for every run and reuses the ids
+    # <PREFIX>-w1..wN. The previous run's worker.done must not hide today's n1-w2 when it never starts.
+    _, events = run
+    run_line(events, "n1-111", "n1-w2", T0 - 86_400, "data-run-6")
+    run_line(events, "n1-111", "n1-w2", T0 - 86_399, "data-run-6", "worker.done")
+    w = Watcher(events=events, run_id="data-run-7", expect_workers=["n1-w2"])
+    assert w.poll(T0) == []                         # the watch starts
+    hits = w.poll(T0 + 600)
+    assert [(h["rule"], h["worker"]) for h in hits] == [("worker_no_event", "n1-w2")]
+    assert "since the watch began" in hits[0]["detail"]
+
+
+def test_watcher_with_run_id_does_not_page_on_an_old_runs_killed_worker(run):
+    # The previous run's n1-w1 was killed (no worker.done). The watch starts before today's n1-w1 beats: no page.
+    _, events = run
+    run_line(events, "n1-111", "n1-w1", T0 - 86_400, "data-run-6")
+    w = Watcher(events=events, run_id="data-run-7", expect_workers=["n1-w1"])
+    assert w.poll(T0) == []
+    run_line(events, "n1-222", "n1-w1", T0 + 30, "data-run-7")
+    assert w.poll(T0 + 599) == []
+    assert [h["worker"] for h in w.poll(T0 + 30 + 600)] == ["n1-w1"]   # today's line counts as usual
+
+
+@pytest.mark.parametrize("blank", ["", None])
+def test_watcher_with_run_id_ignores_worker_lines_without_run_id(run, blank):
+    # A worker started without RUN_ID writes run_id "" (or a line with no run_id): with --run-id those lines don't
+    # count and raise no alarm of their own, so the expected worker pages as one that never wrote.
+    _, events = run
+    for t in range(0, 601, 60):
+        run_line(events, "n1-333", "n1-w3", T0 + t, blank)
+    w = Watcher(events=events, run_id="data-run-7", expect_workers=["n1-w3"])
+    assert w.poll(T0) == []
+    assert w.poll(T0 + 599) == []
+    hits = w.poll(T0 + 600)
+    assert [(h["rule"], h["worker"]) for h in hits] == [("worker_no_event", "n1-w3")]
+    assert "since the watch began" in hits[0]["detail"]
+
+
+def test_watcher_without_run_id_counts_every_run_line(run):
+    # Control: no --run-id, no filter (laptop runs, tests and old commands keep working as before).
+    _, events = run
+    run_line(events, "n1-111", "n1-w1", T0 - 1000, "data-run-6")
+    run_line(events, "n1-222", "n1-w1", T0, "data-run-7")
+    w = Watcher(events=events, expect_workers=["n1-w1"])
+    assert w.poll(T0 + 599) == []
+    assert [h["worker"] for h in w.poll(T0 + 600)] == ["n1-w1"]
+
+
 def test_worker_lines_do_not_count_as_nodes(run):
     _, events = run
     for t in range(0, 601, 60):
