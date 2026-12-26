@@ -181,6 +181,16 @@ def test_a_filled_size_must_agree_with_the_arm(tmp_path):
         v1.load_shape(ARMS / "t2.yaml", decisions(tmp_path, **{"model.d_ff": 896}))
 
 
+def test_config_v1_vocab_replaces_the_test_arms(tmp_path):
+    """The arms train at 131,072 ids (test size); config v1's vocab is the tokenizer's decision (#2040: 1,287,967
+    rows, the final dictionary). Counted at config v1's value with a note, as for the optimizer, not refused."""
+    s, _, notes = v1.load_shape(ARMS / "t2.yaml", decisions(tmp_path, **{"tokenizer.vocab_size": 1287967}))
+    assert s.vocab == 1287967
+    assert any("tokenizer.vocab_size" in n and "1287967" in n and "131072" in n for n in notes)
+    assert v1.main(["--arm", str(ARMS / "t2.yaml"), "--decisions", decisions(tmp_path, **{"tokenizer.vocab_size":
+                    1287967}), "--world", "1"]) == 0
+
+
 # ---------------------------------------------------------------- Muon and layouts
 @pytest.mark.parametrize("text,ok", [("dp=2", True), ("pp=2,m=8", True), ("cp=2", True), ("dp=2,ep=2", True),
                                      ("dp=2,zero=1", False), ("dp=2,zero=2", False), ("dp=2,zero=3", False),
