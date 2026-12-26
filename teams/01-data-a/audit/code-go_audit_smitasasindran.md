@@ -10,11 +10,13 @@ Every one of the 45 docs also lost a dataset header line (`<gh_stars>…`, `<rep
 
 All medicines below are **proposals**. The running cleaner (`spec_v1/clean.py`, frozen for the current run) and the spec v1.1 sheet are not changed. Rule IDs are provisional until the team checks the shared registry.
 
+**Update, 2026-12-16.** `DA-A6-004` is now in the spec v1.1 and v1.3 sheets: #767 (merged 2026-11-24) put its code into the `DA-A6-001` card and kept the old ID. `DA-E4-011` is still a proposal. The rest of this report, including the validation numbers, describes 2026-11-22, before that change.
+
 ## Summary
 
 | Issue | Docs in the sample | Medicine |
 |---|---:|---|
-| Cyrillic letters changed by a look-alike fold where they should stay (G4) | 1 | `DA-A6-004` (proposal, replaces `DA-A6-001`) |
+| Cyrillic letters changed by a look-alike fold where they should stay (G4) | 1 | `DA-A6-004` (adopted in spec v1.1 as `DA-A6-001`, #767) |
 | Short licence header left at the top (E4) | 3 | `DA-E4-011` (proposal, replaces `DA-E4-005`), or an explicit decision to keep these headers |
 | Dropped by cleaning, correctly (E1, E2) | 8 | none |
 | **Total** | **12** | |
@@ -383,13 +385,13 @@ python -I teams/01-data-a/harmtest/harm_test.py --pack <week1-packs>/code-go.par
   --gold teams/01-data-a/gold/code-go_gold.csv --rules $REPORT --rule DA-A6-004
 ```
 
-Expected: `prepare` says `clean_before.py is the committed spec_v1_1/clean.py: yes`; `harm` prints PASS with 0 changed and 0 dropped on all 7 lines; `docs` lists 1 doc for code-cpp, 14 for code-go and none for the other four; `speed` shows the output sha256 equal on 11 of 13 packs and the gold results equal everywhere but the code-go sample count.
+Expected: `prepare` says `clean_before.py is the committed spec_v1_1/clean.py: yes`; `harm` prints PASS with 0 changed and 0 dropped on all 7 lines; `docs` lists 1 doc for code-cpp, 14 for code-go and none for the other four; `speed` shows the output sha256 equal on 11 of 13 packs and the gold results equal everywhere but the code-go sample count. These are the results of 2026-11-22. Since #767, `docs` lists none for code-cpp and still 14 for code-go, all from `DA-E4-011`.
 
 To use the medicines in the spec, either keep the new IDs and the "replaces" line (the way proposals are added), or paste each code block into its card in `specv1_1.md` after resetting `REPLACES`/`RULE_ID`/`STATUS` to the old rule's values. `prepare` builds exactly that second form, and `specv1_1_changes.diff` in `--work` is the exact change.
 
 ## Decisions for the review
 
-1. **`DA-A6-004`:** adopt the two guards (Go test paths, and single Cyrillic letters only), or only the test-path guard. The path guard alone leaves the 7 Russian-text docs damaged.
+1. **`DA-A6-004`:** done, both guards were adopted in #767 under the ID `DA-A6-001`. The question was: adopt the two guards (Go test paths, and single Cyrillic letters only), or only the test-path guard. The path guard alone leaves the 7 Russian-text docs damaged.
 2. **`DA-E4-011`:** adopt it to remove the two short header forms, or record an explicit decision to keep them. Either closes the review comment.
 3. **The 8 dropped docs:** no new medicine; the disposition `drop` is kept.
 4. **New IDs or an update in place:** the cards are proposals with new IDs and a "replaces" line, the way PR #75 and PR #76 add behaviour changes; the team decides whether `DA-A6-001` and `DA-E4-005` are updated in place instead.
