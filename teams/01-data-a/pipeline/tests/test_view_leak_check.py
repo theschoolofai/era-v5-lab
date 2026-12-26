@@ -39,25 +39,28 @@ def _sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
-def commit(tmp_path, store, cfg, dic, pid, docs, index, drop=()):
+def commit(tmp_path, store, cfg, dic, pid, docs, index, drop=(), edit=None):
     """One part through Data A's writer in dictionary mode, committed to the store: out/<pid>/<attempt>/ and done/<pid>.json listing
     every file (key, bytes, sha256). index is the part's first shard number: each part of a run has its own block of numbers. drop:
-    manifest keys taken out of its train shard manifests before the done marker is written (so the marker lists them as they are).
-    Returns {shard_id: payload_sha256} of its train shards."""
+    manifest keys taken out of its train shard manifests before the done marker is written (so the marker lists them as they are);
+    edit: a change made to each of them the same way. Returns {shard_id: payload_sha256} of its train shards (string IDs only)."""
     work = tmp_path / f"w-{pid}"
     W.sw.main(W.argv(dic, W.part(work, cfg, docs), cfg, work / "shards", extra=("--index", str(index))))
     folder = Path(store) / "out" / pid / "aaaaaaaaaaaa-000"
     shutil.copytree(work / "shards", folder)
-    for p in sorted(folder.glob("*.json")) if drop else ():
+    for p in sorted(folder.glob("*.json")) if drop or edit else ():
         m = json.loads(p.read_text(encoding="utf-8"))
         if sl.is_shard_manifest(p.name) and m.get("split") == "train":
-            p.write_text(json.dumps({k: v for k, v in m.items() if k not in drop}, indent=2) + "\n", encoding="utf-8")
+            m = {k: v for k, v in m.items() if k not in drop}
+            if edit:
+                edit(m)
+            p.write_text(json.dumps(m, indent=2) + "\n", encoding="utf-8")
     (Path(store) / "done").mkdir(parents=True, exist_ok=True)
     outs = [{"key": f"out/{pid}/aaaaaaaaaaaa-000/{p.name}", "bytes": p.stat().st_size, "sha256": _sha(p)}
             for p in sorted(folder.iterdir()) if p.is_file()]
     (Path(store) / "done" / f"{pid}.json").write_text(json.dumps({"part": pid, "outputs": outs}), encoding="utf-8")
     manifests = [json.loads(p.read_text(encoding="utf-8")) for p in folder.glob("*.json") if sl.is_shard_manifest(p.name)]
-    return {m["shard_id"]: m["payload_sha256"] for m in manifests if m.get("split") == "train"}
+    return {m["shard_id"]: m["payload_sha256"] for m in manifests if m.get("split") == "train" and isinstance(m.get("shard_id"), str)}
 
 
 @pytest.fixture
@@ -176,6 +179,56 @@ def test_a_train_shard_the_checker_would_pick_that_is_not_the_committed_one_is_r
     code, s = check_view(dic, view, leak_check, tmp_path / "leak")
     assert code == 2 and s is None
     assert PICK[case] in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("incomplete", ["first", "second"])
+def test_two_committed_train_manifests_with_one_shard_id_are_refused(tmp_path, cfg, dic, leak_check, capsys, incomplete):
+    """Data A lead on #2260 (f03c99bf): two parts committed with the same shard numbers give two committed train manifests with one
+    shard_id. When the first lacks a field the checker needs, the checker skips it and picks the second; a {shard_id: manifest} map of
+    the committed manifests kept only the second, so the two agreed and a committed shard went unchecked. Either order is refused."""
+    store, view = tmp_path / "store", tmp_path / "view"
+    lacks = ("sample_metadata_sha256",)
+    a = commit(tmp_path, store, cfg, dic, "pk-a--p0", CLEAN_A, 704, drop=lacks if incomplete == "first" else ())
+    b = commit(tmp_path, store, cfg, dic, "pk-a--p1", CLEAN_B, 704, drop=lacks if incomplete == "second" else ())
+    assert set(a) & set(b)                                                 # one shard_id in both parts
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(view)]) == 0
+    code, s = check_view(dic, view, leak_check, tmp_path / "leak")
+    assert code == 2 and s is None
+    assert "two committed train manifests have shard_id" in capsys.readouterr().out
+
+
+MISSING = object()
+BAD_SHARD_ID = {   # a committed train manifest's shard_id that is not a nonempty string
+    "a list": ["pk-a-train-000000"],
+    "an object": {"id": "pk-a-train-000000"},
+    "a number": 7,
+    "null": None,
+    "empty": "",
+    "missing": MISSING,
+}
+
+
+@pytest.mark.parametrize("case", BAD_SHARD_ID)
+def test_a_committed_train_manifest_whose_shard_id_is_not_a_nonempty_string_is_refused(tmp_path, cfg, dic, leak_check, capsys,
+                                                                                         monkeypatch, case):
+    """Data A lead on #2415: check_pick() keys its map by shard_id, so a list or an object stopped it with a TypeError. Every
+    shard_id that is not a nonempty string is now refused (exit 2, nothing written), naming the manifest. The view is frozen as
+    where Team 6's loader does not import (no loader pins), since the loader's own read_shards stops on a list or an object
+    with a TypeError of its own when freeze computes the pins, and as before freeze refused such a store (the follow-up PR to
+    #2415: refuse_bad_shard_ids), so the test has a view of it to check."""
+    def no_loader(*a, **k):
+        raise ImportError("No module named 'torch'")
+    monkeypatch.setattr(fsv, "loader_pins", no_loader)
+    monkeypatch.setattr(fsv, "refuse_bad_shard_ids", lambda paths: None, raising=False)
+    store, view = tmp_path / "store", tmp_path / "view"
+    bad = BAD_SHARD_ID[case]
+    commit(tmp_path, store, cfg, dic, "pk-a--p0", CLEAN_A, 720,
+           edit=(lambda m: m.pop("shard_id")) if bad is MISSING else (lambda m: m.update(shard_id=bad)))
+    assert fsv.main(["freeze", "--store", str(store), "--view", str(view)]) == 0
+    code, s = check_view(dic, view, leak_check, tmp_path / "leak")
+    assert code == 2 and s is None
+    out = capsys.readouterr().out
+    assert "has shard_id" in out and "not a nonempty string" in out
 
 
 def test_a_second_manifest_for_a_committed_shard_is_refused_before_the_check_runs(tmp_path, cfg, dic, leak_check, capsys):

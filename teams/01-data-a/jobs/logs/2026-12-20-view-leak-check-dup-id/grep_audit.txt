@@ -1,0 +1,18 @@
+Added lines of the fix (view_leak_check.py): 9
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+  no hits
+Loops added: none. The one added line with `for` is the docstring ("Refused for a shard_id twice"); the check is one dictionary
+lookup inside check_pick's existing loop over the committed manifests.
+
+Commit 2 against commit 1 (06ba3965), view_leak_check.py: 5 added lines.
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+  no hits
+One isinstance check per committed train manifest, in the loop that was already there; no new loop.
