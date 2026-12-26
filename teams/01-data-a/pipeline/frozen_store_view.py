@@ -23,6 +23,11 @@ manifest_sha256 and catalog_sha256) on the view's train shards: copy them from F
 uses; it is not a loader pin. Computing the pins imports Team 6's loader, so it needs the trainer environment (torch); where that is not
 installed, freeze still makes the view, records loader_pins as null with the reason, and `pins` computes them later on the training machine.
 
+The view's tokenizer and dictionary pins (vocabulary_pins: the manifests' one tokenizer_sha256 and one dictionary_sha256) are read from the
+manifests alone, with no torch. `freeze` and `pins` print them twice, from the same manifests: in the shards: block (the loader refuses shards
+whose header or manifest names others) and as the TOKENIZER_SHA / DICTIONARY_SHA lines for cluster.env (the checkpoint pins, which ckpt.py
+records in every checkpoint). Copying both from one output keeps the two places the same.
+
 `check` confirms that a view still reads as it did when it was made: its store catalog is unchanged, every listed object is present at its
 size and sha256, and (where Team 6's loader imports) its loader pins are the recorded ones. Run it after every sync of the store.
 
@@ -30,7 +35,8 @@ Usage (from the repository root, on the training machine, against the local sync
     python3 teams/01-data-a/pipeline/frozen_store_view.py freeze --store <synced store> --view <new folder>
     python3 teams/01-data-a/pipeline/frozen_store_view.py check --view <folder>
     python3 teams/01-data-a/pipeline/frozen_store_view.py pins --view <folder>      # the shards: block again, or pins recorded as null
-Then point the loader's shards.roots at the view folder, not at the store, and set its two pins.
+Then point the loader's shards.roots at the view folder, not at the store, and set its pins; set cluster.env's TOKENIZER_SHA and
+DICTIONARY_SHA from the same output.
 """
 import argparse
 import datetime
@@ -56,14 +62,9 @@ def _sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def loader_pins(view, split="train"):
-    """The loader's pins of the view's `split` shards: {"split", "shards", "shard_list_sha256", "catalog_sha256"}, computed with Team 6's own
-    read_shards, manifest_sha256 and catalog_sha256, so they are the values the loader compares (#1939). The tokenizer, dictionary and EOS
-    passed to read_shards are the manifests' own (one value each, else ViewError). verify="size": the pins come from the manifests; the
-    loader checks every payload against them at its start. Raises ImportError where Team 6's loader (torch) cannot be imported."""
-    if str(PERFORMANCE) not in sys.path:
-        sys.path.insert(0, str(PERFORMANCE))
-    from dataio.mixture.shards import catalog_sha256, manifest_sha256, read_shards
+def vocabulary_pins(view, split="train"):
+    """The view's `split` shards' one tokenizer_sha256, dictionary_sha256 and eos_token_id, read from the committed manifests (no torch).
+    ViewError when the view has no such shards, or its shards name more than one value of a key (one loader cannot read them all)."""
     paths = sl.committed_manifests(view, sl.is_shard_manifest)
     manifests = [json.loads(Path(p).read_text(encoding="utf-8")) for p in paths]
     manifests = [m for m in manifests if m.get("split") == split]
@@ -75,18 +76,44 @@ def loader_pins(view, split="train"):
         if len(values) != 1 or None in values:
             raise ViewError(f"the view's {split} shards name {len(values)} values of {key}: one loader cannot read them all")
         one[key] = values.pop()
+    return one
+
+
+def loader_pins(view, split="train"):
+    """The loader's pins of the view's `split` shards: {"split", "shards", "shard_list_sha256", "catalog_sha256"}, computed with Team 6's own
+    read_shards, manifest_sha256 and catalog_sha256, so they are the values the loader compares (#1939). The tokenizer, dictionary and EOS
+    passed to read_shards are the manifests' own (one value each, else ViewError). verify="size": the pins come from the manifests; the
+    loader checks every payload against them at its start. Raises ImportError where Team 6's loader (torch) cannot be imported."""
+    if str(PERFORMANCE) not in sys.path:
+        sys.path.insert(0, str(PERFORMANCE))
+    from dataio.mixture.shards import catalog_sha256, manifest_sha256, read_shards
+    one = vocabulary_pins(view, split)
     shards = read_shards([str(view)], one["tokenizer_sha256"], int(one["eos_token_id"]), split, "size", None,
                          dictionary_sha256=one["dictionary_sha256"])
     return {"split": split, "shards": len(shards), "shard_list_sha256": manifest_sha256(shards), "catalog_sha256": catalog_sha256(shards)}
 
 
-def shards_block(view, pins):
-    """The stage config's shards: keys for this view (YAML), to paste into the run's stage config."""
+def shards_block(view, pins, vocab=None):
+    """The stage config's shards: keys for this view (YAML), to paste into the run's stage config. `vocab` (vocabulary_pins) adds the
+    tokenizer_sha256 and dictionary_sha256 lines."""
     root = Path(view).resolve()
-    if not pins:
-        return f"shards:\n  roots: [{root}]\n  # loader pins not computed here: run `frozen_store_view.py pins --view {root}`"
-    return (f"shards:\n  roots: [{root}]\n  split: {pins['split']}\n  shard_list_sha256: {pins['shard_list_sha256']}\n"
-            f"  catalog_sha256: {pins['catalog_sha256']}")
+    lines = ["shards:", f"  roots: [{root}]"]
+    if pins:
+        lines.append(f"  split: {pins['split']}")
+    if vocab:
+        lines += [f"  tokenizer_sha256: {vocab['tokenizer_sha256']}", f"  dictionary_sha256: {vocab['dictionary_sha256']}"]
+    if pins:
+        lines += [f"  shard_list_sha256: {pins['shard_list_sha256']}", f"  catalog_sha256: {pins['catalog_sha256']}"]
+    else:
+        lines.append(f"  # loader pins not computed here: run `frozen_store_view.py pins --view {root}`")
+    return "\n".join(lines)
+
+
+def cluster_env_lines(vocab):
+    """The checkpoint pins for cluster.env, from the same manifests as the shards: block (TOKENIZER_SHA is the tokenizer file's sha256,
+    DICTIONARY_SHA the dictionary's dictionary_sha256)."""
+    return (f"# cluster.env (the checkpoint pins; the same values as the shards: block above)\n"
+            f"TOKENIZER_SHA={vocab['tokenizer_sha256']}\nDICTIONARY_SHA={vocab['dictionary_sha256']}")
 
 
 def freeze(store, view, now=None):
@@ -110,6 +137,10 @@ def freeze(store, view, now=None):
     except sl.StoreLayoutError as e:
         raise ViewError(f"the store does not check, so no view was made usable: {e}") from e
     try:
+        vocab = vocabulary_pins(view)
+    except ViewError:
+        vocab = None              # no train shards, or mixed values: loader_pins below says why
+    try:
         pins, pins_note = loader_pins(view), None
     except ImportError as e:      # no trainer environment here: the view is still made; `pins` computes them where torch is
         pins, pins_note = None, f"Team 6's loader could not be imported here ({e}); run `frozen_store_view.py pins` on the training machine"
@@ -117,6 +148,7 @@ def freeze(store, view, now=None):
         pins, pins_note = None, f"the loader cannot read this view's train shards: {e}"
     record = {"schema": SCHEMA, "store": str(store), "parts": sorted(copies), "part_count": len(copies),
               "store_catalog_sha256": catalog, "loader_pins": pins,
+              "vocabulary_pins": vocab and {k: vocab[k] for k in ("tokenizer_sha256", "dictionary_sha256")},
               **({"loader_pins_note": pins_note} if pins_note else {}),
               "markers_sha256": {pid: _sha256(d) for pid, d in sorted(copies.items())},
               "frozen_at": (now or datetime.datetime.now(datetime.timezone.utc)).isoformat(timespec="seconds")}
@@ -187,19 +219,28 @@ def main(argv=None):
         if r.get("loader_pins_note"):
             print(f"NOTE: {r['loader_pins_note']}")
         print("paste into the stage config (with V5_PRODUCTION=1 the loader refuses a config without a pin):")
-        print(shards_block(a.view, r["loader_pins"]))
+        vocab = r.get("vocabulary_pins")
+        print(shards_block(a.view, r["loader_pins"], vocab))
+        if vocab:
+            print(cluster_env_lines(vocab))
         return 0
     if a.cmd == "pins":
         try:
+            vocab = vocabulary_pins(a.view, a.split)
             pins = loader_pins(a.view, a.split)
         except (ImportError, ViewError, ValueError, FileNotFoundError, sl.StoreLayoutError) as e:
             print(f"REFUSED: {type(e).__name__}: {e}", file=sys.stderr)
             return 2
-        recorded = (json.loads((Path(a.view) / "FROZEN.json").read_text(encoding="utf-8")).get("loader_pins")
-                    if (Path(a.view) / "FROZEN.json").exists() else None)
-        print(shards_block(a.view, pins))
+        frozen = (json.loads((Path(a.view) / "FROZEN.json").read_text(encoding="utf-8"))
+                  if (Path(a.view) / "FROZEN.json").exists() else {})
+        print(shards_block(a.view, pins, vocab))
+        print(cluster_env_lines(vocab))
+        recorded, recorded_vocab = frozen.get("loader_pins"), frozen.get("vocabulary_pins")
         if recorded and any(recorded.get(k) != pins[k] for k in ("shard_list_sha256", "catalog_sha256")):
             print(f"PROBLEM: the pins differ from FROZEN.json's loader_pins {recorded}")
+            return 1
+        if recorded_vocab and any(recorded_vocab.get(k) != vocab[k] for k in ("tokenizer_sha256", "dictionary_sha256")):
+            print(f"PROBLEM: the pins differ from FROZEN.json's vocabulary_pins {recorded_vocab}")
             return 1
         return 0
     notes = []
