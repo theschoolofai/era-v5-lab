@@ -48,6 +48,20 @@ def test_the_pipeline_runs_through_the_shard_stage(tmp_path, monkeypatch):
     assert stage["digest"] == rp.digest(out)[0]  # the digest from the verification's hashes is the one a full read gives
 
 
+def test_shards_written_counts_the_shard_files_when_a_part_rolls_over(tmp_path, monkeypatch):
+    """A part that holds more than the stage's "tokens" rolls over into more shards (the 19 Nov 3-pack run: 4 parts
+    written, 90 shards): totals.shards_written counts those shard files, not the one part written."""
+    table = tmp_path / "pack_table.json"
+    table.write_text(json.dumps({"packs": {"pk-a": {"language": "en", "script": "Latn", "domain": "web", "lane": "english"}}}), encoding="utf-8")
+    docs = [{"doc_id": f"a_{k}", "text": TEXTS[k % 2], "url": "", "lang_label": "en", "pack_id": "pk-a"} for k in range(6)]
+    run = make_run(tmp_path / "pipeline", monkeypatch, {("train", "pk-a/part-00000.parquet"): docs},
+                   shards={"tokenizer": str(BASE), **baseline_spec_config(BASE), "any_tokenizer": True, "pack_table": str(table), "tokens": 40})
+    manifest = json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))
+    stage, files = manifest["stages"][-1], sorted((run / "shards").glob("pk-a-train-*.bin"))
+    assert stage["stage"] == "shards" and stage["counts"]["written"] == 1 and stage["counts"]["shards"] == len(files) > 1
+    assert manifest["totals"]["shards_written"] == len(files) and all(c["ok"] for c in manifest["checks"])
+
+
 def test_split_all_gives_validation_shards_that_reconcile_with_the_ledger(tmp_path, monkeypatch):
     table = tmp_path / "pack_table.json"
     table.write_text(json.dumps({"packs": {"pk-a": {"language": "en", "script": "Latn", "domain": "web", "lane": "english"}}}), encoding="utf-8")
