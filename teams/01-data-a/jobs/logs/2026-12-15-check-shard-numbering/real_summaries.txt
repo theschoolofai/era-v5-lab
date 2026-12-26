@@ -1,0 +1,103 @@
+teams/01-data-a/jobs/2026-12-04-corpus-v1-stream-v13/streamed_part/02-shards/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 1 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/inventory-run/summaries/shards_summary.json
+    main: 38 PASS, 0 FAIL
+    fix: 38 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/summaries/38pack/shards_summary.json
+    main: 38 PASS, 0 FAIL
+    fix: 38 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-11-19-first-training-rehearsal-38packs/summaries/3pack/shards_summary.json
+    main: 3 PASS, 0 FAIL
+    fix: 3 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-11-28-b4-validation-shards/summaries/validation-all/shards_summary.json
+    main: 0 PASS, 38 FAIL (heldout/cadj-commits: shards numbered from 000000 across its parts, in part order ...)
+    fix: 38 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-11-28-b4-validation-shards/summaries/validation-slice10/shards_summary.json
+    main: 0 PASS, 38 FAIL (heldout/cadj-commits: shards numbered from 000000 across its parts, in part order ...)
+    fix: 38 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-02-sample-1pct-p1536/summaries/shards_summary.json
+    main: 38 PASS, 38 FAIL (heldout/cadj-commits: shards numbered from 000000 across its parts, in part order ...)
+    fix: 76 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/baseline/store/en-fineweb-edu--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/baseline/store/ind-hi-fw2--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/control/store/en-fineweb-edu--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/control/store/en-fineweb-edu--train--part-00001/shards_summary.json
+    main: 0 PASS, 1 FAIL (train/en-fineweb-edu: shards numbered from 000000 across its parts, in part order)
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/control/store/ind-hi-fw2--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/post-merge/baseline/store/en-fineweb-edu--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/post-merge/baseline/store/ind-hi-fw2--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/post-merge/control/store/en-fineweb-edu--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/post-merge/control/store/en-fineweb-edu--train--part-00001/shards_summary.json
+    main: 0 PASS, 1 FAIL (train/en-fineweb-edu: shards numbered from 000000 across its parts, in part order)
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-shard-block-control-rerun/post-merge/control/store/ind-hi-fw2--train--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts/control/logs/store/train--en-fineweb-edu--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 1 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts/control/logs/store/train--en-fineweb-edu--part-00001/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 1 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts/control/logs/store/train--ind-hi-fw2--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 1 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts/logs/store/train--en-fineweb-edu--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 1 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-04-stream-rehearsal-two-parts/logs/store/train--ind-hi-fw2--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 1 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--code-opc-annealing--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--code-swallow-code-v2--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-as-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-brx-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-doi-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-gom-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-mai-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-ne-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--ind-pa-indiccorp--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--math-swallow-math-v2--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/logs/2026-12-05-nonparquet-11-packs/logs/parts/train--sci-pes2o--part-00000/shards_summary.json
+    main: 1 PASS, 0 FAIL
+    fix: 2 PASS, 0 FAIL
+teams/01-data-a/jobs/results/2026-11-19-first-training/shards_summary.json
+    main: 33 PASS, 33 FAIL (heldout/cadj-commits: shards numbered from 000000 across its parts, in part order ...)
+    fix: 66 PASS, 0 FAIL
+numbering/block FAIL rows in all: main 149, fix 0

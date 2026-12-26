@@ -1,0 +1,14 @@
+test_the_split_names_are_the_writers: check_shard.SHARD_SPLIT is a copy of shard_writer.SHARD_SPLIT, so the auditor
+does not import the writer and its tokenizers; the test reads the writer's value from its source.
+Run in an export of this branch (EXPORT), as it is and with the writer's "heldout" mapped to "heldout":
+
+$ git archive HEAD teams/01-data-a/audit teams/01-data-a/shards teams/01-data-a/tests/audit | tar -x -C EXPORT
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/test_check_shard.py -k test_the_split_names_are_the_writers
+1 passed, 89 deselected in 0.20s
+
+$ sed -i '' 's/"heldout": "validation"}/"heldout": "heldout"}/' teams/01-data-a/shards/shard_writer.py   # the line SHARD_SPLIT = ...
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/test_check_shard.py -k test_the_split_names_are_the_writers
+>       assert found == [cs.SHARD_SPLIT]
+E       AssertionError: assert [{'train': 't...': 'heldout'}] == [{'train': 't...'validation'}]
+teams/01-data-a/tests/audit/test_check_shard.py:444: AssertionError
+1 failed, 89 deselected in 0.23s
