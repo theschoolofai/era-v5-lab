@@ -1,0 +1,28 @@
+{
+ "floor": 20000,
+ "dev": 40000,
+ "ben": 20000,
+ "kept_by_script": {
+  "Devanagari": 35994,
+  "Gurmukhi": 6258,
+  "Gujarati": 6394,
+  "Bengali/Assamese": 13581,
+  "Odia": 4978,
+  "Kannada": 5494,
+  "Malayalam": 8117,
+  "Telugu": 5393,
+  "Tamil": 6483
+ },
+ "rows_added": {
+  "Devanagari": 40000,
+  "Bengali/Assamese": 20000,
+  "Gurmukhi": 13742,
+  "Gujarati": 13606,
+  "Odia": 15022,
+  "Tamil": 13517,
+  "Telugu": 14607,
+  "Kannada": 14506,
+  "Malayalam": 11883
+ },
+ "total_added": 156883
+}
