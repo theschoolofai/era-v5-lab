@@ -25,9 +25,9 @@ KEY = "main/step_00000100-e1"
 
 
 class ClientError(Exception):
-    def __init__(self, code):
+    def __init__(self, code, status=400):
         super().__init__(f"An error occurred ({code})")
-        self.response = {"Error": {"Code": code}}
+        self.response = {"Error": {"Code": code}, "ResponseMetadata": {"HTTPStatusCode": status}}
 
 
 class FakeS3:
@@ -35,6 +35,7 @@ class FakeS3:
 
     def __init__(self, root: Path):
         self.root, self.fail, self.calls, self.clients = root, None, [], 0
+        self.sent = []   # the objects get_object sent in full
 
     def _file(self, op, bucket, key, missing):
         self.calls.append((op, key))
@@ -48,8 +49,13 @@ class FakeS3:
     def head_object(self, Bucket, Key):
         return {"ContentLength": self._file("head", Bucket, Key, "404").stat().st_size, "Metadata": {}}
 
-    def get_object(self, Bucket, Key):
-        return {"Body": io.BytesIO(self._file("get", Bucket, Key, "NoSuchKey").read_bytes()), "ETag": "x"}
+    def get_object(self, Bucket, Key, IfNoneMatch=None):
+        raw = self._file("get", Bucket, Key, "NoSuchKey").read_bytes()
+        etag = f'"{hashlib.md5(raw).hexdigest()}"'
+        if IfNoneMatch == etag:
+            raise ClientError("304", 304)
+        self.sent.append(Key)
+        return {"Body": io.BytesIO(raw), "ETag": etag}
 
     def download_file(self, bucket, key, dst, Config=None):
         shutil.copyfile(self._file("download", bucket, key, "404"), dst)
@@ -172,6 +178,8 @@ def test_the_log_is_parsed_again_only_when_it_changed(s3):
     assert log.read() is first
     append_commits(run_dir, [(200, 1, "main", "interval")])
     assert [c["step"] for c in log.read()] == [100, 200]
+    assert [op for op, _ in s3.calls] == ["get"] * 3     # one request per poll
+    assert len(s3.sent) == 2                             # and the file only when it changed
 
 
 def test_a_store_that_drops_out_marks_nothing(tmp_path, s3, scorer):
