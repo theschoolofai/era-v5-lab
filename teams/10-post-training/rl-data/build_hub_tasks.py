@@ -13,7 +13,8 @@ Rules (the licence table rows rl-code-apps, rl-code-swe-rebench and rl-code-swe-
                   strings; at most --max-tests kept. The train split only (the licence table). APPS problems are contest problems: many are on
                   Codeforces and AtCoder, which overlap code_contests and Team 9's benchmarks, so --exclude-urls takes a file of problem urls to drop and the
                   run must still go through the decontamination check.
-  swe_rebench     import_pool.keep_row: created before 2023-01-01, repo not in benchmark_repos.txt, permissive repo licence, non-empty FAIL_TO_PASS and
+  swe_rebench     import_pool.keep_row: created before 2023-01-01, repo not in benchmark_repos.txt (only with --benchmark-repo-filter: off by default since
+                  TSAI's 16 Dec 2026 no-decontamination decision; the manifest records which), permissive repo licence, non-empty FAIL_TO_PASS and
   swe_rebench_v2  PASS_TO_PASS, no AI-tool marker in the issue. V2 is read for Python rows only (make_env.py builds Python repos); another language is a counted skip.
                   Only the human parts are kept (issue text, gold patch, test patch, tests). The dataset's install recipes, Docker image names, LLM labels
                   and (V2) pr_description and interface text are NOT copied: environments are rebuilt by us.
@@ -21,6 +22,7 @@ Rules (the licence table rows rl-code-apps, rl-code-swe-rebench and rl-code-swe-
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import sys
@@ -211,8 +213,19 @@ def build(source: str, rows: Iterable[dict], *, max_tests: int = 20, min_tests: 
             continue
         ids.add(rec["id"])
         out.append(rec)
-    return out, {"source": source, "dataset": SOURCES[source]["dataset"], "licence_table_set": SOURCES[source]["licence_table_set"], "rows_scanned": scanned,
-                 "tasks": len(out), "skipped": dict(sorted(skipped.items()))}
+    manifest = {"source": source, "dataset": SOURCES[source]["dataset"], "licence_table_set": SOURCES[source]["licence_table_set"], "rows_scanned": scanned,
+                "tasks": len(out), "skipped": dict(sorted(skipped.items()))}
+    # what was filtered, so a built pack says whether benchmark repos or listed problem urls were dropped (the keys are the same either way otherwise)
+    if source == "apps":
+        manifest["exclude_urls"] = {"on": bool(exclude_urls), "urls": len(exclude_urls), "sha256": _list_sha(exclude_urls)}
+    elif source != "afm_rl_code":
+        manifest["benchmark_repo_filter"] = {"on": bool(bench), "repos": len(bench), "sha256": _list_sha(bench)}
+    return out, manifest
+
+
+def _list_sha(items) -> str | None:
+    """sha256 of the sorted list, one item per line; None for an empty list (the filter was off)."""
+    return hashlib.sha256("\n".join(sorted(items)).encode("utf-8")).hexdigest() if items else None
 
 
 def read_rows(path: Path) -> Iterator[dict]:

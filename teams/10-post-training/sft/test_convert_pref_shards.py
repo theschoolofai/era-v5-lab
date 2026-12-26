@@ -69,7 +69,7 @@ def rows(n, bad_every=0):
 
 
 def convert(tmp, n, out="out", **kw):
-    args = dict(effort="4k", max_len=4096, revision=REV, max_pairs=7, max_bytes=1 << 30)
+    args = dict(effort="4k", max_len=4096, revision=REV, no_heldout_registry=True, max_pairs=7, max_bytes=1 << 30)
     args.update(kw)
     return cp.convert_to_shards(SET, lambda: rows(n, kw.pop("bad_every", 0)) if False else rows(n), stub(), tmp / out, **args)
 
@@ -102,7 +102,7 @@ def test_shards_roll_by_bytes_too(tmp_path):
 def test_streamed_conversion_equals_the_list_conversion(tmp_path):
     convert(tmp_path, 20)
     got = list(pr.iter_shard_records(tmp_path / "out"))
-    want, _ = cp.convert_pairs(SET, rows(20), stub(), effort="4k", max_len=4096, revision=REV)
+    want, _ = cp.convert_pairs(SET, rows(20), stub(), effort="4k", max_len=4096, revision=REV, no_heldout_registry=True)
     assert got == want
 
 
@@ -117,7 +117,7 @@ def test_overlong_pairs_are_refused_whole_and_counted(tmp_path):
         yield row(0)
         yield row(1, long=True)
         yield row(2)
-    m = cp.convert_to_shards(SET, src, stub(), tmp_path / "o", effort="4k", max_len=300, revision=REV, max_pairs=10)
+    m = cp.convert_to_shards(SET, src, stub(), tmp_path / "o", effort="4k", max_len=300, revision=REV, no_heldout_registry=True, max_pairs=10)
     ids = [r["pair_id"] for r in pr.iter_shard_records(tmp_path / "o")]
     assert ids == [f"{SET}/0", f"{SET}/2"] and any("over --max-len" in k for k in m["skipped"])
     for r in pr.iter_shard_records(tmp_path / "o"):
@@ -135,7 +135,7 @@ def test_one_record_keeps_prompt_once_branches_stop_markers_and_masks(tmp_path):
 
 def test_duplicate_pair_ids_are_refused_through_external_state(tmp_path):
     out = pr.ShardedOutput(tmp_path / "o", {"x": 1}, 10, 1 << 20)
-    recs, _ = cp.convert_pairs(SET, rows(2), stub(), effort="4k", max_len=4096, revision=REV)
+    recs, _ = cp.convert_pairs(SET, rows(2), stub(), effort="4k", max_len=4096, revision=REV, no_heldout_registry=True)
     out.add(recs[0])
     with pytest.raises(pr.PreferenceRecordError, match="duplicate pair_id"):
         out.add(recs[0])
@@ -182,7 +182,7 @@ def test_crash_in_the_middle_of_a_shard_leaves_a_tmp_that_is_removed(tmp_path):
                 raise Crash
             yield r
     with pytest.raises(Crash):
-        cp.convert_to_shards(SET, src, stub(), tmp_path / "run", effort="4k", max_len=4096, revision=REV, max_pairs=7, max_bytes=1 << 30)
+        cp.convert_to_shards(SET, src, stub(), tmp_path / "run", effort="4k", max_len=4096, revision=REV, no_heldout_registry=True, max_pairs=7, max_bytes=1 << 30)
     assert list((tmp_path / "run").glob("*.tmp"))
     m = convert(tmp_path, 30, out="run")
     assert not list((tmp_path / "run").glob("*.tmp")) and shard_files(tmp_path / "run") == ref_files and m["shards"] == ref_m["shards"]
@@ -209,7 +209,7 @@ def test_crash_between_the_last_shard_and_the_manifest(tmp_path, monkeypatch):
 
 def test_skip_counts_survive_a_restart(tmp_path, monkeypatch):
     def mk(out):
-        return cp.convert_to_shards(SET, lambda: rows(40, bad_every=4), stub(), tmp_path / out, effort="4k", max_len=4096, revision=REV, max_pairs=6)
+        return cp.convert_to_shards(SET, lambda: rows(40, bad_every=4), stub(), tmp_path / out, effort="4k", max_len=4096, revision=REV, no_heldout_registry=True, max_pairs=6)
     ref = mk("clean")
     orig = pr.ShardedOutput._write_receipt
     monkeypatch.setattr(pr.ShardedOutput, "_write_receipt", lambda self, i, rec: (_ for _ in ()).throw(Crash) if i == 3 else orig(self, i, rec))
@@ -248,7 +248,7 @@ def test_a_tampered_shard_is_caught_by_the_reader(tmp_path):
 # ------------------------------------------------------------------ memory
 def peak_for(tmp_path, n, out):
     tracemalloc.start()
-    cp.convert_to_shards(SET, lambda: rows(n), stub(), tmp_path / out, effort="4k", max_len=4096, revision=REV, max_pairs=50, max_bytes=1 << 30)
+    cp.convert_to_shards(SET, lambda: rows(n), stub(), tmp_path / out, effort="4k", max_len=4096, revision=REV, no_heldout_registry=True, max_pairs=50, max_bytes=1 << 30)
     assert sum(1 for _ in pr.iter_shard_records(tmp_path / out)) == n
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
@@ -314,7 +314,8 @@ class Env:
 
     def args(self, *more, local=True):
         base = ["--set", SET, "--dictionary-dir", str(self.tmp), "--encoder", str(self.enc), "--expect-dictionary-sha", DSHA, "--expect-encoder-sha", self.esha,
-                "--max-len", "4096", "--out-dir", str(self.tmp / "o"), "--licence-table", str(table(self.tmp)), "--shard-pairs", "4"]
+                "--max-len", "4096", "--out-dir", str(self.tmp / "o"), "--licence-table", str(table(self.tmp)), "--shard-pairs", "4",
+                "--no-heldout-registry"]
         src = ["--input", str(self.inp), "--acquisition-receipt", str(self.rc)] if local else ["--hf-file", "9", "--source-lock", str(self.lock)]
         return [*base, *src, *more]
 
@@ -426,3 +427,17 @@ def test_file_spec_outside_the_lock_file_list_is_refused(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="does not list"):
         cp.main(env.args("--file-spec", "data/other.parquet", local=False))
     assert "hub_rows" not in env.touched
+
+
+def test_the_heldout_gate_is_part_of_the_run_identity_and_drops_registered_pairs(tmp_path):
+    """Team 10 review of #2129: the shard route takes the SFT route's held-out gate. A folder made under one registry is refused under another."""
+    with pytest.raises(ValueError, match="heldout family registry"):
+        cp.convert_to_shards(SET, lambda: rows(3), stub(), tmp_path / "none", effort="4k", max_len=4096, revision=REV)
+    key = cp.convert.problem_family_keys_of([U("question number 1")])[0]
+    m = cp.convert_to_shards(SET, lambda: rows(5), stub(), tmp_path / "o", effort="4k", max_len=4096, revision=REV, max_pairs=2, heldout_families=[key],
+                             heldout_registry_sha256="f" * 64)
+    recs = list(pr.iter_shard_records(tmp_path / "o"))
+    assert m["pairs"] == 4 == len(recs) and m["skipped"] == {cp.convert.HELDOUT_FAMILY_REASON: 1}
+    assert m["heldout_registry"]["keys"] == 1 and m["heldout_registry"]["excluded"] == 1 and m["heldout_registry"]["registry_sha256"] == "f" * 64
+    with pytest.raises(pr.PreferenceRecordError, match="different run"):
+        cp.convert_to_shards(SET, lambda: rows(5), stub(), tmp_path / "o", effort="4k", max_len=4096, revision=REV, max_pairs=2, no_heldout_registry=True)
