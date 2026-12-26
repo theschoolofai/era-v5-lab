@@ -1,0 +1,8 @@
+This PR against main 36a13496, frozen_store_view.py: 15 added lines.
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+  no hits
+The one loop goes over the committed shard manifests that freeze and check already list (one small JSON file per shard), not over documents or tokens.
