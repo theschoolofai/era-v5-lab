@@ -467,6 +467,9 @@ def probe_loss(model) -> float:
     export_safetensors compares with the saved bits when they were made on the same device class."""
     vocab = model.head.out_features
     ids = torch.randint(0, vocab, PROBE_SHAPE, generator=torch.Generator().manual_seed(PROBE_SEED))
+    first = getattr(model.head, "first_ids", None)
+    if first is not None:       # #2055, #2294: Team 5's head gives a repeated id no logit (-inf), so the batch is written with first ids,
+        ids = first.detach().cpu()[ids].to(ids.dtype)        # as Team 5's checkpoint_probe does; unmapped the loss is inf here, the saved value is not
     ids = ids.to(next(model.parameters()).device)
     model.eval()
     with torch.no_grad():
