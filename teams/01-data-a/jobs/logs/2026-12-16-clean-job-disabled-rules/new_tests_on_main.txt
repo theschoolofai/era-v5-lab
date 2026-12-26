@@ -1,0 +1,31 @@
+.F.FFF                                                                   [100%]
+=================================== FAILURES ===================================
+E   AssertionError: switched-off rules counted as live: {'DA-A4-002': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}, 'DA-A6-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}}
+    assert not {'DA-A4-002': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, ...}, 'DA-A6-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, ...}}
+----------------------------- Captured stdout call -----------------------------
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/code-python/part-00000.parquet", "seconds": 0.008, "status": "cleaned"}
+teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py:64: AssertionError: switched-off rules counted as live: {'DA-A4-002': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}, 'DA-A6-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}}
+E   AssertionError: switched-off rules counted as live: {'DB-C5-007': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}}
+    assert not {'DB-C5-007': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, ...}}
+----------------------------- Captured stdout call -----------------------------
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/ind-bn-fw2/part-00000.parquet", "seconds": 0.007, "status": "cleaned"}
+teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py:64: AssertionError: switched-off rules counted as live: {'DB-C5-007': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}}
+E   AssertionError: switched-off rules counted as live: {'DA-B4-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}, 'DA-D3-005': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}, 'DA-D6-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}}
+    assert not {'DA-B4-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, ...}, 'DA-D3-005': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, ...}, 'DA-D6-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, ...}}
+----------------------------- Captured stdout call -----------------------------
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/math-finemath/part-00000.parquet", "seconds": 0.013, "status": "cleaned"}
+teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py:64: AssertionError: switched-off rules counted as live: {'DA-B4-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}, 'DA-D3-005': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}, 'DA-D6-001': {'keep': 0, 'fix': 0, 'drop': 0, 'error': 0, 'invocations': 0, 'eligible_by_pack': 3, 'not_reached': 3}}
+E   AssertionError: rule_counts.csv rows of switched-off rules (not_reached): {'DA-A4-002': '3', 'DA-A6-001': '3', 'DA-B4-001': '3', 'DA-D3-005': '3', 'DA-D6-001': '3', 'DB-C5-007': '3'}
+    assert not {'DA-A4-002': '3', 'DA-A6-001': '3', 'DA-B4-001': '3', 'DA-D3-005': '3', ...}
+----------------------------- Captured stdout call -----------------------------
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/code-python/part-00000.parquet", "seconds": 0.003, "status": "cleaned"}
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/en-dclm/part-00000.parquet", "seconds": 0.036, "status": "cleaned"}
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/ind-bn-fw2/part-00000.parquet", "seconds": 0.003, "status": "cleaned"}
+{"actions": {"keep": 3}, "errors": 0, "input_rows": 3, "output_rows": 3, "part": "train/math-finemath/part-00000.parquet", "seconds": 0.003, "status": "cleaned"}
+teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py:82: AssertionError: rule_counts.csv rows of switched-off rules (not_reached): {'DA-A4-002': '3', 'DA-A6-001': '3', 'DA-B4-001': '3', 'DA-D3-005': '3', 'DA-D6-001': '3', 'DB-C5-007': '3'}
+=========================== short test summary info ============================
+FAILED teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py::test_a_part_report_counts_only_the_live_rules_and_names_the_switched_off_ones[code-python]
+FAILED teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py::test_a_part_report_counts_only_the_live_rules_and_names_the_switched_off_ones[ind-bn-fw2]
+FAILED teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py::test_a_part_report_counts_only_the_live_rules_and_names_the_switched_off_ones[math-finemath]
+FAILED teams/01-data-a/pipeline/tests/test_clean_job_disabled_rules.py::test_the_job_files_name_the_switched_off_rules_and_count_them_nowhere
+4 failed, 2 passed in 4.85s

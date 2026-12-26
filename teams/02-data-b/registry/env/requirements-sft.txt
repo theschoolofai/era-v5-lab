@@ -5,4 +5,4 @@ torch
 pyarrow
 pyyaml
 safetensors
-tokenizers
+tokenizers<1

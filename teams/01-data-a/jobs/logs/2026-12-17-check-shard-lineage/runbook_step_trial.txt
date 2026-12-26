@@ -1,0 +1,38 @@
+The runbook's audit step (RUNBOOK_streamed_run.md, step 8, "The independent audit"), run as written on a real streamed store:
+the store of the 4 Dec corpus-v1 stream-v13 rehearsal (2 parts; p1536 shards, from before #1604's attempt folders and before the
+lineage columns). Code: main 62185dd2 with #2137, #2141 and this PR merged; the three merge cleanly, and tests/audit's
+test_check_shard.py, test_check_shard_lineage.py and test_check_dictionary_shard.py give 131 passed, 17 skipped. One laptop,
+CPU, Python 3.12.10 (`python` is python3 here).
+
+p1536 shards, so the command without --dictionary, as the runbook says. That run's part ids start with the split
+(train--<pack>--...), so the pack the step takes is "train"; LINEAGE_PACKS="train" passes the flag for both parts.
+
+$ mkdir -p "$CHECKS/audit"
+$ for p in <the two part ids>; do up=$(... store_layout.upload_dir_strict "$STORE" "$p"); pack=${p%%--*}; lineage=...;
+    python -I teams/01-data-a/audit/check_dictionary_shard.py "$up" $lineage --json "$CHECKS/audit/$p.json"; done
+
+train--en-fineweb-edu--part-00000.json  {'PASS': 61, 'FAIL': 5, 'NOT CHECKED': 2}
+train--ind-hi-fw2--part-00000.json      {'PASS': 61, 'FAIL': 5, 'NOT CHECKED': 2}
+the map (shards_summary.json): 15 PASS, 0 FAIL in each part
+
+The FAIL rows, the same in both parts:
+  all template fields present: missing programming_language, translation_provenance      (fields added after that run)
+  no empty or placeholder values: decontam_set_sha256                                     (that run had no F2)
+  decontam_set_sha256 is F2 v2                                                             (the same)
+  cleaning_pipeline clean.py is a clean.py in this checkout                                (that run's cleaner is no longer in the repository)
+  docs.parquet lineage columns are all there and well formed: none (a legacy sidecar),
+    the release profile requires them                                                      (--require-lineage)
+
+Without --require-lineage, main and main with the three PRs give the same rows on both parts: 61 PASS, 4 FAIL (the first four
+above), 2 NOT CHECKED. With the flag, main's auditor stops with exit 2 (it has no --require-lineage).
+
+Found on the way: --json into a folder that does not exist stops with FileNotFoundError, so the step makes $CHECKS/audit first.
+
+A sampled part's upload folder also holds final_sample/ (the cleaned Parquet verify_shards.py --final reads). The auditor lists
+only the folder's own *.json (check_shard.shard_ids_in), so a copy of the en-fineweb-edu part with a final_sample/ added (a
+Parquet file and a JSON file in it) gives the same rows and the same one shard.
+
+The runbook's LINEAGE_PACKS line, run on this branch's stage files in bash and in sh: 58 packs.
+
+Not exercised: a part whose shards start past 000000 (#2137; both parts here start at 000000), a sliced validation shard
+(#2141), and dictionary mode (--dictionary; these are p1536 shards).

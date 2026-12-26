@@ -1,0 +1,137 @@
+[
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1",
+  "Nemotron-Pretraining-InfiniByte-Reasoning",
+  {
+   "cc-by-4.0": 10
+  },
+  10,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1",
+  "Nemotron-Pretraining-Math-Textbooks",
+  {
+   "cc-by-4.0": 24
+  },
+  24,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1",
+  "Nemotron-Pretraining-RQA",
+  {
+   "cc-by-4.0": 13
+  },
+  13,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1",
+  "Nemotron-Pretraining-STEM-SFT",
+  {
+   "cc-by-4.0": 27
+  },
+  27,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1",
+  "Nemotron-Pretraining-Scientific-Coding",
+  {
+   "cc-by-sa-4.0,gfdl": 39
+  },
+  39,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1",
+  "Nemotron-Pretraining-Wiki-Rewrite",
+  {
+   "cc-by-sa-4.0,gfdl": 63
+  },
+  63,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+  "Nemotron-Pretraining-Code-Concepts",
+  {
+   "cc-by-4.0": 15
+  },
+  15,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+  "Nemotron-Pretraining-Economics",
+  {
+   "cc-by-4.0": 54
+  },
+  54,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+  "Nemotron-Pretraining-Formal-Logic",
+  {
+   "cc-by-4.0": 58
+  },
+  58,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+  "Nemotron-Pretraining-Multiple-Choice",
+  {
+   "cc-by-4.0": 60
+  },
+  60,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.1",
+  "Nemotron-Pretraining-Unconditional-Algorithmic",
+  {
+   "cc-by-4.0": 35
+  },
+  35,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.2",
+  "Nemotron-Pretraining-Fact-Seeking",
+  {
+   "cc-by-4.0": 100
+  },
+  100,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.2",
+  "Nemotron-Pretraining-Generative",
+  {
+   "cc-by-4.0": 60
+  },
+  60,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.2",
+  "Nemotron-Pretraining-Moral-Scenarios",
+  {
+   "cc-by-4.0, additional information: MIT": 59
+  },
+  59,
+  0
+ ],
+ [
+  "nvidia/Nemotron-Pretraining-Specialized-v1.2",
+  "Nemotron-Pretraining-Multiple-Choice",
+  {
+   "cc-by-4.0": 100
+  },
+  100,
+  0
+ ]
+]

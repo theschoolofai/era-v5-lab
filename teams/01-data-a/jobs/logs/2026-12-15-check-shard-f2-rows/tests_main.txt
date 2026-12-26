@@ -1,0 +1,32 @@
+$ git show 47b0d28a:<file> > <file>   (each of: teams/01-data-a/audit/check_shard.py teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard.py)
+$ python3 -m pytest teams/01-data-a/tests/audit -q -rfs -p no:cacheprovider
+........................................................................ [ 24%]
+........................................................................ [ 49%]
+........................................................................ [ 74%]
+........................................................................ [ 99%]
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_the_real_report_and_the_real_sheet ____________________
+
+    def test_the_real_report_and_the_real_sheet():
+        report = TEAM / "audit" / "code-go_audit_smitasasindran.md"
+        if not report.exists():
+            pytest.skip("the code-go report is not in this tree")
+        cards = mrc.report_cards(report)
+        assert [(c.new_id, c.old_id) for c in cards] == [("DA-A6-004", "DA-A6-001"), ("DA-E4-011", "DA-E4-005")]
+        assert cards[1].packs == ["code-go"] and "code-python" in cards[0].packs
+        sheet = (TEAM / "spec_v1_1" / "sheets" / "specv1_1.md").read_text(encoding="utf-8")
+        after = mrc.swapped_sheet(sheet, cards)
+        diff = "".join(difflib.unified_diff(sheet.splitlines(True), after.splitlines(True), n=3))
+>       assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 2 == 3
+E        +  where 2 = len(['@@', '@@'])
+E        +    where ['@@', '@@'] = <function findall at 0x10133d9e0>('^@@', '--- \n+++ \n@@ -918,8 +918,11 @@\n \n HOMO = str.maketrans("аеорсухіјѕАВЕКМНОРСТХІЈЅ", "aeopcyxijsABEKMHOPCTXIJS")\n ...head = _strip_head(t[:end])\n     if head != t[:end]:\n         head = head.lstrip("\\n")\n     new = head + t[end:]\n', re.MULTILINE)
+E        +      where <function findall at 0x10133d9e0> = re.findall
+E        +      and   re.MULTILINE = re.M
+
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: AssertionError
+=========================== short test summary info ============================
+FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
+1 failed, 288 passed in 20.81s

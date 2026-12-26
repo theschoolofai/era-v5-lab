@@ -1,0 +1,74 @@
+# this branch's test_run_pipeline.py with main 33f1b039's run_pipeline.py (the same checkout, run_pipeline.py from main)
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/pipeline/tests/test_run_pipeline.py
+.........................FFFFFF......................................... [ 23%]
+........................................................................ [ 47%]
+.......................................................................s [ 70%]
+...............s........................................................ [ 94%]
+.................                                                        [100%]
+=================================== FAILURES ===================================
+E   Failed: DID NOT RAISE Stop
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+apply: {"rows": 13, "removed": 2, "kept": 11, "kept_by_split": {"train": 9, "heldout": 2}}
+f2: {"rows": 11, "kept": 9, "dropped_by_f2": 2, "errors": 0, "by_split": {"train": {"rows": 9, "kept": 8, "dropped_by_f2": 1, "errors": 0}, "heldout": {"rows": 2, "kept": 1, "dropped_by_f2": 1, "errors": 0}}}
+survivor_loss: {"total": 2, "with_survivor": 2, "without_survivor": 0, "with_several_survivors": 1, "lost": 1, "partly_hit": 1, "untouched": 0, "survivors_dropped_by_f2": 2}
+ledger: {"rows": 13, "rows_cleaned": 13, "kept": 9, "dropped_by_clean": 0, "removed_by_dedup": 2, "dropped_by_f2": 2, "f2_error": 0}
+pack     split    cleaned  -dedup  -f2  final
+code-go  train          8       1    1      6
+code-go  heldout        2       0    1      1
+en-dclm  train          3       1    0      2
+total                  13       2    2      9
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:396: Failed: DID NOT RAISE Stop
+E   KeyError: 'harm_check'
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:412: KeyError: 'harm_check'
+E   KeyError: 'harm_check'
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:412: KeyError: 'harm_check'
+E   KeyError: 'harm_check'
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:412: KeyError: 'harm_check'
+E   KeyError: 'harm_check'
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:412: KeyError: 'harm_check'
+E   Failed: DID NOT RAISE Stop
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+apply: {"rows": 13, "removed": 2, "kept": 11, "kept_by_split": {"train": 9, "heldout": 2}}
+f2: {"rows": 11, "kept": 9, "dropped_by_f2": 2, "errors": 0, "by_split": {"train": {"rows": 9, "kept": 8, "dropped_by_f2": 1, "errors": 0}, "heldout": {"rows": 2, "kept": 1, "dropped_by_f2": 1, "errors": 0}}}
+survivor_loss: {"total": 2, "with_survivor": 2, "without_survivor": 0, "with_several_survivors": 1, "lost": 1, "partly_hit": 1, "untouched": 0, "survivors_dropped_by_f2": 2}
+ledger: {"rows": 13, "rows_cleaned": 13, "kept": 9, "dropped_by_clean": 0, "removed_by_dedup": 2, "dropped_by_f2": 2, "f2_error": 0}
+pack     split    cleaned  -dedup  -f2  final
+code-go  train          8       1    1      6
+code-go  heldout        2       0    1      1
+en-dclm  train          3       1    0      2
+total                  13       2    2      9
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:424: Failed: DID NOT RAISE Stop
+=========================== short test summary info ============================
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_dedup_that_removes_gold_stops
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_harm_check_that_is_not_a_fail_goes_on_and_is_recorded[args0-pass]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_harm_check_that_is_not_a_fail_goes_on_and_is_recorded[args1-not_testable]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_harm_check_that_is_not_a_fail_goes_on_and_is_recorded[args2-not_run]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_harm_check_that_is_not_a_fail_goes_on_and_is_recorded[None-None]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_resume_rereads_the_recorded_dedups_harm_check
+6 failed, 297 passed, 2 skipped in 201.37s (0:03:21)
+real 201.91
+user 147.91
+sys 51.36
+exit 1

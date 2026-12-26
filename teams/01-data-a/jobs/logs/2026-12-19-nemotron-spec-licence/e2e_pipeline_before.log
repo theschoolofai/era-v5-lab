@@ -1,0 +1,6 @@
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), as the source is: 63 docs; run_shards.py --require-lineage exit 0 in 0.14 s; 63 docs in the sidecars, 63 with license in source_attrs
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence column removed: 63 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 63 docs in the sidecars, 0 with license in source_attrs
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), as the source is: 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars, 15 with license in source_attrs
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence column removed: 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars, 0 with license in source_attrs
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), as the source is: 59 docs; run_shards.py --require-lineage exit 0 in 0.11 s; 59 docs in the sidecars, 59 with license in source_attrs
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence column removed: 59 docs; run_shards.py --require-lineage exit 0 in 0.11 s; 59 docs in the sidecars, 0 with license in source_attrs

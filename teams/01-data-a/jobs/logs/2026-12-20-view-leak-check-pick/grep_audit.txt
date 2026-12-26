@@ -1,0 +1,3 @@
+grep audit (the three patterns of the speed rule) on the 42 added lines of view_leak_check.py: no hits.
+The one added loop is over the view's committed shard manifests (one per shard), as committed_manifests() already is; none is over
+tokens, documents or rows.

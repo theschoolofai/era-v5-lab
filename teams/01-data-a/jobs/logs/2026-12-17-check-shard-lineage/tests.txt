@@ -1,0 +1,38 @@
+Exports of main 5f5e5d46 (no .git) and of main with this branch's two audit files; one laptop, CPU, Python 3.12.10.
+
+1. The new test file, on main's auditor (with the new file) and on this branch
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/tests/audit/test_check_shard_lineage.py
+main: 1 error in 0.31s
+  E   AttributeError: module 'check_shard' has no attribute 'LINEAGE_ROW'
+this branch: 49 passed in 6.57s
+
+2. teams/01-data-a/tests/audit whole
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/tests/audit --ignore=teams/01-data-a/tests/audit/test_check_shard_lineage.py     (main)
+main: 2 failed, 287 passed in 17.77s
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/tests/audit     (this branch)
+this branch: 2 failed, 336 passed in 18.38s
+Failed in both: test_check_shard.py::test_a_real_rollover_run_passes (the export has no .git, so the writer records an empty
+created_by) and test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet (fails on main; #2109 fixes it).
+This branch adds the 49 tests of the new file: 287 + 49 = 336.
+
+3. This branch applied (git apply --3way) on main with 17 open PRs merged: #1878, #2090, #2137, #2141, #2139, #2143, #2168,
+   #2169, #2182, #2188, #2214, #2218, #2107, #2227, #2109, #1847, #2138, in a git repository. The patch applies cleanly;
+   #2169 adds starcoderdata and commitpackft to REQUIRED_ATTRS, which the auditor reads from there.
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/tests/audit
+414 passed in 48.89s
+
+4. Main's auditor on the real writer's shards (test_streaming_provenance's stack-v3 rows, written without --require-lineage), the
+   whole shard and one with license_type dropped from every document (stack-v3's REQUIRED_ATTRS include it). Run as a pytest
+   in the export of main, then deleted; the test of section 1 does the same with this branch's auditor.
+
+whole: main's auditor: 54 rows, FAIL: ['cleaning_pipeline clean.py is a clean.py in this checkout', 'created_by is a full git commit hash', 'decontam_set_sha256 is F2 v2', 'eos_token_id', 'every document ends with EOS', 'no empty or placeholder values', 'tokenizer_sha256 is a frozen tokenizer (p1536 or C3)'], any lineage row: False
+whole: the writer's own --require-lineage: exit 0
+('license_type',): main's auditor: 54 rows, FAIL: ['cleaning_pipeline clean.py is a clean.py in this checkout', 'created_by is a full git commit hash', 'decontam_set_sha256 is F2 v2', 'eos_token_id', 'every document ends with EOS', 'no empty or placeholder values', 'tokenizer_sha256 is a frozen tokenizer (p1536 or C3)'], any lineage row: False
+('license_type',): the writer's own --require-lineage: exit 1
+
+Main's auditor gives the same rows for both: the 7 FAILs are the test's (its own small tokenizer, no .git, a made-up cleaner and
+F2 set). The writer's --require-lineage refuses the second. This branch's auditor fails it with --require-lineage:
+"HuggingFaceCode/stack-v3-train: 2 document(s)" (test_the_writers_shards_pass_or_fail_as_its_own_check_does).

@@ -1,4 +1,5 @@
 """finish_all.sh fails closed: a missing queue, a local-only receipt, a skipped read-back and an unfinished pack are failures (FL-005, FL-006)."""
+import pytest
 import json
 import os
 import subprocess
@@ -144,6 +145,48 @@ def test_data_b_review_a_retry_does_not_redo_an_accepted_pack(tmp_path):
     (tmp_path / "receipts/pack-a/ACCEPTED.json").write_text("{}")
     r3 = run(env)
     assert "already accepted" not in r3.stdout.split("pack-b")[0]
+
+
+def test_riteshverma_review_an_accepted_pack_whose_scratch_copy_survived_a_kill_is_cleaned_on_the_retry(tmp_path):
+    """The script killed after ACCEPTED.json was written and before `rm -rf "$L"`: the retry takes the already-accepted path and used to leave `$WORK/<pack>` behind (#2343 read, point 2)."""
+    env, _ = setup(tmp_path, packs=("pack-a",), finish_body=receipt("s3_verified"))
+    r1 = run(env)
+    assert r1.returncode == 0 and "FINISH_OK pack-a (s3_verified)" in r1.stdout, r1.stdout + r1.stderr
+    left, other = tmp_path / "work/pack-a", tmp_path / "work/pack-other"
+    for folder in (left, other):
+        (folder / "out").mkdir(parents=True)
+        (folder / "out/obj.bin").write_bytes(b"x" * 64)
+    r2 = run(env)
+    assert r2.returncode == 0 and "FINISH_OK pack-a (already accepted: s3_verified)" in r2.stdout, r2.stdout + r2.stderr
+    assert not left.exists(), "the accepted pack's scratch copy is removed on the retry"
+    assert (other / "out/obj.bin").is_file(), "only this pack's folder is removed, not the rest of WORK"
+
+
+@pytest.mark.parametrize("name", ["a/b", "pack-a/sub"])      # a `..` member never gets here: the manifest compile refuses an unsafe name in the control bundle
+def test_team12_review_a_pack_name_that_is_not_one_plain_folder_name_is_refused_before_any_path_is_built(tmp_path, name):
+    """The scratch delete builds `$WORK/<pack>` from a name the manifest gives, and run_manifest.py does not check its shape: a `..` or a slash widened the delete (Team 12's review of #2389, not demonstrated there)."""
+    env, _ = setup(tmp_path, packs=(name,), finish_body=receipt("s3_verified"))
+    other = tmp_path / "work/pack-other"
+    (other / "out").mkdir(parents=True)
+    (other / "out/obj.bin").write_bytes(b"x" * 64)
+    r = run(env)
+    assert r.returncode == 1 and f"FINISH_FAILED {name}: the pack name is not one plain folder name" in r.stdout, r.stdout + r.stderr
+    assert (other / "out/obj.bin").is_file()                         # nothing outside this pack's own folder was touched
+    assert "FINISH_OK" not in r.stdout
+
+
+def test_team12_review_a_scratch_copy_that_cannot_be_removed_is_a_warning_not_silence(tmp_path):
+    env, _ = setup(tmp_path, packs=("pack-a",), finish_body=receipt("s3_verified"))
+    assert run(env).returncode == 0
+    left = tmp_path / "work/pack-a"
+    (left / "out").mkdir(parents=True)
+    (left / "out/obj.bin").write_bytes(b"x" * 64)
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "rm").write_text("#!/bin/bash\nexit 1\n")
+    (shim / "rm").chmod(0o755)
+    r = run(dict(env, PATH=f"{shim}:{env['PATH']}"))
+    assert r.returncode == 0 and "FINISH_WARNING pack-a: its scratch copy could not be removed" in r.stderr, r.stdout + r.stderr
 
 
 def test_data_b_review_a_managed_finish_runs_plan_with_the_fleet_spec_and_refuses_a_winner_with_no_known_attempt(tmp_path):

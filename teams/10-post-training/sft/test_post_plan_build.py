@@ -128,3 +128,52 @@ def test_data_run_20dec_a_hold_naming_an_unknown_set_is_refused(tmp_path):
     with pytest.raises(SystemExit, match="not pinned SFT sets"):
         ppb.main(["--revisions", str(HERE / "post_revisions_20Dec.json"), "--dictionary-sha256", "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584",
                  "--run-id", "r", "--frozen-at", "1", "--hold-csv", str(bad), "--out", str(tmp_path / "p.json")])
+
+
+def _selection(tmp_path, edit):
+    """The committed 20 Dec selection with one edit applied, written to tmp_path."""
+    import csv
+    with open(HERE / "post_selection_20Dec.csv", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    fields = list(rows[0])
+    edit(rows)
+    out = tmp_path / "sel.csv"
+    with open(out, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fields)
+        w.writeheader()
+        w.writerows(rows)
+    return out
+
+
+def _build_with(tmp_path, csv_path):
+    return ppb.main(["--revisions", str(HERE / "post_revisions_20Dec.json"), "--dictionary-sha256", DICT, "--run-id", "r", "--frozen-at", "1",
+                     "--hold-csv", str(csv_path), "--out", str(tmp_path / "p.json")])
+
+
+def _set(sid, **kw):
+    def edit(rows):
+        for r in rows:
+            if r["set_id"] == sid:
+                r.update(kw)
+    return edit
+
+
+@pytest.mark.parametrize("edit,match", [
+    (_set("sft-chat-openhermes-2-5", recommendation="HLOD"), "is not CANDIDATE or HOLD"),       # a typo would plan a held set
+    (_set("sft-chat-openhermes-2-5", recommendation=""), "is not CANDIDATE or HOLD"),
+    (_set("sft-chat-openhermes-2-5", reason=" "), "HOLD without a reason"),
+    (_set("sft-chat-openhermes-2-5", revision="0" * 40), "is not the --revisions pin"),       # a selection made against other pins
+    (lambda rows: rows.append(dict(rows[0])), "named twice"),
+    (lambda rows: rows.append(dict(rows[0], set_id="sft-not-a-set", recommendation="CANDIDATE")), "CANDIDATE sets that are not pinned SFT sets"),
+])
+def test_t10_hold_csv_a_slip_in_the_selection_is_refused_not_planned(tmp_path, edit, match):
+    with pytest.raises(SystemExit, match=match):
+        _build_with(tmp_path, _selection(tmp_path, edit))
+    assert not (tmp_path / "p.json").exists()
+
+
+def test_t10_hold_csv_the_committed_selection_still_builds_the_same_plan(tmp_path):
+    """The checks change nothing for the committed CSV: same 105 planned, 15 held as before."""
+    assert _build_with(tmp_path, HERE / "post_selection_20Dec.csv") in (0, None)
+    plan = json.loads((tmp_path / "p.json").read_text(encoding="utf-8"))
+    assert sum(s["stage"] == "sft" for s in plan["sets"]) == 105 and len(plan["held"]) == 15

@@ -1,0 +1,6 @@
+$ (check_shard.py as at d7b7bc2c) python3 -m pytest teams/01-data-a/tests/audit/test_check_shard.py -q -rfs -p no:cacheprovider -k without_its_record
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[v3.2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[empty]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[v3.2, folder audit]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[another set]
+4 failed, 1 passed, 95 deselected in 0.80s

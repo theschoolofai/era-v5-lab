@@ -1,0 +1,93 @@
+$ teams/01-data-a/jobs/logs/2026-12-15-check-shard-f2-rows/scripts/streamed_parts.sh <out folder> f2_v32_en=<part folder> ... (19 part folders: 2 with F2 v3.2, 3 v13 parts and the 11 new packs' parts without F2; then the 3 no-record folders from no_record_folders.sh)
+f2_v32_en: exit 1 | real 0.72 user 0.53 sys 0.10 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+    en-fineweb-edu-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    en-fineweb-edu-train-000000: PASS        decontam_set_sha256 is F2 v3.2: a streamed run with F2 | expected '6d579bdf67a53482' observed '6d579bdf67a53482'
+    en-fineweb-edu-train-000000: PASS        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'teams/01-data-a/spec_v1_3/clean.py 5136c'
+    en-fineweb-edu-train-000000: FAIL rows ['all template fields present']
+f2_v32_go: exit 1 | real 0.86 user 0.62 sys 0.10 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+    code-go-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    code-go-train-000000: PASS        decontam_set_sha256 is F2 v3.2: a streamed run with F2 | expected '6d579bdf67a53482' observed '6d579bdf67a53482'
+    code-go-train-000000: PASS        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'teams/01-data-a/spec_v1_3/clean.py 5136c'
+    code-go-train-000000: FAIL rows ['all template fields present']
+no_f2_v13_en: exit 1 | real 0.65 user 0.54 sys 0.09 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+    en-fineweb-edu-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    en-fineweb-edu-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    en-fineweb-edu-train-000000: PASS        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'teams/01-data-a/spec_v1_3/clean.py 5136c'
+    en-fineweb-edu-train-000000: FAIL rows ['all template fields present']
+no_f2_v13_go: exit 1 | real 0.63 user 0.52 sys 0.08 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+    code-go-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    code-go-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    code-go-train-000000: PASS        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'teams/01-data-a/spec_v1_3/clean.py 5136c'
+    code-go-train-000000: FAIL rows ['all template fields present']
+no_f2_v13_hi: exit 1 | real 0.63 user 0.53 sys 0.08 | 1 shard(s): {'PASS': 65, 'FAIL': 1, 'NOT CHECKED': 1}
+    ind-hi-fw2-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-hi-fw2-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-hi-fw2-train-000000: PASS        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'teams/01-data-a/spec_v1_3/clean.py 5136c'
+    ind-hi-fw2-train-000000: FAIL rows ['all template fields present']
+no_f2_np11_code_opc_annealing: exit 1 | real 0.63 user 0.53 sys 0.09 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    code-opc-annealing-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    code-opc-annealing-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    code-opc-annealing-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    code-opc-annealing-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_code_swallow_code_v2: exit 1 | real 0.62 user 0.52 sys 0.08 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    code-swallow-code-v2-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    code-swallow-code-v2-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    code-swallow-code-v2-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    code-swallow-code-v2-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_as_indiccorp: exit 1 | real 0.63 user 0.53 sys 0.09 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-as-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-as-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-as-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-as-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_brx_indiccorp: exit 1 | real 0.62 user 0.52 sys 0.08 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-brx-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-brx-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-brx-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-brx-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_doi_indiccorp: exit 1 | real 0.62 user 0.52 sys 0.09 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-doi-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-doi-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-doi-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-doi-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_gom_indiccorp: exit 1 | real 0.62 user 0.52 sys 0.09 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-gom-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-gom-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-gom-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-gom-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_mai_indiccorp: exit 1 | real 0.63 user 0.52 sys 0.09 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-mai-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-mai-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-mai-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-mai-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_ne_indiccorp: exit 1 | real 0.65 user 0.54 sys 0.10 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-ne-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-ne-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-ne-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-ne-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_ind_pa_indiccorp: exit 1 | real 0.67 user 0.55 sys 0.10 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    ind-pa-indiccorp-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    ind-pa-indiccorp-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    ind-pa-indiccorp-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    ind-pa-indiccorp-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_math_swallow_math_v2: exit 1 | real 0.66 user 0.55 sys 0.10 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    math-swallow-math-v2-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    math-swallow-math-v2-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    math-swallow-math-v2-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    math-swallow-math-v2-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+no_f2_np11_sci_pes2o: exit 1 | real 0.67 user 0.55 sys 0.10 | 1 shard(s): {'PASS': 64, 'FAIL': 2, 'NOT CHECKED': 1}
+    sci-pes2o-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    sci-pes2o-train-000000: PASS        decontam_set_sha256 is empty: a streamed run without F2 (not run by decision) | expected "''" observed "''"
+    sci-pes2o-train-000000: FAIL        cleaning_pipeline clean.py is a clean.py in this checkout | expected 'teams/01-data-a/spec_v1_5/clean.py or te' observed 'none of them 3d3a5c2ad42bec1c'
+    sci-pes2o-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+f2_v32_en_no_record: exit 1 | real 0.86 user 0.62 sys 0.11 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+    en-fineweb-edu-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    en-fineweb-edu-train-000000: NOT CHECKED decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown) | expected 'F2 v2 (batch), F2 v3.2 or empty (streame' observed '6d579bdf67a53482'
+    en-fineweb-edu-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline_sha256']
+no_f2_np11_sci_pes2o_no_record: exit 1 | real 0.71 user 0.59 sys 0.10 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+    sci-pes2o-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    sci-pes2o-train-000000: NOT CHECKED decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown) | expected 'F2 v2 (batch), F2 v3.2 or empty (streame' observed "''"
+    sci-pes2o-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline_sha256']
+no_f2_v13_en_no_record: exit 1 | real 0.79 user 0.65 sys 0.11 | 1 shard(s): {'PASS': 58, 'FAIL': 2, 'NOT CHECKED': 2}
+    en-fineweb-edu-train-000000: PASS        no empty or placeholder values | expected 'none' observed 'none'
+    en-fineweb-edu-train-000000: NOT CHECKED decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown) | expected 'F2 v2 (batch), F2 v3.2 or empty (streame' observed "''"
+    en-fineweb-edu-train-000000: FAIL rows ['all template fields present', 'cleaning_pipeline_sha256']
