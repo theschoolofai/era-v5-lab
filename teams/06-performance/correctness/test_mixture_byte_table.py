@@ -49,7 +49,7 @@ def write_table(folder: Path, lengths) -> str:
     for name, blob in blobs.items():
         (folder / name).write_bytes(blob)
     listing = f"rows {len(lengths)}\n" + "".join(f"{_sha(blobs[n])}  {n}\n" for n in FILES)
-    (folder / "byte_table.sha256").write_text(listing)
+    (folder / "byte_table.sha256").write_bytes(listing.encode())   # LF bytes to match the pin on Windows
     return _sha(listing.encode())
 
 
@@ -130,7 +130,7 @@ def test_offsets_must_agree_with_lengths(plain):
     off[5] += 1
     off.tofile(tmp / "bt" / FILES[2])
     listing = f"rows {V}\n" + "".join(f"{_sha((tmp / 'bt' / n).read_bytes())}  {n}\n" for n in FILES)
-    (tmp / "bt" / "byte_table.sha256").write_text(listing)
+    (tmp / "bt" / "byte_table.sha256").write_bytes(listing.encode())
     cfg = config()
     cfg["byte_table"]["sha256"] = _sha(listing.encode())
     assert pin != cfg["byte_table"]["sha256"]
@@ -186,7 +186,7 @@ def test_listing_format(plain):
     for bad, match in ((good.replace("rows", "lines"), "first line must be 'rows <V>'"),
                        ("\n".join(good.splitlines()[:-1]) + "\n", r"no sha256 for \['byte_table_offsets.u32'\]"),
                        (good + good.splitlines()[1] + "\n", "once each")):
-        path.write_text(bad)
+        path.write_bytes(bad.encode())
         cfg = config()
         cfg["byte_table"]["sha256"] = _sha(bad.encode())
         with pytest.raises(ValueError, match=match):
@@ -259,7 +259,7 @@ def test_listing_must_be_team5s_text(plain):
     path = tmp / "bt" / "byte_table.sha256"
     head, *lines = path.read_text().splitlines()
     for bad in (head + "\n" + "\n".join(reversed(lines)) + "\n", head + "\n\n" + "\n".join(lines) + "\n"):
-        path.write_text(bad)
+        path.write_bytes(bad.encode())
         pin = _sha(bad.encode())
         write_pins(tmp / "pins.json", {dsha: pin})
         cfg = config()
