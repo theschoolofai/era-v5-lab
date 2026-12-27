@@ -1,0 +1,137 @@
+{
+  "study": 57,
+  "status": "DONE",
+  "device": "cuda",
+  "hardware_label": "one cloud GPU",
+  "signature": "00ca6c35476e00c9476fc376e4b57ad9e8861a5b27a160fbf759efc069eccafa",
+  "provenance": {
+    "checkpoint_sha256": "010db1b2640783941b05033d5e4b599c14ce4ddaefc2299c821f1d0f58b226d1",
+    "tokenizer_sha256": "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b",
+    "manifest_sha256": "db6f3d7472097621885c025e8052a2baaca99316c70836a88680e97d048087ee",
+    "partition_sha256": "4eafa14d995eea3504ddf8f600f32e36e039a0752786bcad862aa6a5c881fe55",
+    "frozen_sha256_init": "51fd27798fb99b499162c1bb1c30c88b59b96a56efeb877bd59da4db2fb904f4",
+    "code_sha256": {
+      "tasks_s57.py": "d7a0931ec8f52b8416e43f19595403cfb295023aeb9af9aba8c2715fcbd0c4ee",
+      "pion_s57.py": "5a85f4b626bca21414eb0c463e6c77bddee3808ed5d9a4f5af1f297d1ea2241b",
+      "model_s57.py": "eb5b8ecf745ca338599c068c7352131adcab2df104768c11f508f5832edd039d",
+      "study_s57.py": "fec627d3e38c29c99f094b14df0c5d89578e51284d5b0900072cc59244319cc8"
+    }
+  },
+  "config": {
+    "seeds": [
+      5711,
+      5712,
+      5713
+    ],
+    "arm_orders": {
+      "5711": [
+        "K",
+        "S",
+        "P"
+      ],
+      "5712": [
+        "S",
+        "P",
+        "K"
+      ],
+      "5713": [
+        "P",
+        "K",
+        "S"
+      ]
+    },
+    "n_updates": 48,
+    "fork_steps": [
+      8,
+      16,
+      32,
+      48
+    ],
+    "lr": 0.0001,
+    "momentum": 0.95,
+    "nesterov": true,
+    "grad_clip": 1.0,
+    "tf32_allowed": false,
+    "poly_dtype": "float32",
+    "writeback": "bf16_sr_splitmix64"
+  },
+  "completed_arms": [
+    "5711_K",
+    "5711_P",
+    "5711_S",
+    "5712_K",
+    "5712_P",
+    "5712_S",
+    "5713_K",
+    "5713_P",
+    "5713_S"
+  ],
+  "live_projection": {
+    "mean_k_step_s": 1.9453,
+    "base_eval_s": 2.976,
+    "peak_vram_gib_at_step4": 3.924,
+    "projected_wall_s": 1406.5,
+    "projected_cu": 1.067,
+    "burn_rate_cu_hr_used": 2.73,
+    "caps": {
+      "vram_gib": 22.0,
+      "cu": 18.0,
+      "wall_s": 10800.0
+    }
+  },
+  "bootstrap": {
+    "bootstrap_seed": 5799,
+    "n_draws": 20000,
+    "n_quartets": 256,
+    "pooled_J_pct": {
+      "K": 24.99887257084386,
+      "S": 24.997175040516595,
+      "P": 24.99665978078459
+    },
+    "P_minus_K": {
+      "mean_pp": -0.0022127900592750493,
+      "sd_pp": 0.01181885272723587,
+      "ci95_lo_pp": -0.003653710229324932,
+      "ci95_hi_pp": -0.0007982961127101919
+    },
+    "P_minus_S": {
+      "mean_pp": -0.0005152597320071534,
+      "sd_pp": 0.02291128066500832,
+      "ci95_lo_pp": -0.0032889578551475174,
+      "ci95_hi_pp": 0.0022900069097886197
+    },
+    "S_minus_K": {
+      "mean_pp": -0.001697530327267896,
+      "sd_pp": 0.02237731205869381,
+      "ci95_lo_pp": -0.004460011828087007,
+      "ci95_hi_pp": 0.0009733997285364261
+    },
+    "per_seed": {
+      "5711": {
+        "K_J_pct": 24.998581824729627,
+        "S_J_pct": 24.996723256663245,
+        "P_J_pct": 24.996521561479312,
+        "P_minus_K_pp": -0.002060263250314165,
+        "P_minus_S_pp": -0.00020169518393231556,
+        "S_minus_K_pp": -0.0018585680663818493
+      },
+      "5712": {
+        "K_J_pct": 25.000136554626806,
+        "S_J_pct": 24.997668291143782,
+        "P_J_pct": 24.997783074468316,
+        "P_minus_K_pp": -0.002353480158490129,
+        "P_minus_S_pp": 0.00011478332453407347,
+        "S_minus_K_pp": -0.0024682634830242023
+      },
+      "5713": {
+        "K_J_pct": 24.997899333175155,
+        "S_J_pct": 24.997133573742758,
+        "P_J_pct": 24.995674706406135,
+        "P_minus_K_pp": -0.002224626769020688,
+        "P_minus_S_pp": -0.0014588673366233706,
+        "S_minus_K_pp": -0.0007657594323973171
+      }
+    }
+  },
+  "total_wall_seconds": 545.32
+}
