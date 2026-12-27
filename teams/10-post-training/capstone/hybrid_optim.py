@@ -116,7 +116,10 @@ class Muon(torch.optim.Optimizer):
         ns_steps: int = 5,
         weight_decay: float = 0.0,
         skip_zero_grad: bool = True,
+        bucket_chunk: int | None = None,
     ):
+        if bucket_chunk is not None and int(bucket_chunk) < 1:
+            raise ValueError(f"bucket_chunk must be >= 1, got {bucket_chunk!r}")
         super().__init__(
             params,
             dict(
@@ -126,6 +129,7 @@ class Muon(torch.optim.Optimizer):
                 ns_steps=int(ns_steps),
                 weight_decay=float(weight_decay),
                 skip_zero_grad=bool(skip_zero_grad),
+                bucket_chunk=None if bucket_chunk is None else int(bucket_chunk),
             ),
         )
 
@@ -144,15 +148,23 @@ class Muon(torch.optim.Optimizer):
                     state["buf"] = torch.zeros_like(p.grad)
                 by_shape.setdefault((tuple(p.shape), p.dtype), []).append(p)
             for (shape, _), ps in by_shape.items():
-                bufs = [self.state[p]["buf"] for p in ps]
-                grads = [p.grad for p in ps]
-                torch._foreach_lerp_(bufs, grads, 1.0 - group["momentum"])
-                gs = torch._foreach_lerp(grads, bufs, group["momentum"]) if group["nesterov"] else bufs
-                U = zeropower_batched(torch.stack(gs), group["ns_steps"])
-                if group["weight_decay"]:
-                    torch._foreach_mul_(ps, 1.0 - group["lr"] * group["weight_decay"])
+                chunk = group.get("bucket_chunk")
+                if chunk is None:
+                    elems = shape[0] * shape[1]
+                    # Cap stacked [chunk, rows, cols] + NS intermediates on huge 2D MoE buckets (~32M elems)
+                    chunk = max(1, 32_000_000 // elems) if elems > 0 and len(ps) * elems > 32_000_000 else len(ps)
                 alpha = -group["lr"] * (max(1.0, shape[0] / shape[1]) ** 0.5)
-                torch._foreach_add_(ps, [u.to(p.dtype) for u, p in zip(U.unbind(0), ps)], alpha=alpha)
+                for i in range(0, len(ps), chunk):
+                    sub_ps = ps[i:i + chunk]
+                    bufs = [self.state[p]["buf"] for p in sub_ps]
+                    grads = [p.grad for p in sub_ps]
+                    torch._foreach_lerp_(bufs, grads, 1.0 - group["momentum"])
+                    gs = torch._foreach_lerp(grads, bufs, group["momentum"]) if group["nesterov"] else bufs
+                    U = zeropower_batched(torch.stack(gs), group["ns_steps"])
+                    if group["weight_decay"]:
+                        torch._foreach_mul_(sub_ps, 1.0 - group["lr"] * group["weight_decay"])
+                    torch._foreach_add_(sub_ps, [u.to(p.dtype) for u, p in zip(U.unbind(0), sub_ps)], alpha=alpha)
+                    del gs, U
         return loss
 
 
@@ -255,6 +267,7 @@ def build_optimizer(
     marker_lr: float | None = None,
     dt_gate_optim: str = "shape",
     skip_zero_grad_muon: bool = True,
+    muon_bucket_chunk: int | None = None,
 ) -> HybridOptimizer:
     """Build either shape-based Hybrid Muon (`hybrid_muon`) or plain `adamw` behind one interface."""
     if kind not in ("hybrid_muon", "adamw"):
@@ -332,7 +345,8 @@ def build_optimizer(
         muon_cfg = {**MUON_DEFAULTS, "ns_steps": int(muon_ns_steps)}
         named_opts.append((
             "muon",
-            Muon(mgroups, lr=muon_lr, weight_decay=float(muon_wd), skip_zero_grad=skip_zero_grad_muon, **muon_cfg),
+            Muon(mgroups, lr=muon_lr, weight_decay=float(muon_wd), skip_zero_grad=skip_zero_grad_muon,
+                 bucket_chunk=muon_bucket_chunk, **muon_cfg),
         ))
     if adamw_main or adamw_marker:
         agroups: list[dict] = []
