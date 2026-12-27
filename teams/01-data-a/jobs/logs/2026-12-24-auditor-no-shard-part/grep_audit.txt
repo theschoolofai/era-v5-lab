@@ -1,0 +1,35 @@
+Commit 2 against commit 1 (b5c4ff90), check_shard.py and check_dictionary_shard.py: 79 added lines.
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+15:+    for k in ("docs", "tokens"):
+The one hit is a loop over two field names of a summary entry, "docs" and "tokens", not over documents or tokens.
+
+Every loop in the added code (none over documents or tokens):
+15:+    for k in ("docs", "tokens"):
+33:+    stray = sorted(p.name for p in folder.iterdir()
+47:+    for name, e in sorted(parts.items()):
+53:+    for k in ("shards", "truncated"):
+  the folder's own files (one directory listing), the summary's parts (one per part in the folder), and two field names twice
+
+Commit 3 against commit 2 (d52d5547), check_shard.py: 50 added lines (check_dictionary_shard.py is unchanged).
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+42:+    if sum(left[k] for k in LEFT_OUT) + sliced != rows:
+43:+        return f"{sum(left[k] for k in LEFT_OUT)} doc(s) left out and {sliced} not in the slice, not the part's {rows} row(s)"
+Both hits sum the counts of the five reasons (LEFT_OUT), not documents or rows.
+
+Every loop in the added code (none over documents):
+7:+    check("run: summary counts = its parts", all(whole(counts.get(k)) and counts.get(k) == v for k, v in listed_counts.items()), listed_counts,
+24:+    for k in LEFT_OUT:
+31:+            return (f"left_out_docs.{k} holds a value of type {' or '.join(sorted(x.__name__ for x in kinds))}, "
+36:+            return f"left_out_docs.{k} holds a doc_id {'of type ' + ' or '.join(sorted(x.__name__ for x in kinds)) if kinds else 'that is empty'}"
+42:+    if sum(left[k] for k in LEFT_OUT) + sliced != rows:
+43:+        return f"{sum(left[k] for k in LEFT_OUT)} doc(s) left out and {sliced} not in the slice, not the part's {rows} row(s)"
+  the six status counts, the five reasons (three times), and the value types found. A reason's left-out docs, which can be
+  a whole part's, are read by map(), set() and the list's own "in", in C: no Python loop over them.
