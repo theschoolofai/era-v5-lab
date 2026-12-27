@@ -54,12 +54,17 @@ def _model_vocab_size(model) -> int:
 
 
 def team5_probe(model) -> float:
-    """Next-token loss of a Team 5 LanguageModel on Team 9's fixed seeded batch (identical to lm_eval_lab.probe_loss)."""
+    """Next-token loss of a Team 5 LanguageModel on Team 9's fixed seeded batch (identical to lm_eval_lab.probe_loss). When the head
+    holds `first_ids` (Team 5, #2285) the batch is first written with first ids, the same mapping as Team 5's checkpoint_probe and Team 9's
+    probe_loss, so the three give the same bits and none is infinite."""
     import torch
     import torch.nn.functional as F
 
     vocab = _model_vocab_size(model)
     ids = torch.randint(0, vocab, PROBE_SHAPE, generator=torch.Generator().manual_seed(PROBE_SEED))
+    first = getattr(getattr(model, "head", None), "first_ids", None)
+    if first is not None:       # #2055, #2294: Team 5's head gives a repeated id no logit, so the batch is written with first ids, as
+        ids = first.detach().cpu()[ids].to(ids.dtype)        # Team 5's checkpoint_probe does; a drawn repeated id as target would be inf
     ids = ids.to(next(model.parameters()).device)
     model.eval()
     with torch.no_grad():
