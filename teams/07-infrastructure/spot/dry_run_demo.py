@@ -3,7 +3,7 @@
     python spot/dry_run_demo.py
 
 It makes a moto S3 bucket with a run that committed steps 600 and 1200, a moto launch template, then runs exactly
-`spot_launch.py launch --env <file> --dry-run`, then `plan` and `launch` for real (inside the emulator), and shows
+`spot_launch.py launch --env <file> --dry-run`, then `launch --yes` for real (inside the emulator), and shows
 that a second launch is refused while the first node is alive. Nothing reaches a cloud account.
 """
 import json
@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import spot_launch as sl  # noqa: E402
 
-BUCKET, PREFIX, RUN, REGION = "v5-ckpt-demo", "runs", "v5-demo-run", "us-east-1"
+BUCKET, PREFIX, RUN, REGION = "v5-ckpt-demo", "v5/ckpt", "v5-demo-run", "us-east-1"
 
 
 def main() -> int:
@@ -50,19 +50,19 @@ def main() -> int:
             f"V5_RUN_ID={RUN}", f"V5_REMOTE_ROOT=s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE=v5-spot-demo",
             "V5_CODE_URL=https://github.com/theschoolofai/era-v5-lab.git",
             "V5_CODE_SHA=0123456789abcdef0123456789abcdef01234567",
-            "V5_TRAIN_CMD=torchrun --nproc_per_node 8 -m v5.train --config cfg.yaml"]) + "\n")
+            "V5_TRAIN_CMD=-m v5.train --config cfg.yaml"]) + "\n")
 
         print("$ python spot/spot_launch.py launch --env spot.env --dry-run")
         rc = sl.main(["launch", "--env", str(env), "--dry-run", "--region", REGION])
         alive = sl.live_nodes(ec2, RUN)
         print(f"exit {rc}; nodes of the run alive after the dry run: {alive}\n")
 
-        print("$ python spot/spot_launch.py launch --env spot.env      (inside the emulator)")
-        rc = sl.main(["launch", "--env", str(env), "--region", REGION])
+        print("$ python spot/spot_launch.py launch --env spot.env --yes      (inside the emulator)")
+        rc = sl.main(["launch", "--env", str(env), "--yes", "--region", REGION])
         print(f"exit {rc}; nodes alive: {len(sl.live_nodes(ec2, RUN))}\n")
 
-        print("$ python spot/spot_launch.py launch --env spot.env      (again, while that node is alive)")
-        rc = sl.main(["launch", "--env", str(env), "--region", REGION])
+        print("$ python spot/spot_launch.py launch --env spot.env --yes      (again, while that node is alive)")
+        rc = sl.main(["launch", "--env", str(env), "--yes", "--region", REGION])
         print(f"exit {rc}; nodes alive: {len(sl.live_nodes(ec2, RUN))}")
         return 0
 

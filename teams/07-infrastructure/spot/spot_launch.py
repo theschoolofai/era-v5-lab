@@ -62,6 +62,8 @@ DEFAULTS = {
     "V5_CRASHLOOP_N": "3",
     "V5_CRASHLOOP_WINDOW_S": "1800",
     "V5_POLL_S": "30",
+    "V5_BUCKET": "",                       # docker/launch_spot.sh's prefix; derived from V5_REMOTE_ROOT when empty
+    "V5_NGPU": "8",                        # processes per node, used only when the code has no docker/launch_spot.sh
 }
 # Passed through to the node (the S3 settings the checkpoint store reads; no keys: the node uses its role).
 NODE_PASSTHROUGH = ("V5_S3_ENDPOINT", "V5_S3_REGION", "AWS_REGION", "AWS_DEFAULT_REGION")
@@ -108,9 +110,39 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
                    "(code_sha256), so a branch name could restart on different code and be refused")
     if not cfg["V5_REMOTE_ROOT"].startswith("s3://"):
         raise Hold("V5_REMOTE_ROOT must be s3://bucket/prefix: a Spot node has no shared folder")
-    for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S"):
+    for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S", "V5_NGPU"):
         float(cfg[k])
+    check_train_cmd(cfg["V5_TRAIN_CMD"])
+    cfg["V5_BUCKET"] = bucket_for(cfg["V5_REMOTE_ROOT"], cfg["V5_BUCKET"])
     return cfg
+
+
+def check_train_cmd(cmd: str) -> None:
+    """V5_TRAIN_CMD is what comes after torchrun, never torchrun itself: docker/launch_spot.sh (Team 08) already
+    runs `torchrun --standalone --nproc_per_node $V5_NGPU $V5_TRAIN_CMD`, so a torchrun here would start a
+    second launcher inside the first. The same holds for the node's own fallback (no launch_spot.sh)."""
+    try:
+        words = shlex.split(cmd)
+    except ValueError as e:
+        raise Hold(f"V5_TRAIN_CMD does not parse: {e}") from e
+    if words and (Path(words[0]).name == "torchrun"
+                  or any(w in ("torch.distributed.run", "torch.distributed.launch") for w in words)):
+        raise Hold("V5_TRAIN_CMD must not start torchrun: docker/launch_spot.sh adds `torchrun --standalone "
+                   "--nproc_per_node $V5_NGPU`. Give only what follows it, e.g. `-m v5.train --config <config>`")
+
+
+def bucket_for(remote_root: str, bucket: str = "") -> str:
+    """docker/launch_spot.sh reads checkpoints at $V5_BUCKET/ckpt/<run>; the launcher and restore read them at
+    V5_REMOTE_ROOT/<run>. Both must name the same place, so V5_BUCKET is V5_REMOTE_ROOT without its last /ckpt.
+    An explicit V5_BUCKET that points elsewhere holds (78). A root that does not end in /ckpt gives "" and the node
+    holds before it runs launch_spot.sh (a code tree without launch_spot.sh does not need V5_BUCKET)."""
+    root = remote_root.rstrip("/")
+    if bucket:
+        if f"{bucket.rstrip('/')}/ckpt" != root:
+            raise Hold(f"V5_BUCKET={bucket} means checkpoints at {bucket.rstrip('/')}/ckpt, but V5_REMOTE_ROOT is "
+                       f"{root}: the node and the launcher would read different stores")
+        return bucket.rstrip("/")
+    return root[: -len("/ckpt")] if root.endswith("/ckpt") and root.count("/") > 2 else ""
 
 
 # ------------------------------------------------------------------ 1. how does the trainer start?
@@ -156,6 +188,7 @@ def render_user_data(cfg: dict, plan: dict) -> str:
         "V5_START_ARGS": plan["start_args"], "V5_STOP_DEADLINE_S": cfg["V5_STOP_DEADLINE_S"], "RUN_ID": cfg["V5_RUN_ID"],
     }
     env.update({k: cfg[k] for k in NODE_PASSTHROUGH if cfg.get(k)})
+    env.update(V5_BUCKET=cfg["V5_BUCKET"], V5_NGPU=cfg["V5_NGPU"])      # read by docker/launch_spot.sh
     settings = "\n".join(f"export {k}={shlex.quote(str(v))}" for k, v in env.items())
     boot = (HERE / "node_boot.sh").read_text()
     agent = (HERE / "node_agent.py").read_text()

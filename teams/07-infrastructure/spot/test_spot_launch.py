@@ -28,7 +28,7 @@ sys.path.insert(0, str(HERE))
 import node_agent  # noqa: E402
 import spot_launch as sl  # noqa: E402
 
-BUCKET, PREFIX, RUN = "v5-ckpt-test", "runs", "spot-r1-test"
+BUCKET, PREFIX, RUN = "v5-ckpt-test", "v5/ckpt", "spot-r1-test"
 SHA = "0123456789abcdef0123456789abcdef01234567"
 REGION = "us-east-1"
 
@@ -54,7 +54,7 @@ def aws(monkeypatch):
 def config(**over):
     env = {"V5_RUN_ID": RUN, "V5_REMOTE_ROOT": f"s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE": "v5-spot-test",
            "V5_CODE_URL": "https://example.org/v5.git", "V5_CODE_SHA": SHA,
-           "V5_TRAIN_CMD": "torchrun --nproc_per_node 8 train.py --config cfg.yaml", "V5_POLL_S": "0"}
+           "V5_TRAIN_CMD": "train.py --config cfg.yaml", "V5_POLL_S": "0"}
     env.update(over)
     return sl.load_config(environ=env)
 
@@ -115,7 +115,7 @@ def test_resume_from_the_latest_committed_checkpoint(aws):
     out = sl.launch(config(), aws["ec2"])
     plan = out["plan"]
     assert (plan["mode"], plan["resume_step"], plan["resume_path"]) == ("resume", 1200, path)
-    assert plan["train_cmd"] == "torchrun --nproc_per_node 8 train.py --config cfg.yaml --resume-committed"
+    assert plan["train_cmd"] == "train.py --config cfg.yaml --resume-committed"
     assert "--resume-committed" in user_data(aws["ec2"], out["launched"])
 
 
@@ -148,7 +148,7 @@ def env_file(tmp_path):
     env.write_text("\n".join(f"{k}={v}" for k, v in {
         "V5_RUN_ID": RUN, "V5_REMOTE_ROOT": f"s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE": "v5-spot-test",
         "V5_CODE_URL": "https://example.org/v5.git", "V5_CODE_SHA": SHA,
-        "V5_TRAIN_CMD": '"torchrun --nproc_per_node 8 train.py"'}.items()))
+        "V5_TRAIN_CMD": '"train.py"'}.items()))
     return env
 
 
@@ -156,7 +156,7 @@ def test_cli_dry_run_prints_the_request(aws, tmp_path, capsys):
     env = env_file(tmp_path)
     assert sl.main(["launch", "--env", str(env), "--dry-run", "--region", REGION]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert out["launched"] is None and out["plan"]["train_cmd"] == "torchrun --nproc_per_node 8 train.py --checkpoint-at-start"
+    assert out["launched"] is None and out["plan"]["train_cmd"] == "train.py --checkpoint-at-start"
     assert instances(aws["ec2"], states=sl.ALIVE) == []
 
 
@@ -327,3 +327,109 @@ def test_user_data_is_valid_bash_and_fits(aws):
     assert len(ud.encode()) < sl.USER_DATA_MAX
     assert subprocess.run(["bash", "-n"], input=ud, text=True).returncode == 0
     assert "@SETTINGS@" not in ud and "@AGENT@" not in ud
+
+
+# ------------------------------------------------------------------ R1 follow-up: Team 05's review of launch_spot.sh
+def code_repo(tmp_path, launch_spot=None):
+    """A local git repo standing in for the code host; launch_spot = the body of docker/launch_spot.sh, if any."""
+    repo = tmp_path / "code"
+    repo.mkdir()
+    (repo / "f").write_text("x")
+    if launch_spot is not None:
+        (repo / "docker").mkdir()
+        (repo / "docker" / "launch_spot.sh").write_text("#!/bin/bash\n" + launch_spot)
+        (repo / "docker" / "launch_spot.sh").chmod(0o755)
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(git + ["add", "-A"], check=True)
+    subprocess.run(git + ["commit", "-q", "-m", "code"], check=True)
+    return repo, subprocess.run(git + ["rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def boot(cfg, tmp_path, path_prefix=None):
+    script = tmp_path / "user_data.sh"
+    script.write_text(sl.render_user_data(cfg, sl.start_plan(cfg, tries=1)).replace("sleep $((try * 10))", ":"))
+    logs = tmp_path / "log"
+    env = dict(os.environ, V5_LOG_DIR=str(logs), V5_NO_SHUTDOWN="1")
+    if path_prefix:
+        env["PATH"] = f"{path_prefix}:{env['PATH']}"
+    p = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=120)
+    return p, logs
+
+
+def test_v5_bucket_is_the_remote_root_without_ckpt():
+    """launch_spot.sh reads $V5_BUCKET/ckpt/<run>; the launcher reads V5_REMOTE_ROOT/<run>: the same place."""
+    assert config()["V5_BUCKET"] == f"s3://{BUCKET}/v5"
+    assert config(V5_REMOTE_ROOT=f"s3://{BUCKET}/v5/ckpt/")["V5_BUCKET"] == f"s3://{BUCKET}/v5"
+    assert config(V5_BUCKET=f"s3://{BUCKET}/v5/")["V5_BUCKET"] == f"s3://{BUCKET}/v5"
+    assert config(V5_REMOTE_ROOT=f"s3://{BUCKET}/runs")["V5_BUCKET"] == ""      # the node holds if it needs it
+    with pytest.raises(sl.Hold, match="different stores"):
+        config(V5_BUCKET=f"s3://{BUCKET}/other")
+
+
+@pytest.mark.parametrize("cmd", ["torchrun --nproc_per_node 8 -m v5.train", "/usr/local/bin/torchrun train.py",
+                                 "python -m torch.distributed.run train.py"])
+def test_a_train_cmd_that_starts_torchrun_holds(cmd):
+    with pytest.raises(sl.Hold, match="must not start torchrun"):
+        config(V5_TRAIN_CMD=cmd)
+
+
+def test_user_data_exports_v5_bucket_and_ngpu(aws):
+    ud = sl.render_user_data(config(), sl.start_plan(config(), tries=1))
+    assert f"export V5_BUCKET=s3://{BUCKET}/v5\n" in ud and "export V5_NGPU=8\n" in ud
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_launch_spot_without_v5_bucket_holds_before_it_runs(aws, tmp_path):
+    repo, sha = code_repo(tmp_path, launch_spot='echo ran > "$V5_LOG_DIR/ran.txt"\n')
+    cfg = config(V5_REMOTE_ROOT=f"s3://{BUCKET}/runs", V5_CODE_URL=f"file://{repo}", V5_CODE_SHA=sha,
+                 V5_CODE_DIR=str(tmp_path / "node" / "code"))
+    p, logs = boot(cfg, tmp_path)
+    assert p.returncode == 78, p.stdout + p.stderr
+    assert json.loads((logs / "attempt.json").read_text())["stage"].startswith("V5_BUCKET is empty")
+    assert not (logs / "ran.txt").exists()
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_launch_spot_gets_v5_bucket_and_a_train_cmd_without_torchrun(aws, tmp_path):
+    repo, sha = code_repo(tmp_path, launch_spot='echo "$V5_BUCKET|$V5_TRAIN_CMD" > "$V5_LOG_DIR/ran.txt"\n')
+    commit(aws["s3"], 800)
+    cfg = config(V5_CODE_URL=f"file://{repo}", V5_CODE_SHA=sha, V5_CODE_DIR=str(tmp_path / "node" / "code"),
+                 V5_TRAIN_CMD="-m v5.train --config cfg.yaml")
+    p, logs = boot(cfg, tmp_path)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (logs / "ran.txt").read_text().strip() == \
+        f"s3://{BUCKET}/v5|-m v5.train --config cfg.yaml --resume-committed"
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_without_launch_spot_the_node_runs_torchrun_once(aws, tmp_path):
+    repo, sha = code_repo(tmp_path)
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "torchrun").write_text('#!/bin/bash\necho "torchrun $*" >> "$V5_LOG_DIR/ran.txt"\n')
+    (fake / "torchrun").chmod(0o755)
+    cfg = config(V5_CODE_URL=f"file://{repo}", V5_CODE_SHA=sha, V5_CODE_DIR=str(tmp_path / "node" / "code"),
+                 V5_TRAIN_CMD="-m v5.train --config cfg.yaml", V5_NGPU="4")
+    p, logs = boot(cfg, tmp_path, path_prefix=fake)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (logs / "ran.txt").read_text().splitlines() == \
+        ["torchrun --standalone --nproc_per_node 4 -m v5.train --config cfg.yaml --checkpoint-at-start"]
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_a_code_host_that_cannot_be_reached_is_a_retry(aws, tmp_path):
+    """Nothing listens on port 9: every fetch fails on the network, so the next node may get through (75)."""
+    cfg = config(V5_CODE_URL="http://127.0.0.1:9/v5.git", V5_CODE_DIR=str(tmp_path / "node" / "code"))
+    p, logs = boot(cfg, tmp_path)
+    assert p.returncode == 75, p.stdout + p.stderr
+    rec = json.loads((logs / "attempt.json").read_text())
+    assert rec["exit"] == 75 and rec["stage"].startswith("code fetch failed 3 times")
+    assert sl.outcome(rec, {"reason": ""}) == "retry"
+
+
+def test_the_dry_run_demo_launches_with_yes_then_refuses_the_second_node():
+    p = subprocess.run([sys.executable, str(HERE / "dry_run_demo.py")], capture_output=True, text=True, timeout=120)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert "exit 0; nodes alive: 1" in p.stdout and "still has a live node" in p.stdout
+    assert "run it with --dry-run first" not in p.stdout

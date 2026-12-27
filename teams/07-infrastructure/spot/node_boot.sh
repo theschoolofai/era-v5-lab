@@ -39,14 +39,21 @@ print(json.dumps({"exit": int(sys.argv[1]), "stage": sys.argv[2], "v5_run_id": s
 }
 
 # 1. The code, at exactly one commit. A different commit would change code_sha256 and the restore would refuse it.
+# A fetch that never got through (network, the code host down) is 75: the next node may get through. A commit the
+# host does not have, or a checkout that is not that commit, is 78: another node would fetch the same thing.
 say "start mode $V5_START_MODE, code $V5_CODE_SHA"
+fetch_err="$V5_LOG_DIR/code_fetch.err"
 for try in 1 2 3; do
   rm -rf "$V5_CODE_DIR" && mkdir -p "$V5_CODE_DIR" && cd "$V5_CODE_DIR" \
     && git init -q && git remote add origin "$V5_CODE_URL" \
-    && git fetch -q --depth 1 origin "$V5_CODE_SHA" && git checkout -q --detach FETCH_HEAD && break
+    && git fetch -q --depth 1 origin "$V5_CODE_SHA" 2>"$fetch_err" && git checkout -q --detach FETCH_HEAD && break
+  cat "$fetch_err" 2>/dev/null
+  grep -qiE "not our ref|couldn't find remote ref|unadvertised object|no such remote ref" "$fetch_err" 2>/dev/null \
+    && finish 78 "code: wanted $V5_CODE_SHA, the code host does not have it"
   say "code fetch failed (try $try)"; sleep $((try * 10))
 done
 got=$(git -C "$V5_CODE_DIR" rev-parse --verify -q HEAD 2>/dev/null) || got=none
+[[ "$got" == none ]] && finish 75 "code fetch failed 3 times: $(tail -1 "$fetch_err" 2>/dev/null)"
 [[ "$got" == "$V5_CODE_SHA" ]] || finish 78 "code: wanted $V5_CODE_SHA, got $got"
 export V5_BOOT_CODE_S=$(up)
 
@@ -56,9 +63,16 @@ if [[ -n "${V5_IMAGE:-}" ]]; then
 fi
 export V5_BOOT_IMAGE_S=$(up)
 
-# 3. Train. docker/launch_spot.sh (production tree) reads V5_TRAIN_CMD; without it the command runs as is.
+# 3. Train. docker/launch_spot.sh (production tree, Team 08) runs `torchrun ... $V5_TRAIN_CMD` and reads the
+# checkpoints at $V5_BUCKET/ckpt/<run>; without it the node runs the same torchrun line itself. V5_TRAIN_CMD never
+# starts with torchrun (the launcher holds on that), so there is exactly one torchrun.
 cd "$V5_CODE_DIR"
-if [[ -x docker/launch_spot.sh ]]; then cmd=(docker/launch_spot.sh); else cmd=(bash -c "$V5_TRAIN_CMD"); fi
+if [[ -x docker/launch_spot.sh ]]; then
+  [[ -n "${V5_BUCKET:-}" ]] || finish 78 "V5_BUCKET is empty: docker/launch_spot.sh needs it, and V5_REMOTE_ROOT ($V5_REMOTE_ROOT) does not end in /ckpt"
+  cmd=(docker/launch_spot.sh)
+else
+  cmd=(bash -c "torchrun --standalone --nproc_per_node ${V5_NGPU:-8} $V5_TRAIN_CMD")
+fi
 export V5_BOOT_TRAIN_START_S=$(up)
 say "training: ${cmd[*]}  (V5_TRAIN_CMD=$V5_TRAIN_CMD)"
 cat > "$V5_LOG_DIR/node_agent.py" <<'V5_AGENT_EOF'
