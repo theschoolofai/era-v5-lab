@@ -7,7 +7,10 @@ import json
 from dataio.tokenizer import BrahmicTokenizer, VOCAB_SIZE, REVISION, SHA256
 
 import numpy as np
-import torch
+
+# torch is imported where Loader uses it, not here: open_shard and the header constants need only numpy, and
+# dataio.mixture.shards imports them, so the loader pins (#1939) can be computed where torch is not installed
+# (Data A's finish step, #1996 row 28a).
 
 MAGIC, VERSION, HEADER_BYTES = 20261025, 2, 1024     # shard header: magic, version, token count (256 int32)
 HEADER_SHA_SLOTS = slice(3, 11)                      # R5: dictionary sha256 (32 bytes) in slots 3-10
@@ -45,6 +48,7 @@ class Loader:
 
     def __init__(self, source, batch_size, block_size, device, data_dir=None, vocab_size=VOCAB_SIZE, seed=0,
                  split="train", tokenizer_path=None, prefetch=False):
+        import torch
         self.B, self.T = batch_size, block_size
         self.prefetch_enabled, self._next = prefetch, None
         self.source, self.device, self.vocab_size = source, torch.device(device), vocab_size
@@ -85,6 +89,7 @@ class Loader:
 
     def _host_batch(self):
         """[B, T + 1] int64 on the host: sampled, range-checked, pinned when the device is CUDA."""
+        import torch
         B, T = self.B, self.T
         if self.source == "synthetic":
             buf = torch.from_numpy(self.rng.integers(0, self.vocab_size, (B, T + 1), dtype=np.int64))
