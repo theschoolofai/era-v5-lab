@@ -676,6 +676,21 @@ def test_mainrun_holds_when_store_root_is_missing(tmp_path):
     assert not missing.exists()
 
 
+def test_mainrun_verifies_commits_by_the_checksum_s3_kept(tmp_path):
+    """#2049: the main run's commit re-check compares the SHA-256 S3 stored at upload (V5_VERIFY_MODE=head) instead of
+    downloading every file again; ckpt.py's own default (full) re-reads the whole checkpoint at every commit."""
+    process, got = run_mainrun(tmp_path)
+    assert process.returncode == 0, process.stderr
+    assert got["env"]["V5_VERIFY_MODE"] == "head"
+
+
+def test_mainrun_keeps_a_verify_mode_the_operator_set(tmp_path):
+    """Control: an operator who asks for full (a small run, a suspect store) gets full."""
+    process, got = run_mainrun(tmp_path, {"V5_VERIFY_MODE": "full"})
+    assert process.returncode == 0, process.stderr
+    assert got["env"]["V5_VERIFY_MODE"] == "full"
+
+
 def test_mainrun_simulation_keeps_legacy_flags(tmp_path):
     process, got = run_mainrun(
         tmp_path,

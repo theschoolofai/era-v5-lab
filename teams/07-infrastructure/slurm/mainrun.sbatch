@@ -40,6 +40,10 @@ export RUN_ID="${RUN_ID:-v5main}"
 export V5_EVENTS_DIR="${V5_EVENTS_DIR:-/var/log/v5/events}"
 export V5_RUNS_DIR="${V5_RUNS_DIR:-/var/log/v5/runs}"
 export V5_REMOTE_ROOT="${V5_REMOTE_ROOT:-/shared/ckpt}"
+# Commit re-check (#2049): head compares the SHA-256 an S3 store kept at upload (S3 checked the bytes on upload), so
+# rank 0 does not download the whole checkpoint again at every commit. Restore still downloads and hashes every file.
+# A file-system store hashes in full whatever this says.
+export V5_VERIFY_MODE="${V5_VERIFY_MODE:-head}"
 # Team 6 loader's index cache (#1927): node-local, kept across requeues like /nvme/ckpt. The stage config names
 # it as runtime.index_cache_dir, so each node hashes each shard once, not at every start on every rank.
 export G6_INDEX_CACHE_DIR="${G6_INDEX_CACHE_DIR:-/nvme/index-cache}"
