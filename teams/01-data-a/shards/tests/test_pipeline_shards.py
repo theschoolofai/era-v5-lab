@@ -90,6 +90,32 @@ def test_a_validation_slice_reconciles_its_left_out_docs(tmp_path, monkeypatch):
         rc.reconcile(run / "ledger", run / "shards", tmp_path / "rec")
 
 
+@pytest.mark.parametrize("fraction", [0.5, None])  # None: the whole held-out set (validation fraction 1, production)
+def test_a_drop_keeps_a_held_out_part_with_documents_outside_the_validation_slice(tmp_path, monkeypatch, fraction):
+    """"intermediates": "drop" after a run with --split all. With a validation slice, h_1 is outside it
+    (left_out:not_in_slice): in no shard, held-out data a larger slice takes, and final/heldout/ is its only filtered copy,
+    so the held-out part's Parquet stays in deduped/ and final/. With the whole held-out set as validation, both of its
+    documents are in a shard and it goes, as the train part does."""
+    from shard_writer import in_slice
+    table = tmp_path / "pack_table.json"
+    table.write_text(json.dumps({"packs": {"pk-a": {"language": "en", "script": "Latn", "domain": "web", "lane": "english"}}}), encoding="utf-8")
+    parts = {("train", "pk-a/part-00000.parquet"): rows("pk-a", "a_"), ("heldout", "pk-a/part-00000.parquet"): rows("pk-a", "h_")}
+    seed = next(n for n in range(100) if [in_slice(n, "pk-a", d, 0.5) for d in ("h_0", "h_1")] == [True, False])
+    run = make_run(tmp_path / "pipeline", monkeypatch, parts, reconcile=True,
+                   shards={"tokenizer": str(BASE), **baseline_spec_config(BASE), "any_tokenizer": True, "pack_table": str(table), "split": "all",
+                           **({"validation_fraction": fraction, "validation_seed": seed} if fraction else {})})
+    held = "heldout/pk-a/part-00000.parquet"
+    rec = json.loads((run / "pipeline_manifest.json").read_text(encoding="utf-8"))["stages"][-1]["counts"]
+    assert rec.get("left_out:not_in_slice", 0) == (1 if fraction else 0), rec
+    config = tmp_path / "pipeline" / "pipeline.json"
+    cfg = json.loads(config.read_text(encoding="utf-8"))
+    config.write_text(json.dumps({**cfg, "intermediates": "drop"}), encoding="utf-8")
+    m = rp.run(config, start="reconcile")
+    left = {f: sorted(p.relative_to(run / f).as_posix() for p in (run / f).rglob("*.parquet")) for f in ("deduped", "final")}
+    assert left == {"deduped": [held] if fraction else [], "final": [held] if fraction else []}
+    assert m["intermediates"]["state"] == "done" and m["intermediates"]["parts"] == ({"dropped": 1, "left": 1} if fraction else {"dropped": 2, "left": 0})
+
+
 def test_shards_damaged_after_run_shards_finished_stop_the_pipeline(tmp_path, monkeypatch):
     """run_shards.py verified its own output and found it good; the runner checks again, on its own."""
     table = tmp_path / "pack_table.json"
