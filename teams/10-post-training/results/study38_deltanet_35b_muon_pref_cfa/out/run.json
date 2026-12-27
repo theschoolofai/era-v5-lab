@@ -1,0 +1,21 @@
+{
+  "study": "study38_deltanet_35b_muon_pref_cfa",
+  "status": "DONE",
+  "stop_reason": null,
+  "arms_completed": [
+    "Base_36B",
+    "Muon_SimPO_1e4_WithShared_36B",
+    "Muon_SimPO_1e4_FreezeShared_36B",
+    "Muon_SimPO_1e4_WithShared_HiddenCFA_36B",
+    "Muon_DPO_1e4_FreezeShared_36B"
+  ],
+  "cfa_cache_stats": {
+    "n_rows": 64,
+    "seq_len": 128,
+    "d_model": 2048,
+    "mean_entropy_nats": 10.3633,
+    "mean_varentropy": 5.7364
+  },
+  "total_wall_seconds": 2752.5,
+  "projected_usd": 3.4712
+}
