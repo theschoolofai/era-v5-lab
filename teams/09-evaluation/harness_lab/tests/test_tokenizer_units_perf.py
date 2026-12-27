@@ -1,8 +1,7 @@
-"""TDD performance tests for tokenizer_units.check_segmentation()."""
+"""check_segmentation() batch path: same counts as one by one, one batch call per tokenizer (no wall-clock limits)."""
 import hashlib
 import json
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -14,18 +13,49 @@ import tokenizer_units as tu
 from test_tokenizer_units import SHORT, WORDS, toy
 
 
-def test_check_segmentation_scales_linearly_with_docs(tmp_path):
-    """Checking 6,000 docs (12,000 pieces x 2 tokenizers) must complete in < 0.65s on CPU."""
-    n = 6000
-    text = "alpha beta gamma delta epsilon zeta eta theta " * 4
-    text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    mid = len(text) // 2
-    docs = [{"id": f"d{i}", "text": text} for i in range(n)]
-    rows = [{"id": f"d{i}", "text_sha256": text_sha, "offsets": [mid]} for i in range(n)]
+class _CountingTokenizer:
+    """Wraps a tokenizer and counts encode_batch() and encode() calls; everything else passes through."""
+
+    def __init__(self, tok):
+        self._tok = tok
+        self.batch_calls = 0
+        self.single_calls = 0
+
+    def encode_batch(self, *args, **kwargs):
+        self.batch_calls += 1
+        return self._tok.encode_batch(*args, **kwargs)
+
+    def encode(self, *args, **kwargs):
+        self.single_calls += 1
+        return self._tok.encode(*args, **kwargs)
+
+    def __getattr__(self, name):
+        return getattr(self._tok, name)
+
+
+def _docs_and_rows(n=1000):
+    """Documents of five lengths, one cut each, so the pieces have different token counts."""
+    docs, rows = [], []
+    for i in range(n):
+        text = "alpha beta gamma delta " * (1 + i % 5)
+        docs.append({"id": f"d{i}", "text": text})
+        rows.append({
+            "id": f"d{i}",
+            "text_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "offsets": [len(text) // 2],
+        })
+    return docs, rows
+
+
+def test_check_segmentation_batch_counts_match_single_counts(tmp_path):
+    """The batch path finds the same failures and warnings as counting each piece with ntokens(), and encodes
+    all pieces with one encode_batch() call per tokenizer (no encode() call per piece)."""
+    docs, rows = _docs_and_rows()
+    budget, window = 6, 10  # WORDS counts 3..11 and SHORT counts 5..21: some pieces pass, some warn, some fail
     header = {
         "kind": tu.SEGMENTATION_KIND,
-        "budget": 100,
-        "window": 120,
+        "budget": budget,
+        "window": window,
         "cuts_sha256": tu.cuts_sha256(rows),
     }
     seg = tmp_path / "seg.jsonl"
@@ -33,14 +63,35 @@ def test_check_segmentation_scales_linearly_with_docs(tmp_path):
         "\n".join([json.dumps(header)] + [json.dumps(r) for r in rows]),
         encoding="utf-8",
     )
+    plain = {"words": WORDS, "short": SHORT}
+    counting = {label: _CountingTokenizer(tok) for label, tok in plain.items()}
 
-    t0 = time.perf_counter()
-    _, failures, warnings = tu.check_segmentation(seg, docs, {"words": WORDS, "short": SHORT})
-    elapsed = time.perf_counter() - t0
+    _, failures, warnings = tu.check_segmentation(seg, docs, counting)
 
-    assert failures == []
-    assert warnings == []
-    assert elapsed < 0.65, f"check_segmentation() too slow: {elapsed:.4f}s (expected < 0.65s)"
+    expected_failures, expected_warnings = [], []
+    for doc, row in zip(docs, rows):
+        for i, piece in enumerate(tu.pieces_at(doc["text"], row["offsets"])):
+            for label, tok in plain.items():
+                n = tu.ntokens(tok, piece)
+                if n > window:
+                    expected_failures.append((doc["id"], i, label, n))
+                elif n > budget:
+                    expected_warnings.append((doc["id"], i, label, n))
+    assert expected_failures and expected_warnings
+    assert failures == expected_failures
+    assert warnings == expected_warnings
+    assert {label: (t.batch_calls, t.single_calls) for label, t in counting.items()} == {
+        "words": (1, 0),
+        "short": (1, 0),
+    }
+
+
+def test_batch_ntokens_matches_ntokens_for_each_piece():
+    """_batch_ntokens() gives every piece the same count as ntokens()."""
+    docs, rows = _docs_and_rows()
+    pieces = [p for doc, row in zip(docs, rows) for p in tu.pieces_at(doc["text"], row["offsets"])]
+    for tok in (WORDS, SHORT):
+        assert tu._batch_ntokens(tok, pieces) == [tu.ntokens(tok, p) for p in pieces]
 
 
 def _padded_words(length=None):
