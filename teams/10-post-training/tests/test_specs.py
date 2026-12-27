@@ -56,7 +56,12 @@ def test_licence_table_has_decision_and_tsai_reserves():
     assert "BodduSriPavan111/chandassu" in licence
     assert "MIT" in licence
     assert decisions and all(
-        d in {"TSAI reserves", "excluded", "needs TSAI decision"} or d.startswith("allowed") for d in decisions
+        # a decision may carry a note in brackets, as "allowed (...)" always could and "TSAI reserves (...)" can since #2180/#2186;
+        # the converters read it the same way (convert_pref.py and prepare_ocr2.py: startswith(("TSAI reserves", "allowed")));
+        # a refused row may carry a note after ";" or in brackets, as the "excluded; superseded by ..." rows of #2251 do
+        d.startswith(("allowed", "TSAI reserves"))
+        or any(d == r or d.startswith((r + ";", r + " (")) for r in ("excluded", "needs TSAI decision"))
+        for d in decisions
     )
 
 
