@@ -60,7 +60,8 @@ import torch
 from dataio.loader import open_shard
 from dataio.mixture.config import (ON_EXHAUSTED, refuse_sft_records, BOUND_KEYS, CAP_KEYS, CONFIG_KEYS, FIM_KEYS, CONFIG_REQUIRED, ON_VIOLATION, SHARD_KEYS, SHARD_OPTIONAL, _leaves,
                                    check_keys, load_config, mix_tree, pack_sources, pack_weights, read_byte_table,
-                                   read_packing, read_sources_file, read_weights, resolve_path)
+                                   read_packing, read_sources_file, read_weights, resolve_path,
+                                   verify_thread_count)
 from dataio.mixture.config import index_cache_setting
 from dataio.mixture import fim as fim_mod
 from dataio.mixture.droplist import apply_drop_list
@@ -269,7 +270,8 @@ class MixtureLoader:
                 "production uses verify: full (same-size payload swaps pass size checks)"
             )
         shards = read_shards(roots, tokenizer_sha256=tok_sha, eos_id=self.eos, split=shard_cfg["split"],
-                             verify=verify, cache=self.cache, dictionary_sha256=self.dictionary_sha256)
+                             verify=verify, cache=self.cache, dictionary_sha256=self.dictionary_sha256,
+                             threads=verify_thread_count(self.runtime["verify_threads"], dp_world))
         self.encoder_sha256 = shards[0].encoder_sha256       # one for the run (read_shards checks)
         self.manifest = manifest_sha256(shards)
         expected = shard_cfg.get("shard_list_sha256")

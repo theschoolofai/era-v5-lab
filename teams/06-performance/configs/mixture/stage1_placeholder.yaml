@@ -52,6 +52,8 @@ runtime:                             # speed and memory only: batches are the sa
                                      # node-local /nvme/index-cache, kept across requeues, so a restart does not hash
                                      # every shard again (#1927). Unset (tests, proofs): no cache, as null, and a note
   prefetch: 0                        # 1: build the next batch in a thread while the step trains (optional key)
+  verify_threads: auto               # shards checked at once at start: a number, or auto (the CPUs of the node divided
+                                     # by its ranks). Optional key; without it, one after another
 
 sources_file: ../../../01-data-a/jobs/2026-11-19-first-training/approved_inputs.json   # Team 1: packs[].source
                                      # a pack in neither this file nor its manifest is its own source (noted in the log)

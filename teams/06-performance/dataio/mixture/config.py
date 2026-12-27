@@ -340,10 +340,13 @@ def read_packing(cfg: dict):
     """(packing, runtime) from the config, checked: packing changes the batches, runtime only speed and memory."""
     pk = check_keys(cfg["packing"], PACKING_KEYS, "packing")
     ao = check_keys(pk["always_on"], ALWAYS_KEYS, "packing.always_on")
-    rt = dict(check_keys(cfg["runtime"], RUNTIME_KEYS, "runtime", {"prefetch"}))
+    rt = dict(check_keys(cfg["runtime"], RUNTIME_KEYS, "runtime", {"prefetch", "verify_threads"}))
     prefetch = rt.pop("prefetch", 0)                # optional (older configs have none): 0 off, 1 one batch ahead
     if type(prefetch) is not int or prefetch not in (0, 1):
         raise ValueError(f"runtime.prefetch: {prefetch!r}, 0 (off) or 1 (build the next batch in a thread)")
+    threads = rt.pop("verify_threads", 1)           # optional: 1 checks one shard after another
+    if threads != "auto" and (type(threads) is not int or threads < 1):
+        raise ValueError(f"runtime.verify_threads: {threads!r}, a whole number >= 1, or auto (this rank's share of the CPUs)")
     span = ao["span_batches"]
     packing = {"pool": int(pk["pool"]), "always_on": {
         "min_windows": int(ao["min_windows"]), "max_windows": int(ao["max_windows"]),
@@ -358,7 +361,17 @@ def read_packing(cfg: dict):
                          "span_batches [lo, hi] with 0 < lo <= hi, max_wait_batches >= 0, runtime values >= 1")
     runtime["index_cache_dir"] = rt["index_cache_dir"]             # a path, or null for no cache
     runtime["prefetch"] = prefetch
+    runtime["verify_threads"] = threads
     return packing, runtime
+
+
+def verify_thread_count(value, dp_world: int) -> int:
+    """runtime.verify_threads as a number. auto: the CPUs this process may use, divided by the ranks of this node
+    (torchrun's LOCAL_WORLD_SIZE, else dp_world), at least 1."""
+    if value != "auto":
+        return value
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return max(1, cpus // max(1, int(os.environ.get("LOCAL_WORLD_SIZE") or dp_world)))
 
 
 BYTE_TABLE_KEYS = {"folder", "sha256", "dictionary_manifest"}   # the plain byte table of a dictionary (all required)

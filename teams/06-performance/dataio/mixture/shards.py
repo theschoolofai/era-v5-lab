@@ -16,17 +16,25 @@ state's `manifest` (shard format "Dataset level"; ADR 0001 section 7), so a resu
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
 import re
 import warnings
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait as wait_for
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import numpy as np
 
 from dataio.loader import HEADER_BYTES, open_shard
+
+try:
+    import fcntl
+except ImportError:                  # Windows: no markers there (TRUST_MARKERS), so nothing to share between ranks
+    fcntl = None
 
 SCHEMA = "shard-v1"
 SHARD_NAME = re.compile(r"^(?P<pack>.+)-(?P<split>train|validation)-(?P<num>\d{6})\.json$")
@@ -181,15 +189,43 @@ def header_sha256(bin_path: Path) -> str | None:
     return slots.tobytes().hex() if slots.any() else None
 
 
+def lock_shard(bin_path: Path, wait: bool) -> tuple:
+    """(open file that holds the lock or None, busy) for one .bin: the ranks of a node share the costly checks through it.
+    The lock is an flock on the .bin itself, opened for reading: nothing is written, and it ends when the file is closed
+    or its process dies. busy: another rank holds it (only with wait False). A file system that cannot lock gives
+    (None, False): the caller then checks the shard itself, as without sharing."""
+    if fcntl is None:
+        return None, False
+    f = None
+    try:
+        f = open(bin_path, "rb")
+        fcntl.flock(f, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f, False
+    except OSError as e:
+        if f is not None:
+            f.close()
+        return None, isinstance(e, BlockingIOError)
+
+
 def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "size",
-               cache: Path | None = None, *, dictionary_sha256: str) -> Shard:
+               cache: Path | None = None, *, dictionary_sha256: str, wait: bool = True,
+               marked_only: bool = False) -> Shard | None:
     """One shard-v1 manifest and its files, checked. Raises ValueError naming the shard and the check that failed.
     `dictionary_sha256` is required: the manifest and the .bin header slots 3-10 must both name it.
     With a cache folder, the costly checks (every doc ends with EOS; with verify full, the .bin sha256) run once per
     shard: a marker keyed by the manifest, the .bin size and mtime, the pins, EOS and verify (and MARKER_VERSION, not the
     code's sha: #2053) skips them later. The
     dictionary checks are cheap (the manifest and the 1,024-byte header) and run at every start, and so do the index
-    checks (#1948: no document of its EOS alone)."""
+    checks (#1948: no document of its EOS alone).
+    With a cache folder and verify full, the shard is locked while it is checked, so ranks that start together do not
+    check it twice: the others wait for its marker. wait False does not wait: None when another rank is checking it.
+    marked_only: None, and nothing hashed, when the .bin sha256 is still to be checked (verify full, no marker)."""
+    with contextlib.ExitStack() as held:                # unlocks when the checks are over, passed or not
+        return _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256, wait, marked_only, held)
+
+
+def _read_shard(path, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256, wait, marked_only,
+                held) -> Shard | None:
     if verify not in VERIFY:
         raise ValueError(f"verify={verify!r}: one of {VERIFY}")
     check_sha256(dictionary_sha256, "shards.dictionary_sha256")
@@ -241,6 +277,15 @@ def read_shard(path: Path, tokenizer_sha256: str, eos_id: int, verify: str = "si
                          st.st_mtime_ns, st.st_ctime_ns, st.st_ino, tokenizer_sha256, dictionary_sha256, eos_id, verify)
         marker = Path(cache) / "verified" / f"{sid}-{key}"
     checked = marker is not None and marker.exists()
+    if marked_only and verify == "full" and not checked:
+        return None
+    if verify == "full" and marker is not None and not checked:
+        lock, busy = lock_shard(bin_path, wait)
+        if busy:
+            return None
+        if lock is not None:
+            held.callback(lock.close)
+            checked = marker.exists()                   # another rank finished it between the two looks
     if verify == "full" and not checked and _sha256_file(bin_path) != m.get("payload_sha256"):
         raise bad(f"{bin_path.name} sha256 differs from payload_sha256")
     tokens = open_shard(bin_path)                       # header magic/version/count and file size
@@ -345,12 +390,45 @@ def find_manifests(roots) -> list:
     return sorted(out)
 
 
+def _each(fn, items, threads: int) -> list:
+    """[fn(x) for x in items] on `threads` threads (sha256 and file reads leave the GIL). The first failure stops the
+    items not started yet, and the error raised is the one of the first failing item, as in the plain loop."""
+    if threads <= 1 or len(items) <= 1:
+        return [fn(x) for x in items]
+    pool = ThreadPoolExecutor(min(threads, len(items)), thread_name_prefix="shard-check")
+    try:
+        futures = [pool.submit(fn, x) for x in items]
+        wait_for(futures, return_when=FIRST_EXCEPTION)
+    finally:
+        pool.shutdown(wait=True, cancel_futures=True)   # started in order: every item before a failed one has run
+    return [f.result() for f in futures]
+
+
 def read_shards(roots, tokenizer_sha256: str, eos_id: int, split: str = "train", verify: str = "size",
-                cache: Path | None = None, *, dictionary_sha256: str) -> list:
+                cache: Path | None = None, *, dictionary_sha256: str, threads: int = 1) -> list:
     """The checked shards of one split under the roots, sorted by shard_id. Other splits are left out. Every shard
-    (of every split) must name `dictionary_sha256` and one shared `encoder_sha256`."""
-    shards = [read_shard(p, tokenizer_sha256, eos_id, verify, cache, dictionary_sha256=dictionary_sha256)
-              for p in find_manifests(roots)]
+    (of every split) must name `dictionary_sha256` and one shared `encoder_sha256`.
+    `threads` shards are checked at once. With a cache folder and verify full, ranks that start together split the work:
+    each one checks the shards no other rank is checking, then waits for the rest.
+    Threads are for hashing only: the small checks of a marked shard are Python, and threads make those slower. So marked
+    shards are read one after another up to the first one that needs its .bin hashed; a restart on a full cache uses no
+    thread at all."""
+    if verify != "full":
+        threads = 1
+    paths = find_manifests(roots)
+    read = partial(read_shard, tokenizer_sha256=tokenizer_sha256, eos_id=eos_id, verify=verify, cache=cache,
+                   dictionary_sha256=dictionary_sha256)
+    shards = []
+    if threads > 1 and cache is not None:
+        for p in paths:
+            s = read(p, marked_only=True)
+            if s is None:
+                break
+            shards.append(s)
+    shards += _each(partial(read, wait=False), paths[len(shards):], threads)
+    busy = [i for i, s in enumerate(shards) if s is None]
+    for i, s in zip(busy, _each(read, [paths[i] for i in busy], threads)):
+        shards[i] = s
     encoders = sorted({s.encoder_sha256 for s in shards})
     if len(encoders) > 1:
         names = {e: next(s.shard_id for s in shards if s.encoder_sha256 == e) for e in encoders}
