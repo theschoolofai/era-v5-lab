@@ -1,0 +1,48 @@
+{
+  "K_Delta_S2": 0.002662486396729946,
+  "K_Delta_S3": 0.0016300455899909139,
+  "K_Delta_S2_plus_Delta_S3": 0.0029343790374696255,
+  "superadditive_ratio": 0.683600971768471,
+  "euclidean_cross_term_share": 7.1291015006145e-05,
+  "delta_cosine": 0.00012535739210418434,
+  "fisher_reversion": {
+    "eps_budget": 0.03,
+    "reverted_coord_frac": 0.011494973989633414,
+    "eps_realized": 0.029999988213213723,
+    "l2_from_base": 0.776754485805529,
+    "l2_from_add": 0.13660243543246317,
+    "predicted_drift_removed_R_eps": 0.9300442221132758,
+    "prop1_scaling_threshold": 0.3164101052495128,
+    "prop1_advantage": true,
+    "top_0p25pct_mass_drift_share": 0.812643559845659,
+    "module_group_breakdown": {
+      "linear_attn": {
+        "reverted_squared_update_mass": 0.0090071760074503,
+        "share_of_reverted_mass": 0.48269384912269836,
+        "share_of_predicted_drift_removed": 0.2846242210977011
+      },
+      "self_attn.q_proj": {
+        "reverted_squared_update_mass": 0.0037302113938794687,
+        "share_of_reverted_mass": 0.1999017332695285,
+        "share_of_predicted_drift_removed": 0.19726712412355532
+      },
+      "self_attn.{k,v,o}": {
+        "reverted_squared_update_mass": 0.0035517346834316914,
+        "share_of_reverted_mass": 0.19033718048699866,
+        "share_of_predicted_drift_removed": 0.3471926970395391
+      },
+      "other": {
+        "reverted_squared_update_mass": 0.002371103281318814,
+        "share_of_reverted_mass": 0.12706723712077456,
+        "share_of_predicted_drift_removed": 0.1709159577392045
+      }
+    }
+  },
+  "random_reversion": {
+    "eps_budget": 0.029999988213213723,
+    "reverted_coord_frac": 0.02999761497581398,
+    "eps_realized": 0.029999986064992414,
+    "l2_from_base": 0.776754486665653,
+    "l2_from_add": 0.13660243054159013
+  }
+}
