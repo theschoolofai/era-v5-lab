@@ -34,6 +34,10 @@ the latest committed checkpoint in S3. When the node ends (Spot loss, Spot notic
 - **The production tree:** the node runs `docker/launch_spot.sh` with `V5_TRAIN_CMD` set, when the code has it (the
   5 Dec release). Without it, the command runs as is. The start arguments are already appended to `V5_TRAIN_CMD`;
   `V5_START_MODE` and `V5_START_ARGS` are exported too.
+- **One launcher per run:** before asking EC2, `launch` creates `<run>/launches/<n>.json` only if it does not exist
+  (S3 If-None-Match). Of two launchers that check at the same moment, one gets the slot and the other holds (78). A
+  slot with no instance blocks other launchers for 600 s (`LAUNCH_SLOT_S`), then the run may go on. `supervise`
+  started again while the run's node is alive watches that node instead of holding; two live nodes hold.
 - **Exit codes:** 0 done, 75 run again (Spot notice or SIGTERM: saved), 78 hold. `supervise` relaunches on 75, on a
   Spot loss (`Server.SpotInstanceTermination`, no record) and on a crash, and holds after 3 crashes in 30 min.
 

@@ -327,3 +327,103 @@ def test_user_data_is_valid_bash_and_fits(aws):
     assert len(ud.encode()) < sl.USER_DATA_MAX
     assert subprocess.run(["bash", "-n"], input=ud, text=True).returncode == 0
     assert "@SETTINGS@" not in ud and "@AGENT@" not in ud
+
+
+# ------------------------------------------------------------------ one launcher per run: a second or restarted one
+def test_a_second_launcher_while_the_first_asks_ec2_starts_no_second_node(aws, monkeypatch):
+    """The race live_nodes() cannot see: launcher B checks while launcher A is between its check and EC2 listing
+    A's node. B must hold (78) and start nothing, or both nodes are billed (the second trainer is only fenced at
+    its first commit)."""
+    ec2 = aws["ec2"]
+    real_run = ec2.run_instances
+    second = {}
+
+    def a_asks_ec2(**req):
+        if second:                                                    # B got as far as EC2 too: start its node
+            return real_run(**req)
+        second["result"] = "started"
+        monkeypatch.setattr(sl, "live_nodes", lambda *_: [])        # A's node is not listed yet
+        try:
+            sl.launch(config(), ec2)                                  # launcher B, a second `supervise` of the run
+            second["result"] = "launched"
+        except sl.Hold as e:
+            second["result"] = str(e)
+        return real_run(**req)
+
+    monkeypatch.setattr(ec2, "run_instances", a_asks_ec2)
+    first = sl.launch(config(), ec2)
+    assert "another launcher" in second["result"], f"launcher B: {second['result']}"
+    assert [i["InstanceId"] for i in instances(ec2)] == [first["launched"]], "two nodes for one run"
+
+
+def test_two_launchers_that_pick_the_same_slot_start_one_node(aws, monkeypatch):
+    """Both list launches/ before either writes: they pick the same next slot, and the slot is created only if it
+    does not exist (If-None-Match), so exactly one of them asks EC2."""
+    sl.launch(config(), aws["ec2"])
+    aws["ec2"].terminate_instances(InstanceIds=[i["InstanceId"] for i in instances(aws["ec2"])])
+    st = sl.run_store(config())
+    stale = st.list("launches/")                                     # what both launchers see: slot 1 only
+    sl.launch(config(), aws["ec2"])                                  # launcher A takes slot 2 and starts a node
+    from ckpt.store import open_store
+    real_open = open_store
+
+    def store_listing_stale(url):
+        s = real_open(url)
+        s.list = lambda prefix="": stale                             # launcher B listed before A wrote slot 2
+        return s
+    monkeypatch.setattr("ckpt.store.open_store", store_listing_stale)
+    monkeypatch.setattr(sl, "live_nodes", lambda *_: [])             # and before EC2 listed A's node
+    with pytest.raises(sl.Hold, match="took launch slot 2 first"):
+        sl.launch(config(), aws["ec2"])
+    assert len(instances(aws["ec2"])) == 1
+
+
+def test_a_launcher_that_died_before_ec2_blocks_only_for_a_while(aws):
+    """A slot with no instance: the launcher died between the slot and EC2, or is still asking. A fresh one holds;
+    one older than LAUNCH_SLOT_S does not block the run for ever."""
+    st = sl.run_store(config())
+    st.put_json("launches/000001.json", {"slot": 1, "at": time.time() - 30, "instance": None})
+    with pytest.raises(sl.Hold, match="another launcher"):
+        sl.launch(config(), aws["ec2"])
+    st.put_json("launches/000001.json", {"slot": 1, "at": time.time() - sl.LAUNCH_SLOT_S - 1, "instance": None})
+    out = sl.launch(config(), aws["ec2"])
+    assert out["launch_slot"] == 2 and len(instances(aws["ec2"])) == 1
+
+
+def test_no_capacity_frees_the_slot_for_the_next_try(aws, monkeypatch):
+    """supervise retries after a capacity error; the failed slot must not make that retry hold."""
+    from botocore.exceptions import ClientError
+    real_run, calls = aws["ec2"].run_instances, []
+
+    def capacity_once(**req):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ClientError({"Error": {"Code": "InsufficientInstanceCapacity", "Message": "none"}}, "RunInstances")
+        return real_run(**req)
+    monkeypatch.setattr(aws["ec2"], "run_instances", capacity_once)
+    with pytest.raises(sl.Retry):
+        sl.launch(config(), aws["ec2"])
+    assert sl.launch(config(), aws["ec2"])["launch_slot"] == 2
+
+
+def test_a_restarted_supervisor_watches_the_live_node_instead_of_holding(aws):
+    """The supervisor's own crash: it died while its node trained, and is started again. It must pick that node up
+    and carry on (here the node finishes, exit 0), not hold the run for a person."""
+    first = sl.launch(config(), aws["ec2"])["launched"]
+    log = []
+
+    def node_finishes(_):
+        put(aws["s3"], f"attempts/{first}.json", {"exit": 0})
+        aws["ec2"].terminate_instances(InstanceIds=[first])
+
+    assert sl.supervise(config(), aws["ec2"], sleep=node_finishes, log=log.append) == 0
+    events = [json.loads(x) for x in log]
+    assert [e["event"] for e in events] == ["spot.adopted", "spot.node_ended"]
+    assert events[0]["instance"] == first and events[1]["outcome"] == "done"
+    assert len(instances(aws["ec2"], states=sl.ALIVE + ("terminated",))) == 1     # no second node was started
+
+
+def test_supervise_holds_when_a_run_has_two_live_nodes(aws, monkeypatch):
+    monkeypatch.setattr(sl, "live_nodes", lambda *_: ["i-1", "i-2"])
+    with pytest.raises(sl.Hold, match="2 live nodes"):
+        sl.supervise(config(), aws["ec2"], log=lambda _: None)
