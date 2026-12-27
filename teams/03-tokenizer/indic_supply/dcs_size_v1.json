@@ -1,0 +1,91 @@
+{
+ "amarushatakam.txt": {
+  "sentences": 106,
+  "words": 3219,
+  "bytes": 53183,
+  "tokens": 8625
+ },
+ "bodhicaryavatara.txt": {
+  "sentences": 913,
+  "words": 13713,
+  "bytes": 222908,
+  "tokens": 34702
+ },
+ "caurapancashika.txt": {
+  "sentences": 50,
+  "words": 1183,
+  "bytes": 19061,
+  "tokens": 3113
+ },
+ "hamsadutam.txt": {
+  "sentences": 100,
+  "words": 2618,
+  "bytes": 43750,
+  "tokens": 7212
+ },
+ "kiratarjuniyam.txt": {
+  "sentences": 1040,
+  "words": 18411,
+  "bytes": 310384,
+  "tokens": 51788
+ },
+ "kokilasandesha.txt": {
+  "sentences": 162,
+  "words": 4640,
+  "bytes": 79304,
+  "tokens": 12831
+ },
+ "kumarasambhavam.txt": {
+  "sentences": 613,
+  "words": 10236,
+  "bytes": 178094,
+  "tokens": 28534
+ },
+ "mahabharatam.txt": {
+  "sentences": 72711,
+  "words": 1055243,
+  "bytes": 17847248,
+  "tokens": 2849514
+ },
+ "meghadutam-kale.txt": {
+  "sentences": 121,
+  "words": 3371,
+  "bytes": 59827,
+  "tokens": 9512
+ },
+ "mukundamala.txt": {
+  "sentences": 34,
+  "words": 908,
+  "bytes": 14722,
+  "tokens": 2285
+ },
+ "ramayanam.txt": {
+  "sentences": 18713,
+  "words": 250660,
+  "bytes": 4270397,
+  "tokens": 680879
+ },
+ "rtusamharam.txt": {
+  "sentences": 158,
+  "words": 3130,
+  "bytes": 55649,
+  "tokens": 9000
+ },
+ "saundaranandam.txt": {
+  "sentences": 1063,
+  "words": 18985,
+  "bytes": 310518,
+  "tokens": 49422
+ },
+ "shatakatrayam.txt": {
+  "sentences": 324,
+  "words": 8688,
+  "bytes": 141213,
+  "tokens": 22601
+ },
+ "_total": {
+  "words": 1395005,
+  "bytes": 23606258,
+  "tokens": 3770018
+ }
+}
