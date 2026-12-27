@@ -10,6 +10,7 @@ import json
 import numpy as np
 from tokenizers import Tokenizer
 from .raw_vocab import VocabHoleError, raw_token_byte_arrays
+from .repeated_ids import first_ids
 
 import os
 V0_SHA256 = os.environ.get("TOKBPB_SHA", "2de039f20d17afd17615095c406c43087359673b767ed0fe2c480b995f2af8e5")
@@ -213,6 +214,8 @@ class Artifacts:
                 f"({expected_vocab} rows minus {len(duplicates)} duplicates)"
             )
         _check_raw_table_rows(raw_packed, raw_lengths, raw_starts, self.bytes, self.lengths)
+        # #2055: [V] first id with the same bytes, as duplicate_rows.tsv lists it; None when no row repeats another.
+        self.first_ids = first_ids(self.bytes, self.lengths)
         if Path(table_path).is_dir():
             # byte_table.sha256 is checked after the rows, so a changed byte stops above with its row id.
             listing_sha = check_plain_table_listing(table_path, len(self.lengths))

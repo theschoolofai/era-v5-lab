@@ -822,6 +822,7 @@ def main():
         try:
             mixture = mixture_source.rank_stream(
                 args.mixture_config, cfg["run"]["batch_size"], cfg["model"]["block_size"], rank, world,
+                first_ids=getattr(artifacts, "first_ids", None),   # #2055: a repeated id is read as its first id
             )
         except (RuntimeError, ValueError) as error:
             p.error(f"--mixture-config: {error}")

@@ -29,6 +29,7 @@ def score_fn_for(checkpoint, device):
 
     t5 = V.Team5(REPO)
     from week2.evaluation import EVAL_HEAD_TOKENS, token_nll
+    from week2.repeated_ids import to_first_ids
 
     m = V.load_model_config(Path(os.environ["MODEL_CONFIG"]))
     random_init = str(checkpoint) == "random-init"
@@ -45,13 +46,15 @@ def score_fn_for(checkpoint, device):
         raise SystemExit(f"POS_DIM {art.pos_dim} differs from the model config's ke_max_pos {m.get('ke_max_pos')}")
     model, weights = V.build_model(t5, m, art, a)
     amp, precision = V.autocast_for(device)
+    # An id whose bytes repeat a lower id's is scored as that id, as evaluate() does (#2055).
+    first_ids = getattr(art, "first_ids", None)
     print(f"lab_factory: block_size {m['block_size']}, {precision}, {weights}", file=sys.stderr)
 
     @torch.no_grad()
     def score(inp, tgt, valid):
         keep = np.asarray(valid, dtype=bool)
-        x = torch.as_tensor(np.asarray(inp), dtype=torch.long, device=device)
-        y = torch.as_tensor(np.asarray(tgt), dtype=torch.long, device=device)
+        x = to_first_ids(torch.as_tensor(np.asarray(inp), dtype=torch.long, device=device), first_ids)
+        y = to_first_ids(torch.as_tensor(np.asarray(tgt), dtype=torch.long, device=device), first_ids)
         v = torch.as_tensor(keep, device=device)
         with amp():
             h = model.hidden(x, v)[v]
