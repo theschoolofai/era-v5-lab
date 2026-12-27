@@ -68,6 +68,16 @@ def test_a_legacy_row_over_the_limit_is_still_cropped_as_before(tmp_path):
     assert len(rows[0]["input_ids"]) == 20 and rejected == {}
 
 
+def test_a_cropped_legacy_row_is_counted_and_a_row_at_the_limit_is_not(tmp_path):
+    rows_in = [{"id": "long", "split": "train", "input_ids": list(range(1, 30)), "loss_mask": [0] * 10 + [1] * 19},
+               {"id": "fits", "split": "train", "input_ids": list(range(1, 21)), "loss_mask": [0] * 10 + [1] * 10}]
+    write(tmp_path / "t.jsonl", rows_in)
+    stats: dict = {}
+    rows, rejected = train.load_train_rows(tmp_path / "t.jsonl", 20, 64, None, stats)
+    assert [len(r["input_ids"]) for r in rows] == [20, 20] and rejected == {}
+    assert stats == {"cropped_legacy": 1}                 # the crop still happens; it is no longer silent
+
+
 # ---------------------------------------------------------------- V3-PT-005
 
 class Spy:
