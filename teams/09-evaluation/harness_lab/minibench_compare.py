@@ -27,6 +27,8 @@ def compare(baseline, candidate, allow_device_change=False):
             raise ValueError(f"Comparison requires the same {field}")
     if baseline.get("rule", "lab") != candidate.get("rule", "lab"):   # a sidecar from before --rule used the lab rule
         raise ValueError("Comparison requires the same rule (production or lab)")
+    if baseline.get("continuation_ids") != candidate.get("continuation_ids"):   # none: scored before #2156
+        raise ValueError("Comparison requires the same continuation ids rule (#2156): rescore the side that has none")
     if baseline["schema_version"] != "minibench_cont_v1":
         raise ValueError("Expected minibench_cont_v1 evidence")
     if set(baseline["items"]) != set(candidate["items"]):
