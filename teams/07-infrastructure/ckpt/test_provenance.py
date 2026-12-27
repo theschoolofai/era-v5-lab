@@ -137,6 +137,9 @@ def test_v5_code_paths_env_is_part_of_the_hash(tmp_path, monkeypatch):
 
 def test_restore_test_entry_point_writes_provenance(tmp_path):
     """Hema's repro: the restore test's manifest now names the commit and the code, from any cwd."""
+    # restore_test.py trains Team 05's tiny MoE, which imports Team 04's kronecker_embeddings package (not in this
+    # repo; jobs/restore_test/README.md). Skip without it, as test_ckpt.py's test_restore_job does.
+    pytest.importorskip("kronecker_embeddings")
     env = {k: v for k, v in os.environ.items() if k != "GIT_SHA"}
     env["CUDA_VISIBLE_DEVICES"] = ""
     subprocess.run([sys.executable, str(TEAM / "jobs" / "restore_test" / "restore_test.py"), "--out",
