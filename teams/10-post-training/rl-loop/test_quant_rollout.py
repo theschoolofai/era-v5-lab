@@ -401,3 +401,53 @@ def test_team8_loader_reads_the_feed(tmp_path):
     assert got["train_reward"] == 0.5 and got["mismatch_k3"] == 0.01 and got["reward_per_env.code"] == 0.75
     assert got["mixed_group_frac"] == 0.25 and got["idle_s"] == 0.2 and got["optim_step_share"] == 0.1
     assert "mismatch_abs_logratio" not in got  # not measured in this row: absent, not zero
+
+
+# ---- entropy with an id whose score is -inf (#2055: Team 5's head gives every repeated id one; a top-k filter does the same) ----
+
+
+def _record(scores):
+    rec = qr._LogprobRecorder()
+    rec(torch.zeros(scores.shape[0], 3, dtype=torch.long), scores)
+    return rec.entropy[0]
+
+
+def test_entropy_of_a_row_with_no_minus_inf_is_bit_for_bit_the_old_formula():
+    torch.manual_seed(1)
+    scores = torch.randn(4, 32)
+    prev = torch.log_softmax(scores.float(), -1)
+    assert torch.equal(_record(scores), -(prev.exp() * prev).sum(-1))
+
+
+def test_entropy_with_minus_inf_scores_is_finite_and_equals_the_finite_ids_alone():
+    torch.manual_seed(2)
+    scores = torch.randn(4, 32)
+    scores[:, 20:] = float("-inf")                       # ids 20..31 are repeated ids: no logit
+    got = _record(scores)
+    only = torch.log_softmax(scores[:, :20], -1)
+    assert torch.isfinite(got).all()
+    assert torch.allclose(got, -(only.exp() * only).sum(-1), atol=1e-6)
+
+
+def test_the_old_formula_was_nan_on_the_same_scores():
+    # the premise of the fix, so the test above cannot pass by accident
+    scores = torch.randn(2, 32)
+    scores[:, 20:] = float("-inf")
+    prev = torch.log_softmax(scores.float(), -1)
+    assert torch.isnan(-(prev.exp() * prev).sum(-1)).all()
+
+
+def test_a_row_where_one_id_has_all_the_mass_has_entropy_zero():
+    scores = torch.full((1, 32), float("-inf"))
+    scores[0, 7] = 3.0
+    assert _record(scores).item() == 0.0
+
+
+def test_the_recorder_still_returns_the_scores_untouched_and_keeps_the_log_probability():
+    scores = torch.randn(2, 32)
+    scores[:, 20:] = float("-inf")
+    rec = qr._LogprobRecorder()
+    out = rec(torch.zeros(2, 3, dtype=torch.long), scores.clone())
+    assert torch.equal(out, scores)
+    rec.take(torch.tensor([1, 2]))
+    assert torch.isfinite(torch.stack(rec.lp)).all()

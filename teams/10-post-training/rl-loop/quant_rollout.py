@@ -168,7 +168,12 @@ class _LogprobRecorder:
     def __call__(self, input_ids: torch.Tensor, scores: torch.Tensor) -> torch.Tensor:
         self.take(input_ids[:, -1])
         self.prev = torch.log_softmax(scores.float(), -1)
-        self.entropy.append(-(self.prev.exp() * self.prev).sum(-1))
+        # An id with the score -inf (Team 5's head gives every repeated id one, #2055; a top-k filter does the same) has p = 0 and log p = -inf, and
+        # 0 * -inf is nan, which turned the whole row's entropy and the `entropy` metric into nan. Its term is 0, so log p is set to 0 there; the rest
+        # of the row is computed as before, bit for bit. Same three [rows, vocab] tensors alive as before (prev, p, the masked copy; p takes the product).
+        p = self.prev.exp()
+        p.mul_(self.prev.masked_fill(torch.isneginf(self.prev), 0.0))
+        self.entropy.append(-p.sum(-1))
         return scores
 
 
