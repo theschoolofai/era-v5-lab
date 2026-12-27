@@ -51,10 +51,15 @@ def aws(monkeypatch):
         yield {"s3": s3, "ec2": ec2}
 
 
+TOK = "e6b93a93" + "0" * 56      # stand-ins with the release prefixes (full values in #1510)
+DICT = "12940dda" + "0" * 56
+
+
 def config(**over):
     env = {"V5_RUN_ID": RUN, "V5_REMOTE_ROOT": f"s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE": "v5-spot-test",
            "V5_CODE_URL": "https://example.org/v5.git", "V5_CODE_SHA": SHA,
-           "V5_TRAIN_CMD": "torchrun --nproc_per_node 8 train.py --config cfg.yaml", "V5_POLL_S": "0"}
+           "V5_TRAIN_CMD": "torchrun --nproc_per_node 8 train.py --config cfg.yaml", "V5_POLL_S": "0",
+           "V5_PRODUCTION": "1", "TOKENIZER_SHA": TOK, "DICTIONARY_SHA": DICT}
     env.update(over)
     return sl.load_config(environ=env)
 
@@ -148,7 +153,8 @@ def env_file(tmp_path):
     env.write_text("\n".join(f"{k}={v}" for k, v in {
         "V5_RUN_ID": RUN, "V5_REMOTE_ROOT": f"s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE": "v5-spot-test",
         "V5_CODE_URL": "https://example.org/v5.git", "V5_CODE_SHA": SHA,
-        "V5_TRAIN_CMD": '"torchrun --nproc_per_node 8 train.py"'}.items()))
+        "V5_TRAIN_CMD": '"torchrun --nproc_per_node 8 train.py"',
+        "V5_PRODUCTION": "1", "TOKENIZER_SHA": TOK, "DICTIONARY_SHA": DICT}.items()))
     return env
 
 
@@ -280,7 +286,8 @@ def test_boot_script_pulls_the_exact_commit_and_runs_v5_train_cmd(aws, tmp_path)
     repo = tmp_path / "code"
     (repo / "docker").mkdir(parents=True)
     launcher = repo / "docker" / "launch_spot.sh"
-    launcher.write_text('#!/bin/bash\necho "$V5_TRAIN_CMD" > "$V5_LOG_DIR/ran.txt"\nexit 0\n')
+    launcher.write_text('#!/bin/bash\necho "$V5_TRAIN_CMD" > "$V5_LOG_DIR/ran.txt"\n'
+                        'echo "$V5_PRODUCTION $TOKENIZER_SHA $DICTIONARY_SHA" > "$V5_LOG_DIR/pins.txt"\nexit 0\n')
     launcher.chmod(0o755)
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.org"]
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -301,6 +308,7 @@ def test_boot_script_pulls_the_exact_commit_and_runs_v5_train_cmd(aws, tmp_path)
     rec = json.loads((logs / "attempt.json").read_text())
     assert rec["exit"] == 0 and rec["v5_start_mode"] == "resume" and rec["v5_code_sha"] == sha
     assert "start mode resume" in (logs / "boot.log").read_text()
+    assert (logs / "pins.txt").read_text().split() == ["1", TOK, DICT]     # the trainer's command sees the pins
 
 
 def test_boot_script_holds_on_the_wrong_commit(aws, tmp_path):
@@ -327,3 +335,37 @@ def test_user_data_is_valid_bash_and_fits(aws):
     assert len(ud.encode()) < sl.USER_DATA_MAX
     assert subprocess.run(["bash", "-n"], input=ud, text=True).returncode == 0
     assert "@SETTINGS@" not in ud and "@AGENT@" not in ud
+
+
+# ------------------------------------------------------------------ the tokenizer pins (Team 7, after #1524 and #1697)
+
+@pytest.mark.parametrize("over, why", [
+    ({"V5_PRODUCTION": ""}, "missing settings: V5_PRODUCTION"),
+    ({"TOKENIZER_SHA": ""}, "missing settings: TOKENIZER_SHA"),
+    ({"DICTIONARY_SHA": ""}, "missing settings: DICTIONARY_SHA"),
+    ({"V5_PRODUCTION": "0"}, "V5_PRODUCTION must be 1"),
+    ({"TOKENIZER_SHA": "e6b93a93"}, "TOKENIZER_SHA: must be the full pinned sha256"),
+    ({"DICTIONARY_SHA": "12940dda"}, "DICTIONARY_SHA: must be the full pinned sha256"),
+    ({"TOKENIZER_SHA": TOK.upper()}, "TOKENIZER_SHA: must be the full pinned sha256"),
+    ({"DICTIONARY_SHA": DICT + "0"}, "DICTIONARY_SHA: must be the full pinned sha256"),
+])
+def test_missing_or_malformed_pins_hold(over, why):
+    with pytest.raises(sl.Hold, match=why):
+        config(**over)
+
+
+def test_a_launch_without_pins_holds_before_ec2(aws, tmp_path, capsys):
+    """The CLI with --yes and no pins exits 78 and starts nothing."""
+    env = tmp_path / "spot.env"
+    env.write_text("\n".join(f"{k}={v}" for k, v in {
+        "V5_RUN_ID": RUN, "V5_REMOTE_ROOT": f"s3://{BUCKET}/{PREFIX}", "V5_LAUNCH_TEMPLATE": "v5-spot-test",
+        "V5_CODE_URL": "https://example.org/v5.git", "V5_CODE_SHA": SHA,
+        "V5_TRAIN_CMD": "torchrun train.py"}.items()) + "\n")
+    assert sl.main(["launch", "--env", str(env), "--yes", "--region", REGION]) == sl.EXIT_HOLD
+    assert sl.live_nodes(aws["ec2"], RUN) == []
+
+
+def test_user_data_exports_the_pins(aws):
+    ud = sl.render_user_data(config(), sl.start_plan(config(), tries=1))
+    for line in ("export V5_PRODUCTION=1", f"export TOKENIZER_SHA={TOK}", f"export DICTIONARY_SHA={DICT}"):
+        assert line in ud.splitlines()
