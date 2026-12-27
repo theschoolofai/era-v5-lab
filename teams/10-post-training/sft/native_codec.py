@@ -168,6 +168,13 @@ def _is_int(x) -> bool:
     return isinstance(x, int) and not isinstance(x, bool)
 
 
+def _ints_in_range(xs, lo: int, hi: int) -> bool:
+    """A fast path for the per-token checks, never a verdict: True only when `xs` is not empty, every element is exactly an `int` (so not a
+    bool, and not a subclass) and lo <= x < hi. False means "look closer": the caller then runs the element-by-element loop, which decides
+    and words the error. Runs at C speed (`map`, `set`, `min`, `max`), which matters at tens of millions of tokens."""
+    return len(xs) > 0 and set(map(type, xs)) == {int} and min(xs) >= lo and max(xs) < hi
+
+
 def validate_record(rec: dict, expect_codec: dict | None = None) -> None:
     """Refuse a record that is not exactly what the codec writes (PT-010). Checks, without re-tokenising: the schema, the codec provenance
     (against expect_codec when a consumer pins one), integer ids inside the VALID vocabulary, turn boundaries that start with the pinned
@@ -199,9 +206,10 @@ def validate_record(rec: dict, expect_codec: dict | None = None) -> None:
     n = len(ids)
     if len(mask) != n:
         raise ValueError(f"input_ids and loss_mask differ in length ({n} vs {len(mask)})")
-    for i, x in enumerate(ids):
-        if not _is_int(x) or not 0 <= x < vocab:
-            raise ValueError(f"input_ids[{i}] is {x!r}: not an integer inside the vocabulary [0, {vocab})")
+    if not _ints_in_range(ids, 0, vocab):
+        for i, x in enumerate(ids):
+            if not _is_int(x) or not 0 <= x < vocab:
+                raise ValueError(f"input_ids[{i}] is {x!r}: not an integer inside the vocabulary [0, {vocab})")
     start_id, end_id = markers["<|im_start|>"], markers["<|im_end|>"]
     expected = [0] * n
     prev_end = 0
@@ -218,14 +226,14 @@ def validate_record(rec: dict, expect_codec: dict | None = None) -> None:
                 raise ValueError(f"turn at {t['start']} is trained but its role is {t.get('role')!r}, not an assistant")
             if not _is_int(t.get("source_turn")):
                 raise ValueError(f"trained turn at {t['start']} has no source turn")
-            for i in range(t["body"], t["end"]):
-                expected[i] = 1
-    for i, m in enumerate(mask):
-        if not _is_int(m) or m not in (0, 1):
-            raise ValueError(f"loss_mask[{i}] is {m!r}")
-        if m != expected[i]:
-            raise ValueError(f"loss_mask[{i}] is 1 outside every trained assistant turn body (header, marker or context)" if m else
-                             f"loss_mask[{i}] is 0 inside a trained assistant turn body")
+            expected[t["body"]:t["end"]] = [1] * (t["end"] - t["body"])
+    if not (len(mask) > 0 and set(map(type, mask)) == {int} and mask == expected):         # fast path: exact ints equal to the expected mask; else the loop decides and words the error
+        for i, m in enumerate(mask):
+            if not _is_int(m) or m not in (0, 1):
+                raise ValueError(f"loss_mask[{i}] is {m!r}")
+            if m != expected[i]:
+                raise ValueError(f"loss_mask[{i}] is 1 outside every trained assistant turn body (header, marker or context)" if m else
+                                 f"loss_mask[{i}] is 0 inside a trained assistant turn body")
     if "train_turns" in rec:
         derived = [t["source_turn"] for t in rec["turns"] if t["train"]]
         if None not in rec["train_turns"] and rec["train_turns"] != derived:
