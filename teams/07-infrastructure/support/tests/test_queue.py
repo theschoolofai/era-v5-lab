@@ -336,6 +336,20 @@ def test_mainrun_defaults_to_team05_fresh_start(tmp_path):
     assert not {"--step-sleep", "--drill-dir", "--remote-root", "--local-root", "--steps", "--interval-s"} & set(args)
 
 
+def test_mainrun_keeps_the_checkpoint_cache_on_the_root_the_epilog_clears(tmp_path):
+    """D5 (#2017): every attempt gets the same node-local cache root, so keep_local bounds the saved copies of the whole
+    run, and epilog.sh removes its restore/ folder. Under --out, each restart left its copies on the log disk."""
+    roots = set()
+    for attempt in ("0", "1", "2"):
+        process, got = run_mainrun(tmp_path, {"SLURM_RESTART_COUNT": attempt})
+        assert process.returncode == 0, process.stderr
+        args = trainer_args(got)
+        assert args.count("--checkpoint-cache-dir") == 1
+        roots.add(args[args.index("--checkpoint-cache-dir") + 1])
+    epilog = open(os.path.join(TEAM, "slurm", "epilog.sh")).read()
+    assert [f"rm -rf {root}/*/restore" in epilog for root in roots] == [True]
+
+
 def test_mainrun_resumes_committed_history(tmp_path):
     run = tmp_path / "store" / "r1"
     run.mkdir(parents=True)
@@ -597,6 +611,8 @@ def test_mainrun_rejects_incomplete_or_unsafe_commands(tmp_path):
         ({}, REQUIRED_ARGS + ("--seed",), "sets --seed more than once"),
         ({}, REQUIRED_ARGS + ("--seed=",), "sets --seed more than once"),
         ({}, REQUIRED_ARGS + ("--out=/tmp/other",), "may not override mainrun.sbatch's --out"),
+        ({}, REQUIRED_ARGS + ("--checkpoint-cache-dir=/tmp/other",),
+         "may not override mainrun.sbatch's --checkpoint-cache-dir"),
         ({}, REQUIRED_ARGS + ("--resume-c",), "may not override mainrun.sbatch's --resume-committed"),
         ({}, REQUIRED_ARGS + ("--see=8",), "abbreviates reviewed option --seed"),
         ({}, REQUIRED_ARGS + ("--log=writer:make",), "abbreviates reviewed option --logger-factory"),
