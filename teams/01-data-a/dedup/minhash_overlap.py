@@ -50,6 +50,11 @@ WHAT IT WRITES (in out)
                              sample of the pairs, not all of them: LSH is tuned for >= 0.80.
   overlap_summary.json       counts, inputs and their sha256, stage times, peak RSS, versions, output sizes and sha256
   work/                      per-part signatures (job storage; reused on a rerun)
+
+OPTIONAL NATIVE KERNEL
+======================
+signature() can run in Rust (minhash_native.py, minhash_kernel/README.md): same values bit for bit, about 4x on the signature
+and about 1.2x on a document's whole signing path. Off unless MINHASH_NATIVE_LIB and MINHASH_NATIVE_SHA256 are both set.
 """
 import sys
 sys.dont_write_bytecode = True
@@ -219,7 +224,7 @@ def mix(z):
     return z
 
 
-def signature(s, a, b):
+def _signature_numpy(s, a, b):
     """MinHash: for each hash function, the smallest value over the document's shingles (all MAXU when empty).
     One NumPy call per document; batching documents was measured slower (dedup v2 item 11)."""
     import numpy as np
@@ -231,6 +236,29 @@ def signature(s, a, b):
             c = s[i:i + 20000]
             out = np.minimum(out, mix(c[None, :] * a[:, None] + b[:, None]).min(axis=1))
     return out
+
+
+_NATIVE = {}   # per process: the optional native kernel, loaded once (minhash_native.py)
+
+
+def _native():
+    """The native kernel when MINHASH_NATIVE_LIB and MINHASH_NATIVE_SHA256 are set, else None (an error if they are set and wrong)."""
+    if "kernel" not in _NATIVE:
+        import minhash_native
+        _NATIVE["kernel"] = minhash_native.kernel_from_environment(_signature_numpy)
+    return _NATIVE["kernel"]
+
+
+def signature(s, a, b):
+    """MinHash signature of one document's shingles s (uint64) with hash parameters a, b: _signature_numpy, or, when
+    MINHASH_NATIVE_LIB and MINHASH_NATIVE_SHA256 name a pinned native kernel (minhash_native.py), the same values from
+    that kernel, bit for bit. An input the kernel does not take (not uint64 or not contiguous) goes to the NumPy code."""
+    kernel = _native()
+    if kernel is not None:
+        out = kernel(s, a, b)
+        if out is not None:
+            return out
+    return _signature_numpy(s, a, b)
 
 
 # ------------------------------------------------------------------------------------------- step 1: one part each
