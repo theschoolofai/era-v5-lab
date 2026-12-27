@@ -34,7 +34,8 @@ def prose(rng, n=80):
 def sample(seed=11):
     """Planted copies. Rows (train parts in sorted order, then held-out): 0 a1, 1 a2, 2 a3, 3 a4, 4 a5 | 5 b1, 6 b2, 7 b3,
     8 b4 | 9 m1, 10 m2 | 11 hb1, 12 hb2. Exact after the H1 key: a1/b1 (case), a3/b4 (trailing spaces), a4/b3 (both
-    empty), m1/m2, b2/hb1 (train and held-out). a2 is a1 with one word changed: a near copy, not an exact one."""
+    empty), m1/m2, b2/hb1 (train and held-out). a2 is a1 with one word changed: a near copy, not an exact one.
+    a4 and b3 have empty keys: they match nothing (no H1 pair), and are counted in empty_key_documents."""
     rng = random.Random(seed)
     a, b, c, m = prose(rng), prose(rng), prose(rng), prose(rng) + " the answer is 42"
     w = a.split(" ")
@@ -113,13 +114,13 @@ def test_exact_copies_after_the_h1_key_are_star_edges_and_near_copies_are_not(ha
     got = [(int(r["row_a"]), int(r["row_b"]), r["rule"], r["stage"], r["pack_a"], r["pack_b"], r["word_jaccard"],
             r["code_jaccard"]) for r in matches(out)]
     assert got == [(0, 5, "H1", "cross_pack", "en-a", "en-b", "1.0", ""),       # case only
-                   (3, 7, "H1", "cross_pack", "en-a", "en-b", "1.0", ""),       # both empty: dedup.py sets them aside
                    (2, 8, "H1", "cross_pack", "en-a", "en-b", "1.0", ""),       # trailing spaces
                    (9, 10, "H1", "within_pack", "math-x", "math-x", "1.0", ""),
                    (6, 11, "H1", "within_pack", "en-b", "en-b", "1.0", "")]     # train <-> held-out
     assert not any({int(r["row_a"]), int(r["row_b"])} == {0, 1} for r in matches(out))   # a2: one word changed
-    assert (s["h1_exact_groups"], s["documents_in_h1_exact_groups"], s["empty_documents"]) == (5, 10, 2)
-    assert (s["documents_all"], s["distinct_hashes"], s["qualifying_pairs_by_rule"]) == (13, 8, {"H1": 5})
+    assert (s["h1_exact_groups"], s["documents_in_h1_exact_groups"], s["empty_documents"]) == (4, 8, 2)
+    assert s["empty_key_documents"] == 2
+    assert (s["documents_all"], s["distinct_hashes"], s["qualifying_pairs_by_rule"]) == (13, 8, {"H1": 4})
 
 
 def test_the_docs_table_has_overlap_py_columns_and_shingles_zero_only_for_empty_keys_never_null(hash_run):
@@ -184,7 +185,7 @@ def test_the_same_rows_and_h1_edges_as_minhash_overlap(tmp_path, monkeypatch):
 def test_parts_without_text_are_enough(tmp_path, monkeypatch):
     write(tmp_path, sample(), text=False)
     out, s = run_hash(monkeypatch, tmp_path, config(tmp_path, "h", "out/hash"))
-    assert s["qualifying_pairs_by_rule"] == {"H1": 5}
+    assert s["qualifying_pairs_by_rule"] == {"H1": 4}   # a4 and b3 are empty: no pair
 
 
 def refused(monkeypatch, root, message, **over):

@@ -75,7 +75,7 @@ sys.path.insert(0, str(HERE.parent / "pipeline"))
 import dedup  # noqa: E402
 import store_layout  # noqa: E402  (a part's upload folder comes from its done marker's keys, #1604)
 import part_signature  # noqa: E402
-from h1_sha256 import write_csv  # noqa: E402
+from h1_sha256 import EMPTY_KEY_SHA256, write_csv  # noqa: E402
 from minhash_overlap import band_pairs, exact_jaccard, mixed_code_job, peak_rss_mb, sha256_file  # noqa: E402
 from overlap_rules import THRESHOLDS, domain  # noqa: E402
 
@@ -429,13 +429,15 @@ def run(cfg):
 
     times["load"] = round(time.time() - t, 1); rss["load"] = peak_rss_mb(); now["load"] = rss_now_mb()
 
-    # 2. H1 (star edges per group of the same key sha256).
+    # 2. H1 (star edges per group of the same key sha256). An empty key matches nothing: its group is not counted.
     t = time.time()
     _, inv, counts = np.unique(D["sha"], return_inverse=True, return_counts=True)
     order = np.argsort(inv, kind="stable")
     first = order[np.r_[0, np.cumsum(counts)[:-1]]]
     h1_a = first[inv]
-    h1_mask = (counts[inv] > 1) & (np.arange(N) != h1_a)
+    empty_key = D["sha"] == EMPTY_KEY_SHA256
+    group_size = np.where(empty_key, 1, counts[inv])          # an empty-key document is in no group
+    h1_mask = (group_size > 1) & (np.arange(N) != h1_a)
     H1 = np.stack([h1_a[h1_mask], np.arange(N)[h1_mask]], axis=1)
     times["h1"] = round(time.time() - t, 1)
 
@@ -601,7 +603,8 @@ def run(cfg):
         "dropped_by_reason": dict(by_reason),
         "per_pack": {p: {"in": per_pack[p], "dropped": by_pack[p], "kept": per_pack[p] - by_pack[p]} for p in packs},
         "qualifying_pairs_by_rule": dict(Counter(x[2] for x in rule_rows)),
-        "h1_exact_groups": int((counts > 1).sum()),
+        "h1_exact_groups": int((counts > 1).sum()) - int(empty_key.sum() > 1),   # the empty-key label is no group
+        "empty_key_documents": int(empty_key.sum()),
         "lsh": {"bands": cfg["bands"], "rows_per_band": r, "word": word_stats,
                 "code": {**code_stats, "candidate_pairs": int(len(ca)), "eligible_documents": int(code_ok.sum())},
                 "word_candidate_pairs_representatives": int(len(ra)), "word_candidate_pairs": int(len(wa)),

@@ -47,13 +47,13 @@ WHAT IT WRITES (in out)
 import sys
 sys.dont_write_bytecode = True
 
-import argparse, hashlib, json, os, platform, time  # noqa: E402
+import argparse, json, os, platform, time  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from h1_sha256 import NORMALIZE_ID  # noqa: E402
+from h1_sha256 import EMPTY_KEY_SHA256_HEX, NORMALIZE_ID  # noqa: E402
 from minhash_overlap import find_parts, peak_rss_mb, sha256_file  # noqa: E402
 
 REPO = HERE.parents[2]
@@ -62,7 +62,7 @@ DEFAULTS = {"inputs": "out/tokenizer_sample_v0_clean", "splits": ["train", "held
 COLUMNS = ["doc_id", "pack_id", "text_hash", "key_words"]
 RETURNED = ("overlap_matches.csv",)
 JOB_STORAGE = ("overlap_docs.parquet",)
-EMPTY = hashlib.sha256(b"").hexdigest()   # the hash of an empty H1 key
+EMPTY = EMPTY_KEY_SHA256_HEX   # the hash of an empty H1 key
 
 
 def fail(message):
@@ -186,10 +186,13 @@ def main():
     order = np.argsort(codes, kind="stable")          # rows grouped by hash, each group in row order
     first = order[np.r_[0, np.cumsum(counts)[:-1]]]   # smallest row of each group
     head = first[codes]
+    empty_key = np.asarray(pc.equal(T["text_hash"], EMPTY).to_numpy(), dtype=bool)   # an empty key is in no group
+    group_size = np.where(empty_key, 1, counts[codes])
     rows = np.arange(N)
-    edge = (counts[codes] > 1) & (rows != head)
+    edge = (group_size > 1) & (rows != head)
     a, b = head[edge], rows[edge]
     empty = pc.sum(pc.equal(T["words"], 0)).as_py() or 0
+    empty_key_documents = int(empty_key.sum())
     times["h1"] = round(time.time() - t, 1)
 
     # 3. Outputs.
@@ -215,7 +218,10 @@ def main():
     files = {f: {"bytes": (out / f).stat().st_size, "sha256": sha256_file(out / f)} for f in (*RETURNED, *JOB_STORAGE)}
     per = T.group_by(["pack", "split"]).aggregate([("row_in_part", "count")])   # one row per (pack, split)
     per_split = dict(zip(zip(per["pack"].to_pylist(), per["split"].to_pylist()), per["row_in_part_count"].to_pylist()))
-    groups = counts[counts > 1]
+    h1_labels = np.ones(len(counts), bool)
+    if empty_key.any():
+        h1_labels[codes[empty_key][0]] = False          # the label of the empty key is no group
+    groups = counts[(counts > 1) & h1_labels]
     summary = {
         "status": "complete",
         "method": "exact_hash",
@@ -233,6 +239,7 @@ def main():
         "h1_exact_groups": int(len(groups)),
         "documents_in_h1_exact_groups": int(groups.sum()),
         "empty_documents": empty,
+        "empty_key_documents": empty_key_documents,
         "qualifying_pairs_by_rule": {"H1": int(len(a))},
         "h1_edges": "star: each member of an H1 group paired with the group's first row",
         "duplicate_rules": {"h1": "same sha256 of the H1 key (the clean job's text_hash)",

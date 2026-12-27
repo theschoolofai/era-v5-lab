@@ -250,14 +250,14 @@ def empty_rows(repo):
 
 
 def test_empty_documents_are_set_aside_and_listed(repo):
-    # Three documents that cleaning emptied (0 words) share one H1 key across two packs, as in TSAI's 38-pack run;
-    # en-a has one real near-duplicate pair.
+    # Three documents that cleaning emptied (0 words) have an empty H1 key, so overlap writes no match between them (as
+    # in TSAI's 38-pack run, where they were paired); en-a has one real near-duplicate pair.
     make_run(repo, [("e1", "code-java", "train", 0), ("e2", "code-java", "train", 0), ("e3", "code-js-ts", "train", 0),
                     ("a", "en-a", "train", 100), ("b", "en-a", "train", 90)],
-             [(0, 1, "H1", 1.0, ""), (0, 2, "H1", 1.0, ""), (1, 2, "H1", 1.0, ""), (3, 4, "H2", 0.9, "")])
+             [(3, 4, "H2", 0.9, "")])
     s, log = run(repo)
     assert set(log) == {"b"}                              # only the real copy is removed
-    assert s["empty_documents"] == 3 and s["empty_document_matches_set_aside"] == 3 and s["matches_used"] == 1
+    assert s["empty_documents"] == 3 and s["empty_document_matches_set_aside"] == 0 and s["matches_used"] == 1
     assert s["clusters"] == 1 and s["removed_by_rule"] == {"H2": 1}
     assert s["by_pack"]["code-java"]["removed"] == 0 and s["by_pack"]["code-js-ts"]["removed"] == 0
     assert [(r["pack_id"], r["doc_id"]) for r in empty_rows(repo)] == [

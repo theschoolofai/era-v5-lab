@@ -29,8 +29,9 @@ def row_packs(parts):
     return [pack for _, pack, n in parts for _ in range(n)]
 
 
-def make_run(root, parts=PARTS, matches=MATCHES, empty=0, list_parts=None, docs=False):
-    """A returned overlap run in root/res. list_parts: the part order written to the summary (default: parts)."""
+def make_run(root, parts=PARTS, matches=MATCHES, empty=0, list_parts=None, docs=False, empty_rows=()):
+    """A returned overlap run in root/res. list_parts: the part order written to the summary (default: parts).
+    empty_rows: the rows with no shingles (an empty key), written to overlap_docs.parquet when docs is set."""
     res = root / "res"
     res.mkdir(parents=True, exist_ok=True)
     packs = row_packs(parts)
@@ -51,7 +52,8 @@ def make_run(root, parts=PARTS, matches=MATCHES, empty=0, list_parts=None, docs=
         pa = pytest.importorskip("pyarrow")
         import pyarrow.parquet as pq
         splits = [split for split, _, n in parts for _ in range(n)]
-        pq.write_table(pa.table({"row": list(range(len(packs))), "pack": packs, "split": splits}),
+        shingles = [0 if r in empty_rows else 1 for r in range(len(packs))]
+        pq.write_table(pa.table({"row": list(range(len(packs))), "pack": packs, "split": splits, "shingles": shingles}),
                        res / "overlap_docs.parquet")
         names.append("overlap_docs.parquet")
     summary = {
@@ -133,12 +135,12 @@ def test_part_counts_that_disagree_with_the_summary_fail(repo):
     assert code == 1 and "per-pack train / held-out counts from the parts equal the summary (pack_id based)" in failed
 
 
-def test_empty_document_group_is_reported_and_removed_for_review(repo):
-    # Rows 0, 1 (en-a) and 4 (en-b) are empty: one complete H1 group of 3, plus one real H2 pair.
+def test_a_run_from_before_the_empty_key_rule_is_reported_and_its_empty_group_removed_for_review(repo):
+    # Rows 0, 1 (en-a) and 4 (en-b) are empty: one complete H1 group of 3 (a run from before the fix), plus one real H2.
     matches = [(0, 1, "H1", 1.0), (0, 4, "H1", 1.0), (1, 4, "H1", 1.0), (2, 3, "H2", 0.9)]
-    res = make_run(repo, matches=matches, empty=3)
-    code, report, failed = run(repo, res)
-    assert code == 0 and not failed
+    res = make_run(repo, matches=matches, empty=3, docs=True, empty_rows=(0, 1, 4))
+    code, report, failed = run(repo, res, "--docs", str(res / "overlap_docs.parquet"))
+    assert code == 1 and failed == {"no H1 pair holds an empty document (no shingles)"}
     e = report["empty_document_group"]
     assert [r["row"] for r in e["rows"]] == [0, 1, 4]
     assert e["pairs_inside_group"] == 3 and e["cross_pack_pairs_inside_group"] == 2
@@ -147,10 +149,20 @@ def test_empty_document_group_is_reported_and_removed_for_review(repo):
     assert (repo / "out/matrix_confirmation/without_empty_documents/overlap_matrix_counts.csv").is_file()
 
 
-def test_empty_documents_without_one_group_fail(repo):
-    res = make_run(repo, empty=3)                       # 3 empty documents reported, but no H1 group of 3
+def test_empty_documents_in_no_h1_pair_pass_with_docs(repo):
+    # the rule now: rows 0, 1 and 4 are empty and no H1 pair holds one of them
+    res = make_run(repo, matches=[(2, 5, "H1", 1.0), (3, 7, "H2", 0.85)], empty=3, docs=True, empty_rows=(0, 1, 4))
+    code, report, failed = run(repo, res, "--docs", str(res / "overlap_docs.parquet"))
+    assert code == 0 and not failed
+    assert report["empty_document_group"]["h1_groups"] == 1
+
+
+def test_without_docs_an_h1_group_the_size_of_the_empty_documents_fails(repo):
+    # no --docs: only the sizes are known, so a group of 3 H1 documents with 3 empty documents is flagged
+    matches = [(0, 1, "H1", 1.0), (0, 4, "H1", 1.0), (1, 4, "H1", 1.0)]
+    res = make_run(repo, matches=matches, empty=3)
     code, _, failed = run(repo, res)
-    assert code == 1 and "the empty documents form exactly one H1 group" in failed
+    assert code == 1 and "no H1 group has the size of the empty documents (by size: --docs not given)" in failed
 
 
 def test_docs_parquet_route(repo):
