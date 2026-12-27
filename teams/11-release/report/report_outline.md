@@ -51,7 +51,7 @@ it ends.
 | What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
 | [Post-training](post_training.md) | Post-training | in progress | pending | 7 days after the main run |
 | [Quantization and Serving](quantization_and_serving.md) | Quantization | in progress | Quantization lead OK | 7 days after the main run |
-| Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
+| [Results](results.md) | Evaluation, Quantization | in progress | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
 | [Limitations](limitations.md) | Evaluation, Release | in progress | Evaluation lead OK; Release lead OK | 7 days after the main run |
 | [Reproducibility](reproducibility.md) | Release, Architecture, Infrastructure | in progress | Release lead OK; Architecture lead OK; Infrastructure pending | 7 days after the main run |
 | [Licence and Attribution](licence_and_attribution.md) | Post-training, Data A, Data B | in progress | Post-training lead OK; Data A lead OK; Data B lead OK | 12 Dec 2026 |
