@@ -2613,6 +2613,9 @@ def main() -> None:
     ap.add_argument("--revisions-json", type=Path,
                     help="JSON with datasets.<hub id>.sha (see sft_v1_worklist.py fetch-hf): Hub reads use these commits, not main")
     a = ap.parse_args()
+    if a.hf_file and ADAPTERS[a.set][0] is opencodereasoning_2 and not os.environ.get("G10_OCR2_QUESTIONS"):   # before any row is read
+        raise SystemExit(f"{a.set}: the Hub copy stores every question as '-', so without the question lookup (G10_OCR2_QUESTIONS, built by ocr2_questions.py) "
+                         "every row would be read and skipped; refused before reading")
     if a.hf_rows is not None:   # PT-009: an unpinned read has no default to main, and the datasets-server cannot be pinned
         ap.error("--hf-rows is refused: the datasets-server serves main, not a pinned commit; "
                  "use --hf-file N with --revisions-json, or --input with a local copy")

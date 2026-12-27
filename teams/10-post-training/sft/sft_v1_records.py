@@ -686,6 +686,15 @@ def first_lines_sha256(gz_parts: list[Path], n: int) -> str:
     return h.hexdigest()
 
 
+OCR2_SET = "sft-code-opencodereasoning-2"     # its rows rejoin their withheld questions from the lookup named by G10_OCR2_QUESTIONS (convert.py)
+
+
+def ocr2_lookup_sha256():
+    """sha256 of the OCR-2 question lookup this run reads (G10_OCR2_QUESTIONS), or None."""
+    path = os.environ.get("G10_OCR2_QUESTIONS")
+    return sha256_file(Path(path)) if path and Path(path).is_file() else None
+
+
 def run_identity(a, route) -> dict:
     """Everything that changes what a full run writes. A different value is a different namespace (POST-004)."""
     revisions = None
@@ -705,7 +714,8 @@ def run_identity(a, route) -> dict:
     except OSError:   # a tokenizer file that is not there: the run will refuse later; the budget gates before it still answer
         route_id = {"route": route.kind, "tokenizer_unreadable": True}
     return {"set": a.set, "route": route_id, "revisions_json_sha256": revisions, "roll_mb": getattr(a, "roll_mb", None), "max_rows": getattr(a, "max_rows", None), "local_root": str(a.local_root) if getattr(a, "local_root", None) else None,
-            "acquisition_receipt_sha256": (sha256_file(Path(os.environ["G10_ACQ_RECEIPT"])) if os.environ.get("G10_ACQ_RECEIPT") and Path(os.environ["G10_ACQ_RECEIPT"]).is_file() else None), "code": code, "contract": "sft-run/2"}
+            "acquisition_receipt_sha256": (sha256_file(Path(os.environ["G10_ACQ_RECEIPT"])) if os.environ.get("G10_ACQ_RECEIPT") and Path(os.environ["G10_ACQ_RECEIPT"]).is_file() else None), "code": code, "contract": "sft-run/2",
+            **({"ocr2_questions_sha256": ocr2_lookup_sha256()} if a.set == OCR2_SET else {})}     # another lookup gives other rows: a new namespace
 
 
 def check_one_part(a, st, gz: Path, index) -> dict:
@@ -842,7 +852,8 @@ def cmd_full(a) -> int:
     gz = sum(p["gz_bytes"] for p in parts)
     record = {
         "set": a.set, "scope": f"full set as selected by the adapter, source order, {label}", "status": a.status,
-        **a.route.record_fields(), "decision": manifest["decision"], "generator_model": manifest["generator_model"],
+        **a.route.record_fields(), **({"ocr2_questions_sha256": ident["ocr2_questions_sha256"]} if "ocr2_questions_sha256" in ident else {}),
+        "decision": manifest["decision"], "generator_model": manifest["generator_model"],
         "licence": manifest["licence"], "source": manifest["source"], "hub_revision": manifest.get("hub_revision"),
         "input": manifest["input"], "selection": manifest["selection"], "rows_scanned": manifest["rows_scanned"],
         "rows_in": manifest["rows_in"], "rows_out": manifest["rows"], "skipped": manifest["skipped"], "effort_manifest": manifest["effort"],
@@ -863,13 +874,19 @@ def cmd_full(a) -> int:
     rd = Path(a.record_dir)
     rd.mkdir(parents=True, exist_ok=True)
     (rd / f"{a.set}.full.record.json").write_text(json.dumps(record, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    ok = checks["checks_ok"] and deterministic is not False
+    empty = not parts      # no row: reconcile refuses an empty PARTS.json, so the set fails here, where its skip reasons are known
+    ok = checks["checks_ok"] and deterministic is not False and not empty
     import sft_run_state as st
     if ok:   # the manifest of exactly the committed parts, then the CURRENT pointer: only now is the set a release (POST-004); the reservation of its budget ends
         st.publish(out_dir, a.set, parts, fp, extra={"content_sha256": manifest["content_sha256"], "rows": manifest["rows"]})
         st.write_json(out_dir / "RUN_STATUS.json", {"status": "COMPLETE", "committed_parts": len(parts), "complete": True})
         st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")
-    print(json.dumps({"set": a.set, "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
+    reason = None
+    if empty:
+        reason = f"no rows: {manifest['rows_scanned']} source rows scanned, none kept; top skip reasons {dict(list(manifest['skipped'].items())[:3])}"
+        st.write_json(out_dir / "RUN_STATUS.json", {"status": "FAILED", "reason": reason, "committed_parts": 0, "complete": False})
+        st.Quota(a.out_dir, int(a.global_budget_gb * 2**30)).release(f"{a.set}/{fp[:16]}")     # nothing is held
+    print(json.dumps({"set": a.set, **({"reason": reason} if reason else {}), "rows_out": record["rows_out"], "tokens": checks["tokens"], "share": checks["trained_share"],
                       "over": checks["rows_over_max_len"], "gz_GiB": round(gz / 2**30, 2), "ok": ok, "failed": checks["checks_failed"],
                       "rows_per_s": record["rows_per_s_convert"], "wall_s": record["convert"]["wall_s"], "deterministic": deterministic}))
     return 0 if ok else 1
