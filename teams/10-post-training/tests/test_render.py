@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -266,5 +267,5 @@ def test_docs_match_the_plan_sheet_set():
         decisions.append(cells[-1])
     assert "chandassu" in licence
     assert decisions and all(
-        d in {"TSAI reserves", "excluded", "needs TSAI decision"} or d.startswith("allowed") for d in decisions
+        re.match(r"^(TSAI reserves|excluded|needs TSAI decision|allowed)(?:$|[\s;(])", d) for d in decisions
     )

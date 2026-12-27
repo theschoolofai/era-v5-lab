@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 TEAM = Path(__file__).resolve().parents[1]
@@ -56,7 +57,7 @@ def test_licence_table_has_decision_and_tsai_reserves():
     assert "BodduSriPavan111/chandassu" in licence
     assert "MIT" in licence
     assert decisions and all(
-        d in {"TSAI reserves", "excluded", "needs TSAI decision"} or d.startswith("allowed") for d in decisions
+        re.match(r"^(TSAI reserves|excluded|needs TSAI decision|allowed)(?:$|[\s;(])", d) for d in decisions
     )
 
 
