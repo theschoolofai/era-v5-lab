@@ -157,6 +157,88 @@ def test_output_names_the_exact_shard(tmp_path, toy_tokenizer):
     assert set(table.column("split").to_pylist()) == {"None"}
 
 
+def test_output_and_summary_name_the_manifest_bytes_checked(tmp_path, toy_tokenizer, capsys):
+    """manifest_sha256 (column and printed summary) is the sha256 of the manifest file's bytes: the manifest the .bin,
+    .idx.npy and .docs.parquet were checked against. read_shard still returns its 5 values."""
+    files = write_shard(tmp_path, toy_tokenizer)
+    want = _sha(files["manifest"])
+    assert set(_decode(files, toy_tokenizer).column("manifest_sha256").to_pylist()) == {want}
+    assert _run_cli([str(files["bin"]), "--tokenizer", str(toy_tokenizer), "--out", str(tmp_path / "out"),
+                     "--any-tokenizer"]) == 0
+    summary = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert summary["manifest_sha256"] == want
+    tok, sha = ds.load_tokenizer(toy_tokenizer, any_tokenizer=True)
+    got = ds.read_shard(files["bin"], sha, ds.special_ids(tok, SPECIAL), ds.vocab_end(tok), EOS)
+    assert len(got) == 5 and got[4]["payload_sha256"] == _sha(files["bin"])
+    assert got[1].flags.writeable and got[2].flags.writeable  # read_shard callers (the audit) may edit the arrays
+
+
+DATA_SUFFIXES = (".bin", ".idx.npy", ".docs.parquet")
+
+
+def _is_data_file(arg):
+    return isinstance(arg, (str, os.PathLike)) and str(arg).endswith(DATA_SUFFIXES)
+
+
+def test_data_files_are_hashed_from_the_bytes_decoded(tmp_path, toy_tokenizer, monkeypatch):
+    """The .bin, index and docs sidecar are not read a second time, from disk, to hash or decode them: no hash of a
+    data file by path, and no numpy or pyarrow read of one by path. So the sha256 checked against the manifest is of
+    the bytes decoded."""
+    files = write_shard(tmp_path, toy_tokenizer)
+    want = {k: _sha(files[k]) for k in ("bin", "idx", "docs")}
+    real_sha256 = ds.sha256
+
+    def no_data_path(name, real):
+        def guarded(*args, **kwargs):
+            if args and _is_data_file(args[0]):
+                raise AssertionError(f"{name} read {Path(args[0]).name} from disk again")
+            return real(*args, **kwargs)
+        return guarded
+
+    monkeypatch.setattr(ds, "sha256", no_data_path("sha256", real_sha256))
+    monkeypatch.setattr(ds.np, "fromfile", no_data_path("np.fromfile", ds.np.fromfile))
+    monkeypatch.setattr(ds.np, "load", no_data_path("np.load", ds.np.load))
+    monkeypatch.setattr(ds.pq, "read_table", no_data_path("pq.read_table", ds.pq.read_table))
+    monkeypatch.setattr(ds.pq, "read_schema", no_data_path("pq.read_schema", ds.pq.read_schema))
+    table = _decode(files, toy_tokenizer)
+    assert table.column("text").to_pylist() == list(DOCS.values())
+    assert set(table.column("payload_sha256").to_pylist()) == {want["bin"]}
+
+
+def test_a_data_file_replaced_after_it_was_read_does_not_change_the_result(tmp_path, toy_tokenizer, monkeypatch):
+    """Each data file is read once: replace it on disk right after that read, and the decode still checks and
+    decodes the bytes read (the manifest's), never a mix of the two."""
+    files = write_shard(tmp_path, toy_tokenizer)
+    payload_sha = _sha(files["bin"])
+    real_read, reads = ds.read_exact, []
+
+    def read_then_replace(path):
+        buf = real_read(path)
+        reads.append(Path(path).name)
+        Path(path).write_bytes(b"\0" * 7)                    # what a second read would now see
+        return buf
+
+    monkeypatch.setattr(ds, "read_exact", read_then_replace)
+    table = _decode(files, toy_tokenizer)
+    assert table.column("text").to_pylist() == list(DOCS.values())
+    assert set(table.column("payload_sha256").to_pylist()) == {payload_sha}
+    assert sorted(reads) == sorted(files[k].name for k in ("bin", "idx", "docs"))  # each data file once
+
+
+@pytest.mark.parametrize("delta", [4, -4], ids=["shrank", "grew"])
+def test_a_file_whose_size_changes_during_the_read_is_refused(tmp_path, toy_tokenizer, monkeypatch, delta):
+    files = write_shard(tmp_path, toy_tokenizer)
+    real_fstat = os.fstat
+
+    class Stat:
+        def __init__(self, st):
+            self.st_size = st.st_size + delta
+
+    monkeypatch.setattr(ds.os, "fstat", lambda fd: Stat(real_fstat(fd)))
+    with pytest.raises(ds.ShardError, match="size changed while it was read"):
+        ds.read_exact(files["bin"])
+
+
 def test_int_doc_ids_are_accepted_as_strings(tmp_path, toy_tokenizer):
     def int_ids(files):
         pq.write_table(pa.table({"doc_id": [11, 12, 13], "n_tokens": [3, 4, 2]}), files["docs"])
@@ -239,6 +321,7 @@ def test_shard_from_one_frozen_tokenizer_is_refused_with_the_other(tmp_path, toy
 @pytest.mark.parametrize("tamper, message", [
     (_set_header(0, 1234), "bad header"),
     (_set_header(1, 1), "bad header"),
+    (lambda f: f["bin"].write_bytes(f["bin"].read_bytes()[:100]), "bad header"),  # shorter than the 1,024-byte header
     (lambda f: f["bin"].write_bytes(f["bin"].read_bytes()[:-4]), "size"),
     (lambda f: np.save(f["idx"], np.array([0, 3, 7], dtype=np.int64)), "end at the token count"),
     (lambda f: np.save(f["idx"], np.array([0, 3, 3, 9], dtype=np.int64)), "rise"),

@@ -164,7 +164,9 @@ python teams/09-evaluation/decontam/canary_scan.py <dir>/<shard_id>.text.parquet
   shards still run; the exit code is 1 if any shard failed. A shard with a file missing (e.g. an incomplete download)
   fails. A `.bin` with none of the shard files next to it (e.g. a model file) is listed and ignored.
 - **Which shard:** the printed summary and the output's columns give `payload_sha256`, `dataset_version` and `split`, so
-  a result can be tied to the exact shard bytes in the run's shard list.
+  a result can be tied to the exact shard bytes in the run's shard list. They also give `manifest_sha256`: the sha256
+  of the manifest bytes the `.bin`, `.idx.npy` and `.docs.parquet` were checked against. Each file is read once: the
+  data files are hashed from the same bytes that are decoded, so a file changed on disk during the run cannot pass.
 - **Text:** each document is its tokens minus the final EOS, decoded with the shard's tokenizer, so it is the
   tokenizer-normalized text the model trains on. `--check-text <run_clean.py *_clean.parquet>` (one shard per run)
   compares every decoded document with the normalized source text (round trip).
@@ -219,6 +221,8 @@ set) and `canary_scan.py`. It calls the three scripts unchanged, so the result i
   runner, the three scripts, the modules they import and the tokenizers version) or the manifest's payload changed
   (`--force` checks them again). A shard with a file missing fails and is named. A result with another set_sha256
   than the set of the run fails the run.
+- **Bound to the manifest read:** the decode must report the sha256 of the manifest this check read
+  (`manifest_sha256`), as in `--view`. Another value, or none, fails the shard (exit 1).
 - **One run per work folder:** a lock on `<work>` stops a second run on the same folder at once, so it cannot delete
   the first run's files. The operating system releases the lock when a run ends, also after a crash. Use a local
   `--work` folder: the lock is not reliable on a network drive.
@@ -239,6 +243,50 @@ set) and `canary_scan.py`. It calls the three scripts unchanged, so the result i
   needed). One test runs the real `decontam_check.py` and `canary_scan.py` on a small set built in the test: a
   benchmark text and the lab canary planted in documents of different parts are flagged with their doc_id, and
   nothing else (as check 3 of `results/decontam_shards.md`).
+
+### Shards in a store or frozen view (`check_shards.py --view`)
+
+The data run's shards are not in one folder. A synced store has `done/<part>.json` markers and
+`out/<part>/<attempt>/<files>`. A frozen view (Data A's `pipeline/frozen_store_view.py`) is the same, plus `FROZEN.json`,
+and holds only the parts committed when it was made. Give the store or view with `--view` instead of a folder:
+
+```
+python teams/09-evaluation/decontam/check_shards.py --view <store or frozen view> --tokenizer <p1536>/tokenizer.json \
+    --work <dir> --fingerprints teams/09-evaluation/fingerprints/v32 [--byte-table ... --byte-table-sha256 ... --dictionary-sha256 ...]
+```
+
+- **What is read:** the shards the trainer's loader reads, found with Data A's own code (`pipeline/store_layout.py`,
+  `committed_manifests`). Only the manifests the done markers list are read, in the folder each marker names, so a
+  stale or losing attempt is never read. Train and validation shards are both checked.
+- **Checked before any decode:** a frozen view must still pass `frozen_store_view.check`. Every listed file must be
+  in the store at its listed size. Each manifest, and its `.bin`, `.idx.npy` and `.docs.parquet`, must have the sha256
+  the done marker lists. `decode_shard.py` then hashes the three data files against the manifest. So every file is
+  checked against the done marker, and none is hashed twice.
+- **File names come from the manifest** (`payload_uri`, `index_uri`, `sample_metadata_uri`), as the loader reads
+  them. Each must be the writer's name (`<shard_id>.bin`, `.idx.npy`, `.docs.parquet`), because `decode_shard.py`
+  reads a shard by those names. A manifest that names another file, or leaves a name out, is refused with that reason.
+- **A frozen view is bound to its `FROZEN.json`:** the catalog listed must be the `store_catalog_sha256` it records,
+  and `FROZEN.json` must not change while the view is checked and listed.
+- **Each shard is bound to its committed manifest:** the manifest is read again when the shard's check starts, and
+  must still have the sha256 the done marker lists (else that shard fails, exit 1). `decode_shard.py` reads the
+  manifest itself, so it reports the sha256 of the manifest bytes it checked the `.bin`, index and docs sidecar
+  against, and that must be the committed one (else that shard fails, exit 1). A manifest changed during the decode
+  and changed back fails. A resumed result is kept only if it was made from that manifest.
+- **Refused (exit 2, nothing decoded):** a folder that is not a store, a raw `out/` tree with no done markers, a view
+  changed after its freeze or after its check, a `FROZEN.json` that is not a JSON object or makes the view check
+  fail, a store or manifest that cannot be read, a missing or resized file, a sha256 that differs, a file name that is
+  not the writer's, a shard_id in two parts.
+- **A live store** (no `FROZEN.json`) is read as it is at the start. Parts that commit later are not in the run, and
+  the run says so.
+- **Output:** as for a folder. Each result also records `store_key`, the `.bin`'s key in the store. The summary
+  prints the store catalog sha256 (the value the loader and the token ledger print), and for a frozen view, when it
+  was frozen and its loader pins.
+- A store given as the folder stops with "no shards to check" and tells you to use `--view`.
+- **Tests:** `pytest teams/09-evaluation/decontam/tests/test_check_shards_view.py -q` (35 tests). Stores are built as
+  Data A's tests build them, with real shard-v1 files, done markers, Data A's `attempt_layout.py` (stale attempts) and
+  `frozen_store_view.freeze`. One test runs `decode_shard.py`'s own checks and the real `decontam_check.py` and
+  `canary_scan.py` on the committed files. Where symlinks are not allowed (Windows without Developer Mode), the view's
+  `out` link is replaced by a copy made at the freeze.
 
 ## Training text as JSONL (`check_jsonl.py`)
 
