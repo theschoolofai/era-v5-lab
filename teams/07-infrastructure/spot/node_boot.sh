@@ -31,8 +31,15 @@ finish() {   # upload the record, then power off (the launch request sets shutdo
   [[ -s "$RECORD" ]] || python3 -c 'import json, sys
 print(json.dumps({"exit": int(sys.argv[1]), "stage": sys.argv[2], "v5_run_id": sys.argv[3], "instance": sys.argv[4]}))' \
     "$code" "$why" "$V5_RUN_ID" "$V5_INSTANCE_ID" > "$RECORD"
-  aws s3 cp ${s3_args[@]+"${s3_args[@]}"} "$RECORD" "${V5_REMOTE_ROOT%/}/$V5_RUN_ID/attempts/$V5_INSTANCE_ID.json" \
-    || say "could not upload the attempt record"
+  # supervise decides the next node from this record alone (0 done, 78 hold, 75 relaunch); without it a node that
+  # held counts as a crash and gets a new node. So one refused S3 call must not lose it: 5 tries, 5 to 20 s apart.
+  local up
+  for up in 1 2 3 4 5; do
+    aws s3 cp ${s3_args[@]+"${s3_args[@]}"} "$RECORD" "${V5_REMOTE_ROOT%/}/$V5_RUN_ID/attempts/$V5_INSTANCE_ID.json" \
+      && break
+    if [[ $up == 5 ]]; then say "could not upload the attempt record (5 tries)"; break; fi
+    say "attempt record upload failed (try $up)"; sleep $((up * 5))
+  done
   say "done (exit $code, $why); powering off"
   [[ "${V5_NO_SHUTDOWN:-0}" == 1 ]] || shutdown -h now
   exit "$code"
