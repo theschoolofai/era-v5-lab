@@ -1,0 +1,16 @@
+# Lane weights, stage 1 (the first 1T tokens). Admin, G6 thread, 4 Dec (answer to Team 2's per-source caps question):
+# code 42 (real code 35, synthetic code 7), code-adjacent 8, math 10, real web text 22, synthetic text 5, science 5,
+# Indic 8 (fixed share, indic_share_v2.csv), in percent of the batch.
+# Each lane weight below is its percent of the batch: the lanes share the 92% left after Indic and 42 + 8 + 27 + 10 + 5
+# = 92, so code is 42% of the real tokens over the run, english 27%, and so on.
+# Synthetic code is inside code and synthetic text inside english: the shard manifests have no synthetic lane (their
+# packs are lane code or english) and no synthetic pack is staged yet. When one is, give it its own always_on entry
+# ({packs: [..]}) and take its share out of code (7) or english (5).
+# Inside a lane, packs share by token count (Admin's rule for the caps: proportional to each source's tokens).
+# Relative paths are relative to this file.
+lanes: {code: 42, code-adjacent: 8, english: 27, math: 10, science: 5}
+always_on:                           # held at this share of EVERY batch's real tokens (within bounds.always_on)
+  - name: indic
+    select: {lane: indic}
+    share: 0.08                        # native Indic (TSAI, 16 Nov)
+    split_csv: ../../../02-data-b/mix/indic_share_v2.csv   # Team 2 corpus-v1 final split; 8% overall
