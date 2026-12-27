@@ -173,18 +173,18 @@ def tail(path: Path, n_bytes: int = 4096) -> str:
 
 class CommitLog:
     """``<run_dir>/commits.jsonl``, parsed again only when its size or mtime changes (a poll is one stat call). In an
-    S3 store a poll reads the object, a few hundred bytes per commit, and parses it again only when it changed."""
+    S3 store a poll is one request that names the version read last: S3 sends the file only when it has another one."""
 
     def __init__(self, run_dir: Path | S3Path):
         self.path = run_dir / "commits.jsonl"
-        self._sig: tuple[int, int] | bytes | None = None
+        self._sig: tuple[int, int] | str | None = None   # (size, mtime), or the version of an S3 object (its ETag)
         self._commits: list[dict] = []
 
     def read(self) -> list[dict]:
         raw = None
         try:
             if isinstance(self.path, S3Path):
-                sig = raw = self.path.read_bytes()
+                raw, sig = self.path.read_if_changed(self._sig)
             else:
                 st = self.path.stat()
                 sig = (st.st_size, st.st_mtime_ns)

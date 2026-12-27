@@ -313,12 +313,16 @@ class S3Store:
     def get_json(self, key: str):
         return json.loads(self.get_text(key))
 
-    def _get_ver(self, key: str) -> tuple:
-        """(bytes, ETag), or (None, None) if the object does not exist."""
+    def _get_ver(self, key: str, unless=None) -> tuple:
+        """(bytes, ETag), or (None, None) if the object does not exist. With `unless`, an ETag read earlier: (None,
+        unless) if the object still has it (S3 answers 304 with no body)."""
         from botocore.exceptions import ClientError
+        cond = {"IfNoneMatch": unless} if unless else {}
         try:
-            r = self.s3.get_object(Bucket=self.bucket, Key=self._k(key))
+            r = self.s3.get_object(Bucket=self.bucket, Key=self._k(key), **cond)
         except ClientError as e:
+            if cond and e.response.get("ResponseMetadata", {}).get("HTTPStatusCode") == 304:
+                return None, unless
             err = _s3_read_error(e, key)
             if err:
                 raise err from e
@@ -340,6 +344,12 @@ class S3Store:
                 raise Conflict(f"{key}: {code} (expected version {ver})") from e
             raise
         return r["ETag"]
+
+    def get_bytes_if_changed(self, key: str, ver=None) -> tuple:
+        """For a reader that polls one object: (bytes, version) when its version is not `ver`, (None, ver) when it
+        still is, (None, None) when the object does not exist. One request, with no body when nothing changed. Any
+        other answer raises StoreReadError, as every read here. ver None: read it whatever its version."""
+        return self._get_ver(key, unless=ver)
 
     def get_json_ver(self, key: str) -> tuple:
         body, ver = self._get_ver(key)
