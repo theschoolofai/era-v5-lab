@@ -49,7 +49,7 @@ it ends.
 | [Evaluation](evaluation.md) | Evaluation | in progress | Evaluation lead OK | 12 Dec 2026 |
 | [The Training Run](the_training_run.md) | Infrastructure, Data A, Architecture, Monitoring | in progress | Infrastructure pending; Data A lead OK; Architecture lead OK; Monitoring lead OK | 7 days after the main run |
 | What Went Wrong and How We Fixed It | Monitoring, Infrastructure | empty | Monitoring lead OK; Infrastructure pending | 7 days after the main run |
-| [Post-training](post_training.md) | Post-training | in progress | pending | 7 days after the main run |
+| [Post-training](post_training.md) | Post-training | in progress | Post-training lead OK | 7 days after the main run |
 | [Quantization and Serving](quantization_and_serving.md) | Quantization | in progress | Quantization lead OK | 7 days after the main run |
 | Results | Evaluation, Quantization | empty | Evaluation lead OK; Quantization lead OK | 7 days after the main run |
 | [Limitations](limitations.md) | Evaluation, Release | in progress | Evaluation lead OK; Release lead OK | 7 days after the main run |
@@ -215,6 +215,7 @@ paper, with an owner and a date for each section, once TSAI names the result.
 - 12 Dec 2026: Data B applied Release's review of its section. It reworded three claim rows, on the licence rule and on the packs that no Data B rule reaches.
 - 14 Dec 2026: Release linked the first draft of the Post-training section, from Post-training's text in #1914, and
   added its claim rows.
+- 17 Dec 2026: The Post-training row records the Post-training lead OK, which the section's review record has had since #1982.
 
 ## Rules for every section
 
