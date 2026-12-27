@@ -215,7 +215,7 @@ step_health() {
 
 step_services() {
   for h in "${CTLD[@]}"; do
-    on "$h" "systemctl enable --now v5-keep-spare.timer v5-watch.service" || fail "$h: controller services"
+    on "$h" "systemctl enable --now v5-keep-spare.timer v5-watch.service v5-eval-lag.service" || fail "$h: controller services"
   done
   for h in "${NODES[@]}"; do
     on "$h" "systemctl enable --now v5-spot-watch.service" || fail "$h: spot watcher"
