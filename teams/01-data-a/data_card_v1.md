@@ -147,13 +147,16 @@ by rule, then cleaned rows with written and writer-excluded rows. Report
 shard counts, bytes, tokens including EOS, and empty or all-left-out outcomes
 by pack and split. Record converter exclusions separately where applicable.
 
-Workers verify each part's shards before uploading. The finisher repeats
-`verify_shards.py --final` on one retained cleaned part per pack, the first
-part by ID in the queue. The [finish receipt](pipeline/finish_data_a.py)
+Workers verify each part's shards before uploading. The finish runs per
+pack ([run glue](../02-data-b/pipeline/run/README.md), step 6): the finisher
+repeats `verify_shards.py --final` on that pack's retained cleaned part, the
+first part by ID in its queue. Each pack's [finish receipt](pipeline/finish_data_a.py)
 records this sample, the store check, the skipped drop-list steps and the
-read-only S3 read-back. Team 6 handover requires `status: complete` and
-`completion: s3_verified` in that receipt. The loader reads the committed
-store without a `drop_list` setting for this configuration.
+read-only S3 read-back; production needs `completion: s3_verified`.
+`finish_fetch.py accept` then writes the pack's acceptance record, and the
+release needs every pack accepted. The finish completes acquisition; it does
+not hand the store to training. The loader reads the committed store without
+a `drop_list` setting for this configuration.
 
 ## Completion evidence and review
 
@@ -162,10 +165,10 @@ store without a `drop_list` setting for this configuration.
 | Production identity and sources | Data A lead / TSAI | Executed code, effective configuration, queue and admission hashes, pack selection and revisions recorded |
 | Licence and attribution | Data A lead / G10 licence owner | Selected-pack licence, source restrictions and attribution reviewed |
 | Cleaner | Cleaner owner | Executed pins, pack-level counts and available quality and harm evidence linked |
-| Disabled stages | Dedup owner / Cleaner owner / Pipeline owner | Manifests and receipt confirm the overlap, H3, dedup, apply, F2 and survivor-loss statuses applicable to this configuration |
+| Disabled stages | Dedup owner / Cleaner owner / Pipeline owner | Manifests and the per-pack finish receipts confirm the overlap, H3, dedup, apply, F2 and survivor-loss statuses applicable to this configuration |
 | Store and totals | Pipeline owner / Validation reviewer / Data A lead | Committed manifests and store-check report support document, token and byte totals by pack and split, with lane and language aggregates |
 | Validation and mixture | Validation reviewer / Data A lead | Actual split coverage, independent B4 leakage evidence and D4 mixture status recorded |
-| Delivery and acceptance | Data A lead | Store location, artifact hashes and access instructions recorded with the complete S3-verified finish receipt |
+| Delivery and acceptance | Data A lead | Store location, artifact hashes and access instructions recorded with each pack's S3-verified finish receipt and acceptance record, and the release |
 
 The [historical November batch-run evidence](data_card_v1_sections_aneeshads.md)
 records measurements from that batch job.
