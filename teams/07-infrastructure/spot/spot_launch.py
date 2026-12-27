@@ -254,12 +254,16 @@ def outcome(record, end: dict) -> str:
             return "hold"
         if code == EXIT_RETRY:
             return "retry"            # saved and asked to be run again (Spot notice, SIGTERM, time cap)
+        if record.get("notice") is not None and record.get("killed"):
+            return "retry"            # a Spot notice was answered with SIGTERM; a trainer still saving at the stop
+                                      # deadline is SIGKILLed (137), which is the notice's end, not a crash
         return "crash"
     return "retry" if end["reason"] == SPOT_LOSS else "crash"
 
 
 def supervise(cfg: dict, ec2, sleep=time.sleep, clock=time.time, max_nodes: int = 1000, log=print) -> int:
     crashes = []
+    killed_step, killed_n = None, 0     # nodes in a row killed at the stop deadline after a notice, with no new commit
     for _ in range(max_nodes):
         try:
             res = launch(cfg, ec2)
@@ -283,6 +287,16 @@ def supervise(cfg: dict, ec2, sleep=time.sleep, clock=time.time, max_nodes: int 
             return EXIT_DONE
         if what == "hold":
             raise Hold(f"the trainer on {iid} exited 78; read its attempt record and log before relaunching")
+        if what == "retry" and rec is not None and rec.get("notice") is not None and rec.get("killed"):
+            step = res["plan"].get("resume_step")
+            killed_n = killed_n + 1 if killed_n and step == killed_step else 1
+            killed_step = step
+            if killed_n >= int(cfg["V5_CRASHLOOP_N"]):
+                raise Hold(f"{killed_n} nodes in a row were killed at V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']} s "
+                           f"after a Spot notice with no new commit (resume step {step}): the stop save does not fit "
+                           "the deadline")
+        else:
+            killed_n = 0
         if what == "crash":
             now = clock()
             crashes = [t for t in crashes if now - t < float(cfg["V5_CRASHLOOP_WINDOW_S"])] + [now]
@@ -295,6 +309,27 @@ def supervise(cfg: dict, ec2, sleep=time.sleep, clock=time.time, max_nodes: int 
 def ec2_client(region: str = None):
     import boto3
     return boto3.client("ec2", **({"region_name": region} if region else {}))
+
+
+THROTTLE_CODES = ("RequestLimitExceeded", "Throttling", "ThrottlingException")
+
+
+def transient(e: Exception) -> bool:
+    """A network error on the way to AWS (no answer came): worth a retry."""
+    try:
+        from botocore.exceptions import ConnectionError as BotoConnectionError, ReadTimeoutError
+    except ImportError:
+        return False
+    return isinstance(e, (BotoConnectionError, ReadTimeoutError))
+
+
+def aws_error_code(e: Exception) -> str:
+    """The AWS error code of a botocore ClientError, or "" for any other exception."""
+    try:
+        from botocore.exceptions import ClientError
+    except ImportError:
+        return ""
+    return e.response.get("Error", {}).get("Code", "") if isinstance(e, ClientError) else ""
 
 
 def main(argv=None) -> int:
@@ -329,6 +364,14 @@ def main(argv=None) -> int:
         return EXIT_RETRY
     except Hold as e:
         print(f"HOLD (78): {e}", file=sys.stderr)
+        return EXIT_HOLD
+    except Exception as e:  # noqa: BLE001 - the contract is 0, 75 or 78: nothing else may escape as exit 1
+        code = aws_error_code(e)
+        if code in THROTTLE_CODES or transient(e):
+            why = f"AWS throttled the request ({code})" if code else f"no answer from AWS ({type(e).__name__})"
+            print(f"RETRY (75): {why}: {' '.join(str(e).split())}", file=sys.stderr)
+            return EXIT_RETRY
+        print(f"HOLD (78): unexpected {type(e).__name__}: {' '.join(str(e).split())}", file=sys.stderr)
         return EXIT_HOLD
 
 

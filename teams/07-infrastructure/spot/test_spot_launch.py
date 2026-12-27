@@ -202,11 +202,68 @@ def test_no_spot_capacity_is_a_retry_not_a_hold(aws, monkeypatch):
         sl.launch(config(), aws["ec2"])
 
 
+class _BrokenEC2:
+    """Stands in for the EC2 client: the first call (DescribeInstances, in live_nodes) raises the error given."""
+    def __init__(self, error):
+        self.error = error
+
+    def get_paginator(self, _name):
+        raise self.error
+
+
+@pytest.mark.parametrize("code, want_exit, stderr", [
+    ("RequestLimitExceeded", 75, "RETRY (75)"), ("Throttling", 75, "RETRY (75)"),
+    ("ThrottlingException", 75, "RETRY (75)"), ("AccessDenied", 78, "HOLD (78)")])
+def test_an_aws_error_in_main_exits_75_or_78_and_never_1(tmp_path, monkeypatch, capsys, code, want_exit, stderr):
+    from botocore.exceptions import ClientError
+    err = ClientError({"Error": {"Code": code, "Message": "Request limit exceeded."}}, "DescribeInstances")
+    monkeypatch.setattr(sl, "ec2_client", lambda region=None: _BrokenEC2(err))
+    assert sl.main(["launch", "--env", str(env_file(tmp_path)), "--dry-run"]) == want_exit
+    line = capsys.readouterr().err.strip()
+    assert line.startswith(stderr) and "\n" not in line and code in line
+
+
+def test_no_answer_from_aws_in_main_is_a_retry(tmp_path, monkeypatch, capsys):
+    from botocore.exceptions import EndpointConnectionError
+    err = EndpointConnectionError(endpoint_url="https://ec2.example")
+    monkeypatch.setattr(sl, "ec2_client", lambda region=None: _BrokenEC2(err))
+    assert sl.main(["launch", "--env", str(env_file(tmp_path)), "--dry-run"]) == 75
+    line = capsys.readouterr().err.strip()
+    assert line.startswith("RETRY (75): no answer from AWS (EndpointConnectionError)") and "\n" not in line
+
+
+def test_an_unexpected_error_in_main_is_a_one_line_hold(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sl, "ec2_client", lambda region=None: _BrokenEC2(OSError("store unreachable\nsecond line")))
+    assert sl.main(["launch", "--env", str(env_file(tmp_path)), "--dry-run"]) == 78
+    line = capsys.readouterr().err.strip()
+    assert line.startswith("HOLD (78): unexpected OSError") and "\n" not in line
+
+
 @pytest.mark.parametrize("record, reason, want", [
     ({"exit": 0}, "", "done"), ({"exit": 78}, "", "hold"), ({"exit": 75}, "", "retry"), ({"exit": 137}, "", "crash"),
     (None, sl.SPOT_LOSS, "retry"), (None, "Client.UserInitiatedShutdown", "crash")])
 def test_outcome_of_an_ended_node(record, reason, want):
     assert sl.outcome(record, {"state": "terminated", "reason": reason}) == want
+
+
+@pytest.mark.parametrize("record, want", [
+    ({"exit": 137, "notice": {"detail": "terminate"}, "killed": True}, "retry"),   # still saving at the deadline
+    ({"exit": 1, "notice": {"detail": "terminate"}, "killed": False}, "crash"),     # a real crash after a notice
+    ({"exit": 0, "notice": {"detail": "terminate"}}, "done"),
+    ({"exit": 78, "notice": {"detail": "terminate"}}, "hold"),
+    ({"exit": 137, "notice": None}, "crash")])
+def test_outcome_after_a_spot_notice(record, want):
+    assert sl.outcome(record, {"state": "terminated", "reason": ""}) == want
+
+
+def test_a_trainer_killed_at_the_stop_deadline_is_a_retry_not_a_crash(tmp_path):
+    trainer = tmp_path / "trainer.py"
+    trainer.write_text(TRAINER.format(save=False))      # ignores SIGTERM, as a trainer mid-save does
+    t0 = time.time()
+    rec = node_agent.run([sys.executable, str(trainer)], poll_s=0.1, deadline_s=1.0,
+                         notice=lambda: "terminate in 2 minutes" if time.time() - t0 > 1.0 else "")
+    assert rec["exit"] == 137 and rec["killed"] and rec["notice"] is not None
+    assert sl.outcome(rec, {"state": "terminated", "reason": ""}) == "retry"
 
 
 def test_supervise_relaunches_after_a_spot_save_and_stops_when_done(aws):
@@ -240,6 +297,30 @@ def test_supervise_holds_after_three_crashes(aws):
 
     with pytest.raises(sl.Hold, match="3 crashes"):
         sl.supervise(cfg, aws["ec2"], sleep=crash, log=lambda _: None)
+
+
+def _fake_nodes(monkeypatch, steps, record):
+    """supervise() over fake nodes: node i resumes from steps[i] and ends with the given attempt record."""
+    plans = iter(steps)
+    monkeypatch.setattr(sl, "launch", lambda cfg, ec2: {"launched": "i-1", "plan": {"mode": "resume",
+                                                                                    "resume_step": next(plans)}})
+    monkeypatch.setattr(sl, "node_end", lambda ec2, iid: {"state": "terminated", "reason": ""})
+    monkeypatch.setattr(sl, "attempt_record", lambda cfg, iid: dict(record))
+
+
+KILLED = {"exit": 137, "notice": {"detail": "terminate"}, "killed": True}
+
+
+def test_supervise_holds_when_nodes_keep_being_killed_with_no_new_commit(monkeypatch):
+    _fake_nodes(monkeypatch, [500, 500, 500, 500], KILLED)
+    with pytest.raises(sl.Hold, match="3 nodes in a row were killed"):
+        sl.supervise(config(V5_CRASHLOOP_N="3"), None, sleep=lambda _: None, log=lambda _: None, max_nodes=4)
+
+
+def test_supervise_keeps_retrying_spot_kills_while_commits_move_on(monkeypatch):
+    _fake_nodes(monkeypatch, [500, 600, 700, 800], KILLED)
+    with pytest.raises(sl.Hold, match="stopped after 4 nodes"):   # only the node limit stops it
+        sl.supervise(config(V5_CRASHLOOP_N="3"), None, sleep=lambda _: None, log=lambda _: None, max_nodes=4)
 
 
 # ------------------------------------------------------------------ the node
