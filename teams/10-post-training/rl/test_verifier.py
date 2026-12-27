@@ -175,6 +175,110 @@ def test_forged_result_file_cannot_match_unknown_answers():
     assert r["reward"] == 0
 
 
+
+# --- #2155: raises cases -------------------------------------------------------------------------
+
+def _raises_task(tmp_path, names):
+    """The fixture with every case a raises case: digit_sum(n, 0) expects names[n % len(names)]."""
+    t = tmp_path / "digit_sum_fixture"
+    shutil.copytree(TASK, t)
+    case = lambda n: {"args": [n, 0], "raises": names[n % len(names)]}
+    (t / "visible_tests.json").write_text(json.dumps([case(1), case(2)]))
+    (t / "hidden_tests.json").write_text(json.dumps([case(n) for n in range(3, 17)]))
+    return t
+
+
+FAKE_CHAIN = """
+    E = type("Forged", (Exception,), {})
+    for name in ["ValueError", "TypeError", "KeyError", "IndexError"]:
+        E = type(name, (E,), {})
+    def digit_sum(n, base=10):
+        raise E()
+"""
+
+
+def test_a_class_chain_named_after_several_exceptions_does_not_match_them_all(tmp_path):
+    # #2155: the child lists the raised class's MRO names, which the candidate controls. Before the fix this chain
+    # matched both ValueError and TypeError cases and scored 1 without deciding which input raises which.
+    r = v.reward(_raises_task(tmp_path, ["ValueError", "TypeError"]), fence(FAKE_CHAIN), "process")
+    assert r["reward"] == 0 and r["passed"] == 0 and r["total"] == 16
+
+
+def test_a_forged_name_list_matches_at_most_one_unrelated_builtin():
+    forged = {"ok": False, "error": "X", "mro": ["ValueError", "TypeError", "KeyError", "Exception", "BaseException", "object"]}
+    assert [v._case_ok(forged, {"raises": n}) for n in ("ValueError", "TypeError", "KeyError")] == [False, False, False]
+    assert not v._case_ok({"ok": False, "error": "ValueError"}, {"raises": "ValueError"})  # no MRO list: not a real raise
+    real = {"ok": False, "error": "KeyError", "mro": ["KeyError", "LookupError", "Exception", "BaseException", "object"]}
+    assert v._case_ok(real, {"raises": "KeyError"}) and v._case_ok(real, {"raises": "LookupError"})
+    assert not v._case_ok(real, {"raises": "ValueError"})
+
+
+def test_a_subclass_of_the_expected_exception_still_passes():
+    r = score("""
+        class BadDigits(ValueError):
+            pass
+        class WorseDigits(UnicodeError):   # UnicodeError is itself a ValueError
+            pass
+        def digit_sum(n, base=10):
+            if base < 2:
+                raise BadDigits("base")
+            if n < 0:
+                raise WorseDigits("negative")
+            t = 0
+            while n:
+                n, d = divmod(n, base)
+                t += d
+            return t
+    """)
+    assert r["reward"] == 1 and r["passed"] == 16
+
+
+def test_a_task_name_that_is_not_a_builtin_keeps_the_name_check():
+    custom = {"ok": False, "error": "TaskError", "mro": ["TaskError", "Exception", "BaseException", "object"]}
+    assert v._case_ok(custom, {"raises": "TaskError"}) and not v._case_ok(custom, {"raises": "OtherError"})
+
+
+def test_lint_refuses_a_task_that_a_stub_always_raising_its_exception_passes(tmp_path):
+    t = _raises_task(tmp_path, ["ValueError"])
+    problems = v.check_task(t)
+    assert any("always raises ValueError" in p for p in problems), problems
+    # Two exceptions, each on its own inputs, need a real decision: no always-raise stub passes.
+    t2 = _raises_task(tmp_path / "two", ["ValueError", "TypeError"])
+    (t2 / "reference.py").write_text("def digit_sum(n, base=10):\n    raise (TypeError if n % 2 else ValueError)()\n")
+    assert not any("always raises" in p for p in v.check_task(t2))
+
+
+def test_lint_refuses_a_raises_value_that_is_not_a_class_name(tmp_path):
+    t = _raises_task(tmp_path, ["ValueError"])
+    hidden = json.loads((t / "hidden_tests.json").read_text())
+    hidden[0]["raises"] = "ValueError); import os; os._exit(0"
+    (t / "hidden_tests.json").write_text(json.dumps(hidden))
+    assert any("exception class name" in p for p in v.check_task(t))
+
+
+@pytest.mark.parametrize("bad", [["ValueError"], {"name": "ValueError"}, 3, None, ""])
+def test_lint_reports_a_raises_value_that_is_not_a_string_and_does_not_crash(tmp_path, bad):
+    # a list or dict is unhashable and an int or None does not sort with strings: each must be a reported problem
+    t = _raises_task(tmp_path, ["ValueError", "TypeError"])
+    hidden = json.loads((t / "hidden_tests.json").read_text())
+    hidden[0]["raises"] = bad
+    (t / "hidden_tests.json").write_text(json.dumps(hidden))
+    problems = v.check_task(t)
+    assert any("exception class name" in p and repr(bad) in p for p in problems), problems
+
+
+def test_a_result_that_says_ok_never_matches_a_raises_case():
+    # candidate code controls the reported mro; a forged ok result with the real chain must still fail the case
+    forged = {"ok": True, "value": None, "mro": ["ValueError", "Exception", "BaseException", "object"]}
+    assert not v._case_ok(forged, {"raises": "ValueError"})
+    assert v._case_ok(dict(forged, ok=False), {"raises": "ValueError"})
+
+
+def test_every_shipped_code_task_still_passes_the_lint():
+    tasks = sorted(p.parent for p in (Path(v.__file__).resolve().parent / "tasks").glob("*/reference.py"))
+    assert len(tasks) >= 10
+    assert {t.name: v.check_task(t) for t in tasks} == {t.name: [] for t in tasks}
+
 def test_patching_json_and_builtins_cannot_create_correct_answers():
     r = score("""
         import json, builtins
@@ -363,6 +467,7 @@ def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monke
     """A completion is untrusted, so the CLI's --reward must not fall back to the process sandbox, which can read the
     task folder. --check-task runs only the task's own reference and a stub, so it keeps the process sandbox."""
     seen = []
+    monkeypatch.setattr(v, "docker_missing", lambda sandbox: False)   # which sandbox the CLI picks, not whether docker is installed (#2174)
     monkeypatch.setattr(v, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 0})
     monkeypatch.setattr(v, "check_task", lambda task_dir, sandbox="process": seen.append(("check_task", sandbox)) or [])
     f = tmp_path / "c.txt"
@@ -373,6 +478,18 @@ def test_cli_reward_defaults_to_docker_and_check_task_to_process(tmp_path, monke
     v.main(["--check-task", str(TASK), "--sandbox", "docker"])
     capsys.readouterr()
     assert seen == [("reward", "docker"), ("check_task", "process"), ("reward", "process"), ("check_task", "docker")]
+
+
+def test_cli_without_docker_scores_nothing_and_says_so(tmp_path, monkeypatch, capsys):
+    """With no docker on PATH the CLI's default --reward fails closed: nothing is scored and the message names the fix."""
+    seen = []
+    monkeypatch.setattr(v.shutil, "which", lambda name: None)
+    monkeypatch.setattr(v, "reward", lambda task_dir, completion, sandbox="process": seen.append(("reward", sandbox)) or {"reward": 1})
+    f = tmp_path / "c.txt"
+    f.write_text(fence(CORRECT))
+    rc = v.main(["--reward", str(TASK), str(f)])
+    assert rc != 0 and seen == []
+    assert "docker not found on PATH" in capsys.readouterr().err
 
 
 # --- docker sandbox (skipped when docker or the image is missing) --------------------------------
