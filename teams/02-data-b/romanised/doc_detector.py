@@ -19,10 +19,18 @@ Usage
   python3 doc_detector.py "aap kaise ho? sab theek hai."      prints the decision and the counts
   from doc_detector import decide; decide(text) -> {"romanised": bool, "share": float, "romanised_words": int, ...}
 """
+import os
 import re
 import sys
 
 from detector import IAST, INDIC_WORDS, NOISE, WORD
+
+try:
+    import romanised_rs as _rs
+    if not callable(getattr(_rs, "decide_rs", None)):
+        _rs = None
+except ImportError:
+    _rs = None
 
 MAJORITY = 0.5
 SEG_DISTINCT = 2
@@ -61,6 +69,17 @@ def wordlist_segment(seg):
 
 def decide(text, classify=None, majority=MAJORITY):
     """Document decision. classify(list of segments) -> list of bools; the word list is used when it is None."""
+    if classify is None and _rs is not None and not os.environ.get("ROMANISED_NO_RUST"):
+        rom_b, contains, share, rom_w, tot_w, rom_s, tot_s = _rs.decide_rs(text or "", float(majority))
+        return {
+            "romanised": rom_b,
+            "contains": contains,
+            "share": share,
+            "romanised_words": rom_w,
+            "words": tot_w,
+            "romanised_segments": rom_s,
+            "segments": tot_s,
+        }
     segs = segments(text)
     flags = classify(segs) if classify else [wordlist_segment(s) for s in segs]
     total = sum(len(words(s)) for s in segs)
