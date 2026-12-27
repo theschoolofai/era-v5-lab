@@ -1,0 +1,15 @@
+# Replay outputs compared (diff -r; the OUT folders hold document text and stay outside the repository)
+SAME  main input = branch input (20 files)
+SAME  main input, round 2 = branch input, round 2 (20 files)
+SAME  branch input, round 1 = round 2 (20 files)
+SAME  branch organized = branch input (20 files)
+SAME  branch alone (en-dclm) = branch input en-dclm (5 files)
+written: main organized: nothing
+written: branch organized: code-python en-dclm ind-bn-fw2 math-finemath 
+written: main alone: nothing
+written: branch alone: en-dclm 
+written: main swapped: code-python en-dclm ind-bn-fw2 
+written: branch swapped: nothing
+written: main edited: code-python en-dclm ind-bn-fw2 math-finemath 
+written: branch edited: nothing
+main edited: replay_ok=False rows in math-finemath/docs.csv: 1

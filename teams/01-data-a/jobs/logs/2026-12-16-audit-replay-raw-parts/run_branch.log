@@ -1,0 +1,51 @@
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/input --out OUT/input1 
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+{"documents": 100, "pack": "math-finemath", "replay_ok": 100}
+real 2.12
+user 3.38
+sys 0.51
+exit 0
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/input --out OUT/input2 
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+{"documents": 100, "pack": "math-finemath", "replay_ok": 100}
+real 2.00
+user 3.36
+sys 0.46
+exit 0
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/organized --out OUT/organized 
+{"documents": 55, "pack": "code-python", "replay_ok": 55}
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+{"documents": 57, "pack": "ind-bn-fw2", "replay_ok": 57}
+{"documents": 100, "pack": "math-finemath", "replay_ok": 100}
+real 1.98
+user 3.33
+sys 0.46
+exit 0
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/alone --out OUT/alone --pack en-dclm
+{"documents": 52, "pack": "en-dclm", "replay_ok": 52}
+real 0.80
+user 0.70
+sys 0.09
+exit 0
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/swapped --out OUT/swapped 
+ERROR: heldout/math-finemath/part-00000.parquet: no file under out/audit-replay/swapped is the raw part the job read (its report: sha256 63e6eab00769eeb6805bd4eccdada9f4bc61ebe8d0cd23654cb6da95e0a290e4, 312 rows); out/audit-replay/swapped/heldout/math-finemath/part-00000.parquet is another file
+real 0.41
+user 0.42
+sys 0.06
+exit 1
+
+$ python3 -I teams/01-data-a/audit/audit_replay.py --job out/audit-replay/clean --input-root out/audit-replay/edited --out OUT/edited 
+ERROR: heldout/math-finemath/part-00000.parquet: no file under out/audit-replay/edited is the raw part the job read (its report: sha256 63e6eab00769eeb6805bd4eccdada9f4bc61ebe8d0cd23654cb6da95e0a290e4, 312 rows); out/audit-replay/edited/heldout/math-finemath/part-00000.parquet is another file
+real 0.40
+user 0.41
+sys 0.05
+exit 1
+

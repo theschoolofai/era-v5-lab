@@ -179,9 +179,74 @@ def test_the_cleaner_the_job_used_must_still_be_the_pinned_file(finished):
 
 
 def test_a_sampled_document_missing_from_the_raw_part_is_named(finished):
-    part = "train/en-dclm/part-00000.parquet"
-    path = finished / "input" / part
-    rows = [r for r in pq.read_table(path).to_pylist() if not r["doc_id"].endswith("-one")]
-    pq.write_table(pa.Table.from_pylist(rows, schema=pq.read_schema(path)), path)
-    with pytest.raises(job.JobError, match="train-en-dclm-0-one is not in the raw part"):
+    # the raw part is the file the job read (its sha256 is checked), so only rule_examples.csv can name a document it lacks
+    path = finished / "out/job/rule_examples.csv"
+    path.write_text(path.read_text(encoding="utf-8").replace("train-en-dclm-0-one", "train-en-dclm-0-gone"), encoding="utf-8")
+    with pytest.raises(job.JobError, match="train-en-dclm-0-gone is not in the raw part"):
         replay()
+
+
+def replay_from(root, *extra, out="replay"):
+    return ar.main(["--job", "out/job", "--input-root", root, "--out", out, *extra])
+
+
+def all_ok(root, pack="en-dclm"):
+    docs = docs_of(root, pack)
+    return bool(docs) and {row["replay_ok"] for row in docs.values()} == {"True"}
+
+
+def test_raw_parts_in_the_organized_pack_split_layout_are_found(finished):
+    # clean_job.resolve_input also reads <root>/<pack>/<split>/<file>; the replay finds the same files there
+    for split, pack, n in PARTS:
+        name = f"part-{n:05d}.parquet"
+        (finished / "organized" / pack / split).mkdir(parents=True, exist_ok=True)
+        (finished / "input" / split / pack / name).rename(finished / "organized" / pack / split / name)
+    assert replay_from("organized") == 0
+    assert all_ok(finished) and all_ok(finished, "en-fineweb-edu")
+
+
+def test_a_renamed_raw_part_is_found_by_its_sha256(finished):
+    folder = finished / "input/train/en-dclm"
+    (folder / "part-00000.parquet").rename(folder / "download-7.parquet")
+    assert replay() == 0
+    assert all_ok(finished)
+
+
+def test_a_streamed_part_alone_in_the_input_root_is_found(finished):
+    # a claimed part sits alone in the folder the stream downloaded it to, under the stream's own file name
+    (finished / "stream").mkdir()
+    (finished / "input/train/en-fineweb-edu/part-00000.parquet").rename(finished / "stream/5f3c.parquet")
+    assert replay_from("stream", "--pack", "en-fineweb-edu") == 0
+    assert all_ok(finished, "en-fineweb-edu")
+
+
+def test_a_raw_part_that_is_not_the_file_the_job_read_is_refused_before_anything_is_written(finished):
+    # same doc_ids and rows, other text: replayed, every sampled document would look like a cleaner fault
+    path = finished / "input/train/en-fineweb-edu/part-00000.parquet"
+    rows = [dict(r, text=r["text"].upper()) for r in pq.read_table(path).to_pylist()]
+    pq.write_table(pa.Table.from_pylist(rows, schema=pq.read_schema(path)), path)
+    with pytest.raises(job.JobError, match=r"train/en-fineweb-edu/part-00000\.parquet: no file under .* is the raw part "
+                                           r"the job read \(its report: sha256 [0-9a-f]{64}, 5 rows\); .* is another file"):
+        replay()
+    assert not (finished / "replay").exists()  # not even en-dclm, which comes first
+
+
+def test_a_missing_raw_part_is_named_before_anything_is_written(finished):
+    (finished / "input/train/en-dclm/part-00001.parquet").unlink()
+    with pytest.raises(job.JobError, match=r"train/en-dclm/part-00001\.parquet: no file under .* it is not at "):
+        replay()
+    assert not (finished / "replay").exists()
+
+
+@pytest.mark.parametrize("how", ["missing", "not JSON", "no input_sha256"])
+def test_a_part_without_a_readable_report_is_refused(finished, how):
+    path = finished / "out/job/reports/train/en-dclm/part-00001.parquet.json"
+    if how == "missing":
+        path.unlink()
+    elif how == "not JSON":
+        path.write_text("{", encoding="utf-8")
+    else:
+        path.write_text(json.dumps({k: v for k, v in json.loads(path.read_text()).items() if k != "input_sha256"}))
+    with pytest.raises(job.JobError, match=r"train/en-dclm/part-00001\.parquet: the job has no readable report for it"):
+        replay()
+    assert not (finished / "replay").exists()

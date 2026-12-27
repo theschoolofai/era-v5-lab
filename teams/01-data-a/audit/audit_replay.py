@@ -9,6 +9,12 @@ that acted on each one, with the text before and after. Rules run in sequence, s
 shows every step, not only the rule it was sampled for. Nothing is written to the job's folder, and the job is not rerun:
 only the sampled documents (a few hundred per pack) go through the cleaner.
 
+The raw parts are found where the clean job finds them (clean_job.resolve_input): <input-root>/<split>/<pack>/, the
+organized <input-root>/<pack>/<split>/, or alone in <input-root> (a streamed part), under any file name. Each must be the
+file the job read: its sha256 is checked against the input_sha256 of the part's report (reports/<part>.json), for every
+part before anything is written, so a raw part that changed or was swapped stops the replay instead of showing up as
+cleaner faults.
+
 For each pack it writes <out>/<pack>/
     docs.csv      one row per document: the rules it was sampled for, every rule that acted on it, the final action
     trace.jsonl   one line per step: doc_id, step, rule_id, action, text_before, text_after
@@ -25,7 +31,10 @@ sys.dont_write_bytecode = True
 import argparse
 import csv
 import json
+import os
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from itertools import chain
 from pathlib import Path
 
 import pyarrow as pa
@@ -67,20 +76,77 @@ def examples(job_dir, packs):
     return found
 
 
+def footer_rows(path):
+    """The row count in a Parquet file's footer, or None when it is not a Parquet file."""
+    try:
+        return pq.read_metadata(path).num_rows
+    except (OSError, pa.ArrowException):
+        return None
+
+
+def raw_part(root, part, report, rows, hashes):
+    """The raw file the job read for `part`: the file under root whose sha256 is the report's input_sha256, looked for where
+    the clean job looks. Only files with the report's row count are hashed; `rows` and `hashes` cache both per file."""
+    p = Path(part)
+    first, folders = [root / p], [root]
+    if len(p.parts) == 3:  # split/pack/file, as the job names its parts
+        split, pack, name = p.parts
+        first += [root / pack / split / name, root / name]
+        folders = [root / split / pack, root / pack / split, root]
+    seen = set()
+    for candidate in chain(first, (f for folder in folders for f in sorted(folder.glob('*.parquet')))):
+        if candidate in seen:
+            continue
+        seen.add(candidate)
+        if not candidate.is_file():
+            continue
+        if candidate not in rows:
+            rows[candidate] = footer_rows(candidate)
+        if rows[candidate] != report['input_rows']:
+            continue
+        if candidate not in hashes:
+            hashes[candidate] = job.digest(candidate)
+        if hashes[candidate] == report['input_sha256']:
+            return candidate
+    at = next((c for c in first if c.is_file()), None)
+    raise job.JobError(f'{part}: no file under {root} is the raw part the job read (its report: sha256 '
+                       f'{report["input_sha256"]}, {report["input_rows"]} rows); '
+                       + (f'{at} is another file' if at else 'it is not at ' + ' or '.join(map(str, first[:2]))))
+
+
+def raw_parts(job_dir, root, parts):
+    """{part: raw file} for every part to replay, before anything is written. The files are hashed in threads (hashlib
+    releases the GIL)."""
+    reports = {}
+    for part in parts:
+        path = job_dir / 'reports' / (part + '.json')
+        try:
+            report = job.read_json(path)
+        except (OSError, ValueError):
+            report = None
+        if not isinstance(report, dict) or not report.get('input_sha256') or not isinstance(report.get('input_rows'), int):
+            raise job.JobError(f'{part}: the job has no readable report for it with input_sha256 and input_rows ({path}), '
+                               'so the raw part it read is not known')
+        reports[part] = report
+    rows, hashes = {}, {}
+    with ThreadPoolExecutor(max_workers=max(1, min(8, os.cpu_count() or 1, len(parts)))) as pool:
+        return dict(zip(parts, pool.map(lambda part: raw_part(root, part, reports[part], rows, hashes), parts)))
+
+
 def read_rows(path, ids):
     """({doc_id: row}, schema) for the rows of the part with these doc_ids."""
     table = pq.read_table(path, filters=[('doc_id', 'in', sorted(ids))])
     return {row['doc_id']: row for row in table.to_pylist()}, table.schema
 
 
-def replay_pack(pack, parts, job_dir, input_root, out, trace):
+def replay_pack(pack, parts, job_dir, raw_files, out, trace):
     docs, steps, raw_rows, cleaned_rows = [], [], [], []
     for part, wanted in parts.items():
-        raw, schema = read_rows(input_root / part, wanted)
+        raw, schema = read_rows(raw_files[part], wanted)
         cleaned, _ = read_rows(job_dir / part, wanted)  # a dropped document is not in the job's part
         for doc_id, sampled in wanted.items():
             if doc_id not in raw:
-                raise job.JobError(f'{doc_id} is not in the raw part {input_root / part}')
+                raise job.JobError(f'{doc_id} is not in the raw part {raw_files[part]}')
             trace.steps = []
             action, text = job.clean.clean(raw[doc_id])
             expected = cleaned.get(doc_id)
@@ -111,7 +177,8 @@ def replay_pack(pack, parts, job_dir, input_root, out, trace):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--job', type=Path, required=True, help='the finished clean job folder (job_summary.json, rule_examples.csv)')
-    parser.add_argument('--input-root', type=Path, required=True, help='the folder with the raw parts the job read')
+    parser.add_argument('--input-root', type=Path, required=True,
+                        help='the folder with the raw parts the job read (each found by the sha256 in its report)')
     parser.add_argument('--out', type=Path, required=True, help='where the replay goes (holds document text)')
     parser.add_argument('--pack', action='append', default=[], help='a pack to replay; repeatable (default: every pack with examples)')
     args = parser.parse_args(argv)
@@ -123,10 +190,11 @@ def main(argv=None):
         raise job.JobError('the job was run with audit_samples 0: it has no examples')
     job.load_clean(job.REPO / summary['clean_path'], summary['clean_sha256'])
     found = examples(job_dir, set(args.pack))
+    raw_files = raw_parts(job_dir, args.input_root.resolve(), [part for pack in sorted(found) for part in found[pack]])
     trace, failed = Trace(), []
     with trace.instrument():
         for pack in sorted(found):
-            docs = replay_pack(pack, found[pack], job_dir, args.input_root.resolve(), out, trace)
+            docs = replay_pack(pack, found[pack], job_dir, raw_files, out, trace)
             failed += [d['pack_id'] + ' ' + d['doc_id'] for d in docs if not d['replay_ok']]
             print(json.dumps({'pack': pack, 'documents': len(docs), 'replay_ok': sum(d['replay_ok'] for d in docs)}, sort_keys=True))
     if failed:
