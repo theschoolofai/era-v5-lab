@@ -1,0 +1,14 @@
+Static audit of the lines this branch adds to teams/01-data-a/shards/shard_writer.py and teams/01-data-a/shards/verify_shards.py (15 added lines: diff of main 33f1b039 and this branch, both commits).
+
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' (added lines)
+no hits
+
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' (added lines)
+no hits
+
+$ grep -nE 'for .* in .*(experts|tokens|rows|docs|documents)' (added lines)
+no hits
+
+$ grep -nE '\bfor\b|\bwhile\b' (added lines)
+no hits
+

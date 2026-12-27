@@ -280,10 +280,11 @@ def test_a_streamed_dictionary_shards_record_does_not_stop_the_dictionary_rows(t
     write_dictionary_shard(tmp_path)
     record = json.loads((tmp_path / "cleaning_pipeline.json").read_text())
     state = "deferred to the global drop list"  # provenance.streaming_record(): "mode": "streaming", dedup deferred
-    record.update({"mode": "streaming", "dedup": {"overlap": state, "dedup": state, "apply": state, "drop_list_sha256": ""}})
+    record.update({"mode": "streaming", "f2_set_sha256": cs.F2_V32_SHA256,  # a streamed run's F2 set (f2_part.py)
+                   "dedup": {"overlap": state, "dedup": state, "apply": state, "drop_list_sha256": ""}})
     (tmp_path / "cleaning_pipeline.json").write_text(json.dumps(record))
     man = json.loads((tmp_path / f"{SID}.json").read_text())
-    man["cleaning_pipeline_sha256"] = _sha(tmp_path / "cleaning_pipeline.json")
+    man.update({"cleaning_pipeline_sha256": _sha(tmp_path / "cleaning_pipeline.json"), "decontam_set_sha256": cs.F2_V32_SHA256})
     (tmp_path / f"{SID}.json").write_text(json.dumps(man))
     rows = cds.run_checks(tmp_path, SID, special_ids=LOW_SPECIALS)
     assert set(by_status(rows, cs.FAIL)) <= {OUTSIDE, cds.STOPPED_ROW}

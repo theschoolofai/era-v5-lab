@@ -1,0 +1,6 @@
+Mutants of the no-record change, each run against the new test (test_a_shard_without_its_record_is_not_held_to_the_batch_rule), then the file restored:
+
+1. "no empty or placeholder values" lets an empty decontam_set_sha256 through only with a no-F2 record (as at d7b7bc2c):
+   1 failed, 4 passed, 95 deselected in 0.77s
+2. no no-record F2 row: the batch rule "decontam_set_sha256 is F2 v2" without the record (as at d7b7bc2c and on main):
+   4 failed, 1 passed, 95 deselected in 7.25s

@@ -1,0 +1,43 @@
+== test_view_leak_check.py with the fix
+$ python3 -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py
+15 passed in 7.29s
+
+== the same test file on the wrapper at 43ece438 (a copy of pipeline/ with 43ece438's view_leak_check.py; the rest of the tree linked)
+$ python3 -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py
+FAILED teams/01-data-a/pipeline/tests/test_view_leak_check.py::test_a_train_shard_the_checker_would_pick_that_is_not_the_committed_one_is_refused[new_shard_id]
+FAILED teams/01-data-a/pipeline/tests/test_view_leak_check.py::test_a_train_shard_the_checker_would_pick_that_is_not_the_committed_one_is_refused[left_out]
+FAILED teams/01-data-a/pipeline/tests/test_view_leak_check.py::test_a_train_shard_the_checker_would_pick_that_is_not_the_committed_one_is_refused[replaced]
+FAILED teams/01-data-a/pipeline/tests/test_view_leak_check.py::test_a_second_manifest_for_a_committed_shard_is_refused_before_the_check_runs
+4 failed, 11 passed
+What the wrapper at 43ece438 does in each case (heldout_leak_check's line, then the wrapper's):
+  == new_shard_id
+  passed: 0 pairs; 2 held-out docs against 3 train shards (6 docs)
+  heldout_leak_check: exit 0, 2 shard folders, 0.0 s (record this for the full-scale rehearsal in RUNBOOK_streamed_run.md)
+  == left_out
+  passed: 0 pairs; 2 held-out docs against 1 train shards (2 docs)
+  heldout_leak_check: exit 0, 2 shard folders, 0.0 s (record this for the full-scale rehearsal in RUNBOOK_streamed_run.md)
+  == replaced
+  passed: 0 pairs; 2 held-out docs against 2 train shards (4 docs)
+  heldout_leak_check: exit 0, 2 shard folders, 0.0 s (record this for the full-scale rehearsal in RUNBOOK_streamed_run.md)
+  == second manifest for a committed shard (same shard_id)
+  1 shard folders in the view ...; refused: shard pk-a-train-000624 appears twice; heldout_leak_check: exit 2, 1 shard folders
+The view commits 2 train shards in the first three cases (1 in the fourth). The fix refuses all four with exit 2 before the check
+runs, and writes nothing. In the fourth, 43ece438 refuses too, but inside the run, after printing its shard folder line.
+
+== the PR's test command, with the fix
+$ python3 -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py teams/05-architecture/lab5/heldout_guard
+44 passed in 11.28s
+
+== the pipeline suite, with the fix (test_finish_data_a.py and the leak-named tests left out: #1990, TSAI's ruling pending; the
+   23 deselected include test_view_leak_check.py, run above). view_leak_check.py is the same as in this run; only the test file changed since.
+$ python3 -m pytest -q -rs teams/01-data-a/pipeline/tests --ignore=teams/01-data-a/pipeline/tests/test_finish_data_a.py -k "not leak"
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1845: deleting a read-only file needs no change of the file on this system
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_run_pipeline.py:1929: a backslash is an ordinary character in a file name here
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:29: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:47: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:64: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:72: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:79: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:85: SUPERTOK_ENC and TOP1M_DICT are not set
+SKIPPED [1] teams/01-data-a/pipeline/tests/test_tokenize_stage.py:91: SUPERTOK_ENC and TOP1M_DICT are not set
+1052 passed, 9 skipped, 23 deselected, 10 warnings in 391.91s (0:06:31)
