@@ -273,6 +273,10 @@ class MoE(nn.Module):
         h = m["moe"]["ffn_hidden"]
         cfg = m["moe"]
         self.topk = cfg["top_k"]
+        # loop (#521): every routed expert on every token in one batched product, then each token keeps its top_k.
+        # per_expert (#1997, A2): each routed expert runs only on the tokens that chose it, sorted by expert; the same
+        # values (to float rounding) at the chosen experts' cost, with one host synchronisation per layer per step.
+        self.dispatch = cfg.get("dispatch", "loop")
         self.expert_load = None
         self.balance_gamma = float(cfg.get("bias_gamma") or 0.0)
         self._balance_load = None
@@ -365,6 +369,11 @@ class MoE(nn.Module):
             gates = logits.gather(-1, choice).softmax(-1)  # A7x: equal to the line below, exact zeros for unchosen rows
         else:
             gates = gates / gates.sum(-1, keepdim=True)
+        if self.dispatch == "per_expert":
+            output = self._per_expert(flat, choice, gates, active)
+            for expert in self.shared:
+                output = output + expert(flat) * active[:, None]
+            return output.reshape(shape)
         output = torch.zeros_like(flat)
         # Execution-only fast path (TSAI): every expert runs on every token in one batched product, then each
         # token keeps only its selected experts with their normalised gates. Same value as the loop below,
@@ -384,6 +393,35 @@ class MoE(nn.Module):
         for expert in self.shared:
             output = output + expert(flat) * active[:, None]
         return output.reshape(shape)
+
+    def _per_expert(self, flat, choice, weights, active):
+        """The routed experts' output for dispatch "per_expert": each (token, chosen expert) pair, sorted by expert, and
+        each expert run once on its own tokens. Pairs of padding tokens are sorted past the last expert and not run, as
+        loop gives them no output (gate times 0). Every expert is called, an unchosen one on no rows, so its weights get a
+        zero gradient as in loop, not none (optimizer state and weight decay see the same thing). The sum over a
+        token's experts is in float32, as loop's."""
+        n_tokens, k = choice.shape
+        n_experts = len(self.experts)
+        experts = choice.reshape(-1)
+        weights = weights.reshape(-1)
+        real = active.repeat_interleave(k)
+        experts = torch.where(real, experts, torch.full_like(experts, n_experts))
+        order = experts.argsort(stable=True)
+        tokens = torch.arange(n_tokens, device=flat.device).repeat_interleave(k)[order]
+        weights = weights[order]
+        sizes = torch.bincount(experts, minlength=n_experts + 1).tolist()   # the one host synchronisation
+        dt = flat.dtype
+        if torch.is_autocast_enabled():
+            dt = torch.get_autocast_dtype("cuda")
+        xe = flat.to(dt)
+        output = torch.zeros(flat.shape, dtype=torch.float32, device=flat.device)
+        start = 0
+        for expert, size in zip(self.experts, sizes[:n_experts]):
+            rows = tokens[start:start + size]
+            y = expert(xe[rows])
+            output = output.index_add(0, rows, y.float() * weights[start:start + size, None].float())
+            start += size
+        return output.to(flat.dtype)
 
     def apply_balance_update(self, step=None):
         load = self._balance_load

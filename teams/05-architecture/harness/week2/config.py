@@ -424,8 +424,9 @@ def validate(c, *, external_route_window=False):
         errors.append(
             "Only explicit bias-free expert implementation is supported; pending/bias=true must not be ignored"
         )
-    if e.get("dispatch") != "loop":
-        errors.append("Only loop dispatch is supported")
+    if e.get("dispatch") not in ("loop", "per_expert"):
+        # loop: every routed expert on every token, the top_k kept (#521); per_expert: each expert on its own tokens (A2)
+        errors.append("model.moe.dispatch must be loop or per_expert")
     gamma = e.get("bias_gamma")
     if type(gamma) not in (int, float) or isinstance(gamma, bool) or not math.isfinite(gamma) or gamma < 0:
         errors.append("bias_gamma must be 0 or a positive finite number")
