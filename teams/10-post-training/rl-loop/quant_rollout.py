@@ -40,7 +40,7 @@ from torch import no_grad  # decorator without a dot: pr-guard reads '+@a.b' as 
 
 import rollout
 import router
-from policy import HFPolicy, completion_logprobs
+from policy import HFPolicy, completion_logprobs, neutral_generate_kwargs
 
 SCHEMES = ("copy", "bf16", "fp16", "int8_dynamic", "w8a8_sim", "w4a16_sim")
 SIMULATED = ("w8a8_sim", "w4a16_sim")
@@ -168,7 +168,8 @@ class _LogprobRecorder:
     def __call__(self, input_ids: torch.Tensor, scores: torch.Tensor) -> torch.Tensor:
         self.take(input_ids[:, -1])
         self.prev = torch.log_softmax(scores.float(), -1)
-        self.entropy.append(-(self.prev.exp() * self.prev).sum(-1))
+        probs = self.prev.exp()
+        self.entropy.append(-torch.where(self.prev.isneginf(), 0.0, probs * self.prev).sum(-1))
         return scores
 
 
@@ -237,11 +238,18 @@ class QuantRolloutSampler:
                 masks.append([0] * (width - len(p)) + [1] * len(p))
         ids = torch.tensor(rows, dtype=torch.long, device=dev)
         rec = _LogprobRecorder()
-        with q.autocast():
-            out = q.model.generate(input_ids=ids, attention_mask=torch.tensor(masks, dtype=torch.long, device=dev),
-                                   max_new_tokens=max_new, min_new_tokens=max_new if eos is None else 0, do_sample=True,
-                                   temperature=1.0, top_k=0, top_p=1.0, eos_token_id=eos, pad_token_id=pad,
-                                   logits_processor=LogitsProcessorList([rec]))
+        was_training = q.model.training
+        q.model.eval()
+        try:
+            with q.autocast(), q.decode_context():
+                out = q.model.generate(input_ids=ids, attention_mask=torch.tensor(masks, dtype=torch.long, device=dev),
+                                       max_new_tokens=max_new, use_cache=True,
+                                       min_new_tokens=max_new if eos is None else 0,
+                                       eos_token_id=eos, pad_token_id=pad,
+                                       logits_processor=LogitsProcessorList([rec]),
+                                       **neutral_generate_kwargs(1.0))
+        finally:
+            q.model.train(was_training)
         comp = out[:, width:]
         made = comp.shape[1]
         rec.take(comp[:, -1])
