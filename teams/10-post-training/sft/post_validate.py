@@ -5,6 +5,12 @@ Each validator takes the plan's set entry and the artifact's path and returns (s
   rl tasks    a task file: every row has a unique id, and the row count is the plan's `expected`;
   rl graded   the filter manifest: published, zero unresolved, the plan's immutable model id and k, row ids unique, rows == `expected` (a failed run's diagnostic manifest says published=false);
   swe         the environment journal: every expected id's LAST record is approved, none failed or refused;
+  shard       the cutter's release.manifest (post_shard_cut.py): the plan's dictionary, tokenizer and vocabulary pins (and encoder pin when given) equal the release's, and every
+              shard opens under post_shard.open_shard with the PLAN's pins, never the release's own (so every file hash, header, mask binding and id range is checked); the
+              folder holds exactly the listed shards (the trainer reads every manifest of the folder, so one more is refused); the release's `inputs` are exactly the
+              published parts of the SFT sets the plan names in `from_sets` (a cut from older records, from some of the parts, or from another file is refused); every listed
+              shard present with its manifest sha256, the shard-v1 base fields present, the counts reconciling (documents + left out = records in; the shards' documents and
+              tokens add up to the release's), and at least `expected` documents;
 and, for all of them, the file is newer than the plan's `frozen_at` (a file from an earlier run is never this run's) and its path is used by no other set.
 `evidence` is the sha256 of the artifact (and of what it lists), so the post receipt binds the release to bytes, not to a word.
 """
@@ -196,14 +202,207 @@ def dependencies(s, path):
         except (OSError, ValueError):
             return []
         return [sh["name"] for sh in (m.get("shards") or []) if sh.get("name")]
+    if s.get("stage") == "shard":                       # a cut is its release plus the five files of every shard it lists; the release goes last (the caller appends it)
+        try:
+            rel = json.loads(Path(path).read_text(encoding="utf-8"))
+            ids = [e["shard_id"] for e in rel["shards"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+        return [f"{i}.{ext}" for i in ids if isinstance(i, str) for ext in ("bin", "idx.npy", "docs.parquet", "mask", "json")]
     return []
 
 
-VALIDATORS = {"preference": preference, "rl": None, "swe": swe}
+def attribution_problem(s, rel, shards, folder, production, ps):
+    """Source-set and split attribution of a cut (Data A's decisions on #2101, #2328 and #2330, and the re-review of #2333 at 1425fa12): one source set and one split per
+    production shard, the set is the shard's pack_id, and the release, the entry, the manifest and the documents say the same. What the cutter writes is not trusted:
+    each shard's manifest and `set_id` column are read here. A folder is one split (the trainer reads a folder as one role, train or eval, and refuses a shard of the
+    other split), and in production it is the split the plan states for the cut. A rehearsal accepts a mixed-sets cut, an unstated split and a source set that is not one
+    of the plan's (the cut is tied to the plan's SFT sets by the hashes of its inputs, whatever the records call their set); a production reconcile accepts none of these,
+    needs the release to state every planned source set in `set_descriptions` as an object of the nine fields (a null or missing row is not a description; a null
+    VALUE passes the key-presence checks of the lab but does not make a shard ready, see the spec), and needs each shard's entry and manifest to say what that row says."""
+    import pyarrow.parquet as pq
+    plan_sets = set(s.get("from_sets") or [])
+    by_set = rel.get("one_set_per_shard")
+    if production and by_set is not True:
+        return "a production cut is one source set and one split per shard: the release was cut with --mixed-sets (one_set_per_shard is not true)"
+    if production and s.get("split") not in ("train", "validation"):
+        return f"a production cut is bound to the split the plan states for it (train or validation); the plan states {s.get('split')!r}"
+    table = rel.get("set_descriptions") if isinstance(rel.get("set_descriptions"), dict) else {}
+    cut_sets, splits = set(), set()
+    for entry in shards:
+        sid = entry["shard_id"]
+        m = json.loads((folder / f"{sid}.json").read_text(encoding="utf-8"))
+        try:
+            in_docs = set(pq.read_table(folder / f"{sid}.docs.parquet", columns=["set_id"]).column("set_id").to_pylist())
+        except (OSError, ValueError, KeyError) as e:
+            return f"{sid}: .docs.parquet has no readable set_id column: {e}"
+        if by_set is True:
+            if len(in_docs) != 1 or None in in_docs:
+                return f"{sid}: a one-set-per-shard cut whose documents are of sets {sorted(map(str, in_docs))}"
+            only = next(iter(in_docs))
+            if entry.get("set") != only:
+                return f"{sid}: the release entry says set {entry.get('set')!r}, the documents are of set {only!r}"
+            if m.get("pack_id") != only or entry.get("pack_id") != only:
+                return f"{sid}: the shard's pack_id (manifest {m.get('pack_id')!r}, release {entry.get('pack_id')!r}) is not its source set {only!r}"
+            if production and only not in plan_sets:
+                return f"{sid}: its source set {only!r} is not one of the SFT sets the plan cuts from ({sorted(plan_sets)})"
+            cut_sets.add(only)
+        if entry.get("split") != m.get("split"):
+            return f"{sid}: the release entry's split {entry.get('split')!r} is not the manifest's {m.get('split')!r}"
+        if production and m.get("split") not in ("train", "validation"):
+            return f"{sid}: a production shard states its split (train or validation), the manifest says {m.get('split')!r}"
+        if m.get("split") is not None:                  # a shard that states no split passes the trainer's read (unless it asks for the label); a production cut is refused above
+            splits.add(m["split"])
+        if production and by_set is True:
+            row = table.get(only)
+            if row is None:
+                return f"a production release states the descriptive fields of every planned source set (set_descriptions); not stated: {[only]}"
+            if not isinstance(row, dict) or not set(ps.DESCRIPTION_KEYS) <= set(row):
+                return f"{sid}: the release's set_descriptions row for its source set {only!r} is not an object with the nine descriptive fields (it is {row!r})"
+            want = dict(row, pack_id=only)
+            if want.get("split") is None:
+                want["split"] = m.get("split")
+            if {k: m.get(k, KeyError) for k in ps.DESCRIPTION_KEYS} != {k: want[k] for k in ps.DESCRIPTION_KEYS}:
+                diff = [k for k in ps.DESCRIPTION_KEYS if m.get(k, KeyError) != want[k]]
+                return f"{sid}: the manifest differs from the release's description of set {only!r} in {', '.join(diff)}"
+            if entry.get("description") != {k: want[k] for k in ps.DESCRIPTION_KEYS}:
+                return f"{sid}: the release entry's description is not the release's description of set {only!r}"
+    if len(splits) > 1:
+        return (f"the folder holds shards of more than one split ({sorted(splits)}): the trainer reads a folder as one role, train or eval, and refuses a shard of "
+                "the other split; cut each split into its own folder")
+    if production and splits and splits != {s.get("split")}:
+        return f"the cut's shards are split {sorted(splits)}, the plan states {s.get('split')!r} for it"
+    if by_set is True and rel.get("sets") != sorted(cut_sets):
+        return f"the release's sets {rel.get('sets')!r} are not the sets of its shards {sorted(cut_sets)!r}"
+    if production and by_set is True:
+        unstated = sorted((plan_sets | cut_sets) - set(table))
+        if unstated:
+            return f"a production release states the descriptive fields of every planned source set (set_descriptions); not stated: {unstated}"
+    return None
 
 
-def validate(s, path, plan):
-    """(status, why, evidence) of one non-SFT set."""
+def cut_documents(path) -> tuple[set, set]:
+    """(document ids, source content hashes) of a cut that verified, read from the `.docs.parquet` of the shards its release lists. Only the two columns are read."""
+    import pyarrow.parquet as pq
+    folder = Path(path).parent
+    rel = json.loads(Path(path).read_text(encoding="utf-8"))
+    ids, hashes = set(), set()
+    for entry in rel["shards"]:
+        table = pq.read_table(folder / f"{entry['shard_id']}.docs.parquet", columns=["record_id", "content_sha256"])
+        ids.update(table.column("record_id").to_pylist())
+        hashes.update(h for h in table.column("content_sha256").to_pylist() if h)
+    return ids, hashes
+
+
+def shard_release(s, path, plan, sft_inputs=None, bind_inputs=True):
+    """The `shard` stage: a cut of trainer shards is COMPLETE only when the release and every shard it lists verify (see the module docstring).
+    `sft_inputs` is the set of sha256 of every published part of the plan's SFT sets the cut is made from; the release's `inputs` must be exactly those files.
+    Without it the check refuses: a cut that is not tied to the selected SFT artifacts is not complete. `bind_inputs=False` (reconcile --only --alone) skips only that
+    comparison, for re-opening one published cut when the SFT sets are not at hand; the release must still record well-formed inputs, and the run's receipt always binds."""
+    try:
+        rel = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "INVALID", "not a readable release manifest", None
+    if not isinstance(rel, dict) or rel.get("release_version") != 1:
+        return "INVALID", f"release_version is {rel.get('release_version') if isinstance(rel, dict) else None!r}, not 1", None
+    want_role = s.get("role", "sft")
+    if want_role != "sft":
+        return "INVALID", f"the plan's role {want_role!r}: this stage cuts the shards of the SFT trainer, which trains the `sft` role only", None
+    if rel.get("role") != want_role:
+        return "INVALID", f"the release's role is {rel.get('role')!r}, not {want_role!r}: the SFT trainer cannot consume this cut", None
+    if plan.get("mode") == "production" and s.get("encoder_sha256") is None:
+        return "INVALID", "a production reconcile needs the plan to state encoder_sha256 for the cut: without it the shards' encoder is not compared with the trainer's", None
+    pins = rel.get("pins") if rel.get("pins") is not None else {}
+    if not isinstance(pins, dict):
+        return "INVALID", f"the release's pins are a {type(pins).__name__}, not an object", None
+    if pins.get("dictionary_sha256") != s.get("dictionary_sha256"):
+        return "INVALID", "the release's dictionary_sha256 is not the plan's", None
+    if s.get("encoder_sha256") is not None and pins.get("encoder_sha256") != s["encoder_sha256"]:
+        return "INVALID", "the release's encoder_sha256 is not the plan's", None
+    if pins.get("tokenizer_sha256") != s.get("tokenizer_sha256"):
+        return "INVALID", "the release's tokenizer_sha256 is not the plan's", None
+    if rel.get("vocab_size") != s.get("vocab_size") or isinstance(rel.get("vocab_size"), bool):
+        return "INVALID", f"the release's vocab_size {rel.get('vocab_size')!r} is not the plan's {s.get('vocab_size')!r}", None
+    if bind_inputs and sft_inputs is None:
+        return "INVALID", "the cut is not tied to SFT sets: no input hashes were given to bind the release's inputs to", None
+    inputs = rel.get("inputs")
+    if not isinstance(inputs, list) or not inputs or not all(isinstance(i, dict) and isinstance(i.get("sha256"), str) for i in inputs):
+        return "INVALID", "the release records no inputs with a sha256", None
+    got = {i["sha256"] for i in inputs}
+    if bind_inputs and got - sft_inputs:
+        return "INVALID", f"the release was cut from file(s) that are not a published part of the plan's SFT sets: {sorted(i['file'] for i in inputs if i['sha256'] in got - sft_inputs and 'file' in i)}", None
+    if bind_inputs and sft_inputs - got:
+        return "INVALID", f"{len(sft_inputs - got)} published part(s) of the plan's SFT sets are not among the release's inputs (a cut from older records or from some of the sets)", None
+    shards = rel.get("shards")
+    if not isinstance(shards, list) or not shards:
+        return "INVALID", "the release lists no shard", None
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import post_shard as ps                         # numpy and pyarrow are needed only by this stage
+    folder, docs, tokens, seen, digests = Path(path).parent, 0, 0, set(), []
+    for entry in shards:
+        sid = entry.get("shard_id") if isinstance(entry, dict) else None
+        if not isinstance(sid, str) or sid in seen:
+            return "INVALID", f"a shard entry without a unique shard_id ({sid!r})", None
+        seen.add(sid)
+    try:
+        on_disk = set(ps.list_shards(folder))        # the trainer reads every manifest of the folder (sft_g5 -> list_shards), not only the listed ones
+    except (ps.ShardError, OSError) as e:
+        return "CORRUPT", f"the shard folder cannot be listed: {e}", None
+    if on_disk - seen:
+        return "INVALID", f"the folder holds shard(s) the release does not list, which the trainer would read: {sorted(on_disk - seen)}", None
+    import post_shard_docs as docs_check             # the document-level conditions of the SFT trainer (sft_g5 reads rows with the same function)
+    import pyarrow.parquet as pq
+    seen_ids: set = set()
+    for entry in shards:
+        sid = entry["shard_id"]
+        mpath = folder / f"{sid}.json"
+        if not mpath.is_file() or sha256_file(mpath) != entry.get("manifest_sha256"):
+            return "CORRUPT", f"{sid}: the manifest is missing or does not match the release's manifest_sha256", None
+        try:
+            shard = ps.open_shard(folder, sid, expect_tokenizer_sha256=s["tokenizer_sha256"], expect_dictionary_sha256=s["dictionary_sha256"],
+                                  expect_vocab_size=s["vocab_size"])
+        except (ps.ShardError, OSError, ValueError, KeyError) as e:
+            return "CORRUPT", f"{sid}: {e}", None
+        m = shard.manifest
+        if m.get("schema_version") != ps.BASE_SCHEMA:
+            return "INVALID", f"{sid}: the manifest has no shard-v1 base fields (schema_version {m.get('schema_version')!r})", None
+        try:
+            table = pq.read_table(folder / f"{sid}.docs.parquet").to_pydict()
+        except (OSError, ValueError, KeyError) as e:
+            return "CORRUPT", f"{sid}: .docs.parquet cannot be read: {e}", None
+        why = docs_check.shard_problem(shard, table, sid, seen_ids)
+        if why:
+            return "INVALID", f"{why}: the SFT trainer would refuse this cut", None
+        if m.get("role") != want_role:
+            return "INVALID", f"{sid}: role {m.get('role')!r} is not {want_role!r}: the SFT trainer cannot consume this shard", None
+        if m.get("role") != rel.get("role"):
+            return "INVALID", f"{sid}: role {m.get('role')!r} is not the release's {rel.get('role')!r}", None
+        if s.get("encoder_sha256") is not None and m.get("encoder_sha256") != s["encoder_sha256"]:
+            return "INVALID", f"{sid}: the shard's encoder_sha256 is not the plan's", None
+        if (m["documents"], m["token_count"]) != (entry.get("documents"), entry.get("token_count")):
+            return "INVALID", f"{sid}: the release says {entry.get('documents')} documents and {entry.get('token_count')} tokens, the shard has {m['documents']} and {m['token_count']}", None
+        docs, tokens = docs + m["documents"], tokens + m["token_count"]
+        digests.append(entry["manifest_sha256"])
+    bad = attribution_problem(s, rel, shards, folder, plan.get("mode") == "production", ps)
+    if bad:
+        return "INVALID", bad, None
+    if (docs, tokens) != (rel.get("documents"), rel.get("tokens")):
+        return "INVALID", f"the shards hold {docs} documents and {tokens} tokens, the release says {rel.get('documents')} and {rel.get('tokens')}", None
+    if docs + len(rel.get("left_out") or []) != rel.get("records_in"):
+        return "INVALID", f"{docs} documents and {len(rel.get('left_out') or [])} left out do not make the {rel.get('records_in')} records in", None
+    if docs < s["expected"]:
+        return "INCOMPLETE", f"{docs} documents, the plan expects at least {s['expected']}", None
+    return "COMPLETE", f"{docs} documents, {tokens} tokens in {len(shards)} shards", {
+        "release_sha256": sha256_file(path), "documents": docs, "tokens": tokens, "shards": len(shards),
+        "shard_manifests_sha256": hashlib.sha256("\n".join(digests).encode()).hexdigest()}
+
+
+VALIDATORS = {"preference": preference, "rl": None, "swe": swe, "shard": shard_release}
+
+
+def validate(s, path, plan, sft_inputs=None, bind_inputs=True):
+    """(status, why, evidence) of one non-SFT set. `sft_inputs` is, for a shard set, the sha256 of every published part of the SFT sets it is cut from."""
     f = Path(path)
     if not f.is_file() or f.stat().st_size == 0:
         return "MISSING", f"{s['output']} is not there", None
@@ -212,4 +411,6 @@ def validate(s, path, plan):
         return "STALE", old, None
     if s["stage"] == "rl":
         return (rl_graded if s.get("artifact") == "graded" else rl_tasks)(s, f, plan)
+    if s["stage"] == "shard":
+        return shard_release(s, f, plan, sft_inputs, bind_inputs)
     return VALIDATORS[s["stage"]](s, f, plan)
