@@ -15,13 +15,53 @@ from contextlib import contextmanager
 from typing import Callable
 
 import torch
+import torch.nn.functional as F
 from torch import nn
 from torch.utils.checkpoint import checkpoint
 
 
+@contextmanager
+def _fp32_linears_context(root, device_type: str):
+    """Run every nn.Linear under `root` in fp32 (autocast disabled inside each patched Linear) without
+    mutating stored weights: inputs and weights are cast to float32 for the matmul only. Restores forwards on exit."""
+    mods = [m for m in root.modules() if isinstance(m, nn.Linear)] if isinstance(root, nn.Module) else []
+    saved = [(m, m.forward) for m in mods]
+
+    def _make(mod):
+        def _forward(x):
+            with torch.autocast(device_type=device_type, enabled=False):
+                bias = mod.bias.float() if mod.bias is not None else None
+                return F.linear(x.float(), mod.weight.float(), bias)
+        return _forward
+
+    for mod in mods:
+        mod.forward = _make(mod)
+    try:
+        yield
+    finally:
+        for mod, forward in saved:
+            mod.forward = forward
+
+
+def _fp32_head_root(model: nn.Module, split_head: bool):
+    if split_head:
+        head = getattr(model, "head", None)
+        if head is not None:
+            return head
+    getter = getattr(model, "get_output_embeddings", None)
+    if callable(getter):
+        try:
+            head = getter()
+        except Exception:  # noqa: BLE001  (a stand-in model whose accessor fails falls back to lm_head below)
+            head = None
+        if head is not None:
+            return head
+    return getattr(model, "lm_head", None) or getattr(model, "head", None)
+
+
 class Policy:
     def __init__(self, model: nn.Module, forward: Callable, eos_id: int | None = None, device: str = "cpu",
-                 hidden: Callable | None = None, head: Callable | None = None):
+                 hidden: Callable | None = None, head: Callable | None = None, fp32_lm_head: bool = False):
         """hidden(model, ids, mask) -> final hidden states [B, T, d] and head(model, h) -> logits [..., V], given together
         only when forward(model, ids, mask) == head(model, hidden(model, ids, mask)) and the head maps each position on
         its own (Team 5's LanguageModel). Then the update runs the head on the completion positions only."""
@@ -33,6 +73,9 @@ class Policy:
         # memory mode (train.head_checkpoint, rl_job_v1 --head-checkpoint): under autograd run the head in checkpointed
         # chunks of HEAD_CHUNK tokens. Off by default: one head call is faster when the row fits (job RLM2).
         self.head_checkpoint = False
+        # opt-in (default off): the hidden-to-logits head projection runs in fp32 (autocast disabled for the
+        # head) while the trunk stays under the configured autocast; off is the exact historical path
+        self.fp32_lm_head = bool(fp32_lm_head)
         self.eos_id = eos_id
         self.stop_ids: tuple | None = None  # the full stop set when the sampler stops at more than eos_id (Team 5: two ids)
         self.device = device
@@ -43,6 +86,48 @@ class Policy:
         if self.amp_dtype is None:
             return contextlib.nullcontext()
         return torch.autocast(device_type=torch.device(self.device).type, dtype=self.amp_dtype)
+
+    def autocast_disabled(self):
+        """Autocast explicitly off on this policy's device type (the fp32_lm_head path runs the head under this)."""
+        return torch.autocast(device_type=torch.device(self.device).type, enabled=False)
+
+    def hidden_states(self, ids: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+        """Final backbone hidden states [B, T, d] for ids, under the policy autocast.
+
+        Split-head policies use their hidden callable; a model with its own hidden(ids, mask) (or hidden(ids))
+        is called directly; an HF causal LM uses its backbone module (model.model / model.transformer) when
+        present, else output_hidden_states. Raises TypeError when the model exposes none of these."""
+        if mask is None:
+            mask = torch.ones_like(ids, dtype=torch.bool)
+        with self.autocast():
+            if self._hidden is not None:
+                return self._hidden(self.model, ids, mask)
+            hidden_fn = getattr(self.model, "hidden", None)
+            if callable(hidden_fn):
+                import inspect  # noqa: PLC0415
+                params = [p for p in inspect.signature(hidden_fn).parameters.values()
+                          if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD, p.VAR_POSITIONAL)]
+                if len(params) == 1 and params[0].kind != inspect.Parameter.VAR_POSITIONAL:
+                    return hidden_fn(ids)
+                return hidden_fn(ids, mask)
+            hf_like = hasattr(self.model, "get_output_embeddings") or hasattr(self.model, "config")
+            if hf_like:
+                for attr in ("model", "transformer"):
+                    base = getattr(self.model, attr, None)
+                    if isinstance(base, nn.Module):
+                        try:
+                            out = base(input_ids=ids, attention_mask=mask.long())
+                        except TypeError:
+                            continue  # this backbone does not take HF kwargs; try the next extractor
+                        h = getattr(out, "last_hidden_state", None)
+                        if h is not None:
+                            return h
+                out = self.model(input_ids=ids, attention_mask=mask.long(), output_hidden_states=True)
+                hs = getattr(out, "hidden_states", None)
+                if hs:
+                    return hs[-1]
+        raise TypeError("policy model exposes no hidden-state extractor (hidden/head, model.hidden, "
+                        "an HF backbone, or output_hidden_states)")
 
     def decode_context(self):
         """Context for one model.generate() call on this policy's model: pin_experts_for_decode (below)."""
@@ -59,17 +144,32 @@ class Policy:
         if mask is None:
             mask = torch.ones_like(ids, dtype=torch.bool)
         with self.autocast():
-            return self._forward(self.model, ids, mask)
+            if not self.fp32_lm_head:
+                return self._forward(self.model, ids, mask)
+            root = _fp32_head_root(self.model, self._hidden is not None)
+            with _fp32_linears_context(root, torch.device(self.device).type):
+                return self._forward(self.model, ids, mask)
 
     def completion_logits(self, seq: torch.Tensor, prompt_len: int) -> torch.Tensor:
         """Logits [B, T - prompt_len, V] at the positions that predict seq[:, prompt_len:]. With hidden/head the output
         head runs on those positions only (the prompt's share of the [T, V] logits is never built); otherwise the full
         forward is sliced."""
         mask = torch.ones_like(seq, dtype=torch.bool)
+        if not self.fp32_lm_head:
+            with self.autocast():
+                if self._hidden is None:
+                    return self._forward(self.model, seq, mask)[:, prompt_len - 1:-1, :]
+                return self._head(self.model, self._hidden(self.model, seq, mask)[:, prompt_len - 1:-1, :])
+        # fp32_lm_head: trunk under the configured autocast, head projection in fp32 with autocast disabled
         with self.autocast():
             if self._hidden is None:
-                return self._forward(self.model, seq, mask)[:, prompt_len - 1:-1, :]
-            return self._head(self.model, self._hidden(self.model, seq, mask)[:, prompt_len - 1:-1, :])
+                root = _fp32_head_root(self.model, False)
+                with _fp32_linears_context(root, torch.device(self.device).type):
+                    return self._forward(self.model, seq, mask)[:, prompt_len - 1:-1, :]
+            h = self._hidden(self.model, seq, mask)[:, prompt_len - 1:-1, :]
+        with self.autocast_disabled(), _fp32_linears_context(
+                _fp32_head_root(self.model, True), torch.device(self.device).type):
+            return self._head(self.model, h.float())
 
     @torch.no_grad()
     def sample(self, prompt: list[int], k: int, max_new: int, temperature: float = 1.0,
@@ -143,8 +243,16 @@ NOGRAD_CHUNKS = True  # no_grad scoring in chunks of HEAD_CHUNK (set from the RL
 
 
 def _head_logprobs(policy: Policy, h: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-    with policy.autocast():
-        logits = policy._head(policy.model, h)
+    if not getattr(policy, "fp32_lm_head", False):
+        with policy.autocast():
+            logits = policy._head(policy.model, h)
+        return token_logprobs(logits.float(), targets)
+    # fp32_lm_head: autocast disabled for the head only; hidden states are cast to fp32 and every Linear
+    # under the head casts its own weights to fp32 for the matmul (stored weights are never mutated, and
+    # weight.float() keeps the gradient flowing to the stored parameter)
+    with policy.autocast_disabled(), _fp32_linears_context(
+            _fp32_head_root(policy.model, True), torch.device(policy.device).type):
+        logits = policy._head(policy.model, h.float())
     return token_logprobs(logits.float(), targets)
 
 
@@ -249,15 +357,18 @@ def use_fp32_master(policy: Policy) -> int:
     return n
 
 
-def hf_policy(model: nn.Module, eos_id: int | None = None, device: str = "cpu") -> Policy:
-    return HFPolicy(model, lambda m, ids, mask: m(input_ids=ids, attention_mask=mask.long()).logits, eos_id, device)
+def hf_policy(model: nn.Module, eos_id: int | None = None, device: str = "cpu", fp32_lm_head: bool = False) -> Policy:
+    return HFPolicy(model, lambda m, ids, mask: m(input_ids=ids, attention_mask=mask.long()).logits, eos_id, device,
+                    fp32_lm_head=fp32_lm_head)
 
 
-def module_policy(model: nn.Module, eos_id: int | None = None, device: str = "cpu", split_head: bool = False) -> Policy:
+def module_policy(model: nn.Module, eos_id: int | None = None, device: str = "cpu", split_head: bool = False,
+                  fp32_lm_head: bool = False) -> Policy:
     """For models called as model(ids, valid) -> logits, like Team 5's LanguageModel. split_head=True only for a model
     whose forward is head(hidden(ids, valid)) with a per-position head (Team 5's LanguageModel): the update then runs
     the head on the completion positions only."""
     if not split_head:
-        return Policy(model, lambda m, ids, mask: m(ids, mask), eos_id, device)
+        return Policy(model, lambda m, ids, mask: m(ids, mask), eos_id, device, fp32_lm_head=fp32_lm_head)
     return Policy(model, lambda m, ids, mask: m(ids, mask), eos_id, device,
-                  hidden=lambda m, ids, mask: m.hidden(ids, mask), head=lambda m, h: m.head(h))
+                  hidden=lambda m, ids, mask: m.hidden(ids, mask), head=lambda m, h: m.head(h),
+                  fp32_lm_head=fp32_lm_head)
