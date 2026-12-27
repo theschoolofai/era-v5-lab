@@ -684,8 +684,11 @@ def export(checkpoint: Path, out: Path, spec_path: Path | None = None, tokenizer
     if fold_v is not None:
         save_file({'v': fold_v.contiguous()}, str(out / 'head_fold_v.safetensors'), metadata={'format': 'pt'})
         report['fold_head_bias']['v_sha256'] = file_sha256(out / 'head_fold_v.safetensors')
+    im_end_id = token_id(tokenizer, '<|im_end|>') if tokenizer else None
+    gen_eos = ([im_end_id, ids['eos']] if im_end_id is not None and ids['eos'] is not None and im_end_id != ids['eos']
+               else ids['eos'])
     (out / 'generation_config.json').write_text(json.dumps(
-        {k: v for k, v in dict(bos_token_id=ids['bos'], eos_token_id=ids['eos'], pad_token_id=ids['pad']).items()
+        {k: v for k, v in dict(bos_token_id=ids['bos'], eos_token_id=gen_eos, pad_token_id=ids['pad']).items()
          if v is not None}, indent=2) + '\n', encoding='utf-8')
     keep32 = ERNIE_FP32 if ernie else ()
     for k in list(new_state):   # one tensor at a time, so the fp32 table goes as its bf16 copy comes (#2060)
