@@ -18,6 +18,8 @@ import tempfile
 from pathlib import Path
 from typing import Iterable, Iterator, Sequence
 
+import numpy as np
+
 SCHEMA = "preference-pair-v1"
 PROVENANCE_KEYS = ("source", "revision", "config", "split", "language", "transformation")
 
@@ -113,6 +115,64 @@ def validate(record: dict) -> None:
     prov = record["provenance"]
     if not isinstance(prov, dict) or any(not prov.get(k) for k in PROVENANCE_KEYS):
         raise PreferenceRecordError("provenance must be an object with " + ", ".join(PROVENANCE_KEYS))
+
+
+class PairsCollapse(PreferenceRecordError):
+    """After the mapping to first ids the chosen and rejected actions are the same: the pair is gone, not the run."""
+
+
+def to_first_ids(record: dict, first) -> dict:
+    """The record with every repeated id written as its first id (#2055, TSAI's ruling of 17 Dec: each of the final dictionary's 85,488 repeated ids
+    counts as its first id; Team 5's head gives a repeated id no logit, so a repeated id in a chosen or rejected action gives log-probability -inf and
+    an infinite pair loss). `first` is Team 5's `[V]` array (`week2.repeated_ids.read_first_ids(duplicate_rows.tsv, V)`, or `Artifacts.first_ids`), or
+    None when no row repeats another. The prompt, the actions and the suffix are all mapped: they are all inputs, and the actions are the targets. The
+    masks, `stop_id`, `pair_id` and provenance stay as they are (one id for one id). A new record is returned; the argument is not changed.
+
+    Refused: a stop id that is itself a repeated id (it would train another marker than the one the renderer writes; the dictionary must not do that),
+    an id outside the table, and (as `PairsCollapse`) a pair whose actions are the same after the mapping."""
+    pair = record.get("pair_id") if isinstance(record, dict) else None
+    validate(record)
+    table = None if first is None else np.asarray(first, dtype=np.int64)
+    if table is not None:
+        stop = record["stop_id"]
+        if not 0 <= stop < len(table):
+            raise PreferenceRecordError(f"pair {pair!r}: stop id {stop} is outside the table of {len(table)} ids")
+        if table[stop] != stop:
+            raise PreferenceRecordError(f"pair {pair!r}: stop id {stop} repeats the bytes of id {int(table[stop])}: mapping it would train another marker "
+                                        "than the one the renderer writes; the dictionary must not repeat the stop row")
+
+    def mapped(ids, what):
+        if table is None or not ids:
+            return list(ids)
+        arr = np.asarray(ids, dtype=np.int64)
+        if arr.min() < 0 or arr.max() >= len(table):
+            raise PreferenceRecordError(f"pair {pair!r}: {what} holds id {int(arr[(arr < 0) | (arr >= len(table))][0])}, outside the table of {len(table)} ids")
+        return table[arr].tolist()
+
+    out = dict(record)
+    for key in ("prompt", "chosen_actions", "chosen_suffix", "rejected_actions", "rejected_suffix"):
+        out[key] = mapped(record[key], key)
+    out["chosen_mask"], out["rejected_mask"] = list(record["chosen_mask"]), list(record["rejected_mask"])
+    out["provenance"] = dict(record["provenance"])
+    if out["chosen_actions"] == out["rejected_actions"]:
+        raise PairsCollapse(f"pair {pair!r}: chosen and rejected actions are the same once repeated ids are written as their first ids")
+    try:
+        validate(out)
+    except PreferenceRecordError as exc:                    # e.g. an id that repeats the stop id's bytes now IS the stop id: a second one
+        raise PreferenceRecordError(f"pair {pair!r}: once repeated ids are written as their first ids, {exc}") from exc
+    return out
+
+
+def to_first_ids_many(records: Sequence[dict], first) -> tuple[list[dict], list[dict]]:
+    """`to_first_ids` on every record, in order. A pair that collapses is left out and listed as `{"pair_id", "reason"}`; any other refusal stops the
+    run, since it is the table's or the record's fault and not one pair's. Every record in is a record out or an entry left out."""
+    kept, left_out = [], []
+    for r in records:
+        try:
+            kept.append(to_first_ids(r, first))
+        except PairsCollapse as exc:
+            left_out.append({"pair_id": r["pair_id"], "reason": str(exc)})
+    return kept, left_out
 
 
 def _fsync_dir(path) -> None:
