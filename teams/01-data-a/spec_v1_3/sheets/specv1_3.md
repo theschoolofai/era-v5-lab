@@ -8396,7 +8396,7 @@ def medicine(doc):
 **Examples:** the doc_ids and short quotes in item 1. Exact source characters are not published here, because pack text stays out of the public repo; the cleaned text behind each example is kept outside the repo (`scripts/show_examples.py`).
 <!-- END CARD EVIDENCE -->
 
-2. **Medicine:** drop the doc when it has fewer than 250 characters, not counting space at the start and end.
+2. **Medicine:** drop the doc when it has fewer than 250 characters, not counting space at the start and end. **Narrowed in cleaner v1.5 (#1779):** dropped only when it also has fewer than 5 lowercase words. The python block below is the version before that.
 
 ```python
 RULE_ID = "DA-C7-005"
@@ -8436,7 +8436,7 @@ def medicine(doc):
 3. **Action:** drop. **Runs on:** sci-finepdfs. **Reading docs it treats:** 2 / 2.
 4. **Harm test:** sci-finepdfs 0.50% (1/202) PASS.
 5. **Side effects:**
-   - A short doc that is complete, such as a one-paragraph notice, is dropped. Gold doc `b6fd81dbf90b0d17`, a 220-character certificate, is one (within the limit).
+   - A short doc that is complete, such as a one-paragraph notice, is dropped. Gold doc `b6fd81dbf90b0d17`, a 220-character certificate, is one (within the limit). Kept from cleaner v1.5 (#1779): it has 13 lowercase words.
    - A doc with a long header and no body is missed.
 6. **Spec v1.1:** status CANDIDATE, reviewer pending. Source: the second science reader's sci-finepdfs reading, reading audit fork PR #5.
 
@@ -8463,7 +8463,7 @@ def medicine(doc):
 2. **Medicine:**
    - **Every such link** is replaced with its caption as plain text: `![Figure 1-1: Power path](image)` becomes `Figure 1-1: Power path`. The caption is real text, often the figure's legend, so it stays.
    - **A line of links with no caption** (`![](image)`) is deleted.
-   - **What counts:** a link counts only when its target is a bare `image`, `image1.png` or the like, with no folder or URL, so real image links stay.
+   - **What counts:** a link counts only when its target is a bare `image`, `image1.png` or the like, with no folder or URL, so real image links stay. **Widened in cleaner v1.5 (#1779):** an `image-url` target counts too.
    - **Changed on 13 Nov:** the first version deleted a line of links together with its captions, which lost figure legends and compound names in 3 gold docs.
 
 ```python

@@ -1,0 +1,29 @@
+Static audit, 16 Dec 2026, on main 5f5e5d46 with this PR rebased (clean.py e74d0305). From the repository root.
+
+== sync and slow-call patterns in the changed pipeline file and the evidence scripts
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' teams/01-data-a/spec_v1_5/clean.py teams/01-data-a/jobs/logs/2026-12-11-c7-005-narrowed/scan_c7e.py teams/01-data-a/jobs/logs/2026-12-11-c7-005-narrowed/scan_imgurl.py teams/01-data-a/jobs/logs/2026-12-15-c7-005-repin/pack_check.py teams/01-data-a/jobs/logs/2026-12-16-c7-005-repin/c7_004_timing.py
+(none)
+
+== the changed lines of clean.py (diff against main 5f5e5d46)
+5847a5848,5852
+>     # Narrowed to the card (#1779): a short document is dropped only when its body is gone. A body is running text, so it has lowercase
+>     # words; a title, header, date or label has few. The card's two examples have 0 and 2; the gold false positive (a whole short
+>     # certificate) has 13. Team 1 read all 49 documents that a limit of 6 would drop: the only complete one has 5.
+>     C7E_MIN_LOWER = 5  # lowercase words; a short document with at least this many is kept
+>     C7E_WORD = re.compile(r"(?<!\S)[^\w\s]*([^\W\d_]+)[^\w\s]*(?!\S)")  # a whitespace token of letters only, outer punctuation removed
+5851c5856,5857
+<         return len(text.strip()) < C7E_MIN
+---
+>         text = text.strip()
+>         return len(text) < C7E_MIN and sum(map(str.islower, C7E_WORD.findall(text))) < C7E_MIN_LOWER
+5884c5890,5891
+<     C7I_TARGET = r"\((?:image\d*(?:\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf))?)\)"  # a bare file name, no folder or URL
+---
+>     # "image-url" added (#1779): the extraction's placeholder target, in 56 of 6,574 sci-finepdfs documents; Team 1 read all 72 links (right).
+>     C7I_TARGET = r"\((?:image(?:\d*(?:\.(?:png|jpe?g|gif|bmp|tiff?|svg|emf|wmf))?|-url))\)"  # a bare file name or "image-url", no folder or URL
+
+== loops added to clean.py
+(none)
+
+DA-C7-005 counts lowercase words with sum(map(str.islower, C7E_WORD.findall(text))), a built-in map over the words of one document under 250 characters, after the length test; DA-C7-004 gains one alternative in a compiled pattern. No loop over rows, documents, tokens or pairs.
+The evidence scripts (scan_c7e.py, scan_imgurl.py, pack_check.py, c7_004_timing.py) are measurement code, not pipeline code: they call the cleaner once per document, as the clean job does.
