@@ -1,0 +1,32 @@
+{
+  "study": "study37_muon_pref_opt_moe",
+  "status": "DONE",
+  "stop_reason": null,
+  "selection": {
+    "selected_arm": "Muon_SimPO_1e4_WithShared_s7777",
+    "selected_objective": "simpo",
+    "selected_muon_lr": 0.0001,
+    "selected_freeze_shared": false,
+    "reason": "tier1_code_preserved_max_pref_acc"
+  },
+  "arms_completed": [
+    "Base",
+    "Muon_SimPO_1e5_WithShared_s7777",
+    "Muon_SimPO_1e4_WithShared_s7777",
+    "Muon_SimPO_1e4_FreezeShared_s7777",
+    "Muon_SimPO_1e4_FreezeShared_NLL_s7777",
+    "Muon_SimPO_1e4_FreezeShared_CFA_s7777",
+    "Muon_DPO_1e4_FreezeShared_s7777",
+    "Muon_s37_winner_s8888",
+    "Muon_SimPO_1e4_WithShared_s8888"
+  ],
+  "cfa_cache_stats": {
+    "n_rows": 128,
+    "seq_len": 128,
+    "d_model": 2048,
+    "mean_entropy_nats": 6.3919874131679535,
+    "mean_varentropy": 15.43396383523941
+  },
+  "total_wall_seconds": 1377.64,
+  "projected_usd": 1.7374
+}
