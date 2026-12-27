@@ -1,0 +1,37 @@
+Static audit of the lines this branch adds to teams/01-data-a/audit/check_shard.py and check_dictionary_shard.py (126 added lines: diff of main 5f5e5d46 and this branch).
+
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' (added lines)
+no hits
+
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' (added lines)
+no hits
+
+$ grep -nE 'for .* in .*(experts|tokens|rows|docs|documents)' (added lines)
+87:    for attrs, fam in zip(texts, families):  # one pass over the documents that have source_attrs
+117:        for r in lineage_rows(pq.read_table(mp, columns=lineage), require_lineage):
+
+$ grep -nE '\bfor\b|\bwhile\b' (added lines)
+8:source_family, and in source_attrs every attribute the profile's REQUIRED_ATTRS names for its source_family. The
+10:the two checks share one definition while no code of shards/ runs here.
+18:ATTRS_ROW = "docs.parquet lineage: source_attrs holds what REQUIRED_ATTRS names for its source_family (--require-lineage)"
+29:    for node in tree.body:  # the module's top-level statements
+36:    missing = [n for n in PROFILE_NAMES if n not in found]
+55:    absent = [c for c in prof["LINEAGE_COLUMNS"] if c not in names]
+58:    col = {c: meta.column(c) for c in prof["LINEAGE_COLUMNS"]}
+62:        return pa.types.is_null(col[c].type) or any(t(col[c].type) for t in tests)
+75:    for c in ("source_row", "source_element"):
+79:    for c in ("source_id", "source_family", "source_attrs"):
+85:    need = {f: frozenset(keys) for f, keys in prof["REQUIRED_ATTRS"].items()}
+87:    for attrs, fam in zip(texts, families):  # one pass over the documents that have source_attrs
+104:    for fam in listed:  # a document of a listed source with no source_attrs lacks them all
+108:    observed = ("; ".join(f"{fam}: {k} document(s)" for fam, k in sorted(lacking.items())) if lacking
+116:        lineage = [c for c in cols if c.startswith("source_") or c == "lineage_version"]
+117:        for r in lineage_rows(pq.read_table(mp, columns=lineage), require_lineage):
+121:                         "document and the attributes REQUIRED_ATTRS names for its source")
+
+The hits of the last pattern, line by line: 8, 10, 18 and 121 are docstrings and help texts. 29: the verify_shards.py module's top-level
+statements, once a run (the profile is cached). 36, 55, 58, 62, 75, 79, 85: the 3 profile names, the 7 lineage columns, the 2 or 3
+columns of one kind, the 4 sources of REQUIRED_ATTRS. 104, 108: the sources REQUIRED_ATTRS lists that the shard holds, at most 4.
+116, 117: the sidecar's columns, and the 1 to 3 lineage rows. 87 is the one pass over a shard's documents: each document's
+source_attrs is the JSON text of an object that only json.loads can read, as verify_shards.lineage_problems reads it. Every other
+lineage check is pyarrow compute over the whole column.

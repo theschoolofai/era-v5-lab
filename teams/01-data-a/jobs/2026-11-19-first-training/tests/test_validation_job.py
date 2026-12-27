@@ -84,6 +84,14 @@ def test_generated_policy_shards_and_reconciles_both_splits(tmp_path, monkeypatc
         config['inventory'] = str(bundle / 'expected_inventory.json')
         config['stages']['ledger'] = {'raw': str(raw)}
         path.write_text(json.dumps(config))
+        # a run with an inventory is a production run, so dedup's harm check must have run: as dedup.py writes it
+        # with gold_dirs and no gold ID in this input
+        dedup_path = outs['dedup'] / 'dedup_summary.json'
+        dedup = json.loads(dedup_path.read_text())
+        dedup['harm_check'] = {'status': 'not_testable', 'gold_ids_in_input': 0, 'gold_ids_in_input_by_pack': {},
+                               'gold_removed': 0, 'gold_removed_ids': []}
+        dedup['config']['gold_dirs'] = ['gold']
+        dedup_path.write_text(json.dumps(dedup))
         summary_path = outs['cleaned'] / 'job_summary.json'
         summary = json.loads(summary_path.read_text())
         summary['manifest_sha256'] = prepare.sha256(bundle / 'input_manifest.json')

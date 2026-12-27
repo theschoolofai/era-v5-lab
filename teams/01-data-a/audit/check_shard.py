@@ -6,11 +6,14 @@ whole shard folder, including the part-to-shards map of a run with rollover.
 
 Options: --expect-tokenizer p1536, --expect-dataset-version corpus-v1, --specials-from <tokenizer.json>,
 --summary <shards_summary.json> (default: the one in <folder>), --subset (the folder holds only some of the run's
-shards), --allow-no-header-sha (shards written before R5), --json <out.json>, --verbose.
+shards), --allow-no-header-sha (shards written before R5), --require-lineage (the release profile), --json <out.json>,
+--verbose.
 
 <folder> holds <shard_id>.json and whichever of the shard's files you have. In single-shard mode, an omitted file
 (for example a sample bundle without payloads) is reported NOT CHECKED. Folder mode requires all files that each
 present manifest names: a missing file is FAIL, including with --subset (which permits missing whole shards).
+The F2 set a shard must name depends on its run, read from cleaning_pipeline.json: F2 v2 in a batch run, F2 v3.2 or
+empty in a streamed one. Without that file the run is unknown, so a streamed run's set is NOT CHECKED there.
 With the .bin it also checks the header (magic, version, token count, the manifest's tokenizer_sha256 in slots 3-10 (R5),
 zeros after), the size, every id below the vocab, an EOS at the end of every document and no other special id.
 
@@ -22,12 +25,23 @@ tokens, rows and left-out counts are the shards' own; each shard's .docs.parquet
 row range; no doc_id is in two shards of a pack. With --subset (an auditor's few shards), the listed shards that are
 not in the folder are NOT CHECKED instead of FAIL.
 
+Lineage (audit V2, PA-003; V3-PA-001), the release profile of verify_shards.py --require-lineage, which the streamed
+pack stages of every converter that writes lineage pass: a .docs.parquet with a lineage_version column must have every
+lineage column, well formed (the version, a non-empty source_file, whole numbers of 0 or more in source_row and
+source_element, texts in source_id and source_family, the JSON of an object in source_attrs). A legacy one (no
+lineage_version) passes, unless --require-lineage, which also needs in every document a source_row and a
+source_family, and in source_attrs every attribute the profile's REQUIRED_ATTRS names for its source_family. The
+profile (LINEAGE_VERSION, LINEAGE_COLUMNS, REQUIRED_ATTRS) is read from shards/verify_shards.py's literals with ast, so
+the two checks share one definition while no code of shards/ runs here.
+
 It is an auditor's check, independent of the pipeline: it imports nothing from shards/ or pipeline/ (verify_shards.py
 and reconcile_shards.py are the pipeline's own checks). Decoding the text is G9's
 teams/09-evaluation/decontam/decode_shard.py. Prints IDs, counts and hashes only, never document text.
 Exit code 1 when a check fails. Needs numpy, and pyarrow for the .docs.parquet.
 """
 import argparse
+import ast
+import functools
 import hashlib
 import json
 import re
@@ -38,7 +52,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[3]
 TEMPLATE = REPO / "teams/01-data-a/shards/shard_manifest_v1.template.json"
-CLEAN_PYS = (REPO / "teams/01-data-a/spec_v1_1/clean.py", REPO / "teams/01-data-a/spec_v1/clean.py")  # v1.1 (#595), v1
+CLEAN_PYS = tuple(sorted(REPO.glob("teams/01-data-a/spec_v1*/clean.py"), reverse=True))  # every cleaner build: v1.5 ... v1
 SUMMARY, RECORD = "shards_summary.json", "cleaning_pipeline.json"
 DEDUP_FIELDS = ("remove_list_sha256", "remove_list_rows", "overlap", "settings")  # cleaning_pipeline.json "dedup" (#56)
 STREAMED_DEDUP = ("overlap", "dedup", "apply", "drop_list_sha256")  # its "dedup" in a streamed run ("mode": "streaming")
@@ -46,7 +60,9 @@ STREAMED_STATES = ("deferred to the global drop list", "minhash_disabled")  # pr
 P1536_SHA256 = "e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b"  # Gate 3 freeze, #504
 C3_SHA256 = "15468e66457b43af79f695cbe585c0d03e3cfe7a4a5d04d189dd3c6b9f02ddc3"  # earlier freeze, #340 (sample shard)
 FROZEN_TOKENIZERS = {P1536_SHA256: "p1536", C3_SHA256: "C3"}
-F2_V2_SHA256 = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"  # G9 fingerprints v2
+F2_V2_SHA256 = "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"  # G9 fingerprints v2 (run_f2.py: batch)
+F2_V32_SHA256 = "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c"  # G9 v3.2 (f2_part.py: streamed, #1194)
+F2_NOT_RUN = "not run by decision"  # provenance.py: a streamed run without F2 (TSAI, 4 Dec) records it, and an empty set
 EOS_ID, VOCAB, SPECIAL_LO = 130_822, 131_072, 130_725  # SPECIAL_LO..VOCAB-1: G3's special and reserved ids
 HEADER_BYTES, MAGIC, VERSION = 1024, 20261025, 2
 CHUNK = 1 << 22  # tokens read at a time from the .bin (16 MiB)
@@ -58,6 +74,11 @@ NULLABLE = {"programming_language"}  # null for a pack that is not code, or code
 CODE_LANGUAGE_NOT_ONE = ("code",)  # the language of a code pack in more than one language (pack_table.py)
 PROVENANCE = ("native", "translated")  # translation_provenance (PA-005)
 SANGRAHA_SYNTHETIC = "-sangraha-s"  # the pack id ending of a Sangraha synthetic (translated) pack (pack_table.py)
+PROFILE = REPO / "teams/01-data-a/shards/verify_shards.py"  # the release profile's literals, read with ast (release_profile)
+PROFILE_NAMES = ("LINEAGE_VERSION", "LINEAGE_COLUMNS", "REQUIRED_ATTRS")
+LINEAGE_ROW = "docs.parquet lineage columns are all there and well formed"
+SOURCE_ROW = "docs.parquet lineage: every document names its source_file, source_row and source_family (--require-lineage)"
+ATTRS_ROW = "docs.parquet lineage: source_attrs holds what REQUIRED_ATTRS names for its source_family (--require-lineage)"
 
 
 def sha(path):
@@ -74,8 +95,103 @@ def special_ids_from(tokenizer_json):
     return sorted(t["id"] for t in data.get("added_tokens", []) if t.get("special"))
 
 
+@functools.lru_cache(maxsize=None)
+def release_profile(path=PROFILE):
+    """{name: value} of LINEAGE_VERSION, LINEAGE_COLUMNS and REQUIRED_ATTRS as verify_shards.py assigns them, read from the file's
+    literals with ast.literal_eval: nothing of shards/ is imported or run. ValueError when the file cannot be read or one of them
+    is missing or not a literal."""
+    try:
+        tree = ast.parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, ValueError) as e:
+        raise ValueError(f"cannot read the release profile in {Path(path).name}: {type(e).__name__}: {e}") from None
+    found = {}
+    for node in tree.body:  # the module's top-level statements
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+                and node.targets[0].id in PROFILE_NAMES):
+            try:
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                raise ValueError(f"{node.targets[0].id} in {Path(path).name} is not a literal") from None
+    missing = [n for n in PROFILE_NAMES if n not in found]
+    if missing:
+        raise ValueError(f"{Path(path).name} assigns no {', '.join(missing)}")
+    return found
+
+
+def lineage_rows(meta, required, profile=PROFILE):
+    """The lineage rows of a .docs.parquet table `meta` (pyarrow), as (name, ok, expected, observed): verify_shards.lineage_problems'
+    rules, counted over the whole shard. The column checks are pyarrow compute; source_attrs, the JSON of each document's attributes,
+    is read in one pass over the documents that have it, as the writer's check reads it."""
+    import pyarrow as pa
+    import pyarrow.compute as pc
+    names = set(meta.column_names)
+    if "lineage_version" not in names:
+        return [(LINEAGE_ROW, False, "the lineage columns", "none (a legacy sidecar): the release profile requires them")] if required else []
+    try:
+        prof = release_profile(profile)
+    except ValueError as e:
+        return [(LINEAGE_ROW, False, "the release profile of shards/verify_shards.py", str(e))]
+    absent = [c for c in prof["LINEAGE_COLUMNS"] if c not in names]
+    if absent:
+        return [(LINEAGE_ROW, False, ", ".join(prof["LINEAGE_COLUMNS"]), f"no {', '.join(absent)}")]
+    col = {c: meta.column(c) for c in prof["LINEAGE_COLUMNS"]}
+    n, version, bad = meta.num_rows, prof["LINEAGE_VERSION"], []
+
+    def kind(c, *tests):  # the column's type is one of these, or all null
+        return pa.types.is_null(col[c].type) or any(t(col[c].type) for t in tests)
+
+    def true_count(mask):  # nulls count as true
+        return int(pc.sum(pc.cast(pc.fill_null(mask, True), pa.int64())).as_py() or 0)
+
+    text = (pa.types.is_string, pa.types.is_large_string)
+    v = col["lineage_version"].type
+    off = true_count(pc.not_equal(col["lineage_version"], version)) if pa.types.is_integer(v) else n  # all null or not whole numbers: all off
+    if off:
+        bad.append(f"lineage_version is not {version} in {off} document(s)")
+    if not kind("source_file", *text) or pa.types.is_null(col["source_file"].type) \
+            or true_count(pc.less(pc.utf8_length(col["source_file"]), 1)):
+        bad.append("source_file is not a non-empty text in every document")
+    for c in ("source_row", "source_element"):
+        if not kind(c, pa.types.is_integer) or (not pa.types.is_null(col[c].type)
+                                                 and true_count(pc.less(col[c], 0)) > col[c].null_count):
+            bad.append(f"{c} is not null or a whole number of 0 or more in every document")
+    for c in ("source_id", "source_family", "source_attrs"):
+        if not kind(c, *text):
+            bad.append(f"{c} is not null or a text")
+    has = pc.is_valid(col["source_attrs"])
+    texts = pc.filter(col["source_attrs"], has).to_pylist() if kind("source_attrs", *text) else []
+    families = pc.filter(col["source_family"], has).to_pylist() if kind("source_family", *text) else [None] * len(texts)
+    need = {f: frozenset(keys) for f, keys in prof["REQUIRED_ATTRS"].items()}
+    not_object, lacking = 0, {}
+    for attrs, fam in zip(texts, families):  # one pass over the documents that have source_attrs
+        try:
+            d = json.loads(attrs)
+        except ValueError:
+            d = None
+        if type(d) is not dict:
+            not_object += 1
+        elif required and not need.get(fam, frozenset()) <= d.keys():
+            lacking[fam] = lacking.get(fam, 0) + 1
+    if not_object:
+        bad.append(f"source_attrs is not the JSON of an object in {not_object} document(s)")
+    rows = [(LINEAGE_ROW, not bad, f"lineage_version {version}, every column well formed", "; ".join(bad) or f"{n} document(s)")]
+    if not required:
+        return rows
+    sourceless = true_count(pc.or_(pc.is_null(col["source_row"]), pc.is_null(col["source_family"])))
+    rows.append((SOURCE_ROW, sourceless == 0, f"all {n}", f"{sourceless} without one" if sourceless else f"all {n}"))
+    listed = sorted(set(need) & set(pc.unique(col["source_family"]).to_pylist())) if kind("source_family", *text) else []
+    for fam in listed:  # a document of a listed source with no source_attrs lacks them all
+        no_attrs = true_count(pc.and_(pc.equal(col["source_family"], fam), pc.invert(pc.fill_null(has, False))))
+        if no_attrs:
+            lacking[fam] = lacking.get(fam, 0) + no_attrs
+    observed = ("; ".join(f"{fam}: {k} document(s)" for fam, k in sorted(lacking.items())) if lacking
+                else f"{len(listed)} listed source(s), every document" if listed else "no document of a source the profile lists")
+    rows.append((ATTRS_ROW, not lacking, "every attribute the profile names", observed))
+    return rows
+
+
 def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_tokenizer=None, special_ids=(),
-               expect_dataset_version=None, require_files=False, allow_no_header_sha=False):
+               expect_dataset_version=None, require_files=False, allow_no_header_sha=False, require_lineage=False):
     """Return a list of {check, status, expected, observed}.
 
     expect_tokenizer: a tokenizer sha256 the shard must name (default: either frozen tokenizer).
@@ -83,6 +199,7 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
     expect_dataset_version: the manifest's dataset_version must be this (e.g. corpus-v1); default: only reported.
     require_files: folder audits require every manifest-listed file; single-shard partial bundles may omit them.
     allow_no_header_sha: a .bin whose header slots 3-10 are zero (written before R5) is NOT CHECKED there instead of FAIL.
+    require_lineage: the release profile (verify_shards.py --require-lineage): lineage_rows() with `required`.
     """
     folder = Path(folder)
     rows = []
@@ -97,6 +214,11 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
     man_path = folder / f"{shard_id}.json"
     m = json.loads(man_path.read_text())
     check("manifest file sha256 (recorded)", True, "", sha(man_path))
+    cp = folder / RECORD
+    c = json.loads(cp.read_text()) if cp.exists() else None  # cleaning_pipeline.json: a batch or a streamed run (section 2)
+    streamed = isinstance(c, dict) and c.get("mode") == "streaming"  # provenance.streaming_record()
+    no_f2 = streamed and c.get("f2") == F2_NOT_RUN  # its decontam_set_sha256 is "" (verify_shards.py checks the same)
+    no_record = c is None  # batch or streamed unknown: only F2 v2 tells (run_f2.py's set; a streamed run names v3.2 or "")
     tc, dc = m.get("token_count"), m.get("doc_count")
 
     # 1. Manifest fields
@@ -108,7 +230,8 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
         check("all template fields present", not missing, "none missing", missing or "none missing")
         check("no fields outside the template", not extra, "none extra", extra or "none extra")
     empty = [k for k, v in m.items()
-             if (v is None and k not in NULLABLE) or v == "" or (isinstance(v, str) and v.startswith("<"))]
+             if (v is None and k not in NULLABLE) or (v == "" and not ((no_f2 or no_record) and k == "decontam_set_sha256"))
+             or (isinstance(v, str) and v.startswith("<"))]
     check("no empty or placeholder values", not empty, "none", empty or "none")
     pins = [k for k in DICTIONARY_PINS if k in m]  # a dictionary shard
     if pins:
@@ -138,7 +261,19 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
     else:
         check("tokenizer_sha256 is a frozen tokenizer (p1536 or C3)", tok in FROZEN_TOKENIZERS, "p1536 or C3",
               f"{FROZEN_TOKENIZERS.get(tok, 'unknown')} {short(tok)}")
-    check("decontam_set_sha256 is F2 v2", m.get("decontam_set_sha256") == F2_V2_SHA256, short(F2_V2_SHA256), short(m.get("decontam_set_sha256")))
+    decontam = m.get("decontam_set_sha256")
+    if no_f2:
+        check("decontam_set_sha256 is empty: a streamed run without F2 (not run by decision)", decontam == "", "''",
+              short(decontam) if decontam else repr(decontam))
+    elif streamed:
+        check("decontam_set_sha256 is F2 v3.2: a streamed run with F2", decontam == F2_V32_SHA256, short(F2_V32_SHA256),
+              short(decontam) if decontam else repr(decontam))
+    elif no_record and decontam != F2_V2_SHA256:  # a streamed run's set, unchecked without its record; any other set FAILs
+        check("decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)",
+              None if decontam in (F2_V32_SHA256, "") else False, "F2 v2 (batch), F2 v3.2 or empty (streamed)",
+              short(decontam) if decontam else repr(decontam))
+    else:
+        check("decontam_set_sha256 is F2 v2", decontam == F2_V2_SHA256, short(F2_V2_SHA256), short(decontam))
     dv = m.get("dataset_version")
     if expect_dataset_version:
         check(f"dataset_version is {expect_dataset_version}", dv == expect_dataset_version, expect_dataset_version, dv)
@@ -165,16 +300,14 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
             check(f"{sha_key} ({p.name})", got == m[sha_key], short(m[sha_key]), short(got))
         else:
             check(f"{sha_key} ({p.name})", False if require_files else None, short(m[sha_key]), "file not present")
-    cp = folder / "cleaning_pipeline.json"
     if cp.exists():
         got = sha(cp)
         check("cleaning_pipeline_sha256", got == m["cleaning_pipeline_sha256"], short(m["cleaning_pipeline_sha256"]), short(got))
-        c = json.loads(cp.read_text())
         check("cleaning_pipeline F2 set = manifest decontam set", c.get("f2_set_sha256") == m["decontam_set_sha256"],
               short(m["decontam_set_sha256"]), short(c.get("f2_set_sha256")))
         d = c.get("dedup")
         check("cleaning_pipeline records a dedup run", isinstance(d, dict), "the dedup record (#56)", short(d) if d else d)
-        if isinstance(d, dict) and c.get("mode") == "streaming":  # provenance.streaming_record(): no dedup run to record
+        if isinstance(d, dict) and streamed:  # provenance.streaming_record(): no dedup run to record
             states = [d.get(k) for k in STREAMED_DEDUP[:3]]
             ok = states[0] in STREAMED_STATES and states.count(states[0]) == 3 and d.get("drop_list_sha256") == ""
             check("streamed dedup record: all deferred, or all MinHash off, no drop list", ok,
@@ -310,6 +443,9 @@ def run_checks(folder, shard_id, template=TEMPLATE, clean_pys=CLEAN_PYS, expect_
             ok = bool((np.diff(r) > 0).all()) and int(r[0]) >= q["first_row"] and int(r[-1]) < q["rows_read"]
             check("docs.parquet input_row increasing, inside first_row..rows_read-1", ok,
                   f"{q['first_row']}..{q['rows_read'] - 1}", f"{int(r.min())}..{int(r.max())}")
+        lineage = [c for c in cols if c.startswith("source_") or c == "lineage_version"]
+        for r in lineage_rows(pq.read_table(mp, columns=lineage), require_lineage):
+            check(*r)
     else:
         check(".docs.parquet checks", None, "", ".docs.parquet not present")
     return rows
@@ -458,11 +594,14 @@ def main(argv=None):
     ap.add_argument("--verbose", action="store_true", help="print every check, not only the ones that did not pass")
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="shards written before R5 (no tokenizer sha256 in header slots 3-10): NOT CHECKED there, not FAIL")
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile (verify_shards.py --require-lineage): every .docs.parquet carries the lineage of each "
+                         "document and the attributes REQUIRED_ATTRS names for its source")
     a = ap.parse_args(argv)
     expect = {v: k for k, v in FROZEN_TOKENIZERS.items()}.get(a.expect_tokenizer)
     specials = special_ids_from(a.specials_from) if a.specials_from else ()
     kw = dict(expect_tokenizer=expect, special_ids=specials, expect_dataset_version=a.expect_dataset_version,
-              allow_no_header_sha=a.allow_no_header_sha)
+              allow_no_header_sha=a.allow_no_header_sha, require_lineage=a.require_lineage)
 
     if a.shard_id:  # one shard, as before: every check printed
         rows = run_checks(a.folder, a.shard_id, **kw)

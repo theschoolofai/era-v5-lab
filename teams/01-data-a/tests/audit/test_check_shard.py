@@ -2,9 +2,11 @@
 
     python -m pytest teams/01-data-a/tests/audit -q
 """
+import functools
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -285,18 +287,35 @@ STREAMED_ROW = "streamed dedup record: all deferred, or all MinHash off, no drop
 BATCH_ROWS = {"dedup record has remove list, overlap and settings", "dedup and overlap code_sha256 recorded"}
 
 
-def write_streamed(d, state="deferred to the global drop list", **changes):
-    """A shard with a streamed run's cleaning_pipeline.json, as provenance.streaming_record() writes it. A change of
-    None drops that key from the dedup record."""
-    man_path = write_shard(d)
-    dedup = {"overlap": state, "dedup": state, "apply": state, "drop_list_sha256": "", **changes}
+@functools.lru_cache(maxsize=None)
+def provenance():
+    """The writer's shards/provenance.py (the auditor keeps its own copies of its values; the tests compare them)."""
+    spec = importlib.util.spec_from_file_location("provenance", TEAM / "shards" / "provenance.py")
+    prov = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(prov)
+    return prov
+
+
+def set_f2(d, man_path, f2_set, marker=None, **record_fields):
+    """Name f2_set in both cleaning_pipeline.json and the manifest (so they agree), with "f2": marker in the record
+    when given, and these other record fields."""
     record = json.loads((d / "cleaning_pipeline.json").read_text())
-    record.update({"mode": "streaming", "clean_config_sha256": "c" * 64,
-                   "dedup": {k: v for k, v in dedup.items() if v is not None}})
+    record.update({"f2_set_sha256": f2_set, **({"f2": marker} if marker else {}), **record_fields})
     (d / "cleaning_pipeline.json").write_text(json.dumps(record))
     man = json.loads(man_path.read_text())
-    man["cleaning_pipeline_sha256"] = _sha(d / "cleaning_pipeline.json")
+    man.update({"cleaning_pipeline_sha256": _sha(d / "cleaning_pipeline.json"), "decontam_set_sha256": f2_set})
     man_path.write_text(json.dumps(man))
+
+
+def write_streamed(d, state="deferred to the global drop list", f2=True, f2_set=None, **changes):
+    """A shard with a streamed run's cleaning_pipeline.json, as provenance.streaming_record() writes it: F2 with
+    f2_part.py's pinned set (v3.2), or with f2=False no F2 ("not run by decision", an empty set). The manifest names the
+    same set. f2_set names another set in both. A change of None drops that key from the dedup record."""
+    man_path = write_shard(d)
+    dedup = {"overlap": state, "dedup": state, "apply": state, "drop_list_sha256": "", **changes}
+    set_f2(d, man_path, f2_set if f2_set is not None else provenance().f2_pin() if f2 else "",
+           None if f2 else provenance().F2_NOT_RUN, mode="streaming", clean_config_sha256="c" * 64,
+           dedup={k: v for k, v in dedup.items() if v is not None})
 
 
 @pytest.mark.parametrize("state", ["deferred to the global drop list", "minhash_disabled"])
@@ -327,10 +346,95 @@ def test_a_batch_record_whose_overlap_is_not_a_record_fails_without_stopping(tmp
 
 def test_the_streamed_states_are_provenances():
     """check_shard.py keeps its own copy (it imports nothing from shards/): it must be provenance.py's two states."""
-    spec = importlib.util.spec_from_file_location("provenance", TEAM / "shards" / "provenance.py")
-    prov = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(prov)
-    assert cs.STREAMED_STATES == (prov.DEFERRED, prov.MINHASH_DISABLED)
+    assert cs.STREAMED_STATES == (provenance().DEFERRED, provenance().MINHASH_DISABLED)
+
+
+# --- the F2 set a shard names (decontam_set_sha256), as verify_shards.py checks it: F2 v2 (run_f2.py) in a batch run;
+# in a streamed run f2_part.py's v3.2, or an empty set when the run has no F2 ("not run by decision", TSAI, 4 Dec)
+
+BATCH_F2_ROW = "decontam_set_sha256 is F2 v2"
+F2_V32_ROW = "decontam_set_sha256 is F2 v3.2: a streamed run with F2"
+NO_F2_ROW = "decontam_set_sha256 is empty: a streamed run without F2 (not run by decision)"
+EMPTY_ROW = "no empty or placeholder values"
+F2_V32 = "6d579bdf67a5348210d0c20439b75df27d71c22e3828445b2466171b8243ea5c"  # f2_part.SET_SHA256 (G9's v3.2)
+
+
+@pytest.mark.parametrize("f2", [True, False], ids=["F2 v3.2", "no F2"])
+def test_a_streamed_shard_passes_with_its_runs_f2_set(tmp_path, f2):
+    write_streamed(tmp_path, f2=f2)
+    rows = cs.run_checks(tmp_path, SID)
+    assert by_status(rows, cs.FAIL) == []
+    assert (F2_V32_ROW if f2 else NO_F2_ROW) in by_status(rows, cs.PASS)
+    assert BATCH_F2_ROW not in {r["check"] for r in rows}
+
+
+@pytest.mark.parametrize("f2,f2_set,failed", [
+    (True, "", {F2_V32_ROW, EMPTY_ROW}),  # F2 ran, the set left empty
+    (True, cs.F2_V2_SHA256, {F2_V32_ROW}),  # F2 ran, the batch run's set named
+    (False, F2_V32, {NO_F2_ROW}),  # no F2, v3.2 named
+    (False, cs.F2_V2_SHA256, {NO_F2_ROW})],  # no F2, v2 named
+    ids=["F2, empty set", "F2, v2", "no F2, v3.2", "no F2, v2"])
+def test_a_streamed_shard_naming_another_f2_set_fails(tmp_path, f2, f2_set, failed):
+    """The record and the manifest name the same set, so only the F2 rows can fail."""
+    write_streamed(tmp_path, f2=f2, f2_set=f2_set)
+    assert set(by_status(cs.run_checks(tmp_path, SID), cs.FAIL)) == failed
+
+
+@pytest.mark.parametrize("f2_set,marker,failed", [
+    (F2_V32, None, {BATCH_F2_ROW}),
+    ("", None, {BATCH_F2_ROW, EMPTY_ROW}),
+    ("", "not run by decision", {BATCH_F2_ROW, EMPTY_ROW})],  # the no-F2 mark counts only in a streamed record
+    ids=["v3.2", "empty", "empty, marked no F2"])
+def test_a_batch_shard_still_needs_f2_v2(tmp_path, f2_set, marker, failed):
+    set_f2(tmp_path, write_shard(tmp_path), f2_set, marker)
+    assert set(by_status(cs.run_checks(tmp_path, SID), cs.FAIL)) == failed
+
+
+NO_RECORD_ROW = "decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)"
+
+
+@pytest.mark.parametrize("f2,f2_set,require_files,row,status,failed", [
+    (True, None, False, NO_RECORD_ROW, cs.NOT_CHECKED, set()),  # F2 v3.2, a streamed run's set
+    (False, None, False, NO_RECORD_ROW, cs.NOT_CHECKED, set()),  # empty, a streamed run without F2
+    (True, None, True, NO_RECORD_ROW, cs.NOT_CHECKED, {"cleaning_pipeline_sha256"}),  # a folder audit FAILs the file
+    (True, "e" * 64, False, NO_RECORD_ROW, cs.FAIL, {NO_RECORD_ROW}),  # a set no run names
+    (True, cs.F2_V2_SHA256, False, BATCH_F2_ROW, cs.PASS, set())],  # F2 v2, which only a batch run names
+    ids=["v3.2", "empty", "v3.2, folder audit", "another set", "v2"])
+def test_a_shard_without_its_record_is_not_held_to_the_batch_rule(tmp_path, f2, f2_set, require_files, row, status,
+                                                                  failed):
+    """Without cleaning_pipeline.json the run is unknown: a streamed run's set is NOT CHECKED, not a FAIL of "is F2 v2";
+    v2 still gets the batch row, and a set that no run names FAILs."""
+    write_streamed(tmp_path, f2=f2, f2_set=f2_set)
+    (tmp_path / "cleaning_pipeline.json").unlink()
+    rows = {r["check"]: r for r in cs.run_checks(tmp_path, SID, require_files=require_files)}
+    assert rows[row]["status"] == status
+    assert {BATCH_F2_ROW, F2_V32_ROW, NO_F2_ROW, NO_RECORD_ROW} & set(rows) == {row}
+    assert rows[EMPTY_ROW]["status"] == cs.PASS
+    assert set(by_status(list(rows.values()), cs.FAIL)) == failed
+
+
+def test_the_f2_values_are_the_pipelines():
+    """check_shard.py keeps its own copies: run_f2.py's set (a batch run), f2_part.py's set (a streamed run, through
+    provenance.f2_pin()) and provenance.py's mark of a run without F2."""
+    run_f2 = (TEAM / "spec_v1" / "run_f2.py").read_text(encoding="utf-8")
+    assert cs.F2_V2_SHA256 == re.search(r'^SET_SHA256 = "([0-9a-f]{64})"', run_f2, re.M)[1]
+    assert cs.F2_V32_SHA256 == F2_V32 == provenance().f2_pin()
+    assert cs.F2_NOT_RUN == provenance().F2_NOT_RUN
+
+
+CLEAN_ROW = "cleaning_pipeline clean.py is a clean.py in this checkout"
+
+
+@pytest.mark.parametrize("cfg", ["pipeline/clean.json", "jobs/2026-12-07-corpus-v1-stream-v14/run_of_record/cfg/clean.json"],
+                         ids=["the pipeline's cleaner", "the run of record's cleaner"])
+def test_the_pinned_cleaner_is_a_clean_py_in_this_checkout(tmp_path, cfg):
+    """The cleaner the pipeline and the run of record pin (spec_v1_5, cleaner v1.5) is a known clean.py, as are the
+    earlier builds still in the checkout."""
+    pin = json.loads((TEAM / cfg).read_text(encoding="utf-8"))["clean_sha256"]
+    set_f2(tmp_path, write_shard(tmp_path), cs.F2_V2_SHA256, clean_py_sha256=pin)
+    rows = {r["check"]: r for r in cs.run_checks(tmp_path, SID)}
+    assert rows[CLEAN_ROW]["status"] == cs.PASS
+    assert {_sha(p) for p in TEAM.glob("spec_v1*/clean.py")} <= {_sha(p) for p in cs.CLEAN_PYS}
 
 
 def test_expected_dataset_version(tmp_path):
