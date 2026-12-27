@@ -454,6 +454,21 @@ def test_minibench_checks_the_runs_dictionary_pin(e, opened, monkeypatch, tmp_pa
         bench.check({"run_id": "r", "env": {}})
 
 
+def test_minibench_writes_a_note_when_the_run_records_no_dictionary_pin(e, opened, monkeypatch, capsys):
+    """As lm_eval_lab.py: a run manifest without the pin is scored, and the record says the pin was not checked."""
+    note = "dictionary pin not checked: the run's manifest.json records no batch_source.byte_table.dictionary_sha256"
+    bench = minibench(e, monkeypatch, *encoder_flags(e))
+    opened.append(bench.encoder)
+    bench.check(run_with(e, {"byte_table": {"dictionary_sha256": e.dictionary_sha}}))
+    assert bench.unchecked == [] and "NOT CHECKED" not in capsys.readouterr().out
+    for source in (None, "train_data", {"byte_table": None}):        # not recorded: a note, never a crash
+        bench.check(run_with(e, source))
+        assert bench.unchecked == [note] and f"NOT CHECKED: {note}" in capsys.readouterr().out
+    records = bench.score(e.lm_model, "cpu")
+    assert bench.evidence["unchecked"] == [note]
+    assert records and all(r["notes"][-1] == note for r in records)
+
+
 def test_the_gguf_and_vllm_parser_has_no_encoder_flags():
     """They encode with their own tokenizers, so they must keep the stop above p1536."""
     options = lambda parser: {s for action in parser._actions for s in action.option_strings}  # noqa: E731

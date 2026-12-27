@@ -285,13 +285,19 @@ class MiniBenchmark:
         manifest_model = (manifest.get("config") or {}).get("model")
         if manifest_model is not None and self.m != manifest_model:
             raise ValueError("Checkpoint manifest and scorer model config disagree")
+        self.unchecked = []   # written into the evidence and every record's notes, as lm_eval_lab.py does
         encoder = getattr(self, "encoder", None)
         if encoder is not None:
             # The production encoder's dictionary must be the one the run's training shards were written with (#2433).
             recorded = production_encoder().recorded_dictionary(self.run_manifest(manifest))
-            if recorded is not None and recorded != encoder.identity["dictionary_sha256"]:
+            if recorded is None:
+                self.unchecked.append("dictionary pin not checked: the run's manifest.json records no "
+                                      "batch_source.byte_table.dictionary_sha256")
+            elif recorded != encoder.identity["dictionary_sha256"]:
                 raise ValueError("Checkpoint run manifest dictionary_sha256 (batch_source.byte_table) differs from "
                                  "--dictionary-sha256")
+        for note in self.unchecked:
+            print(f"NOT CHECKED: {note}", flush=True)
 
     def run_manifest(self, manifest):
         """The Team 5 run's manifest.json: `manifest` when it is one (main(), rollout), else --model-config when that is
@@ -359,6 +365,7 @@ class MiniBenchmark:
         per_item = score_items(lm, self.tasks)
         summaries = {name: summarize(rows) for name, rows in per_item.items()}
         dtype, fmt = ("bfloat16", "bf16") if bf16 else ("float32", "fp32")
+        unchecked = list(getattr(self, "unchecked", []))   # check() sets it; tests build this class without __init__
         self.evidence = {
             **self.evidence_identity(), "heldout": heldout, "tasks": summaries, "items": per_item,
             "format": fmt, "dtype": dtype, "hardware": hardware, "device": dev.type,
@@ -373,6 +380,7 @@ class MiniBenchmark:
             # Choice requests whose joint ids do not start with the prompt's ids: scored with the choice's own ids
             # (#2156). On full with p1536, 152 of latex_v1_env's 200; no other task.
             "boundary_merges": lm.boundary_merges,
+            "unchecked": unchecked,   # run-manifest pins check() could not compare
         }
         item_set = sha256(json_bytes([self.suite_sha, self.items_sha]))
         records = []
@@ -381,7 +389,7 @@ class MiniBenchmark:
             if score is None:
                 continue
             metric, value, stderr = score
-            notes = task_notes(name, self.a.profile)
+            notes = task_notes(name, self.a.profile) + unchecked
             records.append({
                 "task": name, "metric": metric, "filter": "none", "primary": True,
                 "value": round(value, 2), "stderr": None if stderr is None else round(stderr, 2),
