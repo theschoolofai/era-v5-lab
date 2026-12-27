@@ -108,12 +108,12 @@ Checkpoint layout:
 <run>/<branch>/step_<N>-e<E>/<checkpoint shard files>
 ```
 
-After the rehearsal in section 5, the representative restore test's B store is `$SCRATCH/restore_1p_3/ckpt_store/restore-b`;
+After the rehearsal in section 5, the representative restore test's B store is `$SCRATCH/restore_1p_3/ckpt_store/b`;
 the restart test's B store is `$SCRATCH/restart/ckpt/b`.
 
 ```bash
-python teams/07-infrastructure/ckpt/ckpt.py list --run "$SCRATCH/restore_1p_3/ckpt_store/restore-b"
-python teams/07-infrastructure/ckpt/ckpt.py verify --run "$SCRATCH/restore_1p_3/ckpt_store/restore-b" --step 100
+python teams/07-infrastructure/ckpt/ckpt.py list --run "$SCRATCH/restore_1p_3/ckpt_store/b"
+python teams/07-infrastructure/ckpt/ckpt.py verify --run "$SCRATCH/restore_1p_3/ckpt_store/b" --step 100
 python teams/07-infrastructure/ckpt/ckpt.py list --run "$SCRATCH/restart/ckpt/b"
 python teams/07-infrastructure/ckpt/ckpt.py verify --run "$SCRATCH/restart/ckpt/b" --step 125
 ```

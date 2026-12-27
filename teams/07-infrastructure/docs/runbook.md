@@ -419,7 +419,7 @@ python queue/queue_rules.py check-out ./out --run-id g7-restart-test-<YYYYMMDD>-
 
 Read the restore time from a run: `grep -h '"restore.done"' jobs/restore_test/out/events/*.jsonl`, or
 `out/<run_id>/logs/events.jsonl` in job form. Check a checkpoint by hand:
-`python ckpt/ckpt.py verify --run jobs/restore_test/out/ckpt_store/restore-b --step 100`.
+`python ckpt/ckpt.py verify --run jobs/restore_test/out/ckpt_store/b --step 100`.
 
 **Do not commit `out/`.** It holds checkpoints, and the event files and `latest.json` record the machine name.
 Copy only the PASS line and the numbers.
