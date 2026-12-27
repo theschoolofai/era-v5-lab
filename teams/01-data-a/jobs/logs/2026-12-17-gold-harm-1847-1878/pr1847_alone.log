@@ -1,0 +1,20 @@
+# #1847 alone: main's cleaner 34b4e63e, gold of #1847 (sci-finepdfs 199 rows)
+cleaner sha256 34b4e63e7706eb50741d3be2506e3493db03a3b2864b271125f0f53ae0a707fb
+harm_test.py sha256 4dcc04bf8ac553c9c0b39c8812bd7275aee9c8727b80a7a5a026d0e3f7bbafd2
+
+math-finemath: gold 86 documents, limit 1, gold sha256 633f6b6c370a32b4
+  clean(): changed 1, dropped 1, errors 0, FAIL: 2d328b828fa97706, 0f119a596e8b7f63
+  DA-A8-001 alone: changed 1, dropped 0, errors 0, PASS: 2d328b828fa97706
+  DA-C9-003 alone: changed 0, dropped 1, errors 0, PASS: 0f119a596e8b7f63
+  rules alone: 21 run, 21 pass; status FAIL
+
+sci-finepdfs: gold 199 documents, limit 1, gold sha256 428b993ec1ada0d2
+  clean(): changed 1, dropped 1, errors 0, FAIL: eb6ad9726f2d7ddd, b6fd81dbf90b0d17
+  DA-C7-005 alone: changed 0, dropped 1, errors 0, PASS: b6fd81dbf90b0d17
+  DA-C7-004 alone: changed 1, dropped 0, errors 0, PASS: eb6ad9726f2d7ddd
+  rules alone: 28 run, 28 pass; status FAIL
+
+seconds: 1.9
+real 2.03
+user 1.89
+sys 0.12
