@@ -102,7 +102,9 @@ def test_fresh_run_starts_one_spot_node_with_checkpoint_at_start(aws):
     assert req["InstanceInitiatedShutdownBehavior"] == "terminate"
     live = instances(aws["ec2"])
     assert [i["InstanceId"] for i in live] == [out["launched"]]
-    tags = {t["Key"]: t["Value"] for t in live[0]["Tags"]}
+    # Our own tags only: EC2 adds aws:ec2launchtemplate:id / :version to an instance started from a launch template
+    # (moto does too from 5.2), and the launcher finds its node by v5:run-id, so those extra tags change nothing.
+    tags = {t["Key"]: t["Value"] for t in live[0]["Tags"] if t["Key"].startswith("v5:")}
     assert tags == {"v5:run-id": RUN, "v5:code-sha": SHA, "v5:start-mode": "fresh"}
     ud = user_data(aws["ec2"], out["launched"])
     assert f"export V5_CODE_SHA={SHA}" in ud
