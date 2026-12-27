@@ -1,0 +1,34 @@
+{
+  "study": "study42_deltanet_rlvr_hiddencfa_qrestore",
+  "status": "DONE",
+  "stop_reason": null,
+  "arms_completed": [
+    "Base_36B",
+    "Muon_RLVR_Unfilt_FS_36B",
+    "Muon_RLVR_Unfilt_FS_QRestore_36B",
+    "Muon_RLVR_Unfilt_FS_HiddenCFA_lam2_36B"
+  ],
+  "cfa_cache_stats": {
+    "n_rows": 64,
+    "seq_len": 128,
+    "d_model": 2048,
+    "mean_entropy_nats": 10.3601,
+    "mean_varentropy": 5.7547
+  },
+  "niah_config": {
+    "n_tasks": 32,
+    "filler_lines": 140,
+    "depths": [
+      0.1,
+      0.25,
+      0.4,
+      0.55,
+      0.7,
+      0.85,
+      0.92,
+      0.98
+    ]
+  },
+  "total_wall_seconds": 2219.25,
+  "projected_usd": 2.7987
+}
