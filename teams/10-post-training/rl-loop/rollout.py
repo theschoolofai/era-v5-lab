@@ -183,6 +183,9 @@ class HFBatchSampler:
         return tag_reasons(result, prompts, policy_stops(pol), max_new)
 
 
+_MAMBA_SSM_CACHE_DTYPES = frozenset({"auto", "float32", "float16", "bfloat16", "fp8", "int8"})
+
+
 class VLLMSampler:
     """A vLLM engine colocated with the trainer (same process, same GPU).
 
@@ -190,14 +193,23 @@ class VLLMSampler:
     """
 
     def __init__(self, model_path: str, gpu_memory_utilization: float = 0.3, max_model_len: int = 4096,
-                 seed: int = 0, enable_sleep_mode: bool = False, dtype: str = "bfloat16", enforce_eager: bool = False):
+                 seed: int = 0, enable_sleep_mode: bool = False, dtype: str = "bfloat16", enforce_eager: bool = False,
+                 mamba_ssm_cache_dtype: str | None = None):
+        if mamba_ssm_cache_dtype is not None:
+            if not isinstance(mamba_ssm_cache_dtype, str) or mamba_ssm_cache_dtype not in _MAMBA_SSM_CACHE_DTYPES:
+                allowed = ", ".join(sorted(_MAMBA_SSM_CACHE_DTYPES))
+                raise ValueError(f"mamba_ssm_cache_dtype must be one of {{{allowed}}}, got {mamba_ssm_cache_dtype!r}")
         os.environ.setdefault("VLLM_ENABLE_V1_MULTIPROCESSING", "0")  # keep the engine in this process (weight sync)
         from vllm import LLM  # noqa: PLC0415  (GPU-only dependency)
-        self.llm = LLM(model=model_path, dtype=dtype, gpu_memory_utilization=gpu_memory_utilization,
-                       max_model_len=max_model_len, seed=seed, enable_sleep_mode=enable_sleep_mode,
-                       enforce_eager=enforce_eager)
+        llm_kw = dict(model=model_path, dtype=dtype, gpu_memory_utilization=gpu_memory_utilization,
+                      max_model_len=max_model_len, seed=seed, enable_sleep_mode=enable_sleep_mode,
+                      enforce_eager=enforce_eager)
+        if mamba_ssm_cache_dtype is not None:
+            llm_kw["mamba_ssm_cache_dtype"] = mamba_ssm_cache_dtype
+        self.llm = LLM(**llm_kw)
         self.sleep_mode = enable_sleep_mode
         self.max_model_len = int(max_model_len)
+        self.mamba_ssm_cache_dtype = mamba_ssm_cache_dtype
         self.eos_id: int | None = None
         self.pad_id = 0
         self.device = "cuda"
@@ -218,26 +230,35 @@ class VLLMSampler:
         from vllm import SamplingParams  # noqa: PLC0415
         seed = int(torch.randint(0, 2**31 - 1, (1,), generator=generator)) if generator is not None else None
         stop = [] if self.eos_id is None else [int(self.eos_id)]
+        stop_id = stop[0] if stop else None
         # One explicit stop set: the configured stop id and nothing else. The engine's own default EOS is switched off
         # (ignore_eos) so that it cannot end a completion outside the declared contract; stop_token_ids still stop.
         sp = SamplingParams(n=k, max_tokens=max_new, temperature=temperature, top_p=1.0, logprobs=0, seed=seed,
                             stop_token_ids=stop, ignore_eos=True, detokenize=False)
-        outs = list(self.llm.generate([{"prompt_token_ids": list(p)} for p in prompts], sp, use_tqdm=False))
-        if len(outs) != len(prompts):
-            raise RolloutIntegrityError(f"engine returned {len(outs)} results for {len(prompts)} prompts")
+        prompt_lists = [list(p) for p in prompts]
+        outs = list(self.llm.generate([{"prompt_token_ids": pl} for pl in prompt_lists], sp, use_tqdm=False))
+        if len(outs) != len(prompt_lists):
+            raise RolloutIntegrityError(f"engine returned {len(outs)} results for {len(prompt_lists)} prompts")
         result, backend_reasons = [], []
-        for pi, (p, o) in enumerate(zip(prompts, outs)):
+        isfinite = math.isfinite
+        pad_id, dev = self.pad_id, self.device
+        for pi, (p_list, o) in enumerate(zip(prompt_lists, outs)):
             echoed = getattr(o, "prompt_token_ids", None)
-            if echoed is not None and list(echoed) != list(p):
+            if echoed is not None and (echoed if isinstance(echoed, list) else list(echoed)) != p_list:
                 raise RolloutIntegrityError(f"result {pi} is for another prompt than the request (results reordered or substituted)")
             if len(o.outputs) != k:
                 raise RolloutIntegrityError(f"prompt {pi}: engine returned {len(o.outputs)} completions, {k} were requested")
-            comp = torch.full((k, max_new), self.pad_id, dtype=torch.long)
+            plen = len(p_list)
+            seq = torch.full((k, plen + max_new), pad_id, dtype=torch.long)
+            if plen:
+                seq[:, :plen] = torch.tensor(p_list, dtype=torch.long)
+            comp = seq[:, plen:]
             lp = torch.zeros(k, max_new)
             cmask = torch.zeros(k, max_new, dtype=torch.bool)
             row_reasons = []
             for j, c in enumerate(o.outputs):
-                ids = [int(t) for t in c.token_ids]
+                raw_ids = c.token_ids
+                ids = raw_ids if isinstance(raw_ids, list) else [int(t) for t in raw_ids]
                 if not ids:
                     raise RolloutIntegrityError(f"prompt {pi} completion {j}: empty output")
                 if len(ids) > max_new:
@@ -246,26 +267,34 @@ class VLLMSampler:
                 if lps is None or len(lps) != len(ids):
                     raise RolloutIntegrityError(f"prompt {pi} completion {j}: {None if lps is None else len(lps)} log-probabilities "
                                                 f"for {len(ids)} sampled ids")
-                vals = []
-                for t, (tok, d) in enumerate(zip(ids, lps)):
-                    if tok not in d:
-                        raise RolloutIntegrityError(f"prompt {pi} completion {j} position {t}: no log-probability entry for sampled id {tok}")
-                    v = float(d[tok].logprob)
-                    if not math.isfinite(v):
-                        raise RolloutIntegrityError(f"prompt {pi} completion {j} position {t}: non-finite log-probability {v}")
-                    vals.append(v)
-                row_reasons.append(self._backend_reason(pi, j, c, ids, stop, max_new, len(p)))
+                try:
+                    vals = [d[tok].logprob for tok, d in zip(ids, lps)]
+                except KeyError:
+                    ids = [int(t) for t in ids]
+                    try:
+                        vals = [d[tok].logprob for tok, d in zip(ids, lps)]
+                    except KeyError:
+                        for t, (tok, d) in enumerate(zip(ids, lps)):
+                            if tok not in d:
+                                raise RolloutIntegrityError(f"prompt {pi} completion {j} position {t}: no log-probability entry for sampled id {tok}")
+                        raise
+                if not all(map(isfinite, vals)):
+                    for t, v in enumerate(vals):
+                        if not isfinite(v):
+                            raise RolloutIntegrityError(f"prompt {pi} completion {j} position {t}: non-finite log-probability {float(v)}")
+                row_reasons.append(self._backend_reason(pi, j, c, ids, stop, max_new, plen))
                 n = len(ids)
-                if stop and stop[0] in ids:
-                    n = ids.index(stop[0]) + 1                       # the stop id once; later ids are not actions
+                if stop_id is not None:
+                    try:
+                        n = ids.index(stop_id) + 1                   # the stop id once; later ids are not actions
+                    except ValueError:
+                        pass
                 comp[j, :n] = torch.tensor(ids[:n], dtype=torch.long)
                 cmask[j, :n] = True
-                lp[j, :n] = torch.tensor(vals[:n])
-            prompt = torch.tensor([list(p)] * k, dtype=torch.long)
-            result.append(Rollout(torch.cat([prompt, comp], 1).to(self.device), cmask.to(self.device),
-                                  lp.to(self.device)))
+                lp[j, :n] = torch.tensor(vals[:n], dtype=torch.float32)
+            result.append(Rollout(seq.to(dev), cmask.to(dev), lp.to(dev)))
             backend_reasons.append(row_reasons)
-        tag_reasons(result, prompts, self.eos_id, max_new)
+        tag_reasons(result, prompt_lists, self.eos_id, max_new)
         for r, br in zip(result, backend_reasons):  # the validated backend reason must agree with the id-derived one
             for j, (mine, theirs) in enumerate(zip(r.reasons, br)):
                 if theirs == "context":  # a genuine context-limit cut: its own declared reason, not "length"
