@@ -19,7 +19,9 @@ zeros after), the size, every id below the vocab, an EOS at the end of every doc
 
 Folder mode also checks the map run_shards.py writes to shards_summary.json (one part gives one shard or several):
 every shard the summary lists is in the folder and every shard in the folder is listed; a pack's shards are numbered
-000000, 000001, ... across its parts in part order; each part's shards cover its rows without a gap or an overlap
+from the summary's first_shard (000000, or the start of a streamed part's block of numbers) across its parts in part
+order, a heldout/ part's as <pack>-validation-<n> (as run_shards.py names them); with max_shards set, no part has more
+shards than its block; each part's shards cover its rows without a gap or an overlap
 (first_row 0, each next first_row = the previous rows_read, the last rows_read = rows_in_part); the summary's docs,
 tokens, rows and left-out counts are the shards' own; each shard's .docs.parquet rows come from its part, inside its
 row range; no doc_id is in two shards of a pack. With --subset (an auditor's few shards), the listed shards that are
@@ -465,6 +467,9 @@ def shard_ids_in(folder):
     return ids
 
 
+SHARD_SPLIT = {"train": "train", "heldout": "validation"}  # a split folder -> the split in its shard ids (shard_writer.SHARD_SPLIT)
+
+
 def run_map_checks(folder, summary, subset=False):
     """Check the part-to-shards map of shards_summary.json (run_shards.py) against the shard files in folder.
 
@@ -501,6 +506,9 @@ def run_map_checks(folder, summary, subset=False):
         check("run: cleaning_pipeline.json sha256 = the summary's", sha(rec) == summary.get("cleaning_pipeline_sha256"),
               str(summary.get("cleaning_pipeline_sha256"))[:16], sha(rec)[:16])
 
+    settings = summary.get("settings") or {}
+    first = settings.get("first_shard") or 0  # run_shards.py --first-shard: a streamed part's block of numbers starts here
+    block = settings.get("max_shards") or 0  # --max-shards: the most shards one part may have (0: no limit)
     listed = {}  # shard_id -> part name
     by_pack = {}  # (split, pack) -> shard ids in part order
     for name in sorted(parts):
@@ -515,6 +523,8 @@ def run_map_checks(folder, summary, subset=False):
         check(f"{name}: has a shard", bool(shards), ">= 1", len(shards))
         if not shards:
             continue
+        if block:
+            check(f"{name}: no more shards than its block (max_shards)", len(shards) <= block, f"<= {block}", len(shards))
         chain = [(x["first_row"], x["rows_read"]) for x in shards]
         gaps = [i for i in range(1, len(chain)) if chain[i][0] != chain[i - 1][1]]
         ok = chain[0][0] == 0 and not gaps and all(a < b for a, b in chain)
@@ -553,9 +563,9 @@ def run_map_checks(folder, summary, subset=False):
     orphans = sorted(present - set(listed))
     check("folder: every shard is listed in the summary", not orphans, "none unlisted", orphans or "none unlisted")
     for (split, pack), ids in sorted(by_pack.items()):
-        want = [f"{pack}-{split}-{k:06d}" for k in range(len(ids))]
-        check(f"{split}/{pack}: shards numbered from 000000 across its parts, in part order", ids == want,
-              f"{want[0]}..{want[-1]}" if want else "-", ids if ids != want else f"{ids[0]}..{ids[-1]}")
+        want = [f"{pack}-{SHARD_SPLIT.get(split, split)}-{k:06d}" for k in range(first, first + len(ids))]
+        check(f"{split}/{pack}: shards numbered from {first:06d} across its parts, in part order", ids == want,
+              f"{want[0]}..{want[-1]}" if want else "-", ids if ids != want else f"{ids[0]}..{ids[-1]}" if ids else "-")
         seen, dup = set(), 0
         import pyarrow.parquet as pq
         for sid in ids:
