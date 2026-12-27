@@ -1,0 +1,7 @@
+$ python3 -I teams/01-data-a/tests/tools/test_gold_notes.py
+.........
+----------------------------------------------------------------------
+Ran 9 tests in 0.011s
+
+OK
+exit code 0
