@@ -351,8 +351,8 @@ them to `s3://<bucket>/events/`; `watch.py` reads a folder, so on cloud nodes po
 (an `s3 sync` of `s3://<bucket>/events` to `/var/lib/v5-watch/events`). In Docker the folder is the shared `/s3/events`.
 
 ```bash
-python metrics/watch.py --events /s3/events --run v5main --nodes 2 --interval-s 1800 --every 30
-python metrics/evaluate.py --events /s3/events --out /s3/report --run v5main --nodes 2 --interval-s 1800
+python metrics/watch.py --events /s3/events --run v5main --nodes 1 --interval-s 600 --every 30
+python metrics/evaluate.py --events /s3/events --out /s3/report --run v5main --nodes 1 --interval-s 600
 python metrics/evaluate.py --render-md ../support/docs/metrics_catalog.md   # after editing catalog.yaml
 python metrics/explain.py --all ../support/docs/codes_and_actions.md        # after editing common/reasons.py
 ```

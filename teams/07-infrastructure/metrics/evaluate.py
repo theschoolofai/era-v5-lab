@@ -5,7 +5,7 @@ In simple words: every component writes events. This script reads them, rebuilds
 time into "useful training" and each kind of waste, counts the waste in node-hours, and checks every metric in
 metrics/catalog.yaml against its LOW / MEDIUM / HIGH thresholds.
 
-    python metrics/evaluate.py --events /s3/events --out /s3/report --run v5main --nodes 2 --interval-s 1800
+    python metrics/evaluate.py --events /s3/events --out /s3/report --run v5main --nodes 1 --interval-s 600
     python metrics/evaluate.py --render-md ../support/docs/metrics_catalog.md      (catalog table for the docs)
 """
 import argparse

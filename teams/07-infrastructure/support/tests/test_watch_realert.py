@@ -182,6 +182,17 @@ def test_the_service_measures_in_the_main_runs_checkpoint_interval():
         f"v5-watch.service --interval-s {flag(args, '--interval-s')} (default 1800); the main run saves every {pinned.group(1)} s"
 
 
+def test_the_service_counts_the_main_runs_nodes():
+    """CK-02 (node-hours since the last commit) is --nodes x hours. The main run is one node: mainrun.sbatch asks for
+    one (#SBATCH --nodes=1) and the Spot launcher starts one per run (TSAI, 3 Dec). A service on --nodes 2 counts
+    twice the node-hours lost (#1871)."""
+    pinned = re.search(r"^#SBATCH\s+--nodes=(\d+)", MAINRUN.read_text(encoding="utf-8"), re.M)
+    assert pinned, "mainrun.sbatch: no #SBATCH --nodes"
+    args = service_args()
+    assert flag(args, "--nodes") == pinned.group(1), \
+        f"v5-watch.service --nodes {flag(args, '--nodes')}; the main run asks for {pinned.group(1)} node(s)"
+
+
 def test_the_service_pages_two_main_run_intervals_after_the_last_commit(folders):
     """Steps go on for 1,260 s after the last commit: 2.1 intervals of 600 s (CK-01 HIGH at 2.0)."""
     events, alerts = folders
