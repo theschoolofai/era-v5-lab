@@ -1,0 +1,20 @@
+== read_shards_strict.py on real shards on this laptop, before (#2139 at aa23845f) and after
+$ python3 -I -B teams/01-data-a/shards/read_shards_strict.py FOLDER --dictionary-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --vocab 131072
+All are p1536 shards, so every shard fails the dictionary pin on both versions (as in 2026-12-15-strict-reader-doc-count).
+
+== SAMPLE_1PCT_SHARDS: TSAI's sample-1pct release, sample-1pct-p1536-v1 (80 shards)
+before: {"ok": false, "shards": 80, "failed": 80, "tokens": 10322352}
+after:  {"ok": false, "shards": 80, "failed": 80, "tokens": 10322352}
+output byte for byte the same: yes
+
+== LOCAL_5PACK_SHARDS: a local batch pipeline run of 5 packs, 19 Nov (63 shards, with shards_summary.json, cleaning_pipeline.json and 63 quality reports)
+before: {"ok": false, "shards": 63, "failed": 63, "tokens": 249891963}
+after:  {"ok": false, "shards": 63, "failed": 63, "tokens": 249891963}
+output byte for byte the same: yes
+
+== SAMPLE_1PCT_SHARDS with cadj-commits-train-000000.bin and its .idx.npy removed (its manifest kept)
+before: {"ok": false, "shards": 79, "failed": 79, "tokens": 9995410}
+after:  {"ok": false, "shards": 80, "failed": 80, "tokens": 9995410}
+lines only after:
+  {"shard": "cadj-commits-train-000000.json", "ok": false, "problems": ["manifest has no .bin"]}
+  {"ok": false, "shards": 80, "failed": 80, "tokens": 9995410}

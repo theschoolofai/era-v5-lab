@@ -1,0 +1,4 @@
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' teams/01-data-a/shards/read_shards_strict.py
+1:"""Strict shard reader: reads every shard of a folder with numpy (no pipeline code) and exits nonzero on any broken invariant.
+76:        elif n and (one := np.flatnonzero(np.diff(idx) == 1)).size:  # the writer leaves an empty document out: none may be its EOS alone
+$ grep -nE 'for .* in (range|.*(docs|tokens|rows|tok))' teams/01-data-a/shards/read_shards_strict.py

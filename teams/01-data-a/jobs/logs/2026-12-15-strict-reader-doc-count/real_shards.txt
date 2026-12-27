@@ -1,0 +1,59 @@
+== read_shards_strict.py on real shards already on this laptop, main's code and the fix
+$ /usr/bin/time -p python3 -I -B teams/01-data-a/shards/read_shards_strict.py FOLDER --dictionary-sha256 e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b --vocab 131072
+(main: the same command on main's read_shards_strict.py at 33f1b039)
+All are p1536 shards, so every one fails the dictionary pin, before and after (header zeros before R5, no manifest
+dictionary_sha256). On these 193 shards the new doc_count row finds nothing: every manifest's doc_count is the file's.
+
+== SAMPLE_1PCT_SHARDS: TSAI's sample-1pct release, sample-1pct-p1536-v1 (80 shards)
+main: {"ok": false, "shards": 80, "failed": 80, "tokens": 10322352}  real 0.38 s
+fix:  {"ok": false, "shards": 80, "failed": 80, "tokens": 10322352}  real 0.21 s
+output byte for byte the same: yes
+problems with the fix, by kind:
+   80  header dictionary sha256 000000000000
+   80  manifest dictionary_sha256 differs from the pin
+    0  manifest doc_count ... differs
+
+== LOCAL_5PACK_SHARDS: a local batch pipeline run of 5 packs, 19 Nov (63 shards)
+main: {"ok": false, "shards": 63, "failed": 63, "tokens": 249891963}  real 3.51 s
+fix:  {"ok": false, "shards": 63, "failed": 63, "tokens": 249891963}  real 1.48 s
+output byte for byte the same: yes
+problems with the fix, by kind:
+   63  header dictionary sha256 000000000000
+   63  manifest dictionary_sha256 differs from the pin
+    0  manifest doc_count ... differs
+
+== D2_1PCT_BASELINE_SHARDS: the D2 1% baseline batch run (48 shards)
+main: {"ok": false, "shards": 48, "failed": 48, "tokens": 11987680}  real 0.35 s
+fix:  {"ok": false, "shards": 48, "failed": 48, "tokens": 11987680}  real 0.35 s
+output byte for byte the same: yes
+problems with the fix, by kind:
+   48  header dictionary sha256 000000000000
+   48  manifest dictionary_sha256 differs from the pin
+    0  manifest doc_count ... differs
+
+== STREAM_V13_PARTS: 2 streamed parts of the item 3 stream rehearsal (#1405), header pinned to p1536 (R5)
+main: {"ok": false, "shards": 2, "failed": 2, "tokens": 152084}  real 0.12 s
+fix:  {"ok": false, "shards": 2, "failed": 2, "tokens": 152084}  real 0.11 s
+output byte for byte the same: yes
+problems with the fix, by kind:
+    2  manifest dictionary_sha256 differs from the pin
+    0  manifest doc_count ... differs
+
+== timing, warm, alternating, on LOCAL_5PACK_SHARDS (249,891,963 tokens)
+main run 1: real 3.23 user 0.98 sys 0.69
+fix run 1: real 1.39 user 0.96 sys 0.39
+main run 2: real 1.40 user 0.96 sys 0.39
+fix run 2: real 1.41 user 0.96 sys 0.39
+(main run 1 read the files cold; it is not compared)
+
+== one real shard (SAMPLE_1PCT_SHARDS/cadj-commits-train-000000, 745 documents) copied, with doc_count 746 in its manifest
+== main
+{"shard": "cadj-commits-train-000000.bin", "tokens": 326942, "docs": 745, "max_id": 130822, "ok": false,
+  "problems": ["header dictionary sha256 000000000000, expected e6b93a93a605", "manifest dictionary_sha256 differs from the pin"]}
+{"ok": false, "shards": 1, "failed": 1, "tokens": 326942}
+exit 1
+== fix
+{"shard": "cadj-commits-train-000000.bin", "tokens": 326942, "docs": 745, "max_id": 130822, "ok": false,
+  "problems": ["header dictionary sha256 000000000000, expected e6b93a93a605", "manifest dictionary_sha256 differs from the pin", "manifest doc_count 746 differs from the file's 745 documents (EOS tokens)"]}
+{"ok": false, "shards": 1, "failed": 1, "tokens": 326942}
+exit 1

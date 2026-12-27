@@ -1,0 +1,36 @@
+== test_read_shards_strict.py with the fix
+$ python3 -m pytest teams/01-data-a/shards/tests/test_read_shards_strict.py -q
+..............................                                           [100%]
+30 passed in 5.22s
+
+== the same test file on the reader at c0a02563 (git show c0a02563:teams/01-data-a/shards/read_shards_strict.py, beside a copy of the test file)
+$ python3 -m pytest shards/tests/test_read_shards_strict.py -q
+FAILED shards/tests/test_read_shards_strict.py::test_a_manifest_whose_bin_is_missing_fails
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[shard_v1_manifest_without_payload_sha256]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[shard_v0_manifest_without_payload_sha256]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[corrupt_manifest_and_its_idx]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[corrupt_manifest_alone]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[idx_alone]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[docs_parquet_alone]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[quality_report_alone]
+FAILED shards/tests/test_read_shards_strict.py::test_a_shard_whose_bin_is_gone_fails_whichever_of_its_files_is_left[dump_alone]
+9 failed, 21 passed in 0.67s
+The 8 new cases fail because the folder passes there ("shards": 1, exit 0). test_a_manifest_whose_bin_is_missing_fails
+fails on the changed line only: c0a02563 prints {"shard": "s-train-000001.json", ..., "problems": ["manifest has no .bin"]}.
+Both near-miss tests pass on both versions.
+
+== the reader's two callers, with the fix
+$ python3 -m pytest teams/01-data-a/pipeline/test_native_canary_v10.py -q
+32 passed, 2 warnings in 56.65s
+$ python3 -m pytest teams/02-data-b/registry/tests/test_native_route.py -q
+18 passed, 18 warnings in 45.32s
+
+== not changed: a corrupt manifest beside its .bin (make() then the manifest replaced by {"payload_sha)
+$ python3 -I -B teams/01-data-a/shards/read_shards_strict.py FOLDER
+exit 1, no output; last line of the traceback: json.decoder.JSONDecodeError: Unterminated string starting at: line 1 column 2 (char 1)
+
+== the PR's test command (the strict reader's tests and every test that reaches check_shard()), with the fix
+$ python3 -m pytest -q -p no:cacheprovider -rs teams/01-data-a/shards/tests/test_read_shards_strict.py teams/01-data-a/pipeline/test_native_canary_v10.py teams/01-data-a/pipeline/test_native_canary_v9.py teams/02-data-b/registry/tests/test_native_route.py teams/02-data-b/registry/tests/test_preflight_flags_need_role.py teams/10-post-training/adapters/tests/test_package_operational_copies.py teams/06-performance/correctness/test_mixture_eos_alone.py
+SKIPPED [1] teams/01-data-a/pipeline/test_native_canary_v9.py:180: the resident size of the process tree is read from /proc
+132 passed, 1 skipped, 20 warnings in 70.11s (0:01:10)
+121 at aa23845f, 2 more at c0a02563, 9 more here.

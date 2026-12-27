@@ -1,0 +1,3 @@
+grep audit (the three patterns of the speed rule) on the 34 added lines of read_shards_strict.py: no hits.
+The added loops are over the folder's file names (one listing), as the reader's loop over its .bin files already was;
+none is over tokens, documents or rows.

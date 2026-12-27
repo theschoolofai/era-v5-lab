@@ -1,0 +1,9 @@
+== test_read_shards_strict.py
+.....................                                                    [100%]
+21 passed in 0.30s
+
+== the reader's two callers, with the fix
+$ python3 -m pytest teams/01-data-a/pipeline/test_native_canary_v10.py -q
+32 passed, 2 warnings in 36.74s
+$ python3 -m pytest teams/02-data-b/registry/tests/test_native_route.py -q
+18 passed, 18 warnings in 24.26s
