@@ -18,7 +18,6 @@ import importlib.util
 import json
 import os
 import random
-import shutil
 from pathlib import Path
 
 import pytest
@@ -240,12 +239,14 @@ def test_the_pin_must_be_the_records_sha256(tmp_path, pin, message):
 
 def test_the_real_indic3_record_is_the_published_pin(tmp_path):
     """The indic3 byte_table.sha256 (on main from #1510) hashes to the pin Team 6 and the RUNBOOK use and names
-    1,287,967 rows. Without the three big files, loading stops at the first missing file, after the pin check."""
+    1,287,967 rows. Without the three big files, loading stops at the first missing file, after the pin check.
+    The copy has LF line ends, as the record in the repo has: Git on Windows (core.autocrlf=true) checks it out as
+    CRLF, which changes its sha256."""
     if not INDIC3_RECORD.is_file():
         pytest.skip(f"{INDIC3_RECORD} not in this checkout")
     folder = tmp_path / "indic3"
     folder.mkdir()
-    shutil.copyfile(INDIC3_RECORD, folder / ds.TABLE_RECORD)
+    (folder / ds.TABLE_RECORD).write_bytes(INDIC3_RECORD.read_bytes().replace(b"\r\n", b"\n"))
     assert _sha(folder / ds.TABLE_RECORD) == INDIC3_PIN
     assert f"rows {INDIC3_ROWS}" in (folder / ds.TABLE_RECORD).read_text(encoding="utf-8").splitlines()
     with pytest.raises(ds.ShardError, match="no byte_table_lengths.u8"):
