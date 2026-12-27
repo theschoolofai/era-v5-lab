@@ -124,11 +124,12 @@ def write_shards(root: Path, art, raw_extra=0, n_bytes_extra=0, texts_by_pack=No
         (root / f"{sid}.json").write_text(json.dumps(m), encoding="utf-8")
 
 
-def run(tmp_path, art, monkeypatch, *args, weights=("--random-init",)):
+def run(tmp_path, art, monkeypatch, *args, weights=("--random-init",), manifest=None):
     # --max-batch-tokens has no default; 64 here (a test's own value). Put it first so the recorded
     # command prefix stays stable under TSAI's required-flag change and under #1518's rebase.
+    # manifest: more fields of the run's manifest.json, which --model-config reads.
     config = tmp_path / "config.json"
-    config.write_text(json.dumps({"config": {"model": TINY}}), encoding="utf-8")
+    config.write_text(json.dumps({"config": {"model": TINY}, **(manifest or {})}), encoding="utf-8")
     monkeypatch.setattr(val_bpb, "load_artifacts", lambda t5, a, m: art)
     out = tmp_path / f"out{len(list(tmp_path.glob('out*')))}"
     budget = [] if any(a == "--max-batch-tokens" for a in args) else ["--max-batch-tokens", "64"]
@@ -405,6 +406,35 @@ def test_reference_mode_needs_the_lab_rule(tmp_path, art, monkeypatch, capsys):
         run(tmp_path, art, monkeypatch, "--jsonl", str(jsonl), "--sources", str(sources),
             "--reference-metrics", str(metrics), "--reference-step", "1", "--rule", "production")
     assert "uses the lab rule" in capsys.readouterr().err
+
+
+def reference_run(tmp_path, art, monkeypatch, batch_source):
+    jsonl, sources = write_mini_heldout(tmp_path)
+    metrics = tmp_path / "metrics.jsonl"
+    metrics.write_text(json.dumps({"step": 1, "val/bpb": 1.0, "val/scored_tokens": 1, "val/utf8_bytes": 1}) + "\n",
+                       encoding="utf-8")
+    return run(tmp_path, art, monkeypatch, "--jsonl", str(jsonl), "--sources", str(sources), "--reference-metrics",
+               str(metrics), "--reference-step", "1", manifest={"batch_source": batch_source})
+
+
+def test_reference_mode_stops_on_a_run_with_another_start_token(tmp_path, art, monkeypatch):
+    # #1865: a --mixture-config run starts its held-out documents with the loader's start token, not with the BOS
+    with pytest.raises(SystemExit, match=f"start with id {EOS}.*verify_bpb_scorer.py"):
+        reference_run(tmp_path, art, monkeypatch, {"mixture_config": "mixture.yaml", "start_token": EOS})
+
+
+@pytest.mark.parametrize("batch_source", ["train_data", {"mixture_config": "mixture.yaml"}, {"start_token": None}, "bos"])
+def test_reference_mode_still_compares_a_run_that_starts_with_the_bos(tmp_path, art, monkeypatch, batch_source):
+    batch_source = {"start_token": art.bos_id} if batch_source == "bos" else batch_source
+    doc = reference_run(tmp_path, art, monkeypatch, batch_source)
+    assert doc["header"]["rule"] == "lab" and len(doc["result"]["reference"]["compare"]) > 5
+
+
+def test_shards_of_a_run_with_another_start_token_are_still_scored(tmp_path, art, monkeypatch):
+    write_shards(tmp_path / "shards", art)
+    doc = run(tmp_path, art, monkeypatch, "--shards", str(tmp_path / "shards"), "--allow-flat-shards",
+              manifest={"batch_source": {"mixture_config": "mixture.yaml", "start_token": EOS}})
+    assert doc["header"]["rule"] == "production" and doc["result"]["all"]["docs"] > 0
 
 
 def test_production_eos_opens_its_own_window_when_the_text_fills_the_last_one(tmp_path, art):

@@ -18,7 +18,9 @@ unweighted mean of its pack scores beside it. Two rules for the start and the en
   production (default; TSAI, G9 3 Dec): ONE leading EOS as context, and the final EOS is a scored target with 0 bytes,
              as in the packed training stream (v5/eval/metric_v1.py defaults);
   lab        (#971 as first written; Team 5's trainer held-out log): BOS as context, the final EOS not scored.
-The reference check (--reference-metrics) compares with a trainer's held-out log, so it uses the lab rule.
+The reference check (--reference-metrics) compares with a trainer's held-out log, so it uses the lab rule. A
+--mixture-config run starts its documents with the loader's start token instead of BOS (#1865); its manifest.json records
+it, the check stops, and harness_lab/verify_bpb_scorer.py compares such a run.
 
 Checks built in (review of #1051): the reference comparison gives PASS/FAIL per row (ALL within ±0.001, the
 three-group mean and each group within ±0.002, scored tokens and bytes equal); the text modes count the documents
@@ -182,6 +184,13 @@ class Team5:
 def load_model_config(path: Path) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     return doc["config"]["model"] if "config" in doc else doc.get("model", doc)
+
+
+def run_start_token(path: Path) -> int | None:
+    """The start token of a run's held-out documents as its manifest.json records it (batch_source.start_token, #1865).
+    None: the run records none, and its documents start with BOS."""
+    source = json.loads(path.read_text(encoding="utf-8")).get("batch_source")
+    return source.get("start_token") if isinstance(source, dict) else None
 
 
 def table_kwargs(a) -> dict:
@@ -703,7 +712,8 @@ def parse(argv=None):
     mode.add_argument("--shards", type=Path, help="folder with validation shards (shard-v1 manifests and files)")
     mode.add_argument("--jsonl", type=Path, help="heldout_v1.jsonl (reference mode; needs --sources)")
     ap.add_argument("--sources", type=Path, help="heldout_v1_sources.jsonl (reference mode)")
-    ap.add_argument("--reference-metrics", type=Path, help="a run's metrics.jsonl to compare with (reference mode)")
+    ap.add_argument("--reference-metrics", type=Path, help="a run's metrics.jsonl to compare with (reference "
+                    "mode); not for a run whose --model-config records another start token than BOS")
     ap.add_argument("--reference-step", type=int, help="the step of the trainer's held-out row to compare with (needed with "
                     "--reference-metrics; no default)")
     ap.add_argument("--rule", choices=sorted(RULES), help="document start and end: production (default; one leading EOS, "
@@ -782,6 +792,11 @@ def main(argv=None) -> int:
         sys.exit(f"{a.model_config.name}: a kas_v2 model of {vocab:,} ids needs the run's unigram counts for that "
                  "vocabulary: set model.kas_prior (path, sha256, tokenizer_sha256)")
     art = load_artifacts(t5, a, m)
+    start = run_start_token(a.model_config) if a.reference_metrics else None
+    if start is not None and start != art.bos_id:
+        sys.exit(f"{a.model_config.name}: the run's held-out documents start with id {start} (batch_source.start_token), "
+                 f"not BOS ({art.bos_id}) as under the lab rule, so --reference-metrics would compare different inputs. "
+                 "Use harness_lab/verify_bpb_scorer.py, which starts them with the run's token")
     if len(art.lengths) != vocab:
         sys.exit(f"the byte table has {len(art.lengths):,} rows, the model config's vocab_size is {vocab}")
     plain = Path(a.byte_table).is_dir()  # a plain byte table folder (#1528), not Team 4's .npz

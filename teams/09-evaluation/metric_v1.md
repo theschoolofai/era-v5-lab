@@ -29,7 +29,9 @@ bpb(S) = sum over scored tokens in S of  -log2 p(token | context)   /   sum over
   `v5/eval/metric_v1.py` defaults (review repo, PR #1) and `val_bpb.py --rule production` (the default).
 - **Scored tokens, lab rule (this file as first written; Team 5's trainer held-out log):** BOS as the first input, the
   final EOS not scored. Kept for the scorer-against-trainer check (Gate A, #1171), which compares with the trainer's
-  `val/bpb`: `val_bpb.py --rule lab`, the default with `--reference-metrics`. The two rules differ by
+  `val/bpb`: `val_bpb.py --rule lab`, the default with `--reference-metrics`. A `--mixture-config` run starts its
+  held-out documents with the loader's start token instead of BOS and records it in its `manifest.json`
+  (`batch_source.start_token`, #1865); `harness_lab/verify_bpb_scorer.py` reads it there. The two rules differ by
   +0.0263 bpb pooled on `heldout_v1` at dry run 2 step 1,221 (production 2.082301, lab 2.056005; Indic mean +0.0269), so label which rule a number uses (`val_bpb.py` records it in its output header); numbers in `val_bpb/results/2026-12-04_rules_step1221/`.
 - **Aggregation:** a slice or pack score is pooled bits / pooled bytes. A lane score is pooled bits / pooled bytes over
   its packs (main), with the unweighted mean of its pack scores beside it. Team 5's group numbers are unweighted means
