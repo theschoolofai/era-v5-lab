@@ -246,6 +246,8 @@ lines in shard_id order), and exits 1 on a leak. The outputs are the same for an
 
 A manifest never changes after it is written.
 
+**Reserved keys.** A manifest that has `role`, `mask_uri` or `mask_sha256` is a post-training shard (Team 10's `teams/10-post-training/sft/post_shard.py`): the same layout and pins, but its tokens are chat documents with a loss mask, not text to train on as it is. It is not a pretraining shard, and the mixture loader must refuse it by those names (Team 6's `dataio/mixture/shards.py::read_shard`, after the schema check and before the pins; PR #2379). A pretraining manifest must therefore not add a field with any of these three names, whatever it means there. The post-training manifest is specified by Team 10 (`teams/10-post-training/docs/post_training_shard_spec_v1.md`, PR #2329).
+
 ## Dataset level
 
 ```
