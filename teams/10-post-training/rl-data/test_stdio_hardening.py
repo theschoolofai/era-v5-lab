@@ -246,3 +246,11 @@ def test_run_program_returns_no_readable_output_for_a_fifo_symlink(monkeypatch):
     t0 = time.time()
     assert stdio_check.run_program("print(1)", ["\n"], 2) == "no readable output file"
     assert time.time() - t0 < 5.0
+
+
+def test_empty_test_list_scores_zero_without_running_code(monkeypatch):
+    called = []
+    monkeypatch.setattr(stdio_check, "run_program", lambda *a, **kw: called.append(True) or [])
+    res = stdio_check.score({"id": "empty", "tests": []}, "```python\npass\n```")
+    assert res["reward"] == 0 and res["total"] == 0 and res["reason"] == "no tests in task"
+    assert not called

@@ -75,16 +75,24 @@ def _fracs_to_slash(s: str) -> str:
     while prev != s:
         prev = s
         s = _FRAC.sub(r"(\1)/(\2)", s)
-        s = _FRAC_SHORT.sub(r"\1/\2", s)
+        s = _FRAC_SHORT.sub(r"(\1)/(\2)", s)
     return s
 
 
 _LATEX_SCRUB = re.compile(r"\\[()\[\]]|\$|\\boxed|\\text|\\mathrm|\{|\}")
-_MIXED = re.compile(r"\d\s*\(?\s*-?\d+\s*/\s*\d+\s*\)?")
+_MIXED = re.compile(r"\d\s+\(?\s*-?\d+\s*/\s*\d+\s*\)?|\d\(\s*-?\d+\s*/\s*\d+\s*\)|\d\s*\\(?:d|t)?frac\b")
+_THOUSANDS = re.compile(r"(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?![\d,])")
+
+
+def _strip_valid_commas(s: str) -> str | None:
+    if "," not in s:
+        return s
+    cleaned = _THOUSANDS.sub(lambda m: m.group(1).replace(",", ""), s)
+    return None if "," in cleaned else cleaned
 
 
 class _FracParser:
-    """Recursive-descent evaluator: int, '/', parentheses, leading sign."""
+    """Recursive-descent evaluator: int, single '/', parentheses, leading sign (refuses bare chained '/')."""
 
     def __init__(self, text: str) -> None:
         self.s = text
@@ -99,24 +107,31 @@ class _FracParser:
         self._skip()
         return v if self.i == len(self.s) else None
 
-    def _expr(self):
+    def _signed_atom(self):
         self._skip()
         sign = 1
         while self.i < len(self.s) and self.s[self.i] in "+-":
             if self.s[self.i] == "-":
                 sign = -sign
             self.i += 1
-        num = self._atom()
-        if num is None:
+        atom = self._atom()
+        return None if atom is None else sign * atom
+
+    def _expr(self):
+        val = self._signed_atom()
+        if val is None:
             return None
         self._skip()
         if self.i < len(self.s) and self.s[self.i] == "/":
             self.i += 1
-            den = self._expr()
+            den = self._signed_atom()
             if den is None or den == 0:
                 return None
-            return sign * num / den
-        return sign * num
+            val = val / den
+            self._skip()
+            if self.i < len(self.s) and self.s[self.i] == "/":
+                return None
+        return val
 
     def _atom(self):
         self._skip()
@@ -160,7 +175,11 @@ def parse_number(s: str) -> Fraction | None:
     if "frac" in s:
         return None
     s = _LATEX_SCRUB.sub("", s)
-    s = s.replace("\u2212", "-").replace(",", "")
+    s = s.replace("\u2212", "-")
+    cleaned = _strip_valid_commas(s)
+    if cleaned is None:
+        return None
+    s = cleaned
     # Evaluate paren-wrapped fractions BEFORE edge-stripping, because
     # normalise()'s _EDGE strip removes leading "(" / trailing ")".
     stripped = s.strip()

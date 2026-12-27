@@ -371,7 +371,9 @@ def score(task: dict, completion: str) -> dict:
     out = {"task_id": task["id"], "reward": 0}
     if code is None:
         return {**out, "reason": why}
-    tests = task["tests"][:MAX_TESTS]
+    tests = (task.get("tests") or [])[:MAX_TESTS]
+    if not tests:
+        return {**out, "passed": 0, "total": 0, "reason": "no tests in task"}
     results = run_program(code, [t["input"] for t in tests], float(task.get("time_limit_s", 4)),
                           [t["output"] for t in tests])
     if isinstance(results, str):
