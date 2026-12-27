@@ -1,0 +1,193 @@
+== 1. The new tests on main's code (main's check_shard.py, this branch's test file)
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/test_check_shard.py
+>       assert LEFT_OUT_CHECK in by_status(rows, cs.PASS)
+E       AssertionError: assert 'left_out counts = left_out_docs lists' in ['manifest file sha256 (recorded)', 'all template fields present', 'no fields outside the template', 'programming_language matches capability_lane
+{"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 2}
+>       assert (LEFT_OUT_CHECK in by_status(rows, cs.PASS)) is passes
+E       AssertionError: assert ('left_out counts = left_out_docs lists' in ['manifest file sha256 (recorded)', 'all template fields present', 'no fields outside the template', 'no empty or plac...s', 'programming_languag
+>       assert (LEFT_OUT_CHECK in by_status(rows, cs.PASS)) is passes
+E       AssertionError: assert ('left_out counts = left_out_docs lists' in ['manifest file sha256 (recorded)', 'all template fields present', 'no fields outside the template', 'no empty or plac...s', 'programming_languag
+>           assert set(by_status(cs.run_checks(out, sid, expect_dataset_version="test"), cs.FAIL)) == expected
+E           AssertionError: assert {'cleaning_pi...p1536 or C3)'} == {'cleaning_pi...p1536 or C3)'}
+{"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_sliced_validation_shard_passes_the_left_out_check
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_not_in_slice_is_a_count_only_in_a_sliced_report[True-False-True]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_not_in_slice_is_a_count_only_in_a_sliced_report[True-True-False]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes
+4 failed, 83 passed in 19.08s
+(test_a_real_rollover_run_passes fails here only because this copy of main has no .git: the writer's created_by is empty. It passes in a checkout: section 3.)
+
+== 2. Data A's auditor tests, main's code (a copy without .git)
+$ python3 -m pytest -q -p no:cacheprovider -rs teams/01-data-a/tests/audit
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_a_real_rollover_run_passes ________________________
+
+tmp_path = PosixPath('TMP/test_a_real_rollover_run_passe0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x150dc9f70>
+
+    def test_a_real_rollover_run_passes(tmp_path, monkeypatch):
+        """The real run_shards.py with a forced rollover (as in shards/tests/test_run_shards.py): the map passes, and so does
+        every shard except what a test run cannot have (G6's baseline tokenizer, a made-up clean.py, no licence)."""
+        pytest.importorskip("torch")
+        import sys
+        sys.path.insert(0, str(TEAM / "shards" / "tests"))
+        t = pytest.importorskip("test_run_shards")
+        run = t.make_run(tmp_path / "pipeline", monkeypatch, {
+            ("train", "pk-a/part-00000.parquet"): t.rows("pk-a", "a0_"), ("train", "pk-a/part-00001.parquet"): t.rows("pk-a", "a1_"),
+            ("heldout", "pk-a/part-00000.parquet"): t.rows("pk-a", "h0_")})
+        table = tmp_path / "pack_table.json"
+        table.write_text(json.dumps(t.TABLE))
+        code, out, summary = t.go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40")
+        assert code == 0 and summary["counts"]["shards"] > 2
+        rows = cs.run_map_checks(out, summary)
+        assert by_status(rows, cs.FAIL) == [] and by_status(rows, cs.NOT_CHECKED) == []
+        expected = {"tokenizer_sha256 is a frozen tokenizer (p1536 or C3)", "cleaning_pipeline clean.py is a clean.py in this checkout"}
+        for sid in cs.shard_ids_in(out):
+>           assert set(by_status(cs.run_checks(out, sid, expect_dataset_version="test"), cs.FAIL)) == expected
+E           AssertionError: assert {'cleaning_pi...p1536 or C3)'} == {'cleaning_pi...p1536 or C3)'}
+E             
+E             Extra items in the left set:
+E             'no empty or placeholder values'
+E             'created_by is a full git commit hash'
+E             Use -v to get more diff
+
+teams/01-data-a/tests/audit/test_check_shard.py:484: AssertionError
+----------------------------- Captured stdout call -----------------------------
+not_sharded heldout/pk-a/part-00000.parquet: heldout parts are not sharded with --split train
+written  train/pk-a/part-00000.parquet: 3 shard(s), 3 docs, 58 tokens, 2.6 s, 391.0 MiB peak
+written  train/pk-a/part-00001.parquet: 3 shard(s), 3 docs, 58 tokens, 2.6 s, 390.5 MiB peak
+{"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 9, "by_split": {"train": 6, "heldout": 3}}
+overlap: {"documents_all": 9, "parts": 3, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0}
+apply: {"rows": 9, "removed": 0, "kept": 9, "kept_by_split": {"train": 6, "heldout": 3}}
+f2: {"rows": 9, "kept": 9, "dropped_by_f2": 0, "errors": 0, "by_split": {"train": {"rows": 6, "kept": 6, "dropped_by_f2": 0, "errors": 0}, "heldout": {"rows": 3, "kept": 3, "dropped_by_f2": 0, "errors": 0}}}
+survivor_loss: {"total": 0, "with_survivor": 0, "without_survivor": 0, "with_several_survivors": 0, "lost": 0, "partly_hit": 0, "untouched": 0, "survivors_dropped_by_f2": 0}
+ledger: {"rows": 9, "rows_cleaned": 9, "kept": 9, "dropped_by_clean": 0, "removed_by_dedup": 0, "dropped_by_f2": 0, "f2_error": 0}
+pack   split    cleaned  -dedup  -f2  final
+pk-a   train          6       0    0      6
+pk-a   heldout        3       0    0      3
+total                 9       0    0      9
+___________________ test_the_real_report_and_the_real_sheet ____________________
+
+    def test_the_real_report_and_the_real_sheet():
+        report = TEAM / "audit" / "code-go_audit_smitasasindran.md"
+        if not report.exists():
+            pytest.skip("the code-go report is not in this tree")
+        cards = mrc.report_cards(report)
+        assert [(c.new_id, c.old_id) for c in cards] == [("DA-A6-004", "DA-A6-001"), ("DA-E4-011", "DA-E4-005")]
+        assert cards[1].packs == ["code-go"] and "code-python" in cards[0].packs
+        sheet = (TEAM / "spec_v1_1" / "sheets" / "specv1_1.md").read_text(encoding="utf-8")
+        after = mrc.swapped_sheet(sheet, cards)
+        diff = "".join(difflib.unified_diff(sheet.splitlines(True), after.splitlines(True), n=3))
+>       assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 2 == 3
+
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: AssertionError
+2 failed, 287 passed in 18.47s
+real 19.21
+user 15.26
+sys 3.05
+
+== 3. The same, this branch (a copy without .git)
+$ python3 -m pytest -q -p no:cacheprovider -rs teams/01-data-a/tests/audit
+........................................................................ [ 24%]
+........................................................F............... [ 49%]
+........................................................................ [ 73%]
+........................................................................ [ 98%]
+....F                                                                    [100%]
+=================================== FAILURES ===================================
+_______________________ test_a_real_rollover_run_passes ________________________
+
+tmp_path = PosixPath('TMP/test_a_real_rollover_run_passe0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x113c77d70>
+
+    def test_a_real_rollover_run_passes(tmp_path, monkeypatch):
+        """The real run_shards.py with a forced rollover (as in shards/tests/test_run_shards.py): the map passes, and so does
+        every shard except what a test run cannot have (G6's baseline tokenizer, a made-up clean.py, no licence)."""
+        pytest.importorskip("torch")
+        import sys
+        sys.path.insert(0, str(TEAM / "shards" / "tests"))
+        t = pytest.importorskip("test_run_shards")
+        run = t.make_run(tmp_path / "pipeline", monkeypatch, {
+            ("train", "pk-a/part-00000.parquet"): t.rows("pk-a", "a0_"), ("train", "pk-a/part-00001.parquet"): t.rows("pk-a", "a1_"),
+            ("heldout", "pk-a/part-00000.parquet"): t.rows("pk-a", "h0_")})
+        table = tmp_path / "pack_table.json"
+        table.write_text(json.dumps(t.TABLE))
+        code, out, summary = t.go(run, tmp_path, table, "--pack", "pk-a", "--tokens", "40")
+        assert code == 0 and summary["counts"]["shards"] > 2
+        rows = cs.run_map_checks(out, summary)
+        assert by_status(rows, cs.FAIL) == [] and by_status(rows, cs.NOT_CHECKED) == []
+        expected = {"tokenizer_sha256 is a frozen tokenizer (p1536 or C3)", "cleaning_pipeline clean.py is a clean.py in this checkout"}
+        for sid in cs.shard_ids_in(out):
+>           assert set(by_status(cs.run_checks(out, sid, expect_dataset_version="test"), cs.FAIL)) == expected
+E           AssertionError: assert {'cleaning_pi...p1536 or C3)'} == {'cleaning_pi...p1536 or C3)'}
+E             
+E             Extra items in the left set:
+E             'created_by is a full git commit hash'
+E             'no empty or placeholder values'
+E             Use -v to get more diff
+
+teams/01-data-a/tests/audit/test_check_shard.py:536: AssertionError
+----------------------------- Captured stdout call -----------------------------
+not_sharded heldout/pk-a/part-00000.parquet: heldout parts are not sharded with --split train
+written  train/pk-a/part-00000.parquet: 3 shard(s), 3 docs, 58 tokens, 2.5 s, 396.8 MiB peak
+written  train/pk-a/part-00001.parquet: 3 shard(s), 3 docs, 58 tokens, 2.7 s, 398.6 MiB peak
+{"written": 2, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6}
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 9, "by_split": {"train": 6, "heldout": 3}}
+overlap: {"documents_all": 9, "parts": 3, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0}
+apply: {"rows": 9, "removed": 0, "kept": 9, "kept_by_split": {"train": 6, "heldout": 3}}
+f2: {"rows": 9, "kept": 9, "dropped_by_f2": 0, "errors": 0, "by_split": {"train": {"rows": 6, "kept": 6, "dropped_by_f2": 0, "errors": 0}, "heldout": {"rows": 3, "kept": 3, "dropped_by_f2": 0, "errors": 0}}}
+survivor_loss: {"total": 0, "with_survivor": 0, "without_survivor": 0, "with_several_survivors": 0, "lost": 0, "partly_hit": 0, "untouched": 0, "survivors_dropped_by_f2": 0}
+ledger: {"rows": 9, "rows_cleaned": 9, "kept": 9, "dropped_by_clean": 0, "removed_by_dedup": 0, "dropped_by_f2": 0, "f2_error": 0}
+pack   split    cleaned  -dedup  -f2  final
+pk-a   train          6       0    0      6
+pk-a   heldout        3       0    0      3
+total                 9       0    0      9
+___________________ test_the_real_report_and_the_real_sheet ____________________
+
+    def test_the_real_report_and_the_real_sheet():
+        report = TEAM / "audit" / "code-go_audit_smitasasindran.md"
+        if not report.exists():
+            pytest.skip("the code-go report is not in this tree")
+        cards = mrc.report_cards(report)
+        assert [(c.new_id, c.old_id) for c in cards] == [("DA-A6-004", "DA-A6-001"), ("DA-E4-011", "DA-E4-005")]
+        assert cards[1].packs == ["code-go"] and "code-python" in cards[0].packs
+        sheet = (TEAM / "spec_v1_1" / "sheets" / "specv1_1.md").read_text(encoding="utf-8")
+        after = mrc.swapped_sheet(sheet, cards)
+        diff = "".join(difflib.unified_diff(sheet.splitlines(True), after.splitlines(True), n=3))
+>       assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert 2 == 3
+
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: AssertionError
+2 failed, 291 passed in 26.46s
+real 27.23
+user 21.21
+sys 4.40
+
+== 4. The 2 tests that fail in the copies, in a git checkout of main 33f1b039 (with only #2139's change, to shards/read_shards_strict.py)
+$ python3 -m pytest -q -p no:cacheprovider "teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet" "teams/01-data-a/tests/audit/test_check_shard.py::test_a_real_rollover_run_passes"
+>       assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+E       assert 2 == 3
+FAILED teams/01-data-a/tests/audit/test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
+1 failed, 1 passed in 9.68s
+
+== 5. In a git checkout of this branch (main 33f1b039 with this change)
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/tests/audit/test_check_shard.py
+87 passed in 19.22s
+$ /usr/bin/time -p python3 -m pytest -q -p no:cacheprovider -rs teams/01-data-a/tests/audit
+___________________ test_the_real_report_and_the_real_sheet ____________________
+>       assert len(re.findall(r"^@@", diff, re.M)) == 3  # all inside the two cards
+E       assert 2 == 3
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: AssertionError
+1 failed, 292 passed in 28.81s
+real 29.52
+user 21.69
+sys 3.89
+(test_a_real_rollover_run_passes passes here; the one failure is the medicine-sheet test of section 4)

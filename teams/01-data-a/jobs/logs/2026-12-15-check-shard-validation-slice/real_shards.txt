@@ -1,0 +1,39 @@
+== check_shard.py on real shards already on this laptop (all written with --validation-fraction 1, so none is sliced), main's code and this branch
+$ /usr/bin/time -p python3 -I -B teams/01-data-a/audit/check_shard.py FOLDER --json OUT.json
+(main: the same command on main's check_shard.py at 33f1b039)
+The FAILs are the same on both: these shards predate R5 (header slots 3-10 are zeros) and PA-005 (template fields), name a
+clean.py or tokenizer of their own run, and B3_SAMPLE_1PCT's held-out packs hit the numbering row fixed in #2137.
+
+== B3_SAMPLE_1PCT: a batch pipeline run on the sample-1pct packs, --split all (48 train and 38 validation shards)
+main: 86 shard(s): {'PASS': 4849, 'FAIL': 296, 'NOT CHECKED': 173}  real 1.35 s, exit 1
+fix:  86 shard(s): {'PASS': 4849, 'FAIL': 296, 'NOT CHECKED': 173}  real 1.15 s, exit 1
+--json output byte for byte the same: yes
+printed output byte for byte the same: yes
+left-out row, this branch: {'PASS': 86}
+
+== SAMPLE_1PCT_RELEASE: TSAI's sample-1pct release, sample-1pct-p1536-v1 (80 shards; it ships no quality reports, so the left-out row is not checked)
+main: 80 shard(s): {'PASS': 2560, 'FAIL': 400, 'NOT CHECKED': 241}  real 0.45 s, exit 1
+fix:  80 shard(s): {'PASS': 2560, 'FAIL': 400, 'NOT CHECKED': 241}  real 0.39 s, exit 1
+--json output byte for byte the same: yes
+printed output byte for byte the same: yes
+left-out row, this branch: not checked (no quality reports)
+
+== LOCAL_5PACK: a local batch pipeline run of 5 packs, 19 Nov (63 train shards)
+main: 63 shard(s): {'PASS': 3142, 'FAIL': 252, 'NOT CHECKED': 127}  real 5.20 s, exit 1
+fix:  63 shard(s): {'PASS': 3142, 'FAIL': 252, 'NOT CHECKED': 127}  real 5.35 s, exit 1
+--json output byte for byte the same: yes
+printed output byte for byte the same: yes
+left-out row, this branch: {'PASS': 63}
+
+== D2_1PCT_BASELINE: the D2 1% baseline batch run (48 train shards)
+main: 48 shard(s): {'PASS': 2673, 'FAIL': 192, 'NOT CHECKED': 97}  real 1.09 s, exit 1
+fix:  48 shard(s): {'PASS': 2673, 'FAIL': 192, 'NOT CHECKED': 97}  real 1.02 s, exit 1
+--json output byte for byte the same: yes
+printed output byte for byte the same: yes
+left-out row, this branch: {'PASS': 48}
+
+== timing, warm, alternating, on LOCAL_5PACK (63 shards, 249,891,963 tokens)
+main run 1: real 5.60 user 4.40 sys 0.98
+fix run 1: real 5.33 user 4.37 sys 0.87
+main run 2: real 5.10 user 4.20 sys 0.77
+fix run 2: real 5.29 user 4.32 sys 0.85
