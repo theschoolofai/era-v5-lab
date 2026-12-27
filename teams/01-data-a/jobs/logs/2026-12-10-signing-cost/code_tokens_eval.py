@@ -1,18 +1,20 @@
-"""Does the fast code tokeniser (dedup/fast_code_tokens.py) keep the same code duplicates as Pygments, and how fast is it?
+"""Does the fast code tokeniser (fast_code_tokens.py, in this folder) keep the same code duplicates as Pygments, and how fast is it?
 
-Run from the root of a checkout that has teams/01-data-a/dedup/fast_code_tokens.py (the t01-signer-speed branch), on
-Linux or WSL:
+Run from the root of a main checkout, on Linux or WSL:
 
-    python code_tokens_eval.py --docs <cleaned sample>/train [--packs code-python code-js-ts ...] [--max-docs 20000]
+    python teams/01-data-a/jobs/logs/2026-12-10-signing-cost/code_tokens_eval.py --docs <cleaned sample>/train [--packs code-python code-js-ts ...] [--max-docs 20000]
 
 For each code pack (every train/<code-*> folder by default) it reads the cleaned documents and:
   1. tokenises each document both ways (overlap_rules.code_shingles with Pygments; code_shingles_fast), timing each;
   2. signs every eligible document (at least 20 nonblank lines after comment removal, at least one 5-gram) both ways
-     (minhash_overlap.signature, 128 hashes, the production seed) and takes LSH 32 x 4 candidate pairs from either;
-  3. scores every candidate pair with the exact code Jaccard both ways, and applies the code H2 rule (>= 0.85, both
-     documents eligible) both ways.
-It prints, per pack: ms per document both ways; documents whose eligibility differs; qualifying pairs with Pygments,
-with the fast tokeniser, in both, only in one; documents in qualifying pairs both ways and how many differ. Pairs are
+     (minhash_overlap.signature, 128 hashes, the production seed) and takes LSH 32 x 4 candidate pairs, per tokeniser;
+  3. pooled: scores every candidate pair that EITHER tokeniser's LSH proposed with the exact code Jaccard both ways, and
+     applies the code H2 rule (>= 0.85, both documents eligible) both ways ("pairs"). This compares the two rules on the
+     same candidates; it is not two independent runs;
+  4. independent: each tokeniser's own end-to-end result, its own LSH candidates and its own rule ("independent_pairs"),
+     as a dedup run with only that tokeniser would find them.
+It prints, per pack: ms per document both ways; documents whose eligibility differs; qualifying pairs (pooled) with
+Pygments, with the fast tokeniser, in both, only in one; the same counts found independently; documents in qualifying pairs both ways and how many differ. Pairs are
 within a pack (the production rule also compares across the code lane's packs). Counts and hashes only: no text.
 Writes <out>/results.json.
 """
@@ -23,6 +25,7 @@ from pathlib import Path
 
 REPO = Path.cwd()
 DEDUP = REPO / "teams/01-data-a/dedup"
+HERE = Path(__file__).resolve().parent
 BANDS, ROWS, THRESHOLD, MIN_LINES, MAX_BUCKET = 32, 4, 0.85, 20, 2000
 
 
@@ -33,9 +36,10 @@ def main():
     ap.add_argument("--max-docs", type=int, default=0, help="at most this many documents per pack (0: all)")
     ap.add_argument("--out", type=Path, default=Path("out/code_tokens_eval"))
     a = ap.parse_args()
-    if not (DEDUP / "fast_code_tokens.py").exists():
-        sys.exit("run this from the root of a checkout that has teams/01-data-a/dedup/fast_code_tokens.py")
-    sys.path.insert(0, str(DEDUP))
+    if not (DEDUP / "overlap_rules.py").exists():
+        sys.exit("run this from the root of a main checkout (teams/01-data-a/dedup/ is needed)")
+    sys.path.insert(0, str(HERE))
+    sys.path.insert(1, str(DEDUP))
     import numpy as np
     import pyarrow.parquet as pq
     from fast_code_tokens import code_shingles_fast
@@ -73,7 +77,7 @@ def main():
             lines_of = [lines for _, lines in out]
             sigs = {i: signature(np.frombuffer(out[i][0], dtype=np.uint64), a_, b_) for i in range(len(texts)) if elig[i]}
             res[name] = {"secs": secs, "sets": sets, "elig": elig, "sigs": sigs, "lines": lines_of}
-        cand, skipped = set(), 0
+        cand_by, skipped = {name: set() for name in res}, 0
         for name in res:
             sigs = res[name]["sigs"]
             for band in range(BANDS):
@@ -84,13 +88,15 @@ def main():
                     if len(members) > MAX_BUCKET:
                         skipped += 1
                         continue
-                    cand.update(combinations(sorted(members), 2))
+                    cand_by[name].update(combinations(sorted(members), 2))
+        cand = cand_by["pyg"] | cand_by["fast"]       # pooled: proposed by either tokeniser's LSH
         def qualifies(name, i, j):
             r = res[name]
             if not (r["elig"][i] and r["elig"][j]):
                 return False
             return jaccard(r["sets"][i], r["sets"][j]) >= THRESHOLD
-        q = {name: {p for p in cand if qualifies(name, *p)} for name in res}
+        q = {name: {p for p in cand if qualifies(name, *p)} for name in res}                 # pooled candidates
+        ind = {name: {p for p in cand_by[name] if qualifies(name, *p)} for name in res}     # each on its own
         # what a lower threshold for the fast tokeniser would keep, against Pygments at 0.85
         sweep = {}
         for t in (0.80, 0.82, 0.83, 0.84, 0.85):
@@ -108,9 +114,12 @@ def main():
         docs_in = {name: {i for p in q[name] for i in p} for name in res}
         row = {"docs": len(texts), "ms_per_doc": {n: round(1000 * res[n]["secs"] / max(len(texts), 1), 3) for n in res},
                "eligibility_differs": sum(x != y for x, y in zip(res["pyg"]["elig"], res["fast"]["elig"])),
-               "candidates": len(cand), "buckets_over_cap": skipped,
+               "candidates": len(cand), "candidates_by_tokeniser": {"pygments": len(cand_by["pyg"]), "fast": len(cand_by["fast"])},
+               "buckets_over_cap": skipped,
                "pairs": {"pygments": len(q["pyg"]), "fast": len(q["fast"]), "both": len(q["pyg"] & q["fast"]),
                          "only_pygments": len(q["pyg"] - q["fast"]), "only_fast": len(q["fast"] - q["pyg"])},
+               "independent_pairs": {"pygments": len(ind["pyg"]), "fast": len(ind["fast"]), "both": len(ind["pyg"] & ind["fast"]),
+                                     "only_pygments": len(ind["pyg"] - ind["fast"]), "only_fast": len(ind["fast"] - ind["pyg"])},
                "docs_in_pairs": {"pygments": len(docs_in["pyg"]), "fast": len(docs_in["fast"]),
                                  "differ": len(docs_in["pyg"] ^ docs_in["fast"])},
                "eligibility_diff_lines_fast_minus_pyg": line_gap[:200],
@@ -122,6 +131,10 @@ def main():
         print(f"{pack:22} {len(texts):>7} {row['ms_per_doc']['pyg']:>7} {row['ms_per_doc']['fast']:>8} {sp:>7.1f}x "
               f"{row['eligibility_differs']:>10} {pr['pygments']:>9} {pr['fast']:>10} {pr['both']:>6} {pr['only_pygments']:>8} "
               f"{pr['only_fast']:>9} {row['docs_in_pairs']['differ']:>9}", flush=True)
+    tot = {k: sum(r["independent_pairs"][k] for r in report["packs"].values())
+           for k in ("pygments", "fast", "both", "only_pygments", "only_fast")}
+    print(f"\nIndependent (each tokeniser's own LSH candidates and rule), all packs: Pygments {tot['pygments']}, "
+          f"fast {tot['fast']}, both {tot['both']}, only Pygments {tot['only_pygments']}, only fast {tot['only_fast']}")
     print("\nDisagreeing pairs (Jaccard with Pygments / fast; numbers only) and eligibility differences:")
     for pack, row in report["packs"].items():
         if row["disagreeing_pairs"] or row["eligibility_differs"]:
