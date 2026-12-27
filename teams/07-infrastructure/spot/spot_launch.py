@@ -56,7 +56,10 @@ DEFAULTS = {
     "V5_FRESH_ARGS": "--checkpoint-at-start",
     "V5_CODE_DIR": "/opt/v5/code",
     "V5_IMAGE": "",
-    "V5_STOP_DEADLINE_S": "100",           # after a Spot notice: SIGTERM, then SIGKILL after this many seconds
+    "V5_STOP_DEADLINE_S": "102",           # after a Spot notice: SIGTERM, then SIGKILL after this many seconds; above
+                                           # docker/launch_spot.sh's torchrun --shutdown-timeout 100 (review-08 #2)
+    "V5_FINAL_CHECKPOINT_TIMEOUT_S": "90",  # the trainer's stop-save budget (train_week2.py's default is 600 s,
+                                           # longer than the ~120 s notice): must end before the deadline
     "V5_SUBNET_ID": "",
     "V5_MAX_PRICE": "",
     "V5_CRASHLOOP_N": "3",
@@ -106,6 +109,14 @@ def load_config(env_file: str = None, environ: dict = None) -> dict:
     if not re.fullmatch(r"[0-9a-f]{40}", cfg["V5_CODE_SHA"]):
         raise Hold("V5_CODE_SHA must be a full 40-character commit hash: the code goes into every checkpoint "
                    "(code_sha256), so a branch name could restart on different code and be refused")
+    try:
+        budget, deadline = float(cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"]), float(cfg["V5_STOP_DEADLINE_S"])
+    except ValueError:
+        raise Hold(f"V5_FINAL_CHECKPOINT_TIMEOUT_S={cfg['V5_FINAL_CHECKPOINT_TIMEOUT_S']!r} and "
+                   f"V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']!r} must be numbers (seconds)") from None
+    if not 0 < budget < deadline:      # also refuses nan
+        raise Hold(f"V5_FINAL_CHECKPOINT_TIMEOUT_S={cfg['V5_FINAL_CHECKPOINT_TIMEOUT_S']} must be above 0 and below "
+                   f"V5_STOP_DEADLINE_S={cfg['V5_STOP_DEADLINE_S']}: a stop save still running at the deadline is killed")
     if not cfg["V5_REMOTE_ROOT"].startswith("s3://"):
         raise Hold("V5_REMOTE_ROOT must be s3://bucket/prefix: a Spot node has no shared folder")
     for k in ("V5_STOP_DEADLINE_S", "V5_CRASHLOOP_N", "V5_CRASHLOOP_WINDOW_S", "V5_POLL_S"):
@@ -152,6 +163,7 @@ def render_user_data(cfg: dict, plan: dict) -> str:
     env = {
         "V5_RUN_ID": cfg["V5_RUN_ID"], "V5_REMOTE_ROOT": cfg["V5_REMOTE_ROOT"],
         "V5_CODE_URL": cfg["V5_CODE_URL"], "V5_CODE_SHA": cfg["V5_CODE_SHA"], "V5_CODE_DIR": cfg["V5_CODE_DIR"],
+        "V5_FINAL_CHECKPOINT_TIMEOUT_S": cfg["V5_FINAL_CHECKPOINT_TIMEOUT_S"],
         "V5_IMAGE": cfg["V5_IMAGE"], "V5_TRAIN_CMD": plan["train_cmd"], "V5_START_MODE": plan["mode"],
         "V5_START_ARGS": plan["start_args"], "V5_STOP_DEADLINE_S": cfg["V5_STOP_DEADLINE_S"], "RUN_ID": cfg["V5_RUN_ID"],
     }
