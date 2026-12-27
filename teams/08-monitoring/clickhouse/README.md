@@ -188,7 +188,11 @@ It exits with code 1 and prints the reason and the offset it reached:
 | A line with a different `run_id` | `error: <file>: line N at byte B has run_id ...` |
 | A second watcher on the same file (lock in the temp folder, not on Windows) | `error: another watch_jsonl.py is already loading` |
 
-It doesn't retry a ClickHouse error: a watcher polling a dead server would look alive while loading nothing. After fixing the cause, run the same command again. It resumes from `ingest_batches`.
+By default it doesn't retry a ClickHouse error: a watcher polling a dead server would look alive while loading nothing. After fixing the cause, run the same command again. It resumes from `ingest_batches`.
+
+**Sitting out an outage: `--retry-for SECONDS`** (default 0, off). For a launcher that starts the watcher once and does not restart it. When ClickHouse is down, times out or answers with a server error (HTTP 5xx), the watcher writes a line to stderr for every failed try (`ClickHouse outage, nothing is loading: ...`), waits (5 s, then up to 60 s) and tries again. It also covers the table setup at the start. After `SECONDS` in one outage it exits with code 1 as above. Rejected SQL (HTTP 4xx) and the file errors in the table still stop it at once.
+
+After a failed try it starts over as a restarted watcher does: it reads the offset and the stored steps from ClickHouse again, so rows of a request that timed out but was stored are skipped. A restart by hand and a retry share one gap: an insert the server is still working on when the watcher asks is not seen, and its rows would be stored twice. The duplicate-pair check below finds them.
 
 **Crash window.** The rows go into `metrics_raw` first, then the `ingest_batches` row. If the watcher dies between the two, the offset doesn't move. The restarted watcher reads that batch again, finds its steps already stored and skips them. The duplicate-pair check below confirms it.
 

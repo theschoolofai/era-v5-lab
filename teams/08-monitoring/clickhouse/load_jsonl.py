@@ -37,6 +37,14 @@ DEFAULT_SOURCES = (
 EPOCH_BASE = datetime(2026, 10, 28, 0, 0, 0, tzinfo=timezone.utc)
 
 
+class ClickHouseHTTPError(RuntimeError):
+    """ClickHouse answered with an error. `code` is the HTTP status: 4xx for a request it refuses, 5xx for its own."""
+
+    def __init__(self, code: int, detail: str) -> None:
+        super().__init__(f"ClickHouse HTTP {code}: {detail}")
+        self.code = code
+
+
 def ch_Exec(sql: str, data: bytes | None = None, url: str = DEFAULT_CH_URL) -> str:
     """Execute a SQL statement (with optional POST body) against ClickHouse over HTTP."""
     params = urllib.parse.urlencode({"wait_end_of_query": 1})
@@ -48,7 +56,7 @@ def ch_Exec(sql: str, data: bytes | None = None, url: str = DEFAULT_CH_URL) -> s
             return resp.read().decode("utf-8")
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
-        raise RuntimeError(f"ClickHouse HTTP {exc.code}: {detail.strip()}") from exc
+        raise ClickHouseHTTPError(exc.code, detail.strip()) from exc
 
 
 def execute_sql_file(path: Path, url: str = DEFAULT_CH_URL) -> None:
