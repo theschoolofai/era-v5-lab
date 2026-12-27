@@ -90,6 +90,24 @@ Lab 5 guards (#201, #204, #207), all off or diagnostic-only unless set, so exist
                    gspo_clip_check) and logs gspo_ratio (grpo.gspo_ratio_stats of the last epoch's sequence ratios, all
                    kept groups) on every step with an update
     completion_length  every row: rollout.completion_length_stats of the step's training rollouts (one host transfer)
+    completion_ends    every row: rollout.completion_end_counts of the step's training rollouts: rows that ended on each declared stop id, at the
+                       length limit, or otherwise (#2295); the run summary adds them up with each share
+    The next four options come from the post "How to Fit End-to-End Scaling Laws" (https://sadhikamalladi.github.io/blog/2026/12/16/end-to-end-scaling/); each is off unless set.
+    heldout_pass_at_k  opt-in, absent = off: a list of k (or "1,4,32"). Every held-out evaluation also records `coverage` (heldout.coverage: unbiased
+                   pass@k with a bootstrap interval and -ln of the mean, over the same samples; needs eval_k >= max k, refused before the model
+                   loads otherwise; with a partial-credit reward it says binary: false, judged on every SAMPLE's reward, kept in the record as
+                   `binary_rewards`) and the summary `heldout_coverage` {ks, start, end}, each read at the k ITS evaluation was measured at (a resume
+                   may take another eval_k; a requested k above that one is named in `skipped_ks`)
+    search_report  opt-in, default false: every row logs `search_learning` (rollout.search_learning_counts: completion tokens generated, tokens of the
+                   groups that gave a gradient, groups dropped) and the summary adds them up, with steps_counted and kept_token_share (a group is
+                   counted as kept when it gave an advantage, also on a step whose update is later skipped: the kept tokens are an upper bound of the
+                   trained ones, so kept_token_share is an upper bound of the share that trained)
+    active_params  with search_report only: the model's active parameter count N; the summary then also gives analytic FLOPs, 2 N per generated token
+                   (search) and 6 N per trained token per ppo epoch (learning); a lower bound, see rollout.total_search_learning
+    clip_eps_high  opt-in, absent = the symmetric clip_eps: the upper clip bound of the PPO surrogate is 1 + clip_eps_high while the lower stays
+                   1 - clip_eps (DAPO's clip-higher, arXiv 2503.14476: eps 0.2 low, 0.28 high). grpo, dr_grpo, rloo and cispo only: objective_v1 and
+                   decoupled_objective_v1 keep their closed symmetric mask (the contract) and gspo clips a sequence ratio; each is refused. Part of the state identity when set (absent keeps the
+                   identities of older states).
     route_replay   default false (absent from the state identity unless true). Team 5 models only (model.kind team5 or
                    team5_adapter; sampler policy, g5_batch or quant): the update forward of every PPO epoch runs the routes
                    the rollout's model chose (team5_route_replay.py, R3), chunk by chunk with each chunk's backward inside
@@ -587,6 +605,8 @@ def state_identity(cfg: dict, trainable_named, *, init_state_sha256: str | None 
         keys += ("tis_clip", "tis_mode")
     if t.get("route_replay"):  # opt-in; false or absent keeps the identities runs had before the option existed
         keys += ("route_replay",)
+    if t.get("clip_eps_high") is not None:  # changes the loss; absent keeps the identities of older states
+        keys += ("clip_eps_high",)
     if t.get("freeze_shared_experts"):  # opt-in; false or absent preserves older state identities
         keys += ("freeze_shared_experts",)
     model = {k_: cfg["model"].get(k_) for k_ in ("kind", "path", "dtype", "config")}
@@ -804,17 +824,30 @@ def set_trainable(model, patterns: list[str] | None) -> int:
 
 # --- evaluation and training ----------------------------------------------------------------------
 
-def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, gen, workers: int = 1):
-    """Per-problem pass@1 (mean reward over k samples) and the rollouts (reused as the routing probe)."""
+def evaluate(sampler, task, prompts, k: int, max_new: int, temperature: float, gen, workers: int = 1, sample_rewards: list | None = None):
+    """Per-problem pass@1 (mean reward over k samples) and the rollouts (reused as the routing probe). `sample_rewards`, when a list is given, receives
+    every sample's own reward (the pass@k report needs to know whether each was 0 or 1; the default path passes none and is unchanged)."""
     rolls = sampler.sample(prompts, k, max_new, temperature, gen)
     pairs = [(p, row[m].tolist()) for p, r in zip(prompts, rolls) for row, m in zip(r.seq[:, len(p):], r.cmask)]
     flat = score_completions(task, pairs, workers)
+    if sample_rewards is not None:
+        sample_rewards.extend(flat)
     per_problem, i = [], 0
     for r in rolls:
         n = r.seq.shape[0]
         per_problem.append(sum(flat[i:i + n]) / n)
         i += n
     return per_problem, rolls
+
+
+def step_coverage(scores: list, n: int, binary: bool | None, ks: list, seed: int) -> dict:
+    """The pass@k of one held-out evaluation at the k IT was measured at (`n`, from its own record: a resume may run with another eval_k, and scores taken
+    at n=4 read as n=32 give a different, wrong pass@k, Sai Teja's and Team 12's reviews of #2319). A requested k above that n cannot be estimated from
+    it: it is left out and named in `skipped_ks` (all of them: only n and skipped_ks are returned)."""
+    usable = [x for x in ks if x <= n]
+    skipped = [x for x in ks if x > n]
+    out = heldout.coverage(scores, n, usable, seed=seed, rewards_binary=binary) if usable else {"n": n, "problems": len(scores)}
+    return {**out, "skipped_ks": skipped} if skipped else out
 
 
 def length_stats(rolls, max_new: int, eos_id) -> dict:
@@ -1026,7 +1059,8 @@ def clip_grad_finite(params, max_norm: float) -> float:
 
 
 def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_groups: int,
-                   micro_rows: int | None, bind=None, seq_ratios: list | None = None) -> tuple[float, dict]:
+                   micro_rows: int | None, bind=None, seq_ratios: list | None = None,
+                   clip_eps_high: float | None = None) -> tuple[float, dict]:
     """Loss and backward for one group, optionally in row chunks. Every loss in grpo.py is a mean over the group's
     rows (grpo, gspo) or a sum divided by rows x T (dr_grpo, rloo), so a chunk's loss times rows_in_chunk / k is
     its exact share, and the summed gradients equal the one-shot gradient.
@@ -1056,7 +1090,7 @@ def backward_group(policy, group, algo: str, clip_eps: float, kl_coef: float, n_
             lr_ = torch.where(cmask[sl].bool(), new_lp.detach() - old_lp[sl], torch.zeros_like(new_lp))  # padding NaN stays out
             seq_ratios.append(torch.exp(lr_.sum(-1) / m_.sum(-1).clamp_min(1)))
         loss, st = grpo.policy_loss(new_lp, old_lp[sl], adv[sl], cmask[sl], algo, clip_eps, None, 0.0,
-                                    None if isw is None else isw[sl])
+                                    None if isw is None else isw[sl], clip_eps_high=clip_eps_high)
         share = rows / k
         obj = loss * share
         if use_kl:
@@ -1334,6 +1368,24 @@ def _train(cfg: dict, exposure=None) -> dict:
     decoupled = algo == DECOUPLED_V1
     v1 = algo == grpo.OBJECTIVE_V1 or decoupled  # objective_v1's trainer path: batch-global T, closed mask, no clipping
     adv_algo = grpo.OBJECTIVE_V1 if decoupled else algo  # decoupled keeps objective_v1's advantages r - mean(r)
+    clip_hi = t.get("clip_eps_high")
+    if clip_hi is not None:
+        if v1 or algo == "gspo":
+            raise ValueError("train.clip_eps_high is for the token-level PPO-clip algos (grpo, dr_grpo, rloo, cispo): objective_v1 and "
+                             "decoupled_objective_v1 keep their closed symmetric mask (the contract) and gspo clips a sequence ratio")
+        clip_hi = float(clip_hi)
+        if not (0.0 <= clip_hi < float("inf")):
+            raise ValueError("train.clip_eps_high must be finite and >= 0")
+    pass_ks = None
+    if t.get("heldout_pass_at_k") is not None:  # before any model loads: a k the samples cannot give is refused here
+        pass_ks = heldout.parse_ks(t["heldout_pass_at_k"])
+        heldout.check_ks(pass_ks, int(t.get("eval_k", 4)))
+    search_report = bool(t.get("search_report", False))
+    if t.get("active_params") is not None:
+        if not search_report:
+            raise ValueError("train.active_params is for train.search_report")
+        if int(t["active_params"]) < 1:
+            raise ValueError("train.active_params must be >= 1")
     if t.get("tis_mode") is not None and not decoupled:
         raise ValueError("train.tis_mode is for algo decoupled_objective_v1")
     tis_mode = None
@@ -1728,11 +1780,15 @@ def _train(cfg: dict, exposure=None) -> dict:
     metrics_f = open(metrics_path, "a" if resumed is not None else "w")
     start = time.time()
     heldout_curve, heldout_scores, routing_curve = [], {}, []
+    heldout_k: dict = {}         # the k each held-out evaluation was measured at: eval_k is not in the run identity, so a resume may take another
+    heldout_binary: dict = {}    # whether every sample of that evaluation scored 0 or 1 (None: a record that did not keep it)
     cohort_scores: dict = {}
     for r_ in past_evals:  # results measured before the restart count as measured
         if r_["name"] == "heldout":
             heldout_curve.append((r_["step"], r_["pass"]))
             heldout_scores[r_["step"]] = r_["scores"]
+            heldout_k[r_["step"]] = int(r_.get("k", int(t.get("eval_k", 4))))
+            heldout_binary[r_["step"]] = r_.get("binary_rewards")
         elif r_["name"] == "train_cohort":
             cohort_scores[r_["step"]] = r_["scores"]
 
@@ -1796,14 +1852,20 @@ def _train(cfg: dict, exposure=None) -> dict:
     def log_heldout(step):
         c0_ = time.time()
         pop_reasons(task)  # start this evaluation's reason counts from zero
-        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, heldout_max_new, temperature, gen, reward_workers)
+        samples: list | None = [] if pass_ks else None
+        scores, rolls = evaluate(eval_sampler, task, task.heldout, eval_k, heldout_max_new, temperature, gen, reward_workers,
+                                 **({"sample_rewards": samples} if samples is not None else {}))      # the default call is the call it always was
         r = sum(scores) / len(scores)
         heldout_curve.append((step, r))
         heldout_scores[step] = scores
+        heldout_k[step] = eval_k
+        heldout_binary[step] = all(x in (0.0, 1.0) for x in samples) if samples is not None else None
         extra = dict(length_stats(rolls, heldout_max_new, rollout.policy_stops(policy)))
         append_jsonl(evals_path, {"name": "heldout", "step": step, "k": eval_k, "problems": len(scores), "pass": r,
                                   "prompt_order_sha256": prompt_order_sha256(task, task.heldout),
                                   "scores": scores, **extra, "reasons": pop_reasons(task),
+                                  **({"coverage": heldout.coverage(scores, eval_k, pass_ks, seed=seed, rewards_binary=heldout_binary[step]),
+                                      "binary_rewards": heldout_binary[step]} if pass_ks else {}),
                                   **({"max_new": heldout_max_new} if "heldout_max_new" in t else {}),
                                   "seconds": round(time.time() - c0_, 1)})
         if quant_guard:  # the same held-out prompts sampled by the quantized copy of the same weights
@@ -1985,7 +2047,8 @@ def _train(cfg: dict, exposure=None) -> dict:
         optim_s0 = opt.optim_seconds
         sampled_tokens = int(sum(int(r.cmask.sum()) for r in rolls))
         lab5_rec = {"completion_length": {k_: round(v, 4) for k_, v in
-                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"}}
+                                          rollout.completion_length_stats(rolls, max_new, rollout.policy_stops(policy)).items() if k_ != "n"},
+                    "completion_ends": rollout.completion_end_counts(rolls, max_new, rollout.policy_stops(policy))}
         c0 = clock()
         groups, rewards_all, dropped, mism = [], [], 0, []
         scored = []
@@ -2026,6 +2089,9 @@ def _train(cfg: dict, exposure=None) -> dict:
                 kinds["singleton" if len(rl_) < 2 else "mixed" if max(rl_) != min(rl_) else
                       "all_one" if rl_[0] == 1.0 else "all_zero" if rl_[0] == 0.0 else "tied_other"] += 1
         times["reward"] = clock() - c0
+        if search_report and scored:  # opt-in: generated tokens against the tokens of the groups that gave a gradient
+            lab5_rec["search_learning"] = rollout.search_learning_counts(
+                [int(x) for x in torch.stack([r_.cmask.sum() for _, r_, _ in scored]).tolist()], [a_ is not None for _, _, a_ in scored])
         step_reasons = pop_reasons(task)
         c0 = clock()
         if dt_cfg:
@@ -2200,7 +2266,8 @@ def _train(cfg: dict, exposure=None) -> dict:
                     for gi, g_ in enumerate(groups):
                         lv, stats = backward_group(policy, g_, algo, float(t.get("clip_eps", 0.2)),
                                                    float(t.get("kl_coef", 0)), len(groups), micro_rows, **bind_kw(gi),
-                                                   **({"seq_ratios": gspo_ratios} if gspo_ratios is not None else {}))
+                                                   **({"seq_ratios": gspo_ratios} if gspo_ratios is not None else {}),
+                                                   clip_eps_high=clip_hi)
                         loss_val += lv
                 if route_rr is not None:
                     route_flips.append(route_rr.flip_stats())
@@ -2394,7 +2461,14 @@ def _train(cfg: dict, exposure=None) -> dict:
                "router_bias_check": bias_rec,
                "heldout_reward_start": h0, "heldout_reward_end": heldout_curve[-1][1], "heldout_curve": heldout_curve,
                "heldout_change": heldout.paired_bootstrap(heldout_scores[0], heldout_scores[last], seed=seed),
+               **({"heldout_coverage": {"ks": pass_ks, "start": step_coverage(heldout_scores[0], heldout_k[0], heldout_binary[0], pass_ks, seed),
+                                        "end": step_coverage(heldout_scores[last], heldout_k[last], heldout_binary[last], pass_ks, seed)}} if pass_ks else {}),
+               **({"search_learning": rollout.total_search_learning([r["search_learning"] for r in recs if "search_learning" in r],
+                                                                    t.get("active_params"), int(t.get("ppo_epochs", 1)))}
+                  if search_report and any("search_learning" in r for r in recs) else {}),
                "groups_used_total": sum(r["groups_used"] for r in recs),
+               **({"completion_ends": rollout.total_completion_ends([r["completion_ends"] for r in recs if "completion_ends" in r])}
+                  if any("completion_ends" in r for r in recs) else {}),
                "trainable_weight_change": {k_: float(f"{v:.4g}") for k_, v in start_w.change().items()},
                "step1_s": recs[0]["step_s"] if recs else None,
                "mean_step_s_after_step1": round(sum(r["step_s"] for r in later) / len(later), 3),
