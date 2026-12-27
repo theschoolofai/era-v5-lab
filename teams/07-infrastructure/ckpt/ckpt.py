@@ -1443,10 +1443,21 @@ def export_safetensors(remote_run: str, model_factory, probe_fn, out_path: str, 
     """
     import tempfile
 
+    # The whole commit (weights and optimizer state) is copied into this folder. It is removed on every path: a damaged file,
+    # a key or probe mismatch and the DeepSpeed route used to leave the copy, or at least the folder, in the temp directory,
+    # and the eval watcher exports every commit of the main run.
+    scratch = tempfile.mkdtemp(prefix="v5_export_")
+    try:
+        return _export_safetensors(remote_run, model_factory, probe_fn, out_path, step, scratch)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def _export_safetensors(remote_run, model_factory, probe_fn, out_path, step, scratch) -> dict:
     from safetensors.torch import load_file, save_file
 
     root, run_id = remote_run.rstrip("/").rsplit("/", 1)
-    ck = Checkpointer(run_id, local_root=tempfile.mkdtemp(), remote_root=root)
+    ck = Checkpointer(run_id, local_root=scratch, remote_root=root)
     c = ck.candidates(step)[0]
     man = ck.store.get_json(f"{c['path']}/{MANIFEST}")
     local_dir = os.path.join(ck.local_run, "export", c["path"])
