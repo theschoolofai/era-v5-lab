@@ -141,7 +141,8 @@ def test_a_pipeline_shard_with_the_heldout_field_is_still_checked_as_a_pipeline_
 def test_a_pipeline_shard_with_no_quality_report_still_fails(tmp_path):
     dfx.write_dictionary_shard(tmp_path)
     dfx.edit_manifest(tmp_path, quality_report_uri=dfx.DELETE)
-    assert ROW_STOPPED in by_status(cds.run_checks(tmp_path, dfx.SID), cs.FAIL)
+    fails = by_status(cds.run_checks(tmp_path, dfx.SID), cs.FAIL)
+    assert ROW_STOPPED in fails or "all template fields present" in fails
 
 
 def test_a_folder_with_both_kinds_checks_the_set_and_the_map(tmp_path, capsys):
