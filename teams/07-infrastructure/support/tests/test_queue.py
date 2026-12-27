@@ -540,6 +540,30 @@ def test_mainrun_accepts_the_dictionary_byte_table_inputs(tmp_path):
     assert "--duplicate-rows=duplicate_rows.tsv" in trainer_args(got)
 
 
+def test_mainrun_accepts_the_dictionary_heldout_shards(tmp_path):
+    """Above 131,072 ids the trainer scores the held-out set as the dictionary encoder's shards (#2047, #2093)."""
+    process, got = run_mainrun(tmp_path, args_lines=MIXTURE_ARGS + (
+        "--duplicate-rows=duplicate_rows.tsv", "--heldout-shards=heldout_shards"))
+    assert process.returncode == 0, process.stderr
+    assert "--heldout-shards=heldout_shards" in trainer_args(got)
+
+
+def test_mainrun_holds_heldout_shards_without_the_mixture_loader(tmp_path):
+    cases = [
+        ("with-train-data", REQUIRED_ARGS + ("--heldout-shards=heldout_shards",),
+         "--heldout-shards needs --mixture-config"),
+        ("no-value", MIXTURE_ARGS + ("--heldout-shards",), "--heldout-shards requires a non-empty --option=value"),
+        ("twice", MIXTURE_ARGS + ("--heldout-shards=a", "--heldout-shards=b"), "sets --heldout-shards more than once"),
+        ("abbreviated", MIXTURE_ARGS + ("--heldout-shard=heldout_shards",), "abbreviates reviewed option --heldout-shards"),
+    ]
+    for name, args, message in cases:
+        case = tmp_path / name
+        case.mkdir()
+        process, got = run_mainrun(case, args_lines=args)
+        assert process.returncode == 78 and got["argv"] == [], (name, process.stderr)
+        assert message in process.stderr, (name, process.stderr)
+
+
 def test_mainrun_requires_exactly_one_data_source(tmp_path):
     cases = [
         ("both", REQUIRED_ARGS + ("--mixture-config=stage1.yaml", "--leak-check=leak_summary.json"),

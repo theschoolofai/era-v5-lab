@@ -146,7 +146,10 @@ unsupported=(--from-step --skip --branch --allow-env-change --stop-after --smoke
 # The data source is one of --train-data (a JSONL file) or --mixture-config (Team 06's MixtureLoader stage config,
 # the production path; it needs --leak-check, Data A's leak_summary.json covering the loader's shards). Checked below.
 # --duplicate-rows: the final dictionary's duplicate_rows.tsv, when --byte-table is its plain byte table folder.
-value_optional=(--lr --logger-factory --expert-load-every --train-data --mixture-config --leak-check --duplicate-rows)
+# --heldout-shards: the held-out set as shards written by the dictionary's encoder (#2047, #2093). Above p1536's 131,072
+# ids the trainer refuses to encode --heldout-data with --tokenizer, so a dictionary run scores these shards instead.
+value_optional=(--lr --logger-factory --expert-load-every --train-data --mixture-config --leak-check --duplicate-rows
+                --heldout-shards)
 boolean_optional=(--consolidate-step-checks --no-consolidate-step-checks)
 optional=("${value_optional[@]}" "${boolean_optional[@]}")
 allowed=("${required[@]}" "${optional[@]}")
@@ -189,16 +192,19 @@ for arg in "${inputs[@]}"; do
     [[ "$name" == "$flag" && "$arg" != "$flag" ]] && hold "$flag is a bare switch and does not take a value"
   done
 done
-has_train=0; has_mixture=0; has_leak=0
+has_train=0; has_mixture=0; has_leak=0; has_heldout_shards=0
 for arg in "${inputs[@]}"; do
   case "${arg%%=*}" in
     --train-data) has_train=1 ;;
     --mixture-config) has_mixture=1 ;;
     --leak-check) has_leak=1 ;;
+    --heldout-shards) has_heldout_shards=1 ;;
   esac
 done
 (( has_train + has_mixture == 1 )) \
   || hold "V5_TRAIN_ARGS_FILE must set exactly one of --train-data and --mixture-config (Team 06's loader)"
+(( has_heldout_shards == 0 || has_mixture == 1 )) \
+  || hold "--heldout-shards needs --mixture-config (the held-out shards are pinned to the loader's shards; train_week2.py refuses --heldout-shards without it)"
 (( has_mixture == 0 || has_leak == 1 )) \
   || hold "--mixture-config needs --leak-check (Data A's leak_summary.json covering the loader's shards; train_week2.py refuses to start without it)"
 (( has_leak == 0 || has_mixture == 1 )) \
