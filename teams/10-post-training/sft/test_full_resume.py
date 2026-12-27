@@ -191,7 +191,8 @@ def test_the_cap_stop_is_incomplete_and_resumable_never_a_completed_set(env, mon
 def test_two_sets_are_charged_against_one_global_budget(env):
     big = env / "out" / "other-set" / "f"
     big.mkdir(parents=True)
-    (big / "x").write_bytes(b"0" * (2 * 2**30 - 1000))                            # another set already holds almost the whole 2 GiB
+    with open(big / "x", "wb") as f:                                                 # another set already holds almost the whole 2 GiB:
+        f.truncate(2 * 2**30 - 1000)                                                 # sparse, since the quota counts st_size (not 2 GiB of memory and disk)
     with pytest.raises(SystemExit, match="global budget"):
         rec.cmd_full(args(env))
 
