@@ -513,6 +513,16 @@ def env_diff(saved: dict, now: dict, keys) -> dict:
             and saved.get(k, ENV_DEFAULTS.get(k)) != now.get(k)}
 
 
+def env_change_allowed(diff: dict, allow) -> bool:
+    """May a restore continue across `diff`? allow=True: any difference (--allow-env-change, logged; Team 7's test
+    trainer). allow=a dict: exactly the differences a reviewed change record lists, old and new value of each
+    (common/approval.py, #1943); any other difference still refuses. Anything else: no difference at all."""
+    if not diff or allow is True:
+        return True
+    return isinstance(allow, dict) and json.loads(json.dumps(diff, sort_keys=True)) == json.loads(
+        json.dumps(allow, sort_keys=True))
+
+
 def load_loader_state(loader, state: dict):
     """The loader refuses a state from another shard list by raising ValueError (loader contract)."""
     try:
@@ -1137,8 +1147,27 @@ class Checkpointer:
             raise StoreReadError("commits.jsonl has an unfinished last record and no usable checkpoint candidate")
         return candidates
 
+    def pending_change(self):
+        """What differs between this attempt and the checkpoint a committed resume restores first, or None when there
+        is nothing to restore. Read-only: no claim, nothing written (#1943).
+
+        Returns {"checkpoint": its path, "step", "env": {key: [saved, now]} from the environment check that
+        restore() makes, "loader": the loader state rank 0 saved with it (the trainer's own progress record)}. The
+        trainer compares this with a reviewed change record before restore(), and prints a record to fill in when a
+        resume is refused (common/approval.py)."""
+        cands = self.candidates(None)
+        if not cands:
+            return None
+        c = cands[0]
+        man = self.store.get_json(f"{c['path']}/{MANIFEST}")
+        diff = env_diff(man["env"], env_manifest(self.config_path, self.code_paths), ENV_MUST_MATCH)
+        extra = f"{c['path']}/extra_rank0.json"
+        loader = self.store.get_json(extra).get("loader") if self.store.exists(extra) else None
+        return {"checkpoint": c["path"], "step": c["step"], "env": json.loads(json.dumps(diff, sort_keys=True)),
+                "loader": loader}
+
     def restore(self, model, optim, loader, probe_fn, from_step: int = None, skip: int = 0,
-                new_branch: str = None, allow_env_change: bool = False):
+                new_branch: str = None, allow_env_change=False):
         """Load the newest good checkpoint. Returns a dict about the restore, or None for a fresh start.
 
         Rollback (from_step): restores the newest commit at that step. Once every rank has restored it, rank 0
@@ -1154,6 +1183,12 @@ class Checkpointer:
         latest.json when restoring what latest.json points to, the rollback branch when falling back to the
         source branch of a recorded rollback, else the commit's own branch; "-resharded-wN" is added to these
         when the world size changed.
+
+        allow_env_change: False (the default) refuses any environment difference (EnvMismatchError); True accepts
+        any (logged in restore.done as env_override); a dict accepts exactly those differences ({key: [saved,
+        now]}, from a reviewed change record, #1943). A rollback started by mainrun.sbatch with V5_ROLLBACK carries
+        the record's id in V5_ROLLBACK_ID; the rollback record in latest.json keeps it as `request`, so the launcher
+        does not roll back twice (common/approval.py).
         """
         check_pins(env_manifest(self.config_path, self.code_paths))  # before the claim: a refusal changes nothing
         self.claim()             # before reading anything: from here on an older attempt cannot commit
@@ -1164,6 +1199,10 @@ class Checkpointer:
             if from_step is not None:
                 raise CheckpointError(f"no committed checkpoint at step {from_step}")
             return None
+        if from_step is not None and not self.store.exists(f"{cands[0]['path']}/{MANIFEST}"):
+            # C13: an explicit step that retention removed is a hold (78), not a crash that is retried
+            raise CheckpointError(f"step {from_step} ({cands[0]['path']}) has no {MANIFEST}: removed by retention? "
+                                  f"Pick a step that `ckpt.py list` shows, ideally a pinned one")
         last = None
         for c in cands:
             try:
@@ -1205,8 +1244,11 @@ class Checkpointer:
         every rank after the restore: all_true waits until every rank got here, then rank 0 writes, only if
         latest.json is still the version this attempt's claim wrote. A newer attempt's claim wins: FencedError."""
         all_true(True)
-        record = broadcast_obj({"from_step": c["step"], "source_branch": c["branch"], "source_path": c["path"],
-                                "branch": self.branch, "epoch": self.epoch, "at": time.time()})
+        record = {"from_step": c["step"], "source_branch": c["branch"], "source_path": c["path"],
+                  "branch": self.branch, "epoch": self.epoch, "at": time.time()}
+        if os.environ.get("V5_ROLLBACK_ID"):     # the reviewed rollback record's id (mainrun.sbatch V5_ROLLBACK, #1943)
+            record["request"] = os.environ["V5_ROLLBACK_ID"]
+        record = broadcast_obj(record)
         err = None
         if rank() == 0:
             st = self.store
@@ -1256,8 +1298,11 @@ class Checkpointer:
         # 2. Environment.
         now = env_manifest(self.config_path, self.code_paths)
         diff = env_diff(man["env"], now, ENV_MUST_MATCH)
-        if diff and not allow_env_change:
-            raise EnvMismatchError(f"environment differs from the checkpoint: {diff}")
+        if not env_change_allowed(diff, allow_env_change):
+            # JSON, so a reviewed change record can copy the differences as they are (common/approval.py, #1943)
+            raise EnvMismatchError(f"environment differs from the checkpoint: {json.dumps(diff, sort_keys=True)}"
+                                   + (f"; the change record approves {json.dumps(allow_env_change, sort_keys=True)}"
+                                      if isinstance(allow_env_change, dict) else ""))
 
         # 3. Download to this node's disk (one copy per node), checking each copy's checksum.
         td = Timer()

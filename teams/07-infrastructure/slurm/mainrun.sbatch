@@ -7,8 +7,11 @@
 #       V5_TRAIN_ARGS_FILE=/path/to/mainrun.args   # one --option=value argument per line
 #   sim             Team 07's test trainer. Requires V5_SIMULATION=1; run_sim.py sets both test values explicitly.
 #
-# train_week2.py does not support the documented rollback flags (--from-step, --skip, --branch) yet. The
-# main-run command therefore refuses them rather than entering a crash loop; see the main-run checklist (PR #819).
+# A held run continues only with a reviewed record (#1943, common/approval.py), never with flags in the argument file:
+#   V5_CHANGE_APPROVAL=/path/record.json  continue from the checkpoint across exactly the changes the record lists
+#   V5_ROLLBACK=/path/record.json         restore the committed step the record names (--from-step, once)
+# The argument file may not set --from-step, --skip, --branch or --allow-env-change: train_week2.py takes only
+# --from-step (D4), and only this script passes it. See the runbook, sections 5 and 6.
 #
 # Team 05's current trainer is one process using one GPU. The gpu partition is node-exclusive, so this job
 # reserves all 8 GPUs on one node and binds its one task to one GPU. Team 5 must accept that temporary cost or
@@ -140,8 +143,8 @@ done
 # mainrun.sbatch owns these invariants. The argument file is a reviewed allowlist: every accepted Team 05 option
 # must use its full argparse name, so unique-prefix abbreviations cannot silently change the command.
 owned=(--out --run-id --checkpoint-store --checkpoint-interval-s --checkpoint-at-start --resume --resume-committed
-       --watchdog-s --device --smoke --no-checkpoint)
-unsupported=(--from-step --skip --branch --allow-env-change --stop-after --smoke-steps --smoke-seq-len
+       --watchdog-s --device --smoke --no-checkpoint --from-step --resume-approved-change)
+unsupported=(--skip --branch --allow-env-change --resume-allow-change --stop-after --smoke-steps --smoke-seq-len
              --smoke-batch-size)
 # The data source is one of --train-data (a JSONL file) or --mixture-config (Team 06's MixtureLoader stage config,
 # the production path; it needs --leak-check, Data A's leak_summary.json covering the loader's shards). Checked below.
@@ -228,6 +231,39 @@ case "$mode" in
     start=(--checkpoint-at-start) ;;
   *) hold "job_queue.py start-mode returned '$mode'" ;;
 esac
+
+# A reviewed record continues a held run (#1943). The launcher checks it here (job_queue.py approval); the trainer
+# checks a change record again against the checkpoint it restores. Every requeue reads the record again, so it
+# stays where the job can read it until the job ends.
+if [[ -n "${V5_CHANGE_APPROVAL:-}" && -n "${V5_ROLLBACK:-}" ]]; then
+  hold "set V5_CHANGE_APPROVAL or V5_ROLLBACK, not both: a rollback restores with strict identity (D4)"
+fi
+if [[ -n "${V5_CHANGE_APPROVAL:-}" ]]; then
+  [[ "$mode" == resume ]] || hold "V5_CHANGE_APPROVAL continues a committed checkpoint, but the start mode is $mode"
+  note="$("$PY" "$QUEUE" approval --kind change --record "$V5_CHANGE_APPROVAL" --remote-root "$V5_REMOTE_ROOT" \
+    --run-id "$RUN_ID" --current-job "${SLURM_JOB_ID:-}")" || hold "V5_CHANGE_APPROVAL: ${note:-no answer}"
+  echo "V5 $note" >&2
+  start+=(--resume-approved-change "$V5_CHANGE_APPROVAL")
+fi
+unset V5_ROLLBACK_ID
+if [[ -n "${V5_ROLLBACK:-}" ]]; then
+  [[ "$mode" == resume ]] || hold "V5_ROLLBACK restores a committed step, but the start mode is $mode"
+  for arg in "${inputs[@]}"; do
+    # train_week2.py refuses --from-step with --logger-factory, and every later resume of a rollback with it (D4)
+    [[ "${arg%%=*}" == --logger-factory ]] && hold "V5_ROLLBACK: the argument file sets --logger-factory, and" \
+      "train_week2.py refuses a rollback with it until Teams 08 and 09 agree the attempt history (D4)"
+  done
+  note="$("$PY" "$QUEUE" approval --kind rollback --record "$V5_ROLLBACK" --remote-root "$V5_REMOTE_ROOT" \
+    --run-id "$RUN_ID" --current-job "${SLURM_JOB_ID:-}")" || hold "V5_ROLLBACK: ${note:-no answer}"
+  read -r word step request _ <<< "$note"
+  if [[ "$word" == from-step ]]; then
+    export V5_ROLLBACK_ID="$request"           # ckpt.py keeps it in latest.json, so a requeue does not roll back again
+    start+=(--from-step "$step")
+    echo "V5 rollback to committed step $step (record $request)" >&2
+  else
+    echo "V5 $note" >&2
+  fi
+fi
 
 # Keep the trainer's fresh --out separate from the per-attempt NCCL trace directory.
 attempt="$out_root/$RUN_ID/$SLURM_JOB_ID.${SLURM_RESTART_COUNT:-0}"

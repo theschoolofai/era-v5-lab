@@ -181,7 +181,9 @@ Options your job reads (`--export=ALL,KEY=value`):
 | `RUN_ID` | `team-<jobid>` | names the checkpoint folder: **reuse it to continue a run** |
 | `STEPS` | 1000 | total steps |
 | `INTERVAL_S` | 600 | seconds between saves |
-| `TRAIN_EXTRA` | empty | extra trainer arguments, e.g. `--from-step 1200 --skip 5 --branch b1` |
+| `TRAIN_EXTRA` | empty | extra arguments for Team 7's test trainer (`V5_TRAINER=sim`), e.g. `--from-step 1200 --skip 5 --branch b1`; the main run holds on it |
+| `V5_CHANGE_APPROVAL` | empty | main run: a reviewed change record; continue across exactly the changes it lists (§5.4, #1943) |
+| `V5_ROLLBACK` | empty | main run: a reviewed rollback record; restore the committed step it names, once (§5.4) |
 | `V5_TRAIN_SCRIPT` | the test trainer | your training script (it must follow §3) |
 | `V5_REMOTE_ROOT` | from `/etc/v5/node.env` | where checkpoints go: a shared folder (`/shared/ckpt`) or `s3://...` |
 
@@ -380,8 +382,8 @@ Alerts arrive through Team 08's pager or the webhook in `V5_ALERT_WEBHOOK`; each
 | `nonfinite` (NaN) / `loss_spike` | roll back (§5.4), tell Team 05 |
 | `crash_loop` | read the job log; fix; `scontrol release <id>` |
 | `StrictLoadError` | the model code renamed keys: fix the code or the mapping; never resume by ignoring keys |
-| `EnvMismatchError` | software, code or config changed. Go back to the checkpoint's image, code and config and resubmit, or start a new `RUN_ID` from step 0. The main run has no override: `mainrun.sbatch` refuses `TRAIN_EXTRA` and `--allow-env-change`; whether an approved change may continue is TSAI's call (#1943). Team 7's test trainer still takes `TRAIN_EXTRA=--allow-env-change` (logged) |
-| `FrozenChangedError` | find the code that trains the named tensor, fix it, roll back |
+| `EnvMismatchError` | software, code or config changed. Go back to the checkpoint's image, code and config and resubmit, or start a new `RUN_ID` from step 0. If the change is reviewed and approved: fill in the change record the job log prints and resubmit with `V5_CHANGE_APPROVAL` (§5.4, #1943); only the listed differences continue. Team 7's test trainer takes `TRAIN_EXTRA=--allow-env-change` (logged) |
+| `FrozenChangedError` | find the code that trains the named tensor and fix it; the last checkpoint is good, so continue from it with a change record (`V5_CHANGE_APPROVAL`, §5.4) |
 | `DataManifestError` | point the loader back at the run's shard list, or start a new branch on purpose |
 | `ReshardError` | resubmit at the saved size, or convert (DeepSpeed: `ds_to_universal.py`) |
 | `FencedError` | nothing for the run (a newer copy owns it); find why the old copy was still alive, drain that node if it repeats |
@@ -406,15 +408,30 @@ Then: `sudo scontrol update nodename=<node> state=resume`.
 Xid 94 (contained ECC) alone is only a warning: the job restarts, the GPU stays. A second 94 on the same GPU within
 24 h drains the node.
 
-### 5.4 Rolling back after a NaN or a loss spike
+### 5.4 Rolling back, or continuing across an approved change
+
+The main run continues a held job only through a reviewed record (`common/approval.py`, #1943), never through
+`TRAIN_EXTRA`. Keep the record file where the nodes can read it until the job ends.
 
 ```bash
 python /opt/v5/ckpt/ckpt.py list --run <run>          # pick the last good step K
 scancel <held job id>
-sbatch --export=ALL,TRAIN_EXTRA="--from-step K --skip 5 --branch b1" /opt/v5/slurm/mainrun.sbatch
+# rollback.json: {"kind": "rollback", "run_id": "<run>", "from_step": K, "id": "<new id>",
+#                 "approved_by": "<who>", "reference": "<link>", "reason": "<why>"}
+sbatch --export=ALL,RUN_ID=<run>,V5_TRAIN_SCRIPT=<path>,V5_TRAIN_ARGS_FILE=<path>,V5_ROLLBACK=<path>/rollback.json \
+  /opt/v5/slurm/mainrun.sbatch
 ```
 
-The run continues on branch `b1` from step K, skipping the 5 batches after it. The old branch stays readable.
+The run restores step K and continues on a new branch; the old branch stays readable. The main trainer cannot skip
+batches (D4: `--from-step` only). The rollback runs once per record `id`.
+
+After `EnvMismatchError` or `FrozenChangedError`, the job log prints a change record (`CHANGED SINCE THE CHECKPOINT`).
+Review the change (the record shows hashes: compare the two attempts' `manifest.json` to see what changed), fill
+in `approved_by`, `reference` and `reason`, and submit the same way with `V5_CHANGE_APPROVAL=<record>`. Only the
+differences it lists continue. The run then lists the change in `approved_changes` and is not eligible for a quality
+comparison, as after a rollback.
+
+Team 7's test trainer (`V5_TRAINER=sim`) still takes `TRAIN_EXTRA="--from-step K --skip 5 --branch b1"`.
 
 ### 5.5 Other operations
 
@@ -425,7 +442,7 @@ The run continues on branch `b1` from step K, skipping the 5 batches after it. T
 | Free storage | `python ckpt/ckpt.py retention --run <run> --keep 3 --protect-every 5 --dry-run` (then without `--dry-run`; own role in the cloud) |
 | Back up the accounting DB (and prove it restores) | `slurm/backup_db.sh <dir>` then `slurm/backup_db.sh --verify-latest <dir>` |
 | Check the checkpoint store still refuses stale writes | `python ckpt/ckpt.py probe-store --run <run>` |
-| Upgrade software mid-run | only at a checkpoint: emergency save → upgrade (`slurmdbd` → `slurmctld` → `slurmd`) → resubmit. If the upgrade changes the image, the main run holds with `EnvMismatchError` and has no override (#1943); the test trainer takes `--allow-env-change` |
+| Upgrade software mid-run | only at a checkpoint: emergency save → upgrade (`slurmdbd` → `slurmctld` → `slurmd`) → resubmit. If the upgrade changes the image, the main run holds with `EnvMismatchError`: continue with a reviewed change record (`V5_CHANGE_APPROVAL`, §5.4); the test trainer takes `--allow-env-change` |
 
 ---
 
