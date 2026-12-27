@@ -198,17 +198,20 @@ latest.json ─► read MANIFEST ─► every file's sha256 matches? ─► envi
                                      ▼                             ▼                       ▼
                          fall back to previous commit       person decides          person fixes the code
                                                          (--allow-env-change)
-   ─► load (reshards to the current number of GPUs) ─► RNG + data position ─► 4 PROOFS (below)
+   ─► load (reshards to the current number of GPUs) ─► RNG + data position ─► 5 PROOFS (below)
 ```
 
-The four proofs. **Any one failing stops us**, prints both values, and the next attempt uses the previous commit:
+The five proofs. **Any one failing stops us**, prints both values, and the next attempt uses the previous commit:
 
 | Proof | Rule | Catches |
 |---|---|---|
 | **State digest** | a fingerprint of every **logical** tensor (each rank adds its shard, weighted by position in the full tensor; one all-reduce), must equal the saved one, at the same or another world size | a damaged, partial or wrongly resharded load |
+| **Scalars** | every non-tensor value by name (per optimizer group: `lr`, `base_lr`, betas, momentum, weight decay) must equal the saved one; skipped for a checkpoint without the `scalars` key (older checkpoints, DeepSpeed path) | a learning rate or schedule restored wrong while every tensor is right |
 | **Probe loss** | loss on one fixed held-out batch must be **bit-equal** (raw float bits, not rounded) to the saved value for this device class (`cpu`, `cuda:<model>`) | V4's silent misload |
 | **Next batch** | hash of the next batch must equal the saved one | data loader resumed at the wrong place |
 | **Frozen hashes** | each frozen tensor must match the manifest | a frozen table changed |
+
+**By design: the probe loss is compared only on the device class it was saved on.** A save records the probe loss for its own device class (`cpu`, or `cuda:` plus the GPU model name), because CPU and each GPU model give different, but repeatable, bits. A restore on another class (for example a different GPU model on the next node) has nothing to compare with, so this one proof is skipped: the restore goes on, and `restore.done` says so with `probe_recorded: false`. The other four proofs still run. On the same class a different probe value is still refused. Watch for `probe_recorded: false` after a node change; it means that restore was not probe-checked (`support/tests/test_ckpt_probe_device_class.py`; raised by Team 12 on 12 Dec, kept by Team 7 on 15 Dec).
 
 **Resharding:** a checkpoint saved on 4 ranks loads on 2 or 1 (tested). This is what lets the main run
 continue after losing a node. A smaller world is not bit-equal going forward (the sum order changes), so the
