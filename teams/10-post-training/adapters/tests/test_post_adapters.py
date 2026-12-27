@@ -53,3 +53,54 @@ def test_sft_denominator_is_total_eligible_tokens_not_mean_of_means():
     loss, n = pa.sft_step_loss([mb1, mb2])
     assert n == 5 and loss == pytest.approx((4 + 5) / 5)  # 1.8; the mean of means would be 3.0
     assert pa.sft_step_loss([(np.array([3.0]), np.array([0]))]) == (0.0, 0)
+
+
+def test_encode_pair_encodes_joint_once():
+    calls = []
+
+    class CountingSplicer:
+        def encode(self, text: str):
+            calls.append(text)
+            return np.frombuffer(text.encode("utf-8"), dtype=np.uint8).astype(np.int64)
+
+    p, b, joint, same = pa.encode_pair(CountingSplicer(), "prompt:", "answer")
+    assert len(calls) == 3
+    assert calls == ["prompt:", "answer", "prompt:answer"]
+    assert same is True
+    assert np.array_equal(np.concatenate([p, b]), joint)
+
+
+
+class _CountingSplicer:
+    """encode() stand-in that records every text it is asked to encode."""
+
+    def __init__(self, encode_fn):
+        self._encode_fn, self.texts = encode_fn, []
+
+    def encode(self, text):
+        self.texts.append(text)
+        return self._encode_fn(text)
+
+
+def _char_ids(text):
+    return np.array([ord(c) % 97 + 1 for c in text], dtype=np.uint32)
+
+
+def test_encode_pair_encodes_the_joint_text_once():
+    s = _CountingSplicer(_char_ids)
+    p, b, joint, same = pa.encode_pair(s, "prompt", "branch")
+    assert s.texts == ["prompt", "branch", "promptbranch"]  # 3 encodes, not 4: the joint text is encoded once and compared
+    assert same and np.array_equal(np.concatenate([p, b]), joint)
+
+
+def test_encode_pair_reports_a_joint_difference_without_reencoding():
+    def merging(text):  # a tokeniser that merges across the boundary: only the joint text gains an id
+        ids = [ord(c) % 97 + 1 for c in text]
+        if "tb" in text:
+            ids.append(999)
+        return np.array(ids, dtype=np.uint32)
+
+    s = _CountingSplicer(merging)
+    p, b, joint, same = pa.encode_pair(s, "prompt", "branch")
+    assert s.texts == ["prompt", "branch", "promptbranch"]
+    assert not same and not np.array_equal(np.concatenate([p, b]), joint)

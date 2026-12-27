@@ -180,8 +180,8 @@ def generation_prompt(render_fn, messages: Sequence[dict], effort: str = "4k") -
 # PREF-02: the token boundary strategy. The prompt (up to and including the assistant header) and each branch are encoded SEPARATELY,
 # the same cut a rollout has (prompt ids, then sampled ids). Encoding header and branch as one text gives different ids in most rows.
 def encode_pair(splicer, prompt_text: str, branch_text: str):
-    """(prompt ids, branch ids, joint ids). Train on prompt + branch; joint is returned only to measure the difference."""
-    import numpy as _np
+    """(prompt ids, branch ids, joint ids, split-equals-joint). Train on prompt + branch; joint is returned only to measure the difference."""
     p = splicer.encode(prompt_text)
     b = splicer.encode(branch_text)
-    return p, b, splicer.encode(prompt_text + branch_text), _np.array_equal(_np.concatenate([p, b]), splicer.encode(prompt_text + branch_text))
+    joint = splicer.encode(prompt_text + branch_text)
+    return p, b, joint, np.array_equal(np.concatenate([p, b]), joint)

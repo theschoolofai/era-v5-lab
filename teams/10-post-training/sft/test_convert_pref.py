@@ -6,6 +6,8 @@ With V5_DICT_DIR and V5_ENCODER set the same cases run on the real final diction
 """
 from __future__ import annotations
 
+import copy
+import hashlib
 import importlib.util
 import json
 import os
@@ -354,3 +356,143 @@ def test_data_10_review_the_hub_run_identity_names_the_active_files_and_the_row_
     import convert_pref as cp
     src = inspect.getsource(cp.main)
     assert '"hf_file": a.hf_file' in src and "by_path.get(p" in src
+
+
+# ---------------------------------------------------------------- production speed: prompt once, one batch per chunk, streamed output
+class _CountingSplicer:
+    """Delegates to the real splicer and records the texts convert_pref asks it to encode, by entry point."""
+
+    def __init__(self, inner):
+        self.inner, self.markers = inner, inner.markers
+        self.encode_texts, self.batch_texts, self.batch_calls = [], [], 0
+
+    def encode(self, text):
+        self.encode_texts.append(text)
+        return self.inner.encode(text)
+
+    def encode_batch(self, texts):
+        texts = list(texts)
+        self.batch_calls += 1
+        self.batch_texts.extend(texts)
+        return self.inner.encode_batch(texts)
+
+
+def test_the_shared_prompt_is_encoded_once_per_pair():
+    codec = _stub()
+    counting = _CountingSplicer(codec.splicer)
+    codec.splicer = counting
+    set_id, row, prompt, chosen, rejected = CASES["uf_multi_turn_prompt"]
+    recs, _man = run(codec, set_id, copy.deepcopy(row))
+    assert len(recs) == 1
+    prompt_text = cp.pa.generation_prompt(render.render, prompt, "4k")
+    full_c = render.render(prompt + [A(chosen)], "4k")
+    full_r = render.render(prompt + [A(rejected)], "4k")
+    # prompt, chosen branch, chosen joint, rejected branch, rejected joint: the prompt text appears exactly once
+    assert counting.encode_texts == []
+    assert counting.batch_calls == 1
+    assert counting.batch_texts == [prompt_text, full_c[len(prompt_text):], full_c, full_r[len(prompt_text):], full_r]
+    assert counting.batch_texts.count(prompt_text) == 1
+
+
+def test_a_limit_reached_inside_a_chunk_stops_exactly_at_the_limit(tmp_path, monkeypatch):
+    rows = [{"chosen": [U(f"q{i}"), A(f"good {i}")], "rejected": [U(f"q{i}"), A(f"bad {i}")]} for i in range(6)]
+    monkeypatch.setattr(cp, "CHUNK_ROWS", 2)
+    recs, man = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=512, revision=REV, limit=3)
+    assert len(recs) == man["pairs"] == 3 and man["rows_scanned"] == 3
+    assert [r["pair_id"] for r in recs] == [f"rl-ultrafeedback-clean/{i}" for i in range(3)]
+    monkeypatch.setattr(cp, "CHUNK_ROWS", 32)
+    recs32, man32 = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), _stub(), effort="4k", max_len=512, revision=REV, limit=3)
+    assert man32["rows_scanned"] == 3 and recs32 == recs
+    sha_a = pr.write_records(tmp_path / "a.jsonl", recs)
+    sha_b = pr.write_records(tmp_path / "b.jsonl", recs32)
+    assert sha_a == sha_b == hashlib.sha256((tmp_path / "a.jsonl").read_bytes()).hexdigest()
+
+
+def test_convert_pairs_batches_five_texts_per_pair_and_respects_limit(tmp_path, monkeypatch):
+    codec = _stub()
+    batch_sizes = []
+    single_calls = []
+    orig_encode_batch = codec.splicer.encode_batch
+
+    def fake_encode(text):
+        single_calls.append(text)
+        return orig_encode_batch([text])[0]
+
+    def fake_encode_batch(texts):
+        batch_sizes.append(len(texts))
+        return orig_encode_batch(texts)
+
+    monkeypatch.setattr(codec.splicer, "encode", fake_encode)
+    monkeypatch.setattr(codec.splicer, "encode_batch", fake_encode_batch)
+
+    rows = [
+        {"chosen": [U(f"Question {i}?"), A(f"Better answer {i}.")],
+         "rejected": [U(f"Question {i}?"), A(f"Worse answer {i}.")]}
+        for i in range(40)
+    ]
+
+    recs, man = cp.convert_pairs("rl-ultrafeedback-clean", rows, codec, effort="4k", max_len=512, revision=REV)
+    assert len(recs) == 40 and man["pairs"] == 40
+    assert single_calls == []
+    assert batch_sizes == [32 * 5, 8 * 5]
+
+    # Check --limit respects chunking boundary accurately even when some rows skip on max_len
+    mixed = [
+        {"chosen": [U("short"), A("x" * 2000)], "rejected": [U("short"), A("y")]},  # skips over max_len=256
+        *rows[:5],
+    ]
+    recs_lim, man_lim = cp.convert_pairs("rl-ultrafeedback-clean", mixed, codec, effort="4k", max_len=256, revision=REV, limit=3)
+    assert len(recs_lim) == 3 and man_lim["pairs"] == 3
+    assert man_lim["skipped"].get("over --max-len 256") == 1
+
+
+def test_encoder_error_on_one_row_skips_only_that_row_and_keeps_resuming(tmp_path, monkeypatch):
+    codec = _stub()
+    orig_encode_batch = codec.splicer.encode_batch
+
+    def strict_utf8_encode_batch(texts):
+        for t in texts:
+            t.encode("utf-8")  # raises UnicodeEncodeError (a ValueError) on lone surrogates
+        return orig_encode_batch(texts)
+
+    monkeypatch.setattr(codec.splicer, "encode_batch", strict_utf8_encode_batch)
+    monkeypatch.setattr(cp, "CHUNK_ROWS", 4)
+
+    rows = [
+        {"chosen": [U(f"Question {i}?"), A(f"Better answer {i}.")],
+         "rejected": [U(f"Question {i}?"), A(f"Worse answer {i}.")]}
+        for i in range(10)
+    ]
+    rows[5]["chosen"][1]["content"] = "bad surrogate \ud800 here"
+
+    recs, man = cp.convert_pairs("rl-ultrafeedback-clean", copy.deepcopy(rows), codec, effort="4k", max_len=512, revision=REV)
+    assert len(recs) == 9 and man["pairs"] == 9 and man["rows_scanned"] == 10
+    assert [r["pair_id"] for r in recs] == [f"rl-ultrafeedback-clean/{i}" for i in range(10) if i != 5]
+    skip_keys = [k for k in man["skipped"] if k.startswith("row shape: UnicodeEncodeError")]
+    assert len(skip_keys) == 1 and man["skipped"][skip_keys[0]] == 1
+
+    # Sharded route with a mid-chunk crash and resume must skip the same row and match clean bytes
+    clean_dir = tmp_path / "clean"
+    m_clean = cp.convert_to_shards("rl-ultrafeedback-clean", lambda: iter(copy.deepcopy(rows)), codec, clean_dir,
+                                   effort="4k", max_len=512, revision=REV, max_pairs=3)
+    assert m_clean["pairs"] == 9 and m_clean["rows_scanned"] == 10
+    assert m_clean["skipped"] == man["skipped"]
+
+    resumed_dir = tmp_path / "resumed"
+    class _Crash(RuntimeError):
+        pass
+
+    def crashing_rows():
+        for idx, r in enumerate(copy.deepcopy(rows)):
+            if idx == 6:
+                raise _Crash("stop inside chunk containing bad row")
+            yield r
+
+    with pytest.raises(_Crash):
+        cp.convert_to_shards("rl-ultrafeedback-clean", crashing_rows, codec, resumed_dir,
+                             effort="4k", max_len=512, revision=REV, max_pairs=3)
+    m_resumed = cp.convert_to_shards("rl-ultrafeedback-clean", lambda: iter(copy.deepcopy(rows)), codec, resumed_dir,
+                                     effort="4k", max_len=512, revision=REV, max_pairs=3)
+    assert m_resumed == m_clean
+    for s in m_clean["shards"]:
+        assert (resumed_dir / s["name"]).read_bytes() == (clean_dir / s["name"]).read_bytes()
