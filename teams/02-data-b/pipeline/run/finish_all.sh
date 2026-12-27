@@ -24,11 +24,13 @@ PACKS=$($PY -I "$HERE/run_manifest.py" packs --manifest "$MANIFEST" --trusted-sh
 ok=0; bad=0
 for pack in $PACKS; do
   fail() { bad=$((bad+1)); printf '%s\tFAILED\t\t\n' "$pack" >> "$RESULTS"; echo "FINISH_FAILED $pack: $1"; }
+  case "$pack" in ""|.|..|*/*) fail "the pack name is not one plain folder name: no path is built from it"; continue;; esac   # the scratch delete below builds a path from it (Team 12's review of #2389)
   q=$CONTROL/$pack/queue.jsonl
   [ -s "$q" ] || { fail "no queue in the control bundle"; continue; }
   $PY -I "$HERE/run_manifest.py" queue-ok --manifest "$MANIFEST" --pack "$pack" --queue "$q" --sample "$CONTROL/$pack/verify_sample.json" || { fail "the queue is not the manifest's queue (or the verify sample is not its sample)"; continue; }
   # a retry never redoes an accepted pack: its ACCEPTED.json must still pass check_accepted against THIS manifest (and its finish receipt must still be there)
   if prev=$($PY -I "$HERE/finish_fetch.py" check-accepted --manifest "$MANIFEST" --pack "$pack" --file "$RECEIPTS/$pack/ACCEPTED.json" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) 2>/dev/null); then
+    rm -rf "${WORK:?}/${pack:?}" || echo "FINISH_WARNING $pack: its scratch copy could not be removed" >&2       # killed after ACCEPTED.json and before the scratch delete below: the copy of an accepted pack is never needed again
     printf '%s\tOK\t%s\n' "$pack" "$prev" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack (already accepted: $(echo "$prev" | cut -f1))"; continue
   fi
   L=$WORK/$pack; mkdir -p "$L"
@@ -40,7 +42,7 @@ for pack in $PACKS; do
     if $PY -I "$HERE/finish_fetch.py" accept --manifest "$MANIFEST" --pack "$pack" --queue "$q" --receipts "$RECEIPTS/$pack" --local "$L" --store "$S3_STORE" --region "$REGION" --class "$CLASS" $([ "$PROFILE" = rehearsal ] && echo --rehearsal) >> "$RECEIPTS/$pack.log" 2>&1; then
       rsha=$($PY -I "$HERE/run_manifest.py" digest "$RECEIPTS/$pack/ACCEPTED.json")
       comp=$($PY -I -c "import json,sys;print(json.load(open(sys.argv[1])).get('completion'))" "$RECEIPTS/$pack/ACCEPTED.json")
-      printf '%s\tOK\t%s\t%s\n' "$pack" "$comp" "$rsha" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack ($comp)"; rm -rf "$L"
+      printf '%s\tOK\t%s\t%s\n' "$pack" "$comp" "$rsha" >> "$RESULTS"; ok=$((ok+1)); echo "FINISH_OK $pack ($comp)"; rm -rf "$L" || echo "FINISH_WARNING $pack: its scratch copy could not be removed" >&2
     else fail "the acceptance record was refused (see $RECEIPTS/$pack.log); the local copy is kept"; fi
   else fail "finish refused or failed (see $RECEIPTS/$pack.log); the local copy is kept"; fi
 done

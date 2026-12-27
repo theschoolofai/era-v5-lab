@@ -282,9 +282,11 @@ def check_built_bytes(ship_check: dict, fmt: str, built_sha256: str) -> None:
 
 
 def modelfile(gguf_name: str, ctx: int) -> str:
-    # Base (pretrained) model: the prompt goes in as it is; generation stops at the tokenizer's EOS (in the GGUF).
+    # The prompt goes in as it is. Ollama reads its stop strings from this file, not from generation_config.json, so
+    # both ids that the serving plan names stop generation here: <|im_end|> (130816) and <|endoftext|> (130822).
     return (f"FROM ./{gguf_name}\n"
             'TEMPLATE """{{ .Prompt }}"""\n'
+            'PARAMETER stop "<|im_end|>"\n'
             'PARAMETER stop "<|endoftext|>"\n'
             f"PARAMETER num_ctx {ctx}\n")
 

@@ -1,0 +1,106 @@
+$ python3 -I -B teams/01-data-a/jobs/logs/2026-12-20-licence-values/e2e_licence_values.py CADJ_COMMITS_PART.parquet
+(CADJ_COMMITS_PART.parquet: the 500-row cadj-commits sample of teams/01-data-a/jobs/logs/2026-12-16-starcoder-lineage, sha256 ce7aba1b82f49c7ea8b96f76f4b021b5b7619240e93c63f3cab1ed4e616fd7be)
+===== regex (main 4b0e5aa5 + branch 90a0c951: the white-space and format-mark regex)
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 312.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), as the source is: 63 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 322.8 MiB peak
+failed   train/stem-nemotron-spec-v1/part-00000.parquet: verify_shards: stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence null: 63 docs; run_shards.py --require-lineage exit 1 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 328.8 MiB peak
+failed   train/stem-nemotron-spec-v1/part-00000.parquet: verify_shards: stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence "": 63 docs; run_shards.py --require-lineage exit 1 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 334.5 MiB peak
+failed   train/stem-nemotron-spec-v1/part-00000.parquet: verify_shards: stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence "   ": 63 docs; run_shards.py --require-lineage exit 1 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.2 s, 334.8 MiB peak
+failed   train/stem-nemotron-spec-v1/part-00000.parquet: verify_shards: stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text; stem-nemotron-spec-v1-train-000000: stem-nemotron-spec-v1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+200B (zero-width space): 63 docs; run_shards.py --require-lineage exit 1 in 0.21 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+0000 (NUL): 63 docs; run_shards.py --require-lineage exit 0 in 0.15 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+061C (Arabic letter mark): 63 docs; run_shards.py --require-lineage exit 0 in 0.14 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+034F (combining grapheme joiner): 63 docs; run_shards.py --require-lineage exit 0 in 0.14 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+3164 (Hangul filler): 63 docs; run_shards.py --require-lineage exit 0 in 0.17 s; 63 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), as the source is: 15 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+failed   train/code-nemotron-spec-v1-1/part-00000.parquet: verify_shards: code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence null: 15 docs; run_shards.py --require-lineage exit 1 in 0.08 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+failed   train/code-nemotron-spec-v1-1/part-00000.parquet: verify_shards: code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence "": 15 docs; run_shards.py --require-lineage exit 1 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+failed   train/code-nemotron-spec-v1-1/part-00000.parquet: verify_shards: code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence "   ": 15 docs; run_shards.py --require-lineage exit 1 in 0.08 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+failed   train/code-nemotron-spec-v1-1/part-00000.parquet: verify_shards: code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text; code-nemotron-spec-v1-1-train-000000: code-nemotron-spec-v1-1-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.1: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+200B (zero-width space): 15 docs; run_shards.py --require-lineage exit 1 in 0.08 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+0000 (NUL): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+061C (Arabic letter mark): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+034F (combining grapheme joiner): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+3164 (Hangul filler): 15 docs; run_shards.py --require-lineage exit 0 in 0.08 s; 15 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), as the source is: 59 docs; run_shards.py --require-lineage exit 0 in 0.11 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+failed   train/en-nemotron-spec-v1-2/part-00000.parquet: verify_shards: en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence null: 59 docs; run_shards.py --require-lineage exit 1 in 0.12 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+failed   train/en-nemotron-spec-v1-2/part-00000.parquet: verify_shards: en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence "": 59 docs; run_shards.py --require-lineage exit 1 in 0.17 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+failed   train/en-nemotron-spec-v1-2/part-00000.parquet: verify_shards: en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence "   ": 59 docs; run_shards.py --require-lineage exit 1 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+failed   train/en-nemotron-spec-v1-2/part-00000.parquet: verify_shards: en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 0: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 1: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text; en-nemotron-spec-v1-2-train-000000: en-nemotron-spec-v1-2-train-000000.docs.parquet: lineage: row 2: source_attrs of nvidia/Nemotron-Pretraining-Specialized-v1.2: license is not a non-empty text
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+200B (zero-width space): 59 docs; run_shards.py --require-lineage exit 1 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+0000 (NUL): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+061C (Arabic letter mark): 59 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+034F (combining grapheme joiner): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 334.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+3164 (Hangul filler): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+cadj-commits (bigcode/commitpackft): 500 real rows, 11 distinct licences: ['agpl-3.0', 'apache-2.0', 'bsd-2-clause', 'bsd-3-clause', 'epl-1.0', 'isc', 'lgpl-2.1', 'mit', 'mpl-2.0', 'unknown', 'unlicense']
+cadj-commits (bigcode/commitpackft), as the source is: lineage check no problem (15 ms)
+cadj-commits (bigcode/commitpackft), licence null: lineage check refused, first report: row 0: source_attrs of bigcode/commitpackft: license is not a non-empty text (15 ms)
+cadj-commits (bigcode/commitpackft), licence "": lineage check refused, first report: row 0: source_attrs of bigcode/commitpackft: license is not a non-empty text (15 ms)
+cadj-commits (bigcode/commitpackft), licence "   ": lineage check refused, first report: row 0: source_attrs of bigcode/commitpackft: license is not a non-empty text (15 ms)
+cadj-commits (bigcode/commitpackft), licence U+200B (zero-width space): lineage check refused, first report: row 0: source_attrs of bigcode/commitpackft: license is not a non-empty text (15 ms)
+cadj-commits (bigcode/commitpackft), licence U+0000 (NUL): lineage check no problem (17 ms)
+cadj-commits (bigcode/commitpackft), licence U+061C (Arabic letter mark): lineage check no problem (18 ms)
+cadj-commits (bigcode/commitpackft), licence U+034F (combining grapheme joiner): lineage check no problem (20 ms)
+cadj-commits (bigcode/commitpackft), licence U+3164 (Hangul filler): lineage check no problem (20 ms)

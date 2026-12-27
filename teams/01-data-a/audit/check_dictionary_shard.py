@@ -289,6 +289,8 @@ def main(argv=None):
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="tokenizer shards written before R5 (no tokenizer sha256 in header slots 3-10): NOT CHECKED there, "
                          "not FAIL; never a dictionary shard")
+    ap.add_argument("--require-lineage", action="store_true",
+                    help="the release profile, as in check_shard.py: every .docs.parquet carries each document's lineage")
     a = ap.parse_args(argv)
     try:
         dictionary = dictionary_from(a.dictionary) if a.dictionary else None
@@ -297,7 +299,8 @@ def main(argv=None):
     expect = {v: k for k, v in cs.FROZEN_TOKENIZERS.items()}.get(a.expect_tokenizer)
     specials = cs.special_ids_from(a.specials_from) if a.specials_from else ()
     kw = dict(dictionary=dictionary, expect_tokenizer=expect, special_ids=specials,
-              expect_dataset_version=a.expect_dataset_version, allow_no_header_sha=a.allow_no_header_sha)
+              expect_dataset_version=a.expect_dataset_version, allow_no_header_sha=a.allow_no_header_sha,
+              require_lineage=a.require_lineage)
 
     if a.shard_id:  # one shard: every check printed
         rows = run_checks(a.folder, a.shard_id, **kw)

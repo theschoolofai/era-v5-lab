@@ -1,0 +1,13 @@
+Mutation check of test_v3_pa001_a_required_licence_is_a_non_empty_text (4 cases: the three Nemotron Specialized sources and
+commitpackft; 6 accepted and 22 refused values each), on main 4b0e5aa5 with this branch's three files. Each mutant weakens
+verify_shards.py's licence value check:
+
+unmodified:                                              4 passed
+mutant: the regex of 90a0c951 (white space and a list    4 failed (caught: NUL, U+061C, U+034F and the Hangul filler pass it)
+        of format marks)
+mutant: no blank-letter exclusion (_BLANK_GRAPHIC)       4 failed (caught: the Hangul fillers and the braille blank pass)
+mutant: combining marks count as text (categories LNPSM) 4 failed (caught: a lone U+034F passes)
+mutant: control and format characters count (LNPSC)     4 failed (caught: NUL, U+061C, U+200B, a BOM pass)
+mutant: the ASCII fast path accepts any non-space (\S)   4 failed (caught: NUL, U+061C, U+034F and U+3164 pass it)
+mutant: no value check at all                            4 failed (caught)
+restored:                                                4 passed

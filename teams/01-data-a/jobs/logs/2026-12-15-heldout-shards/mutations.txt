@@ -1,0 +1,14 @@
+$ python3 teams/01-data-a/jobs/logs/2026-12-15-heldout-shards/scripts/mutations.py
+CAUGHT  no key-like check: 2 failed, 27 passed in 8.44s
+CAUGHT  no special-id check: 1 failed, 28 passed in 7.23s
+CAUGHT  no byte-for-byte compare: 1 failed, 28 passed in 7.42s
+CAUGHT  no encoder byte count: 1 failed, 28 passed in 7.08s
+CAUGHT  no --rt-check flag: 1 failed, 28 passed in 6.91s
+CAUGHT  a left-out document is dropped, not a stop: 9 failed, 20 passed in 7.05s
+CAUGHT  no input sha256 check: 1 failed, 28 passed in 7.29s
+CAUGHT  no repeated-id check: 1 failed, 28 passed in 7.20s
+CAUGHT  the EOS left off the ids: 16 failed, 13 passed in 6.15s
+CAUGHT  the input row from the encoder's order reversed: 3 failed, 26 passed in 6.75s
+CAUGHT  no heldout_input_sha256 in the manifest: 1 failed, 28 passed in 6.92s
+CAUGHT  no dictionary_sha256 in the header: 7 failed, 22 passed in 6.64s
+CAUGHT  no capability_lane or language in the manifest: 3 failed, 26 passed in 7.57s

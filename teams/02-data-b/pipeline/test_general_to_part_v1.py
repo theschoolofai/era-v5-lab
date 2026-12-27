@@ -267,6 +267,114 @@ def test_a_json_line_above_the_row_bound_is_skipped_counted_and_listed_not_trunc
     assert claim["limits"]["max_row_bytes"] == 5_000
 
 
+def test_a_json_line_is_measured_in_bytes_as_a_parquet_row_is(tmp_path, monkeypatch):
+    """Team 12's review of #2390: `bytes` of an oversized JSON row counted characters while a Parquet row's counted bytes. Now both are UTF-8 bytes."""
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    ok = json.dumps({"files": [{"content": "alpha", "content_id": "1"}]}, ensure_ascii=False) + "\n"
+    ok2 = json.dumps({"files": [{"content": "gamma", "content_id": "9"}]}, ensure_ascii=False) + "\n"
+    two_byte = json.dumps({"files": [{"content": "é" * 2_600, "content_id": "2"}]}, ensure_ascii=False) + "\n"     # about 2,640 characters, about 5,240 bytes: within the bound in characters only
+    claim = _convert_fixture(tmp_path, [ok, two_byte, ok2])
+    assert claim["rows"] == 2 and claim["source_rows"] == 3 and claim["oversized_rows"] == 1, claim
+    size = claim["oversized_first"][0]["bytes"]
+    assert size == len(two_byte.rstrip("\n").encode("utf-8")) and size > 5_000 and len(two_byte) < 5_000          # bytes, not the characters
+    long = json.dumps({"files": [{"content": "é" * 20_000, "content_id": "3"}]}, ensure_ascii=False) + "\n"       # also past the read blocks
+    (tmp_path / "long").mkdir()
+    claim = _convert_fixture(tmp_path / "long", [ok, long, ok2])
+    assert claim["oversized_first"][0]["bytes"] == len(long.rstrip("\n").encode("utf-8"))
+
+
+def test_a_multibyte_json_line_within_the_bound_in_bytes_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    fits = json.dumps({"files": [{"content": "é" * 2_300, "content_id": "1"}]}, ensure_ascii=False) + "\n"        # about 4,640 bytes
+    assert len(fits.encode("utf-8")) < 5_000
+    claim = _convert_fixture(tmp_path, [fits])
+    assert claim["rows"] == 1 and claim["oversized_rows"] == 0, claim
+
+
+def _parquet_fixture(tmp_path, texts, extra=None, groups=1):
+    src = tmp_path / "src"
+    src.mkdir(exist_ok=True)
+    cols = {"text": texts, "id": [str(i) for i in range(len(texts))]}
+    cols.update(extra or {})
+    table = pa.table(cols)
+    with pq.ParquetWriter(src / "d.parquet", table.schema) as w:
+        step = -(-len(texts) // groups)
+        for k in range(0, len(texts), step):
+            w.write_table(table.slice(k, step))
+    return src
+
+
+def test_a_parquet_row_above_the_row_bound_is_skipped_counted_and_listed_like_a_json_line(tmp_path, monkeypatch):
+    """riteshverma's Data B read of #2343, point 4: the bound applied to JSON lines only, so `oversized_rows: 0` said nothing about a Parquet pack."""
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    src = _parquet_fixture(tmp_path, ["alpha", "é" * 20_000, "gamma"])
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 2 and claim["source_rows"] == 3 and claim["oversized_rows"] == 1, claim
+    assert claim["oversized_first"][0]["row"] == 1 and claim["oversized_first"][0]["bytes"] > 5_000
+    assert claim["limits"]["max_row_bytes"] == 5_000
+    kept = pq.read_table(tmp_path / "out" / claim["part"]).column("text").to_pylist() if "part" in claim else None
+    assert kept is None or kept == ["alpha", "gamma"]                                       # the big row is skipped, not truncated
+
+
+@pytest.mark.parametrize("groups", [1, 3])
+def test_parquet_oversized_rows_keep_the_files_row_numbers_across_batches_and_row_groups(tmp_path, monkeypatch, groups):
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 2_000)
+    monkeypatch.setattr(gp, "BATCH_ROWS", 4)                                                  # several batches per row group
+    texts = [("B" * 3_000 if i in (1, 5, 6) else f"ok{i}") for i in range(9)]
+    src = _parquet_fixture(tmp_path, texts, groups=groups)
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["source_rows"] == 9 and claim["oversized_rows"] == 3 and claim["rows"] == 6, claim
+    assert [o["row"] for o in claim["oversized_first"]] == [1, 5, 6]
+
+
+def test_a_parquet_row_is_measured_over_every_column_not_only_the_text(tmp_path, monkeypatch):
+    monkeypatch.setattr(gp, "MAX_ROW_BYTES", 5_000)
+    src = _parquet_fixture(tmp_path, ["a", "b", "c"], extra={"meta_blob": ["x", "y" * 9_000, "z"]})
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["oversized_rows"] == 1 and claim["oversized_first"][0]["row"] == 1, claim
+
+
+def test_the_row_size_of_text_dictionary_fixed_width_and_nested_columns():
+    flat = pa.record_batch([pa.array(["a", "bbb"]), pa.array(["x", "yy"]).dictionary_encode(), pa.array([1, 2], pa.int64()), pa.array([True, False])], names=["t", "d", "i", "b"])
+    assert gp._row_bytes(flat) == [1 + 1 + 8 + 1, 3 + 2 + 8 + 1]          # text and dictionary values by length, int64 by width, bool by one byte
+    big = pa.record_batch([pa.array(["k" * 10, "k" * 10]).dictionary_encode()], names=["d"])
+    assert gp._row_bytes(big) == [10, 10]                                    # a dictionary column counts the value, not the whole dictionary
+    nested = pa.record_batch([pa.array([[1], list(range(1000))], pa.list_(pa.int32()))], names=["l"])
+    sizes = gp._row_bytes(nested)                                            # a type with no fixed width is measured by slicing the row out
+    assert sizes[1] > 100 * sizes[0] // 10 and sizes[1] >= 4000, sizes
+
+
+def test_a_batch_within_the_row_bound_is_converted_without_measuring_its_rows(tmp_path, monkeypatch):
+    """Data B's review of #2390: no row is bigger than its batch, so a batch within MAX_ROW_BYTES needs no per-row measuring (nested columns made that 4x the conversion)."""
+    src = _parquet_fixture(tmp_path, [f"doc {i}" for i in range(40)], extra={"meta": [{"k": i} for i in range(40)]})
+    def refuse(batch):
+        raise AssertionError("a batch within the bound was measured")
+    monkeypatch.setattr(gp, "_row_bytes", refuse)
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 40 and claim["oversized_rows"] == 0
+
+
+def test_a_dictionary_column_next_to_a_nested_one_is_charged_its_values_not_the_whole_dictionary():
+    vals = ["v%05d" % i + "x" * 100 for i in range(2000)]
+    d = pa.DictionaryArray.from_arrays(pa.array(range(10), pa.int32()), pa.array(vals))
+    meta = pa.array([{"k": 1}] * 10, pa.struct([("k", pa.int64())]))
+    sizes = gp._row_bytes(pa.record_batch([pa.array(["short"] * 10), d, meta], names=["text", "src", "meta"]))
+    assert all(5 + 106 <= x < 400 for x in sizes), sizes                  # the text, one 106-byte dictionary value and a small struct; it was 220,021 per row
+
+
+@pytest.mark.skipif(not hasattr(pa, "string_view"), reason="this pyarrow has no view types")
+def test_view_type_columns_are_measured_by_their_values():
+    batch = pa.record_batch([pa.array(["y" * 100] * 50, pa.string_view()), pa.array([b"z" * 10] * 50, pa.binary_view())], names=["t", "b"])
+    assert gp._batch_bytes(batch) is None or gp._batch_bytes(batch) > 0
+    assert gp._row_bytes(batch) == [110] * 50                                      # it was 5,000,016 per row, or an ArrowTypeError, on a batch of 50,000
+
+
+def test_a_parquet_file_with_no_oversized_row_is_read_as_before(tmp_path):
+    src = _parquet_fixture(tmp_path, [f"doc {i}" for i in range(50)])
+    claim = gp.convert("pk--d.parquet", "fixture/p", src, tmp_path / "out", split="train", text_column="text", id_column="id", lang_label="x")
+    assert claim["rows"] == 50 and claim["oversized_rows"] == 0 and claim["oversized_first"] == []
+
+
 def test_a_restart_gives_the_same_part_bytes(tmp_path, monkeypatch):
     monkeypatch.setattr(gp, "BATCH_ROWS", 7)
     docs = [{"content": f"doc {i}", "content_id": str(i)} for i in range(30)]
