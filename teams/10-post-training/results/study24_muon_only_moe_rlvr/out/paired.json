@@ -1,0 +1,202 @@
+{
+  "Base vs Muon_1e4_WithShared": {
+    "pass1": {
+      "ci95": [
+        -0.08984375,
+        -0.01953125
+      ],
+      "delta": -0.05078125,
+      "gained_problems": 0,
+      "lost_problems": 8
+    },
+    "pass4": {
+      "ci95": [
+        -0.171875,
+        -0.03125
+      ],
+      "delta": -0.09375,
+      "gained_problems": 0,
+      "lost_problems": 6
+    }
+  },
+  "Base vs Muon_1e5_WithShared": {
+    "pass1": {
+      "ci95": [
+        -0.01171875,
+        0.0
+      ],
+      "delta": -0.00390625,
+      "gained_problems": 0,
+      "lost_problems": 1
+    },
+    "pass4": {
+      "ci95": [
+        -0.046875,
+        0.0
+      ],
+      "delta": -0.015625,
+      "gained_problems": 0,
+      "lost_problems": 1
+    }
+  },
+  "Base vs Muon_3e4_FreezeShared": {
+    "pass1": {
+      "ci95": [
+        -0.1171875,
+        -0.03125
+      ],
+      "delta": -0.0703125,
+      "gained_problems": 0,
+      "lost_problems": 11
+    },
+    "pass4": {
+      "ci95": [
+        -0.234375,
+        -0.0625
+      ],
+      "delta": -0.140625,
+      "gained_problems": 0,
+      "lost_problems": 9
+    }
+  },
+  "Base vs Muon_3e4_WithShared": {
+    "pass1": {
+      "ci95": [
+        -0.10546875,
+        -0.01953125
+      ],
+      "delta": -0.05859375,
+      "gained_problems": 0,
+      "lost_problems": 9
+    },
+    "pass4": {
+      "ci95": [
+        -0.1875,
+        -0.046875
+      ],
+      "delta": -0.109375,
+      "gained_problems": 0,
+      "lost_problems": 7
+    }
+  },
+  "Muon_1e4_WithShared vs Muon_3e4_FreezeShared": {
+    "pass1": {
+      "ci95": [
+        -0.0546875,
+        0.01171875
+      ],
+      "delta": -0.01953125,
+      "gained_problems": 2,
+      "lost_problems": 5
+    },
+    "pass4": {
+      "ci95": [
+        -0.109375,
+        0.0
+      ],
+      "delta": -0.046875,
+      "gained_problems": 0,
+      "lost_problems": 3
+    }
+  },
+  "Muon_1e4_WithShared vs Muon_3e4_WithShared": {
+    "pass1": {
+      "ci95": [
+        -0.04296875,
+        0.0234375
+      ],
+      "delta": -0.0078125,
+      "gained_problems": 5,
+      "lost_problems": 4
+    },
+    "pass4": {
+      "ci95": [
+        -0.078125,
+        0.046875
+      ],
+      "delta": -0.015625,
+      "gained_problems": 2,
+      "lost_problems": 3
+    }
+  },
+  "Muon_1e5_WithShared vs Muon_1e4_WithShared": {
+    "pass1": {
+      "ci95": [
+        -0.0859375,
+        -0.015625
+      ],
+      "delta": -0.046875,
+      "gained_problems": 1,
+      "lost_problems": 8
+    },
+    "pass4": {
+      "ci95": [
+        -0.15625,
+        0.0
+      ],
+      "delta": -0.078125,
+      "gained_problems": 1,
+      "lost_problems": 6
+    }
+  },
+  "Muon_1e5_WithShared vs Muon_3e4_FreezeShared": {
+    "pass1": {
+      "ci95": [
+        -0.11328125,
+        -0.02734375
+      ],
+      "delta": -0.06640625,
+      "gained_problems": 1,
+      "lost_problems": 11
+    },
+    "pass4": {
+      "ci95": [
+        -0.21875,
+        -0.03125
+      ],
+      "delta": -0.125,
+      "gained_problems": 1,
+      "lost_problems": 9
+    }
+  },
+  "Muon_1e5_WithShared vs Muon_3e4_WithShared": {
+    "pass1": {
+      "ci95": [
+        -0.1015625,
+        -0.015625
+      ],
+      "delta": -0.0546875,
+      "gained_problems": 1,
+      "lost_problems": 9
+    },
+    "pass4": {
+      "ci95": [
+        -0.1875,
+        -0.015625
+      ],
+      "delta": -0.09375,
+      "gained_problems": 1,
+      "lost_problems": 7
+    }
+  },
+  "Muon_3e4_WithShared vs Muon_3e4_FreezeShared": {
+    "pass1": {
+      "ci95": [
+        -0.04296875,
+        0.01953125
+      ],
+      "delta": -0.01171875,
+      "gained_problems": 3,
+      "lost_problems": 5
+    },
+    "pass4": {
+      "ci95": [
+        -0.09375,
+        0.03125
+      ],
+      "delta": -0.03125,
+      "gained_problems": 1,
+      "lost_problems": 3
+    }
+  }
+}
