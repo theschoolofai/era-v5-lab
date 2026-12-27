@@ -41,6 +41,26 @@ def test_panels_and_layer_variable():
     assert not layer["multi"] and "expert_load.%.%" in layer["query"]
 
 
+def _rule_lists(sql):
+    """The rule lists in panel 39's SQL: the CROSS JOIN list (which rules get a row) and the ORDER BY list."""
+    import re
+    return [[r.strip().strip("'") for r in m.group(1).split(",")] for m in re.finditer(r"\[('non_finite'[^\]]*)\]", sql)]
+
+
+def test_panel_39_lists_every_rule_the_code_defines():
+    """A rule the code defines but panel 39 does not list never gets a row: its alarm looks quiet when it fires.
+    #1968 added act_outlier to alarms.RULES and the panel missed it."""
+    sys.path.insert(0, str(HERE.parent / "alarms"))
+    import alarms
+    import eval_lag
+    import r1_rules
+    defined = list(alarms.RULES) + [eval_lag.RULE] + list(r1_rules.RULES)
+    lists = _rule_lists(_sql(ALARM_STATE))
+    assert len(lists) == 2 and lists[0] == lists[1]                       # rows and sort order agree
+    assert set(lists[0]) == set(defined), (sorted(set(defined) - set(lists[0])), sorted(set(lists[0]) - set(defined)))
+    assert len(lists[0]) == len(set(lists[0]))
+
+
 def test_panel_32_counts_checkpoints_from_commits_but_not_restarts():
     sql = _panels()[32]["targets"][0]["rawSql"]
     assert sql.count("countIf(event IN ('events.loaded', 'commits.loaded')) = 0") == 2   # checkpoints, failed checkpoints
@@ -96,7 +116,7 @@ def test_panel_sql_on_clickhouse():
               coverage_row(run, "alarms"), coverage_row(run, "commits"),
               *_rule_rows(run, {"non_finite": "evaluated", "spike_score": "evaluated", "ema_z": "off",
                                 "throughput_drop": "evaluated", "moe_routing": "not_evaluated", "static_bound": "off",
-                                "val_regression": "off", "indic_share": "evaluated"}),
+                                "val_regression": "off", "indic_share": "evaluated", "act_outlier": "evaluated"}),
               coverage_row(f"{run}-old", "alarms"),  # alarm hits loaded without alarms.py --coverage
               {"run_id": run, "event_time": "2026-11-27 10:00:00.000", "step": 100, "kind": "checkpoint",
                "event": "checkpoint.committed", "severity": "", "detail": "{}", "source": "commits", "event_key": f"{run}-c100"}]
@@ -118,11 +138,12 @@ def test_panel_sql_on_clickhouse():
         assert int(state["throughput_drop"]["last_step"]) == 180 and state["throughput_drop"]["severity"] == "warn"
         assert state["non_finite"]["state"] == "ok" and int(state["non_finite"]["hits"]) == 0
         assert state["ema_z"]["state"] == "off"
+        assert state["act_outlier"]["state"] == "ok"   # #1968's rule: its coverage row shows, not "not recorded"
         assert state["moe_routing"]["state"] == "could not evaluate"
         assert state["moe_routing"]["reason"] == "test: never readable"
         old = {r["rule"]: r["state"] for r in _rows(_sql(ALARM_STATE), f"{run}-old")}
-        assert set(old.values()) == {"not recorded"} and len(old) == 14
-        assert len(state) == 14 and state["eval_lag"]["state"] == "not recorded"  # no eval_lag data loaded
+        assert set(old.values()) == {"not recorded"} and len(old) == 15
+        assert len(state) == 15 and state["eval_lag"]["state"] == "not recorded"  # no eval_lag data loaded
         assert {state[r]["state"] for r in ("no_new_step", "node_lost", "data_part_failed", "part_overdue", "worker_no_event")} == {
             "not recorded"}  # R1, r1_rules.py
 
