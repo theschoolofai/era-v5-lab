@@ -1526,3 +1526,14 @@ def test_job_needs_model_id_on_a_real_release_before_any_step(tmp_path):
         p = subprocess.run([sys.executable, str(JOB), *job_argv(tmp_path, "--card", str(card), "--ship-rows", "r.json", *extra)[1:]],
                            capture_output=True, text=True)
         assert p.returncode == 2 and "--model-id is required on a real release" in p.stderr and not (tmp_path / "w").exists()
+
+
+def test_the_modelfile_stops_on_both_ids_of_the_serving_plan():
+    """Ollama takes its stop strings from the Modelfile: both <|im_end|> and <|endoftext|> must be there (#2295)."""
+    text = po.modelfile("m-Q8_0.gguf", 4096)
+    assert text == ('FROM ./m-Q8_0.gguf\n'
+                    'TEMPLATE """{{ .Prompt }}"""\n'
+                    'PARAMETER stop "<|im_end|>"\n'
+                    'PARAMETER stop "<|endoftext|>"\n'
+                    'PARAMETER num_ctx 4096\n')
+    assert text.count("PARAMETER stop ") == 2

@@ -3,8 +3,10 @@
   python -m pytest teams/01-data-a/shards/tests/test_pack_table.py
 """
 import csv
+import io
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -75,6 +77,8 @@ def test_row_matches_the_committed_sample():
 LICENCE_SOURCE = re.compile(r"teams/10-post-training/licences/licence_table\.md@[0-9a-f]{40} \(Stage 0\)")
 SOURCE_LIST = SHARDS.parents[1] / "02-data-b" / "supply" / "source_list_v1.csv"
 SOURCE_LIST_SOURCE = re.compile(r"teams/02-data-b/supply/source_list_v1\.csv@[0-9a-f]{40} \(licence_source: (.*)\)")
+SOURCE_LIST_COMMIT = re.compile(r"teams/02-data-b/supply/source_list_v1\.csv@([0-9a-f]{40}) \(licence_source: (.*)\)")
+REPO = SHARDS.parents[2]
 
 
 def test_every_pack_has_a_licence_and_where_it_is_recorded(table):
@@ -95,6 +99,33 @@ def test_every_pack_has_a_licence_and_where_it_is_recorded(table):
         else:
             assert LICENCE_SOURCE.fullmatch(r["license_source"]), (pack, r["license_source"])
         assert pack_table.row(pack, table)["license"] == r["license"], pack
+
+
+def test_a_source_list_licence_source_names_a_commit_that_holds_the_row(table):
+    """A licence_source of the form source_list_v1.csv@<commit> names a commit of this repository whose source list holds
+    the pack's row, with the same licence and licence_source. The value is written into every shard manifest, and
+    verify_shards.py compares the manifest with this table, so it cannot be corrected once shards exist. (17 Dec 2026: ten
+    rows named the base commit of the PR that added them, where the row did not exist yet; three named a commit that
+    is not in the repository.)"""
+    shallow = subprocess.run(["git", "-C", str(REPO), "rev-parse", "--is-shallow-repository"], capture_output=True, text=True)
+    if shallow.returncode != 0 or shallow.stdout.strip() != "false":
+        pytest.skip("needs a full git checkout of the repository")
+    lists, checked = {}, 0
+    for pack, r in table.items():
+        match = SOURCE_LIST_COMMIT.fullmatch(r["license_source"])
+        if not match:
+            continue
+        commit, kept = match.groups()
+        if commit not in lists:
+            shown = subprocess.run(["git", "-C", str(REPO), "show", f"{commit}:teams/02-data-b/supply/source_list_v1.csv"],
+                                   capture_output=True, text=True)
+            lists[commit] = {x["pack_id"]: x for x in csv.DictReader(io.StringIO(shown.stdout))} if shown.returncode == 0 else None
+        rows = lists[commit]
+        assert rows is not None, (pack, commit, "not a commit of this repository, or it has no source_list_v1.csv")
+        assert pack in rows, (pack, commit, "the source list at this commit has no row for the pack")
+        assert (rows[pack]["licence"], rows[pack]["licence_source"]) == (r["license"], kept), (pack, commit)
+        checked += 1
+    assert checked, "no row names a source-list commit"
 
 
 def test_every_pack_has_a_lane_from_the_agreed_six(table):

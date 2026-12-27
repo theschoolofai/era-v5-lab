@@ -1,0 +1,21 @@
+heldout_v1.jsonl (1,059 documents) with the stand-in dictionary and encoder (scripts/stand_in.py), in copies of the code
+without .git: 1fc069a0 (old) and this commit (new). Without --script-commit the old code writes created_by "" and the new
+stops before it reads the set; with it, the shards name the commit, pass stand_in.py's checks and #2227's auditor.
+
+The commands, from each copy's root (<work> a new folder; ARGS what stand_in.py make prints):
+
+$ python3 -I teams/01-data-a/jobs/logs/2026-12-15-heldout-shards/scripts/stand_in.py make <work>
+$ /usr/bin/time -p python3 -I teams/01-data-a/shards/heldout_shards.py --input teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --input-sha256 21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb $ARGS --out <work>/out
+$ /usr/bin/time -p python3 -I teams/01-data-a/shards/heldout_shards.py --input teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --input-sha256 21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb $ARGS --script-commit 1fc069a0a109f859aaac3e02f626c7e63b6d9a6c --out <work>/out
+$ python3 -I teams/01-data-a/jobs/logs/2026-12-15-heldout-shards/scripts/stand_in.py check <work> teams/05-architecture/heldout_v1/data/heldout_v1.jsonl
+$ python3 -I teams/01-data-a/audit/check_dictionary_shard.py <work>/out --dictionary <the stand-in's dictionary package> --json <file>    (#2227's auditor)
+
+== 3. heldout_v1.jsonl (1,059 documents) with the stand-in: old and new code, no --script-commit (no .git here), then new with it
+old, no --script-commit: exit 0 | real 3.77 | 
+new, no --script-commit: exit 1 | real 1.26 | heldout_shards: git rev-parse failed in <the copy> (fatal: not a git repository (or any of the parent directories): .git): each manifest's created_by is the commit of t
+new, --script-commit 1fc069a0a109f859aaac3e02f626c7e63b6d9a6c, run 1: exit 0 | real 3.48 | stages: read 0.33 s | dictionary 0.00 s | pre-checks 0.22 s | encode 1.19 s | normalize 0.10 s | checks 0.20 s | write 0.08 s | total 2.13 s
+new, --script-commit 1fc069a0a109f859aaac3e02f626c7e63b6d9a6c, run 2: exit 0 | real 3.23 | stages: read 0.34 s | dictionary 0.00 s | pre-checks 0.22 s | encode 0.97 s | normalize 0.10 s | checks 0.17 s | write 0.08 s | total 1.89 s
+{"set": "heldout_v1", "input_sha256": "21c6e4b2df8dae9d69e254f4a00fc934d2a3c70f0675065a03724299d94312bb", "shards": 1, "docs": 1059, "tokens": 3776610, "dictionary_sha256": "b8fb9fc2313a", "encoder_sha256": "a1b7eca268f1"}
+    check: 1 shard(s) pass Team 9's shard contract (pinned list, dictionary and encoder binding, structure) and load through Team 6's read_shards (verify full; capability_lane heldout, language mixed)
+#2227's auditor on it: exit 0 | held-out set: 4 PASS, 0 FAIL, 0 NOT CHECKED 1 shard(s): {'PASS': 42, 'FAIL': 0, 'NOT CHECKED': 0} 
+created_by 1fc069a0a109f859aaac3e02f626c7e63b6d9a6c

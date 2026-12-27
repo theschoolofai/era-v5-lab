@@ -1,0 +1,86 @@
+$ teams/01-data-a/jobs/logs/2026-12-15-heldout-shards/scripts/grep_audit.sh
+teams/01-data-a/shards/heldout_shards.py: 306 non-blank lines
+teams/01-data-a/shards/tests/test_heldout_shards.py: 220 non-blank lines
+
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' teams/01-data-a/shards/heldout_shards.py teams/01-data-a/shards/tests/test_heldout_shards.py
+teams/01-data-a/shards/heldout_shards.py:159:    out["empty"] += chosen[counts <= 1].tolist()   # no ids, or the EOS alone
+teams/01-data-a/shards/heldout_shards.py:162:    inside = np.flatnonzero(np.isin(ids, np.array(sorted(specials), dtype=np.uint32)) & ~is_end)
+teams/01-data-a/shards/heldout_shards.py:163:    out["special"] += chosen[np.unique(doc_of(inside, ends))].tolist()
+teams/01-data-a/shards/heldout_shards.py:164:    out["oversize"] += chosen[counts > a.tokens].tolist()
+teams/01-data-a/shards/heldout_shards.py:177:        bad[np.unique(doc_of(np.flatnonzero(decoded != joined), np.cumsum(n_bytes)))] = True
+teams/01-data-a/shards/heldout_shards.py:178:    out["roundtrip"] += chosen[bad & (counts > 1)].tolist()
+teams/01-data-a/shards/heldout_shards.py:210:    assert pq.read_table(meta_path).column("n_tokens").to_pylist() == counts.tolist()
+teams/01-data-a/shards/heldout_shards.py:295:    problems["secret"] += secrets(texts_list, n_chars).tolist()
+teams/01-data-a/shards/heldout_shards.py:296:    problems["empty"] += np.flatnonzero(raw_bytes == 0).tolist()
+teams/01-data-a/shards/heldout_shards.py:297:    problems["oversize"] += np.flatnonzero(raw_bytes > a.max_doc_bytes).tolist()
+teams/01-data-a/shards/heldout_shards.py:300:    chosen = np.flatnonzero(~pre)
+teams/01-data-a/shards/tests/test_heldout_shards.py:105:    assert [d.tolist() for d in docs] == [w.tolist() for w in want]
+teams/01-data-a/shards/tests/test_heldout_shards.py:176:    assert len(want) == len(docs) and table.length.tolist() == want
+
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' teams/01-data-a/shards/heldout_shards.py teams/01-data-a/shards/tests/test_heldout_shards.py
+(no hits)
+
+$ grep -nE 'for .* in .*(experts|tokens)' teams/01-data-a/shards/heldout_shards.py teams/01-data-a/shards/tests/test_heldout_shards.py
+teams/01-data-a/shards/heldout_shards.py:329:    for n, (first, end) in enumerate(fill(counts, a.tokens)):   # one pass a shard
+teams/01-data-a/shards/tests/test_heldout_shards.py:175:    want = [n for m in manifests for n in docs_of(out, m)[0]["n_tokens"]]
+
+$ grep -nE 'import torch|from torch' teams/01-data-a/shards/heldout_shards.py teams/01-data-a/shards/tests/test_heldout_shards.py
+(no hits)
+
+$ grep -nE '\bfor .* in ' teams/01-data-a/shards/heldout_shards.py teams/01-data-a/shards/tests/test_heldout_shards.py
+teams/01-data-a/shards/heldout_shards.py:86:        return "stages: " + " | ".join(f"{n} {s:.2f} s" for n, s in self.rows) + f" | total {sum(s for _, s in self.rows):.2f} s"
+teams/01-data-a/shards/heldout_shards.py:101:    ids, texts = (t.column(k).combine_chunks() for k in ("id", "text"))
+teams/01-data-a/shards/heldout_shards.py:102:    for name, col in (("id", ids), ("text", texts)):
+teams/01-data-a/shards/heldout_shards.py:135:    starts = np.fromiter((m.start() for m in sw.KEY_PATTERN.finditer("\n".join(texts_list))), dtype=np.int64)
+teams/01-data-a/shards/heldout_shards.py:145:    per_doc = np.array([(len(d.ids), d.n_bytes_nfc, d.rt_ok is not False) for d in docs], dtype=np.int64)
+teams/01-data-a/shards/heldout_shards.py:146:    ids = np.concatenate([d.ids for d in docs]).astype(np.uint32, copy=False)
+teams/01-data-a/shards/heldout_shards.py:158:    out = {r: [] for r in REASONS}
+teams/01-data-a/shards/heldout_shards.py:183:    named = {r: sorted(set(v)) for r, v in problems.items() if v}
+teams/01-data-a/shards/heldout_shards.py:186:    for r in REASONS:
+teams/01-data-a/shards/heldout_shards.py:199:    bin_path, idx_path, meta_path = (out / f"{shard_id}{x}" for x in (".bin", ".idx.npy", ".docs.parquet"))
+teams/01-data-a/shards/heldout_shards.py:256:    for name, value in (("--lane", a.lane), ("--language", a.language)):
+teams/01-data-a/shards/heldout_shards.py:294:    problems = {r: [] for r in REASONS}
+teams/01-data-a/shards/heldout_shards.py:299:    pre[np.concatenate([np.asarray(problems[r], dtype=np.int64) for r in REASONS])] = True
+teams/01-data-a/shards/heldout_shards.py:311:    normed = [norm(t) for t in chosen_texts]   # the p1536 normalizer takes one string at a time; one call on the joined texts was no faster
+teams/01-data-a/shards/heldout_shards.py:313:    for r, v in problems_of(a, spec, specials, table, all_ids, counts, nfc, flags, normed, chosen).items():
+teams/01-data-a/shards/heldout_shards.py:329:    for n, (first, end) in enumerate(fill(counts, a.tokens)):   # one pass a shard
+teams/01-data-a/shards/tests/test_heldout_shards.py:27:for p in (HERE, SHARDS, SHARDS.parent / "pipeline", REPO / "teams" / "09-evaluation" / "val_bpb"):
+teams/01-data-a/shards/tests/test_heldout_shards.py:63:    body = lines if lines is not None else [json.dumps({"id": i, "text": t}, ensure_ascii=False) for i, t in docs]
+teams/01-data-a/shards/tests/test_heldout_shards.py:64:    path.write_text("".join(line + "\n" for line in body), encoding="utf-8")
+teams/01-data-a/shards/tests/test_heldout_shards.py:79:    return [json.loads((out / row["path"]).read_text(encoding="utf-8")) for row in listed], listed
+teams/01-data-a/shards/tests/test_heldout_shards.py:85:    return pq.read_table(out / manifest["sample_metadata_uri"]).to_pydict(), [tokens[idx[k]:idx[k + 1]] for k in range(len(idx) - 1)]
+teams/01-data-a/shards/tests/test_heldout_shards.py:89:    return sorted(p.name for p in out.iterdir()) if out.exists() else []
+teams/01-data-a/shards/tests/test_heldout_shards.py:102:    assert meta["doc_id"] == [i for i, _ in DOCS] and meta["input_row"] == list(range(len(DOCS)))
+teams/01-data-a/shards/tests/test_heldout_shards.py:104:        want = [d.ids for d in tk.encode_batch([t for _, t in DOCS])]  # each ends with the EOS
+teams/01-data-a/shards/tests/test_heldout_shards.py:105:    assert [d.tolist() for d in docs] == [w.tolist() for w in want]
+teams/01-data-a/shards/tests/test_heldout_shards.py:107:    for (_, text), ids, n_bytes, n_raw in zip(DOCS, docs, meta["n_bytes"], meta["n_raw_bytes"], strict=True):
+teams/01-data-a/shards/tests/test_heldout_shards.py:111:    assert meta["n_tokens"] == [len(d) for d in docs] and meta["n_chars"] == [len(t) for _, t in DOCS]
+teams/01-data-a/shards/tests/test_heldout_shards.py:143:    assert [int(lengths[d[:-1]].sum()) for d in docs] == meta["n_bytes"]
+teams/01-data-a/shards/tests/test_heldout_shards.py:147:    docs = [(f"r-{k:03d}", f" w{k % 20} w{(k + 3) % 20} abc") for k in range(40)]
+teams/01-data-a/shards/tests/test_heldout_shards.py:151:    assert len(manifests) > 2 and [m["shard_id"] for m in manifests] == [f"heldout_x-validation-{k:06d}" for k in range(len(manifests))]
+teams/01-data-a/shards/tests/test_heldout_shards.py:153:    for m in manifests:
+teams/01-data-a/shards/tests/test_heldout_shards.py:158:    assert ids == [i for i, _ in docs] and rows == list(range(len(docs)))
+teams/01-data-a/shards/tests/test_heldout_shards.py:167:    docs = [(f"r-{k:03d}", f" w{k % 20} w{(k + 3) % 20} abc") for k in range(40)]
+teams/01-data-a/shards/tests/test_heldout_shards.py:172:    assert len(shards) > 2 and {(s.pack_id, s.lane, s.language, s.split) for s in shards} == {("heldout_x", lane, language, "validation")}
+teams/01-data-a/shards/tests/test_heldout_shards.py:175:    want = [n for m in manifests for n in docs_of(out, m)[0]["n_tokens"]]
+teams/01-data-a/shards/tests/test_heldout_shards.py:210:    assert [n for n in written(out) if n.endswith((".json", ".bin"))] == []
+teams/01-data-a/shards/tests/test_heldout_shards.py:272:    want = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+teams/01-data-a/shards/tests/test_heldout_shards.py:273:    assert ids.to_pylist() == [d["id"] for d in want] and texts.to_pylist() == [d["text"] for d in want]
+teams/01-data-a/shards/tests/test_heldout_shards.py:274:    sums = dict(line.split()[::-1] for line in (HELDOUT / "SHA256SUMS").read_text(encoding="utf-8").splitlines())
+
+
+Commit 3 (16 Dec): the 46 lines it adds to teams/01-data-a/shards/heldout_shards.py (diff of 1fc069a0 and commit 3).
+
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' (added lines)
+no hits
+
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' (added lines)
+no hits
+
+$ grep -nE 'for .* in .*(experts|tokens|rows|docs|documents)' (added lines)
+no hits
+
+$ grep -nE '\bfor\b|\bwhile\b' (added lines)
+10:    """(the commit of the git checkout that holds `folder`, None) for each manifest's created_by, as stream_v1.script_commit_of;
+
+The one hit is the word "for" in a docstring: the commit is looked up once a run, with two git commands.

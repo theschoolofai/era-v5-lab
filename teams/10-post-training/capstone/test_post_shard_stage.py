@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -876,7 +877,6 @@ def test_the_stage_and_the_trainer_refuse_the_same_documents_with_the_same_words
     assert pd_.row_problem({"id": "d1", "role": "sft", "n_trained": 2, "content_sha256": "a" * 64}, seen) == "document id 'd1' appears twice"
 
 
-
 # ---- source-set and split attribution (Data A's decisions on #2101, #2328 and #2330, asked for the stage on #2333)
 
 def edit_cut_files(tmp_path, recs, release=None, manifest=None, docs=None, **over):
@@ -1214,8 +1214,15 @@ st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.jso
 '''
 
 
+# the bash that runs post_training_run.sh: POST_UPLOAD_JOBS above 1 needs `wait -n` (bash 4.3), so on an older shell (a stock Mac has 3.2) the tests that really run copies side by side are skipped, not failed
+_REAL_BASH = tuple(int(x) for x in subprocess.run(["bash", "-c", 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"'], capture_output=True, text=True).stdout.split())
+
+
 def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, encoder_pin=True, cut_over=None, earlier_receipts=False):
     """The SFT set is 'converted' by a fake command that publishes the cut's input file as its one part; the cut was made by hand beforehand, as it is today."""
+    jobs = str((env or {}).get("POST_UPLOAD_JOBS", ""))
+    if jobs.isdigit() and 2 <= int(jobs) <= 64 and "POST_TEST_BASH_VERSION" not in (env or {}) and _REAL_BASH < (4, 3):
+        pytest.skip(f"POST_UPLOAD_JOBS={jobs} needs bash 4.3 (wait -n); this shell is {_REAL_BASH[0]}.{_REAL_BASH[1]}")
     sys.path.insert(0, str(RUN_DIR))
     import test_post_training_run as tr
     sub = tmp_path / "run"
@@ -1736,6 +1743,8 @@ def test_a_leftover_without_a_release_is_still_allowed(tmp_path, recs):
 
 
 
+
+
 def _reconcile_published_sft_with(tmp_path, recs, change):
     """The production cut with the SFT generation's ledger row changed by `change(columns)`; (exit code, receipt)."""
     prod_cut(tmp_path, recs)
@@ -2209,6 +2218,8 @@ def test_an_empty_list_of_other_files_does_not_trip_set_u(tmp_path):
     r = subprocess.run(["bash", "-c", 'set -uo pipefail\nothers=(); last=only\nf() { echo "n=$#"; }\nf ${others[@]+"${others[@]}"} ${last:+"$last"}\nothers=(a "b c"); f ${others[@]+"${others[@]}"} ${last:+"$last"}'],
                        capture_output=True, text=True, timeout=30)
     assert r.returncode == 0 and r.stdout.split() == ["n=1", "n=3"], r.stdout + r.stderr
+
+
 
 
 # ---- the inventory also runs BEFORE the first upload (the Data B lead's review of #2354): a stale shard is refused while the remote is still as it was
