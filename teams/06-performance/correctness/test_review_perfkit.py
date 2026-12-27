@@ -150,11 +150,10 @@ def test_d8_zero_steps_is_refused_cleanly(fake_bench):
 def _prof_resolved_config():
     from models.config import load_config
     prof = _job("run_dryrun1_prof")
-    overrides, _ = prof.load_g5_overrides(G5_CONFIG_V1)
+    overrides, _ = prof.load_g5_overrides(prof.DEFAULT_G5_CONFIG)   # the pinned signed copy the jobs time
     return overrides, load_config(ROOT / "configs" / "base.yaml", overrides + ["data.source=synthetic"])
 
 
-@pytest.mark.skipif(not G5_CONFIG_V1.exists(), reason="G5 config_v1.yaml not in this tree")
 @pytest.mark.xfail(strict=True, reason="REVIEW-D9: dryrun1_prof / _nsys / _a2a time a reversible stack "
                                        "(base.yaml default) that no G5 config selects; G5's dry-run arm T2 has "
                                        "reversible: false. Doubles the a2a calls and adds recompute to bwd")
@@ -163,7 +162,7 @@ def test_d9_dryrun_jobs_do_not_inherit_reversible_stack():
     assert cfg["model"]["reversible"] is False
 
 
-@pytest.mark.skipif(not (G5_CONFIG_V1.exists() and G5_T2_ARM.exists()), reason="G5 configs not in this tree")
+@pytest.mark.skipif(not G5_T2_ARM.exists(), reason="G5 arm t2.yaml not in this tree")
 @pytest.mark.xfail(strict=True, reason="REVIEW-D10: 'kronecker' is mapped to ke2, but G5's dry-run-1 arm (t2.yaml) "
                                        "runs ke1; the profile times a different input embedding")
 def test_d10_kronecker_maps_to_the_embedding_g5_runs():

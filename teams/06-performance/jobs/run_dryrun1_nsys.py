@@ -43,12 +43,13 @@ from pathlib import Path
 
 PERF_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = PERF_DIR.parents[1]
-DEFAULT_G5_CONFIG = REPO_ROOT / "teams" / "05-architecture" / "configs" / "config_v1.yaml"
-CONFIG_PIN = "aec75af"   # G5 Gate 2 signed config_v1.yaml (#447)
 
 # Same mapping as run_dryrun1_prof.py (class #486), so both jobs profile the same model.
 sys.path.insert(0, str(Path(__file__).resolve().parent))   # jobs/ is not a package
-from g5_config import load_g5_overrides  # noqa: E402  (one mapping for prof and nsys)
+from g5_config import SIGNED_CONFIG_V1, SIGNED_CONFIG_V1_SHA256, load_g5_overrides  # noqa: E402  (one mapping for prof and nsys)
+
+DEFAULT_G5_CONFIG = SIGNED_CONFIG_V1   # pinned copy of Team 5's signed config_v1.yaml, sha256 checked on load
+CONFIG_PIN = f"sha256:{SIGNED_CONFIG_V1_SHA256[:12]}"   # was "aec75af" (Gate 2, #447); the copy adds #725/#736/#749
 
 # nsys stats report names. Newer nsys names the NVTX report nvtx_sum, older ones nvtx_pushpop_sum.
 REPORTS = ["cuda_gpu_kern_sum", "nvtx_sum", "cuda_gpu_mem_time_sum", "cuda_gpu_mem_size_sum", "cuda_api_sum"]
