@@ -42,7 +42,7 @@ For each seed and variant, the runner performed a forward and backward pass and 
 
 ## Reproduce
 
-Run from this directory with Git, CUDA-enabled PyTorch, NumPy, PyYAML, and tokenizers installed. Use a separate clean checkout for the pinned trainer. Each runner applies its patch to a temporary copy. Choose fresh output directories for each invocation.
+Run from this directory with Git, CUDA-enabled PyTorch, NumPy, PyYAML, and `tokenizers==0.23.3` installed (the version the lab's images pin; tokenizers 1.0 removes `Tokenizer.encode`, #2242). Use a separate clean checkout for the pinned trainer. Each runner applies its patch to a temporary copy. Choose fresh output directories for each invocation.
 
 ```bash
 git clone https://github.com/theschoolofai/era-v5-lab.git /tmp/era-task7-source

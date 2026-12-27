@@ -2,7 +2,8 @@
 
 Reads stored ZIP token members by memory map; retains original token IDs and EOS.
 Not the scientific data mix, a decontamination certificate, or a training launch.
-Requires numpy, pyarrow and tokenizers; does not require torch.
+Requires numpy, pyarrow and tokenizers==0.23.3 (the version the lab's images pin; 1.0 removes
+Tokenizer.encode, #2242); does not require torch.
 """
 import argparse
 import hashlib
