@@ -33,6 +33,7 @@ class LlamaCppLM(LM):
         bos, eos = self.llm.token_bos(), self.llm.token_eos()
         # lm_eval's HF model uses this token as the context of an empty-context request
         self.prefix_token = bos if self.add_bos and bos >= 0 else eos
+        self.boundary_merges = 0   # requests scored with the continuation's own tokens (see _encode_pair)
 
     # ------------------------------------------------------------------ helpers
     def _tok(self, text: str, bos: bool) -> list[int]:
@@ -40,7 +41,13 @@ class LlamaCppLM(LM):
 
     def _encode_pair(self, context: str, continuation: str) -> tuple[list[int], list[int]]:
         """Same split as lm_eval's HFLM: trailing spaces of the context move to the continuation, then the
-        continuation tokens are the tail of the jointly tokenized string (so merges across the boundary hold)."""
+        continuation tokens are the tail of the jointly tokenized string (so merges across the boundary hold).
+
+        That tail is used only when the joint tokens start with the context's own tokens. Otherwise one token spans
+        the boundary (the p1536 pre-tokenizer keeps a run of punctuation in one piece, e.g. ":(" for "Answer:" + "(A)",
+        or "." with the newline after it), and the tail would drop or add bytes of the continuation. Then the
+        continuation's own tokens are scored, which hold exactly its bytes, and boundary_merges counts the request
+        (the rule of Team 9's joint_tail, #2156)."""
         n_spaces = len(context) - len(context.rstrip())
         if n_spaces:
             continuation, context = context[-n_spaces:] + continuation, context[:-n_spaces]
@@ -48,7 +55,10 @@ class LlamaCppLM(LM):
             return [self.prefix_token], self._tok(continuation, bos=False)
         whole = self._tok(context + continuation, bos=self.add_bos)
         ctx = self._tok(context, bos=self.add_bos)
-        return ctx, whole[len(ctx):]
+        if list(whole[:len(ctx)]) == list(ctx):
+            return ctx, whole[len(ctx):]
+        self.boundary_merges += 1
+        return ctx, self._tok(continuation, bos=False)
 
     def _eval_reuse_prefix(self, tokens: list[int]) -> None:
         """Evaluate `tokens`, keeping the KV cache and logit rows of the longest prefix shared with the previous

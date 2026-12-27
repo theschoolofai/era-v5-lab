@@ -103,7 +103,7 @@ def main() -> None:
 
     for name in todo:
         shots, metric, _, _ = WIDE[name]
-        lm.truncated = 0
+        lm.truncated = lm.boundary_merges = 0
         t = time.perf_counter()
         res = lm_eval.simple_evaluate(
             model=lm, tasks=[name], num_fewshot=shots or None, limit=args.cap, log_samples=True, task_manager=tm,
@@ -122,11 +122,13 @@ def main() -> None:
         value = sum(r[metric] for r in rows) / n
         record = {"task": name, "metric": metric, "filter": "none", "value": value, "n_items": n,
                   "stderr": res["results"][name].get(f"{metric}_stderr,none"), "num_fewshot": shots,
-                  "cap": args.cap, "truncated_requests": lm.truncated, "wall_clock_s": round(secs, 1)}
+                  "cap": args.cap, "truncated_requests": lm.truncated,
+                  "boundary_merges": lm.boundary_merges, "wall_clock_s": round(secs, 1)}
         summary["records"] = [r for r in summary["records"] if r["task"] != name] + [record]
         summary_path.write_text(json.dumps(summary, indent=1))   # after every task: a crash loses one task at most
         print(f"{args.format}/{name}: {metric}={value:.4f} n={n} in {secs:.0f}s ({secs / n:.2f}s/item), "
-              f"{lm.truncated} requests left-truncated to n_ctx={args.n_ctx}", flush=True)
+              f"{lm.truncated} requests left-truncated to n_ctx={args.n_ctx}, "
+              f"{lm.boundary_merges} scored with the continuation's own tokens (merged boundary)", flush=True)
 
 
 if __name__ == "__main__":

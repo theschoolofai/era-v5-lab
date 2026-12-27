@@ -38,7 +38,7 @@ def lm_part(args, lm, spec, tasks, summary, save, out):
     for name in tasks:
         t = spec["tasks"][name]
         doc_ids = t["doc_ids"][: args.limit] if args.limit else t["doc_ids"]
-        lm.truncated = 0
+        lm.truncated = lm.boundary_merges = 0
         t0 = time.perf_counter()
         res = lm_eval.simple_evaluate(
             model=lm, tasks=[name], num_fewshot=t["num_fewshot"], samples={name: doc_ids}, log_samples=True,
@@ -56,10 +56,12 @@ def lm_part(args, lm, spec, tasks, summary, save, out):
         record = {"task": name, "metric": metric, "filter": filt, "value": r[f"{metric},{filt}"],
                   "stderr": r.get(f"{metric}_stderr,{filt}"), "n_items": len(doc_ids), "num_fewshot": t["num_fewshot"],
                   "dataset_revision": t["dataset_revision"], "items_sha256": t["items_sha256"],
-                  "truncated_requests": lm.truncated, "wall_clock_s": round(secs, 1)}
+                  "truncated_requests": lm.truncated,
+                  "boundary_merges": lm.boundary_merges, "wall_clock_s": round(secs, 1)}
         save(record)
         print(f"{args.format}/{name}: {metric}={record['value']:.4f} n={len(doc_ids)} in {secs:.0f}s, "
-              f"{lm.truncated} requests left-truncated to n_ctx={args.n_ctx}", flush=True)
+              f"{lm.truncated} requests left-truncated to n_ctx={args.n_ctx}, "
+              f"{lm.boundary_merges} scored with the continuation's own tokens (merged boundary)", flush=True)
 
 
 def code_part(args, lm, tasks, save, out):
