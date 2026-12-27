@@ -8,7 +8,7 @@ second drop. For each one: the rule, where it goes, and a test with a fake metri
 
 | Alarm | Rule | Code | Severity | Goes to |
 |---|---|---|---|---|
-| Loss spike | `spike_score`: `loss_ntp`, `loss_mtp` or `gradient_norm` at least 7 sigma above the trailing 1,000-step mean | `alarms.py` (unchanged) | page | Telegram, email, G8 channel |
+| Loss spike | `spike_score`: `loss_ntp`, `loss_mtp` or `gradient_norm` at least 7 sigma above the trailing 1,000-step mean; the sigma is at least `spike_rel_std_floor` (1e-3) times the mean, and 0 turns that floor off (#2157) | `alarms.py` | page | Telegram, email, G8 channel |
 | NaN or Inf | `non_finite`: any metric is NaN or Inf; `MetricsWriter` flushes that row at once | `alarms.py` (unchanged) | stop | Telegram, email, G8 channel |
 | Tokens/s drop | `throughput_drop`: `tokens_per_second` more than 10% under the trailing 100-step mean for 100 steps in a row | `alarms.py` (unchanged) | warn | G8 channel |
 | No new step for 10 min | `no_new_step`: newest metrics row is `stall_s` (600 s) old | `r1_rules.py` (new) | page | Telegram, email, G8 channel |
