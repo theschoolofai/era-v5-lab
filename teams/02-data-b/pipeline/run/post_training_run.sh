@@ -30,7 +30,7 @@ while IFS= read -r set || [ -n "$set" ]; do
     if [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] && [ "$stage" != d3 ]; then
       outp=$($PY -I -c "import json,sys;print(next(s.get('output','') for s in json.load(open(sys.argv[1]))['sets'] if s['id']==sys.argv[2]))" "$PLAN" "$set"); prc=1
       # the artifact is validated BEFORE anything is published; its referenced payloads are published FIRST and the artifact itself LAST; the whole set is then re-opened from the remote alone
-      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" > "$OUT/$set.validate.log" 2>&1; then
+      if [ -n "$outp" ] && [ -s "$OUT/$outp" ] && $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --only "$set" > "$OUT/$set.validate.log" 2>&1; then
         names=$($PY -I "$TEAM/post_plan.py" files --plan "$PLAN" --rl-dir "$OUT" --set "$set") && prc=0 || prc=1
         adir=$(dirname "$OUT/$outp"); rdst=$S3_OUT/$stage/$set; rb=$(mktemp -d)
         for f in $names; do
@@ -43,7 +43,7 @@ while IFS= read -r set || [ -n "$set" ]; do
         done
         # the same validator, run on the REMOTE copy alone: the dataset must be reconstructable from where it was published
         if [ "$prc" = 0 ]; then
-          $PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
+          $PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$rb/parts" --rl-dir "$rb" --only "$set" > "$OUT/$set.remote.log" 2>&1 || { echo "the published copy of $set does not validate on its own"; prc=1; }
         fi
         [ "$prc" = 0 ] && printf '%s\t%s\t1\n' "$set" "$rdst" >> "$PUB"
         rm -rf "$rb"
@@ -94,7 +94,7 @@ while IFS= read -r set || [ -n "$set" ]; do
   [ $crc -eq 0 ] && { [ "$prc" = n/a ] || [ "$prc" = 0 ]; } || { bad=$((bad+1)); echo "FAILED $set (convert exit $crc, publish $prc): $(tail -c 300 "$OUT/$set.log" | tr '\n' ' ')"; }
 done <<< "$SETS"
 MODE=production; [ -n "${S3_OUT:-}" ] && [ "${POST_LOCAL_ONLY:-0}" != 1 ] || MODE=rehearsal
-$PY -I "$TEAM/post_plan.py" reconcile --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --out "$OUT/POST_RESULT.json" --receipt "$OUT/POST_RECEIPT.provisional.json" --mode "$MODE" --publication "$PUB"; rrc=$?
+$PY -I "$TEAM/post_plan.py" reconcile ${DICT_DIR:+--dictionary-dir "$DICT_DIR"} --plan "$PLAN" --out-dir "$OUT/parts" --rl-dir "$OUT" --out "$OUT/POST_RESULT.json" --receipt "$OUT/POST_RECEIPT.provisional.json" --mode "$MODE" --publication "$PUB"; rrc=$?
 # the provisional file becomes THE receipt only when every set converted, every SFT set was published and read back, and the plan reconciled; a rehearsal never becomes one
 if [ $bad -eq 0 ] && [ $rrc -eq 0 ] && [ -s "$OUT/POST_RECEIPT.provisional.json" ]; then
   if [ "$MODE" = production ]; then mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.json"; else mv "$OUT/POST_RECEIPT.provisional.json" "$OUT/POST_RECEIPT.rehearsal.json"; fi || exit 1
