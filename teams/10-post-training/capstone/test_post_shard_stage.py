@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -1213,8 +1214,15 @@ st.publish(folder, sid, [rec], "f" * 64); st.write_json(folder / "RUN_STATUS.jso
 '''
 
 
+# the bash that runs post_training_run.sh: POST_UPLOAD_JOBS above 1 needs `wait -n` (bash 4.3), so on an older shell (a stock Mac has 3.2) the tests that really run copies side by side are skipped, not failed
+_REAL_BASH = tuple(int(x) for x in subprocess.run(["bash", "-c", 'echo "${BASH_VERSINFO[0]} ${BASH_VERSINFO[1]}"'], capture_output=True, text=True).stdout.split())
+
+
 def _script_run(tmp_path, recs, s3=True, env=None, cut_from=None, seed=None, encoder_pin=True, cut_over=None, earlier_receipts=False):
     """The SFT set is 'converted' by a fake command that publishes the cut's input file as its one part; the cut was made by hand beforehand, as it is today."""
+    jobs = str((env or {}).get("POST_UPLOAD_JOBS", ""))
+    if jobs.isdigit() and 2 <= int(jobs) <= 64 and "POST_TEST_BASH_VERSION" not in (env or {}) and _REAL_BASH < (4, 3):
+        pytest.skip(f"POST_UPLOAD_JOBS={jobs} needs bash 4.3 (wait -n); this shell is {_REAL_BASH[0]}.{_REAL_BASH[1]}")
     sys.path.insert(0, str(RUN_DIR))
     import test_post_training_run as tr
     sub = tmp_path / "run"
