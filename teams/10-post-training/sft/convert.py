@@ -2347,6 +2347,12 @@ def hf_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]
     skipped = left = 0
     for each in expand_paths(dataset, path):
         done = 0
+        if skipped < offset and each.endswith(".parquet"):   # a resume: the rows before the cursor are counted from the Parquet footer, not read one by one
+            rows_in = parquet_num_rows(dataset, each)
+            done = min(rows_in, offset - skipped)
+            skipped += done
+            if done == rows_in:   # the whole file lies before the cursor: not opened again
+                continue
         for attempt in range(8):
             try:
                 for row in _one_file_rows(dataset, each, done, n):
@@ -2365,6 +2371,35 @@ def hf_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dict]
                 time.sleep(10 * (attempt + 1))
 
 
+def parquet_num_rows(dataset: str, path: str) -> int:
+    """The row count in the footer of one Parquet data file: the local copy in local mode, else a few range requests to the Hub (the footer only)."""
+    import pyarrow.parquet as pq
+
+    local = local_path(dataset, path)
+    if local is not None and local.is_file():
+        return pq.ParquetFile(local).metadata.num_rows
+    url = f"https://huggingface.co/datasets/{dataset}/resolve/{hub_revision(dataset)}/{urllib.parse.quote(path)}"
+    for attempt in range(8):
+        try:
+            return pq.ParquetFile(io.BufferedReader(_RangeFile(url), buffer_size=1 << 16)).metadata.num_rows
+        except (OSError, http.client.HTTPException):
+            if attempt == 7:
+                raise
+            time.sleep(10 * (attempt + 1))
+
+
+def _row_groups_from(pf, offset: int) -> tuple[list[int], int]:
+    """The row groups of a Parquet file from the one that holds row `offset` on, and the number of the first row of that group. The groups before it are neither
+    fetched nor decoded (a resume starts at its cursor)."""
+    first = 0
+    for i in range(pf.metadata.num_row_groups):
+        rows = pf.metadata.row_group(i).num_rows
+        if first + rows > offset:
+            return list(range(i, pf.metadata.num_row_groups)), first
+        first += rows
+    return [], first
+
+
 def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
     """The same rows as `_one_file_rows`, from a file on disk."""
     global BYTES_READ
@@ -2374,8 +2409,12 @@ def _local_file_rows(file: Path, offset: int, n: int) -> Iterator[dict]:
 
         pf = pq.ParquetFile(file)
         per_row = file.stat().st_size / max(pf.metadata.num_rows, 1)
-        for batch in pf.iter_batches(batch_size=64):
+        groups, taken = _row_groups_from(pf, offset)
+        for batch in pf.iter_batches(batch_size=64, row_groups=groups) if groups else ():
             BYTES_READ += int(per_row * batch.num_rows)
+            if taken + batch.num_rows <= offset:   # before the cursor, in its row group: counted, not turned into Python objects
+                taken += batch.num_rows
+                continue
             for row in batch.to_pylist():
                 if taken >= offset + n:
                     return
@@ -2505,7 +2544,11 @@ def _one_file_rows(dataset: str, path: str, offset: int, n: int) -> Iterator[dic
         import pyarrow.parquet as pq
 
         pf = pq.ParquetFile(io.BufferedReader(_RangeFile(url), buffer_size=4 << 20))
-        for batch in pf.iter_batches(batch_size=64):
+        groups, taken = _row_groups_from(pf, offset)
+        for batch in pf.iter_batches(batch_size=64, row_groups=groups) if groups else ():
+            if taken + batch.num_rows <= offset:   # before the cursor, in its row group: counted, not turned into Python objects
+                taken += batch.num_rows
+                continue
             for row in batch.to_pylist():
                 if taken >= offset + n:
                     return
