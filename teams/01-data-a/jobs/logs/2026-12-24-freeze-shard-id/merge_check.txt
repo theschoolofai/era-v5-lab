@@ -1,0 +1,4 @@
+git merge-file of frozen_store_view.py: main 36a13496 with this PR, against each open PR that edits it (its merge base and its head), and main alone against the same PR.
+test_frozen_store_view_shard_id.py is a new file, so the two PRs' edits of test_frozen_store_view.py do not meet it.
+#2128 (head 17caa577, base 2cc9ca14): with this PR 0 conflict(s); main alone 0
+#2279 (head 2325cb94, base 2cc9ca14): with this PR 0 conflict(s); main alone 0

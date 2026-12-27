@@ -1,0 +1,48 @@
+On main 36a13496, one laptop, CPU, Python 3.12 (a copy of the tree without .git).
+
+Before the fix (main's frozen_store_view.py), the new tests:
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_frozen_store_view_shard_id.py
+12 failed, 1 passed in 1.80s
+  [a list] freeze: TypeError: '<' not supported between instances of 'str' and 'list'
+  [a list] check: TypeError: '<' not supported between instances of 'str' and 'list'
+  [an object] freeze: TypeError: '<' not supported between instances of 'str' and 'dict'
+  [an object] check: TypeError: '<' not supported between instances of 'str' and 'dict'
+  [a number] freeze: TypeError: '<' not supported between instances of 'str' and 'int'
+  [a number] check: TypeError: '<' not supported between instances of 'str' and 'int'
+  [null] freeze: TypeError: '<' not supported between instances of 'str' and 'NoneType'
+  [null] check: TypeError: '<' not supported between instances of 'str' and 'NoneType'
+  [empty] freeze: freeze exit 0 (no refusal)
+  [empty] check: check: 2 problems
+  [missing] freeze: freeze exit 0 (no refusal)
+  [missing] check: check: no problem found
+
+After the fix:
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_frozen_store_view_shard_id.py
+13 passed in 1.21s
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_frozen_store_view_shard_id.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py teams/01-data-a/pipeline/tests/test_finish_freeze.py teams/01-data-a/pipeline/tests/test_view_leak_check.py
+65 passed in 41.66s
+
+main 36a13496 with #2128 (head 17caa577) and this PR merged (git merge-file):
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_frozen_store_view_shard_id.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py teams/01-data-a/pipeline/tests/test_finish_freeze.py teams/01-data-a/pipeline/tests/test_view_leak_check.py
+69 passed in 41.21s
+main 36a13496 with #2279 (head 2325cb94) and this PR merged (git merge-file):
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_frozen_store_view_shard_id.py teams/01-data-a/pipeline/tests/test_frozen_store_view.py teams/01-data-a/pipeline/tests/test_finish_freeze.py teams/01-data-a/pipeline/tests/test_view_leak_check.py
+73 passed in 42.14s
+
+#2415 (head 91785f34) freezes a store with such a shard_id in its new test, so with this fix its 6 new cases fail at the freeze:
+$ python3 -I -m pytest -q -k not_a_nonempty_string teams/01-data-a/pipeline/tests/test_view_leak_check.py   (#2415 commit 2, with this fix)
+6 failed, 17 deselected in 4.70s
+#2415's commit 3 freezes that store as before this fix (refuse_bad_shard_ids set to a no-op in the test, raising=False):
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py   (#2415 commit 3, with this fix)
+23 passed in 11.34s
+$ python3 -I -m pytest -q teams/01-data-a/pipeline/tests/test_view_leak_check.py   (#2415 commit 3, main's frozen_store_view.py)
+23 passed in 11.08s
+
+Each part of the new check removed or weakened in turn; the new tests (teams/01-data-a/pipeline/tests/test_frozen_store_view_shard_id.py, 13 cases):
+  freeze does not call the check: 6 failed, 7 passed in 1.53s
+  check does not call the check: 6 failed, 7 passed in 1.31s
+  an empty string passes: 2 failed, 11 passed in 1.39s
+  only a falsy shard_id is refused: 6 failed, 7 passed in 1.32s
+
+Timing:
+refuse_bad_shard_ids on 10,000 committed shard manifests (the files already listed): best of 3 runs 0.430 s
