@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 MINI = HERE.parent / "eval_mini"
 SOURCES = {"run_code_indic_gguf.py": HERE / "run_code_indic_gguf.py", "paired.py": HERE / "paired.py",
            "llamacpp_lm.py": MINI / "llamacpp_lm.py", "run_mini_gguf.py": MINI / "run_mini_gguf.py",
+           "dictionary_lm.py": MINI / "dictionary_lm.py",
            "test_llamacpp_lm.py": MINI / "test_llamacpp_lm.py", "paired_stats.py": MINI / "paired.py"}
 G9_COMMIT = "fa5d87e41ebeca1ecf4546091f32a16d179bbafb"   # upstream main, 1 Nov; harness_code_indic as of 28 Oct
 EVALPLUS_DEPS = ("wget==3.2 tempdir==0.7.1 multipledispatch==1.0.0 appdirs==1.4.4 termcolor==3.3.0 fire==0.7.1 "

@@ -15,6 +15,7 @@ HERE = Path(__file__).resolve().parent
 MINI = HERE.parent / "eval_mini"
 # file name in the notebook's code folder -> source file
 SOURCES = {"llamacpp_lm.py": MINI / "llamacpp_lm.py", "run_mini_gguf.py": MINI / "run_mini_gguf.py",
+           "dictionary_lm.py": MINI / "dictionary_lm.py",
            "test_llamacpp_lm.py": MINI / "test_llamacpp_lm.py", "paired_stats.py": MINI / "paired.py",
            "run_wide_gguf.py": HERE / "run_wide_gguf.py", "paired.py": HERE / "paired.py",
            "guard_status.py": HERE / "guard_status.py"}
