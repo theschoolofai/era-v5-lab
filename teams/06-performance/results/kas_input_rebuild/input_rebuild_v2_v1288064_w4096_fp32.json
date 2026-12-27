@@ -1,0 +1,110 @@
+{
+ "values_used": {
+  "V": 1288064,
+  "width": 4096,
+  "tokens": "8192,16384,32768",
+  "param_dtype": "float32",
+  "iters": 20,
+  "warm": 5,
+  "seed": 0,
+  "rows": "random",
+  "codec": "onehot8192"
+ },
+ "rebuild_equals_direct": true,
+ "env": {
+  "device": "cuda",
+  "torch": "2.14.1+cu130",
+  "python": "3.12.16",
+  "gpu": "one cloud GPU (22 GB)",
+  "embedding_head_sha256": "9560967f5d6f001790784ee890cc72e1a2a4f440ecf4d0b7df2f8e0febf6e22e"
+ },
+ "results": [
+  {
+   "tokens": 8192,
+   "full_ms": 43.116,
+   "full_ms_min_max": [
+    42.673,
+    44.201
+   ],
+   "rebuild_ms": 24.687,
+   "rebuild_ms_min_max": [
+    24.528,
+    24.96
+   ],
+   "direct_ms": 14.671,
+   "direct_ms_min_max": [
+    14.506,
+    14.741
+   ],
+   "inplace_ms": 162.069,
+   "inplace_ms_min_max": [
+    161.869,
+    162.376
+   ],
+   "stored_t_ms": 17.862,
+   "stored_t_ms_min_max": [
+    17.5,
+    18.141
+   ],
+   "rebuild_share": 0.5726
+  },
+  {
+   "tokens": 16384,
+   "full_ms": 60.749,
+   "full_ms_min_max": [
+    60.324,
+    62.116
+   ],
+   "rebuild_ms": 24.875,
+   "rebuild_ms_min_max": [
+    24.535,
+    25.551
+   ],
+   "direct_ms": 14.593,
+   "direct_ms_min_max": [
+    14.529,
+    14.872
+   ],
+   "inplace_ms": 322.741,
+   "inplace_ms_min_max": [
+    322.371,
+    325.512
+   ],
+   "stored_t_ms": 34.946,
+   "stored_t_ms_min_max": [
+    34.442,
+    35.492
+   ],
+   "rebuild_share": 0.4095
+  },
+  {
+   "tokens": 32768,
+   "full_ms": 96.034,
+   "full_ms_min_max": [
+    95.454,
+    98.613
+   ],
+   "rebuild_ms": 24.977,
+   "rebuild_ms_min_max": [
+    24.642,
+    25.483
+   ],
+   "direct_ms": 14.713,
+   "direct_ms_min_max": [
+    14.606,
+    15.112
+   ],
+   "inplace_ms": 643.118,
+   "inplace_ms_min_max": [
+    642.783,
+    643.51
+   ],
+   "stored_t_ms": 69.889,
+   "stored_t_ms_min_max": [
+    69.077,
+    70.624
+   ],
+   "rebuild_share": 0.2601
+  }
+ ]
+}

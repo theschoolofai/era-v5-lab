@@ -1,0 +1,129 @@
+{
+  "mode": "diagnose",
+  "optim_sha256": "146d01d3b75b539adce40b3885b42812d5e2400486359b518c9db5610127e80f",
+  "torch": "2.15.0+cpu",
+  "device": "CPU",
+  "dtype": "float32",
+  "result": [
+    {
+      "shape": [
+        16,
+        32
+      ],
+      "seed": 0,
+      "equalization": "on",
+      "step_ratio": 1.4142138957977295,
+      "direction_diff": 0.14910483360290527
+    },
+    {
+      "shape": [
+        16,
+        32
+      ],
+      "seed": 0,
+      "equalization": "off",
+      "step_ratio": 1.414214849472046,
+      "direction_diff": 8.988917215901893e-06
+    },
+    {
+      "shape": [
+        16,
+        32
+      ],
+      "seed": 1,
+      "equalization": "on",
+      "step_ratio": 1.4142130613327026,
+      "direction_diff": 0.15353813767433167
+    },
+    {
+      "shape": [
+        16,
+        32
+      ],
+      "seed": 1,
+      "equalization": "off",
+      "step_ratio": 1.414212703704834,
+      "direction_diff": 9.669900464359671e-06
+    },
+    {
+      "shape": [
+        16,
+        32
+      ],
+      "seed": 2,
+      "equalization": "on",
+      "step_ratio": 1.41421377658844,
+      "direction_diff": 0.13902315497398376
+    },
+    {
+      "shape": [
+        16,
+        32
+      ],
+      "seed": 2,
+      "equalization": "off",
+      "step_ratio": 1.4142128229141235,
+      "direction_diff": 7.82213010097621e-06
+    },
+    {
+      "shape": [
+        4096,
+        8192
+      ],
+      "seed": 0,
+      "equalization": "on",
+      "step_ratio": 1.4142239093780518,
+      "direction_diff": 0.009854679927229881
+    },
+    {
+      "shape": [
+        4096,
+        8192
+      ],
+      "seed": 0,
+      "equalization": "off",
+      "step_ratio": 1.4142141342163086,
+      "direction_diff": 0.00014030224701855332
+    },
+    {
+      "shape": [
+        4096,
+        8192
+      ],
+      "seed": 1,
+      "equalization": "on",
+      "step_ratio": 1.4142340421676636,
+      "direction_diff": 0.009746691212058067
+    },
+    {
+      "shape": [
+        4096,
+        8192
+      ],
+      "seed": 1,
+      "equalization": "off",
+      "step_ratio": 1.4142283201217651,
+      "direction_diff": 0.00014093267964199185
+    },
+    {
+      "shape": [
+        4096,
+        8192
+      ],
+      "seed": 2,
+      "equalization": "on",
+      "step_ratio": 1.4142416715621948,
+      "direction_diff": 0.009850305505096912
+    },
+    {
+      "shape": [
+        4096,
+        8192
+      ],
+      "seed": 2,
+      "equalization": "off",
+      "step_ratio": 1.4142433404922485,
+      "direction_diff": 0.00014232605462893844
+    }
+  ]
+}

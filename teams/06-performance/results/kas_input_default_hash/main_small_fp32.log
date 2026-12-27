@@ -1,0 +1,27 @@
+$ PYTHONPATH=. python head_v5/kas_input_hash_probe.py --code-root <main>/teams/06-performance --device cpu --tokens 2048 --bag-size 16 --seed 0 --random-codec-c 16 --V 4096 --width 256 --param-dtype float32 --json results/kas_input_default_hash/main_small_fp32.json
+head_v5/embedding_head.py sha256 9560967f5d6f001790784ee890cc72e1a2a4f440ecf4d0b7df2f8e0febf6e22e  torch 2.15.0+cu132  cpu float32
+onehot8192.residual_off      forward.output                           1b7e5748c01dd8b424a72e581266107cabcc18e2e3041017408be0f52066206f
+onehot8192.residual_off      forward.grad.projection.weight           d5205c8730a1b0f94b11a94d4f8c3a1478a60c837c913b544c9084a96738a439
+onehot8192.residual_off      forward_bags.output                      4aa473f5d9446e235d8758bee8ff138bd5ba9748a80a0a1e1d6be0486af52345
+onehot8192.residual_off      forward_bags.grad.projection.weight      35e1580b34e1d3847dc94e300b6670f1ce59056f8a0e135dcd2f8a8c65deeea4
+onehot8192.residual_on       forward.output                           22ed75ea690a722bdc119804fabb4b4370b981b71281758aad002ff75a9c2a06
+onehot8192.residual_on       forward.grad.projection.weight           a7e7108b1cb69b71e5c512f934d37ab95c41f7f89a60206331f02a9876898579
+onehot8192.residual_on       forward.grad.res_w1.weight               b421cd59d02b78a2ce1f3f7540086a82b3c7a4a7fbbbfd7a57201645573116f1
+onehot8192.residual_on       forward.grad.res_w2.weight               dfa4ec96385acfc712ea19b5f2d70e42f372b1fc682f8e2af95828f68baf311f
+onehot8192.residual_on       forward_bags.output                      b453adb68d10e991d88141e1e80e4a1c9b265df85156e95b8ae459dc0a015d56
+onehot8192.residual_on       forward_bags.grad.projection.weight      c0815550175ed10818e4612e7df2b5d279b8886938ec880e42476f27444916d7
+onehot8192.residual_on       forward_bags.grad.res_w1.weight          2ef5738c8904a988c1af993cc831cf461cdaf55a609f980521710dc63771174e
+onehot8192.residual_on       forward_bags.grad.res_w2.weight          d91779be0cb398f87ebd3bc5a97846399ab4391e9284ba8883a54f7640982752
+random_C16.residual_off      forward.output                           ad9e2f5df8c1c9f4f9ad000939ffcd843a78d71e5a91cfb69e64a90be28ca307
+random_C16.residual_off      forward.grad.projection.weight           a8c7c985edf6f01a3b37bee911e244eb68d689a33bf9e20a1e271c7c3ae1d5d5
+random_C16.residual_off      forward_bags.output                      8c4cc64b1967b883adcdeac86f326a9b91bae3267e686002efc20842f29822f0
+random_C16.residual_off      forward_bags.grad.projection.weight      7f083b4021009e8fcfc5cbc9a8b7c3f4556dd8dfc195627960a391b308d427f3
+random_C16.residual_on       forward.output                           f9b448c3f103c1bbab75f1cc56abe15cca02839b2783825936fcfc02a6bf6b49
+random_C16.residual_on       forward.grad.projection.weight           cc2a59881f901c557fffc5a06fc1bd9a87dcd4357b1b77bb662ece4d2f6d87d2
+random_C16.residual_on       forward.grad.res_w1.weight               8b8f41ba79883fc82ffe29ec47db37ec0ad3d4093d833815282af6b0f949e4eb
+random_C16.residual_on       forward.grad.res_w2.weight               acc3884c00f5d5880ea330c6f98f984791f06ab05ccaab5793ff992144d055a2
+random_C16.residual_on       forward_bags.output                      9c55c1f0519c8366d5aececfa95b41ae32a315cb05b2b27a85fe35265eec1ece
+random_C16.residual_on       forward_bags.grad.projection.weight      876364dae9ca95ce48a0a7424caee10c92d1d2dc8e9738ba9508f8f601f56024
+random_C16.residual_on       forward_bags.grad.res_w1.weight          7cca3914e7c4195b72eb7eeb1864439f9cbe7207259ec8db5d962cd1898f2046
+random_C16.residual_on       forward_bags.grad.res_w2.weight          2904093b993121febb6009fd09cf7e44b46a3314875b25f8ce5790cfe27c47ba
+all hashes combined: 5c941e89cfa7030a324ba2963f086e1e7c0253b53ef912b0436a5c4ea10bb4df
