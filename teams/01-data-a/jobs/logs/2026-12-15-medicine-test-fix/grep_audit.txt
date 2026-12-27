@@ -1,0 +1,27 @@
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' teams/01-data-a/tests/audit/test_medicine_replacement_check.py
+(no hits)
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T|tok|batch|B)' teams/01-data-a/tests/audit/test_medicine_replacement_check.py
+(no hits)
+$ grep -nE 'for .* in .*(experts|tokens|rows|docs)' teams/01-data-a/tests/audit/test_medicine_replacement_check.py
+(no hits)
+$ grep -nE '^import re$|re\.' teams/01-data-a/tests/audit/test_medicine_replacement_check.py
+(no hits: re is no longer imported or used)
+$ grep -nE '(^| )for ' teams/01-data-a/tests/audit/test_medicine_replacement_check.py
+1:"""Tests for audit/medicine_replacement_check.py: finding the cards in a report, finding the replaced rule in the sheet, and swapping it.
+42:    """What is wrong with `new`, the code the swap wrote into a card whose code was `old`, for the report card `card` (empty when
+45:    rest = lambda code: [l for l in code.splitlines() if not l.startswith(CARD_KEYS)]  # noqa: E731
+52:    if any(l.startswith("REPLACES = ") for l in new.splitlines()):
+54:    if any(l.startswith("SPEC_PACKS = ") for l in card.code.splitlines()):
+55:        spec = [l[len("SPEC_PACKS = "):] for l in new.splitlines() if l.startswith("SPEC_PACKS = ")]
+73:    assert [(c.new_id, c.old_id) for c in cards] == [("DA-X-101", "DA-X-001"), ("DA-X-102", "DA-X-002")]
+112:    for card in (cards[1], adopted):  # SPEC_PACKS = SCOPE["DA-X-002"]; STATUS = "ADOPTED"
+131:    changed = [l for l in diff if l[:1] in "+-" and l[:3] not in ("+++", "---")]
+132:    assert changed and all(not l[1:].startswith("#") and "Medicine" not in l for l in changed)
+133:    headings = lambda text: [l for l in text.splitlines() if l.startswith("#")]  # noqa: E731
+144:    assert [(c.new_id, c.old_id) for c in cards] == [("DA-A6-004", "DA-A6-001"), ("DA-E4-011", "DA-E4-005")]
+150:        for c in cards:
+155:    # Checked byte for byte, not by counting diff hunks: the count depends on how far apart the changes inside a card are.
+159:    for c in cards:
+160:        old, new = (mrc.sheet_block(s, c.old_id).group(1) for s in (sheet, after))
+Every hit is in the test file and runs over a card's lines, the report's two cards, the made-up cards, or the sheet before and
+after the swap. No Python loop over rows, documents or tokens.

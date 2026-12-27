@@ -1,0 +1,34 @@
+# The files the test reads (the checker, the sheet, the code-go report), as they were at each commit, with that commit's
+# test file and with this branch's; each in its own folder
+
+== 57557cc6: the test's own commit, 22 Nov (on the pull request branch of #845), main's test
+   sheet sha256 fa5df1ced24ca186, test sha256 136d461a7261697f
+$ python3 -m pytest teams/01-data-a/tests/audit/test_medicine_replacement_check.py -q --tb=line -p no:cacheprovider
+8 passed in 0.34s
+
+== 57557cc6: the test's own commit, 22 Nov (on the pull request branch of #845), this branch's test
+   sheet sha256 fa5df1ced24ca186, test sha256 dfd37b2bb8ce7836
+$ python3 -m pytest teams/01-data-a/tests/audit/test_medicine_replacement_check.py -q --tb=line -p no:cacheprovider
+10 passed in 0.40s
+
+== cbbd2664: #845 merged, 27 Nov, main's test
+   sheet sha256 8b5835ef9b97a627, test sha256 136d461a7261697f
+$ python3 -m pytest teams/01-data-a/tests/audit/test_medicine_replacement_check.py -q --tb=line -p no:cacheprovider
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: assert 2 == 3
+1 failed, 7 passed in 0.34s
+
+== cbbd2664: #845 merged, 27 Nov, this branch's test
+   sheet sha256 8b5835ef9b97a627, test sha256 dfd37b2bb8ce7836
+$ python3 -m pytest teams/01-data-a/tests/audit/test_medicine_replacement_check.py -q --tb=line -p no:cacheprovider
+10 passed in 0.25s
+
+== e4eb028a: main on 15 Dec, main's test
+   sheet sha256 0c70fd57bd07112a, test sha256 136d461a7261697f
+$ python3 -m pytest teams/01-data-a/tests/audit/test_medicine_replacement_check.py -q --tb=line -p no:cacheprovider
+teams/01-data-a/tests/audit/test_medicine_replacement_check.py:104: assert 2 == 3
+1 failed, 7 passed in 0.34s
+
+== e4eb028a: main on 15 Dec, this branch's test
+   sheet sha256 0c70fd57bd07112a, test sha256 dfd37b2bb8ce7836
+$ python3 -m pytest teams/01-data-a/tests/audit/test_medicine_replacement_check.py -q --tb=line -p no:cacheprovider
+10 passed in 0.25s
