@@ -52,6 +52,7 @@ cs = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cs)
 
 PASS, FAIL, NOT_CHECKED = cs.PASS, cs.FAIL, cs.NOT_CHECKED
+post_role = cs.post_role  # the role-aware checks, loaded by check_shard.py
 SPECIAL_LO = cs.SPECIAL_LO
 CHUNK = 1 << 22  # tokens read at a time from the .bin (16 MiB)
 INDIC3_SHA256 = "12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584"  # teams/02-data-b/pipeline/pins_v1.json
@@ -237,13 +238,53 @@ def dictionary_rows(folder, m, dictionary, special_ids, allow_no_header_sha):
     return out, known
 
 
-def run_checks(folder, shard_id, dictionary=None, special_ids=(), allow_no_header_sha=False, **kw):
+ROLE_PIN = "dictionary_sha256 is the dictionary given or a frozen one (--role)"
+GIVEN_TOKENIZER_ROW = "the tokenizer.json given is the dictionary's tokenizer_p1536.json (--role)"
+
+
+def role_rows(folder, shard_id, m, dictionary, special_ids, tokenizer_json, require_files):
+    """--role: a post-training shard's checks (post_training_role.py) with this dictionary's vocab, EOS and header pin. A
+    manifest with no dictionary_sha256 is a tokenizer shard: the p1536 path of check_shard.py, unchanged."""
+    if tokenizer_json is None:
+        raise ValueError("role: give tokenizer_json (the dictionary's tokenizer_p1536.json, or --specials-from)")
+    if "dictionary_sha256" not in m:
+        rows = cs.run_checks(folder, shard_id, role=True, tokenizer_json=tokenizer_json, require_files=require_files)
+        if dictionary is not None:
+            rows.append({"check": PIN_GIVEN, "status": FAIL, "expected": f"{dictionary['name']} {dictionary['sha256']}",
+                         "observed": "none: a tokenizer shard"})
+        return rows
+    pin = m["dictionary_sha256"]
+    known = dictionary if dictionary is not None else (frozen(pin, special_ids) if isinstance(pin, str) else None)
+    if known is None:
+        return [{"check": ROLE_PIN, "status": FAIL, "expected": "the dictionary given or a frozen one", "observed": str(pin)[:16]}]
+    rows = [{"check": ROLE_PIN, "status": PASS if pin == known["sha256"] else FAIL, "expected": known["sha256"][:16] if pin == known["sha256"]
+             else known["sha256"], "observed": str(pin)[:16] if pin == known["sha256"] else str(pin)}]
+    # The dictionary pins its own tokenizer (known["tokenizer_sha256"]): the manifest and the file the allow-list is derived from must both be
+    # that one, else another tokenizer with other chat-marker ids would give an allow-list the dictionary does not have.
+    want_tok = known["tokenizer_sha256"]
+    got_man, got_file = m.get("tokenizer_sha256"), post_role.sha(tokenizer_json)
+    rows += [{"check": TOKENIZER_ROW, "status": PASS if got_man == want_tok else FAIL, "expected": shown(want_tok, got_man)[0],
+              "observed": shown(want_tok, got_man)[1]},
+             {"check": GIVEN_TOKENIZER_ROW, "status": PASS if got_file == want_tok else FAIL, "expected": shown(want_tok, got_file)[0],
+              "observed": shown(want_tok, got_file)[1]}]
+    return rows + post_role.run_checks(folder, shard_id, tokenizer_json, eos_id=known["eos_id"], vocab_size=known["vocab_size"],
+                                       header_sha256=known["sha256"], require_files=require_files)
+
+
+def run_checks(folder, shard_id, dictionary=None, special_ids=(), allow_no_header_sha=False, role=False, tokenizer_json=None, **kw):
     """check_shard.run_checks, with its p1536 rows replaced by the dictionary's on a dictionary shard (module docstring).
 
     dictionary: dictionary_from(<folder>), or None for the frozen entry the manifest names. Other keywords as
-    check_shard.run_checks."""
+    check_shard.run_checks.
+    role: a post-training shard (post_training_role.py): the dictionary's vocab, EOS and pin, the allow-list derived from
+    tokenizer_json. Off, a manifest that has a role is refused with one row, as in check_shard.py."""
     kw.update(special_ids=special_ids, allow_no_header_sha=allow_no_header_sha)
     m = json.loads((Path(folder) / f"{shard_id}.json").read_text())
+    if role:
+        return role_rows(folder, shard_id, m, dictionary, special_ids, tokenizer_json, kw.get("require_files", False)) \
+            if post_role.is_post_training(m) else post_role.no_role_rows()
+    if post_role.is_post_training(m):
+        return post_role.refusal_rows(m)
     if "dictionary_sha256" not in m:  # a tokenizer shard: check_shard.py's rows, unchanged
         rows = cs.run_checks(folder, shard_id, **kw)
         if dictionary is not None:
@@ -289,9 +330,17 @@ def main(argv=None):
     ap.add_argument("--allow-no-header-sha", action="store_true",
                     help="tokenizer shards written before R5 (no tokenizer sha256 in header slots 3-10): NOT CHECKED there, "
                          "not FAIL; never a dictionary shard")
+    ap.add_argument("--role", action="store_true",
+                    help="post-training shards (SFT, RL prompt pool, DPO): the role-aware checks of post_training_role.py, with the "
+                         "allow-list derived from the dictionary's tokenizer_p1536.json (--dictionary) or --specials-from. Without "
+                         "it a manifest that has a role is refused")
     ap.add_argument("--require-lineage", action="store_true",
                     help="the release profile, as in check_shard.py: every .docs.parquet carries each document's lineage")
     a = ap.parse_args(argv)
+    if a.role and a.require_lineage:
+        ap.error("--role cannot be combined with --require-lineage: the lineage profile is a rule of pretraining shards (source_file, source_row, source_family) and a post-training shard carries none, so it would be skipped without a word; check the folder with --role alone, or a pretraining folder with --require-lineage alone")
+    if a.role and a.dictionary is None and a.specials_from is None:
+        ap.error("--role needs --dictionary <folder> or --specials-from <tokenizer.json> (the allow-list is derived from the tokenizer)")
     try:
         dictionary = dictionary_from(a.dictionary) if a.dictionary else None
     except ValueError as e:
@@ -299,7 +348,8 @@ def main(argv=None):
     expect = {v: k for k, v in cs.FROZEN_TOKENIZERS.items()}.get(a.expect_tokenizer)
     specials = cs.special_ids_from(a.specials_from) if a.specials_from else ()
     kw = dict(dictionary=dictionary, expect_tokenizer=expect, special_ids=specials,
-              expect_dataset_version=a.expect_dataset_version, allow_no_header_sha=a.allow_no_header_sha,
+              expect_dataset_version=a.expect_dataset_version, allow_no_header_sha=a.allow_no_header_sha, role=a.role,
+              tokenizer_json=a.specials_from or (a.dictionary / DICTIONARY_FILES[1] if a.dictionary else None),
               require_lineage=a.require_lineage)
 
     if a.shard_id:  # one shard: every check printed
@@ -325,7 +375,9 @@ def main(argv=None):
         for k in total:
             total[k] += counts[k]
     summary_path = a.summary or a.folder / cs.SUMMARY
-    if summary_path.exists():
+    if a.role:  # a run summary (run_shards.py) belongs to a pretraining run: a post-training folder has none to read
+        print("map: not applicable with --role (no run summary is read)")
+    elif summary_path.exists():
         rows = cs.run_map_checks(a.folder, json.loads(summary_path.read_text(encoding="utf-8")), subset=a.subset)
         counts = cs.tally(rows)
         result["map"] = {"summary": str(summary_path), "checks": rows, "counts": counts}
