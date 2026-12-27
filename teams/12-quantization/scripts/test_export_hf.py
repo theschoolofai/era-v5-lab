@@ -428,7 +428,7 @@ class ErnieTargetTests(unittest.TestCase):
 
     def export(self, folder, **kw):
         kw = dict(dict(dtype='fp32', n_verify=4, tol=1e-4, target='ernie4_5_moe'), **kw)
-        return quiet_export(folder, self.dir / 'hf', **kw)
+        return quiet_export(folder, kw.pop('out', self.dir / 'hf'), **kw)
 
     def test_default_block_matches_g5(self):
         r = self.export(self.run_folder(spec(norm_eps=1e-6, rope_theta=50000.0))[0])   # not ERNIE's defaults
@@ -467,10 +467,11 @@ class ErnieTargetTests(unittest.TestCase):
     def test_bias_g5_never_reads_is_written_as_zeros(self):
         for gamma in (0.0, None):
             m = spec(moe={} if gamma is None else dict(bias_gamma=gamma))
-            r = self.export(self.run_folder(m, bias=0.5)[0])
+            out = self.dir / f'hf-{gamma}'
+            r = self.export(self.run_folder(m, bias=0.5)[0], out=out)
             self.assertTrue(r['verify']['passed'], r['verify']); self.assertIn('written as zeros', r['router_bias']['action'])
             from safetensors.torch import load_file
-            t = load_file(str(self.dir / 'hf' / 'model.safetensors'))
+            t = load_file(str(out / 'model.safetensors'))
             self.assertEqual(t['model.layers.0.mlp.moe_statics.e_score_correction_bias'].abs().max().item(), 0.0)
 
     def test_drop_router_bias_is_refused(self):
@@ -483,7 +484,7 @@ class ErnieTargetTests(unittest.TestCase):
         self.assertTrue(r['verify']['passed'], r['verify'])
         cfg = json.loads((self.dir / 'hf/config.json').read_text())
         self.assertEqual(cfg['intermediate_size'] // cfg['num_key_value_heads'], 144)
-        self.assertTrue(self.export(self.run_folder(spec(moe=dict(num_shared=0)))[0])['verify']['passed'])
+        self.assertTrue(self.export(self.run_folder(spec(moe=dict(num_shared=0)))[0], out=self.dir / 'hf-none')['verify']['passed'])
 
     def test_mqa_and_mtp_head_dropped(self):
         r = self.export(self.run_folder(spec(n_kv_head=1, mtp=True))[0])

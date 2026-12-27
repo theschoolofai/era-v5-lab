@@ -6,6 +6,7 @@
 # Usage: TRAIN=<DCLM parquet> HELDOUT_DIR=<heldout_v1/data> TOKENIZER=<tokenizer.json> \
 #        CHECKPOINT=<checkpoint.pt> MANIFEST=<manifest.json> [EXPECT_SHA=<G5 model hash>] [HEADS_OUT=<weights folder>] \
 #        ./run_all.sh export|check_base|train|eval|package|extras [WORK_DIR]       (in this order)
+# Export requires new $W/ernie-fp32 and $W/ernie-bf16 folders; choose a new WORK_DIR or remove old exports before rerunning.
 #   export      checkpoint.pt -> model.safetensors -> the fp32 and bf16 Hugging Face ERNIE folders (A1 check inside)
 #   check_base  the export against G5's own model (H1), writes results/export_check.json (needs the data from `train`)
 #   train       data, data check, the untrained A, B (seeds 1234 and 1235), Bh, A (lr 1e-3)
