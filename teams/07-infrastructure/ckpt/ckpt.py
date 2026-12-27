@@ -126,6 +126,23 @@ class FencedError(CheckpointError):
     """A newer attempt of this run has claimed `latest.json`. This attempt must not commit: stop."""
 
 
+class CommitLoopError(CheckpointError):
+    """COMMITLOOP_N commits in a row failed (upload error, checksum mismatch, UploadTimeout, nvme_full): the store
+    is not taking checkpoints and the next save would only fail the same way. One failed commit is an event and
+    training goes on (ADR 0001 §2); a run of them means every step since the last commit is unprotected, so hold
+    the job (exit 78, cause commit_loop) for a person, as the wrapper holds hang and crash loops. COMMITLOOP_N=0
+    turns the hold off."""
+    cause = "commit_loop"
+
+
+def commit_loop_n() -> int:
+    """Failed commits in a row that hold the run (CommitLoopError); 0 turns the hold off. Read at each save."""
+    value = os.environ.get("COMMITLOOP_N", "3").strip()
+    if not value.isdigit():
+        raise ValueError(f"COMMITLOOP_N must be a whole number of failed commits (0 turns the hold off), not {value!r}")
+    return int(value)
+
+
 # ----------------------------------------------------------------------------- small helpers
 
 def rank() -> int:
@@ -666,6 +683,7 @@ class Checkpointer:
         self._group = None
         self._thread = None
         self._ok = True
+        self.failed_commits = 0         # failed commits in a row on this rank; a commit that lands resets it
         self.last_rank_bytes = 0
         self.last_commit_step = None
         self._saved_step = None         # step of the newest save handed to the upload thread
@@ -750,6 +768,19 @@ class Checkpointer:
         t = Timer()
         check_pins(env_manifest(self.config_path, self.code_paths))
         self.claim()             # a no-op after restore(); a save without a restore claims here
+        # The count is read here, before this save joins the previous upload, so a failure that ends during that
+        # wait is seen at the next save, one interval later.
+        limit = commit_loop_n()
+        if limit and not all_true(self.failed_commits < limit):
+            # every rank raises together: the saves that follow are collectives, and a rank that went on alone
+            # would wait for the others with no end
+            failed = max(self.failed_commits, 1)
+            if rank() == 0:
+                emit("checkpoint.commit_loop", step=step, cause="commit_loop", failed_commits=failed,
+                     last_commit_step=self.last_commit_step, limit=limit)
+            raise CommitLoopError(f"step {step} not saved: {failed} commits in a row failed (COMMITLOOP_N={limit}); "
+                                  f"the last committed step is {self.last_commit_step}; every step since is "
+                                  f"unprotected. Fix the store, then release the job")
         if rank() == 0:
             emit("checkpoint.started", step=step, reason=reason, branch=self.branch)
         waited, gave_up = 0.0, False
@@ -777,6 +808,7 @@ class Checkpointer:
         free = shutil.disk_usage(local_dir).free
         need = self.last_rank_bytes * int(os.environ.get("SLURM_NTASKS_PER_NODE", "1")) * self.nvme_headroom
         if not all_true(free >= need):
+            self.failed_commits += 1    # a skipped save is a save that protected nothing: it counts towards the hold
             if rank() == 0:
                 emit("checkpoint.failed", step=step, cause="nvme_full", free_bytes=free, need_bytes=need)
             return False
@@ -922,6 +954,7 @@ class Checkpointer:
                                                          "time": manifest["committed_at"], "reason": meta["reason"],
                                                          "epoch": self.epoch}))
             self.last_commit_step, self.last_commit_time = step, manifest["committed_at"]
+            self.failed_commits = 0
             latency = round(time.time() - t_start, 4)
             emit("checkpoint.committed", step=step, branch=self.branch, reason=meta["reason"], stall_s=stall,
                  backpressure_s=waited, commit_latency_s=latency, write_s=write_s, upload_s=upload_s, verify_s=verify_s,
@@ -930,6 +963,7 @@ class Checkpointer:
             if abandon.is_set():
                 return   # wait() has already reported this save as failed (#1935)
             self._ok = False
+            self.failed_commits += 1
             if isinstance(e, FencedError):
                 self.fenced = True
                 emit("checkpoint.fenced", phase="commit", step=step, epoch=self.epoch, detail=str(e)[:500])
@@ -1028,6 +1062,7 @@ class Checkpointer:
                     self._abandon.set()
                     sent = self._committing == self._saved_step
                 self._ok = False
+                self.failed_commits += 1
                 if rank() == 0:
                     emit("checkpoint.failed", step=self._saved_step, cause="UploadTimeout",
                          detail=f"a store call has not returned for {stuck_s:.1f} s (upload_timeout_s="
