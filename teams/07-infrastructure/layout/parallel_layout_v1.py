@@ -111,7 +111,8 @@ def shape_from_arm(arm: str) -> tuple:
 
 def apply_decisions(s: Shape, path: str) -> tuple:
     """Config v1 decides; the arm gives what config v1 leaves empty. A shape value that disagrees stops the
-    calculator. The optimizer is a decision, not a shape: config v1's optimizer replaces the arm's, with a note."""
+    calculator. The optimizer is a decision, not a shape: config v1's optimizer replaces the arm's, with a note.
+    So is the vocab: the arms train at a 131,072-id test size, and config v1's vocab is the tokenizer's (#2040)."""
     settings = {x["key"]: x.get("value") for x in (yaml.safe_load(Path(path).read_text()) or {})["settings"]}
     notes, wrong = [], []
     for key, field in DECISION_KEYS.items():
@@ -123,6 +124,9 @@ def apply_decisions(s: Shape, path: str) -> tuple:
         if field == "optimizer" and want != have:
             notes.append(f"optim.name: config v1 says {want}, the arm trains {have}; counted as {want}")
             s = replace(s, optimizer=want)
+        elif field == "vocab" and want != have:
+            notes.append(f"tokenizer.vocab_size: config v1 says {want}, the arm (test size) has {have}; counted at {want}")
+            s = replace(s, vocab=want)
         elif field == "dtype" and want != have:
             wrong.append(f"precision {want} vs arm dtype {have}")
         elif want != have:
