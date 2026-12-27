@@ -61,7 +61,9 @@ V5_REMOTE_ROOT="${V5_REMOTE_ROOT:-}"         # required: preflight stops if it i
 V5_DBD_HOST="${V5_DBD_HOST:-}"; V5_MIN_NODES="${V5_MIN_NODES:-}"
 RUN_ID="${RUN_ID:-v5main}"
 V5_MAIN_ARGS="${V5_MAIN_ARGS:-}"            # extra sbatch args (the Docker test: smaller nodes)
-V5_MAIN_ENV="${V5_MAIN_ENV:-}"              # extra --export pairs, comma separated
+V5_MAIN_ENV="${V5_MAIN_ENV:-}"              # extra --export pairs, comma separated (not the pins below)
+TOKENIZER_SHA="${TOKENIZER_SHA:-}"          # required: the main run's tokenizer pin, full sha256 (check_pins)
+DICTIONARY_SHA="${DICTIONARY_SHA:-}"        # required: the main run's dictionary pin, full sha256
 V5_WAIT_S="${V5_WAIT_S:-300}"
 V5_SKIP="${V5_SKIP:-}"                      # steps that do not apply (the Docker test has no systemd: services)
 CTLD=(${V5_CTLD_HOSTS:-})
@@ -105,12 +107,30 @@ daemon() {
 
 ctl() { on "$CTL" "$*"; }
 
+# The main run's pins. Its checkpoints refuse a save or restore without full pins only when V5_PRODUCTION=1
+# (ckpt.check_pins), and mainrun.sbatch gets its settings from this script's --export, not from the operator's shell.
+# So the pins come from cluster.env, are checked here before any GPU hour, and step_submit passes them with
+# V5_PRODUCTION=1 (the same rule as spot/spot_launch.py for Spot nodes). V5_MAIN_ENV may not set them.
+check_pins() {
+  local bad=() v
+  for v in TOKENIZER_SHA DICTIONARY_SHA; do
+    [[ "${!v}" =~ ^[0-9a-f]{64}$ ]] || bad+=("$v=${!v:-unset}")
+  done
+  [[ ${#bad[@]} -eq 0 ]] \
+    || fail "the main run needs full sha256 pins (64 lowercase hex) in $ENV_FILE: ${bad[*]}"
+  case ",$V5_MAIN_ENV," in
+    *,V5_PRODUCTION=*|*,TOKENIZER_SHA=*|*,DICTIONARY_SHA=*)
+      fail "V5_MAIN_ENV may not set V5_PRODUCTION, TOKENIZER_SHA or DICTIONARY_SHA: set the pins as their own lines in $ENV_FILE" ;;
+  esac
+}
+
 # ------------------------------------------------------------------------------------------------- steps
 
 step_preflight() {
   local miss=()
   for v in V5_DBD_HOST V5_CTLD_HOSTS V5_NODES V5_REMOTE_ROOT V5_MIN_NODES; do [[ -n "${!v:-}" ]] || miss+=("$v"); done
   [[ ${#miss[@]} -eq 0 ]] || fail "missing in $ENV_FILE: ${miss[*]}"
+  check_pins
   [[ ${#NODES[@]} -ge $V5_MIN_NODES ]] || fail "V5_NODES has ${#NODES[@]} hosts, V5_MIN_NODES is $V5_MIN_NODES"
   for h in "$V5_DBD_HOST" "${CTLD[@]}" "${NODES[@]}"; do
     on "$h" "test -x $V5_PY && test -f $SUB/slurm/mainrun.sbatch" >/dev/null 2>&1 || [[ $DRY == 1 ]] \
@@ -240,6 +260,7 @@ step_store() {
 
 step_submit() {
   local q t0
+  check_pins   # again: `--from submit` skips preflight
   t0=$(date -u +%Y-%m-%dT%H:%M:%S)
   if [[ $DRY == 0 ]]; then
     q=$(ctl "squeue -h -n v5-mainrun -o '%A %T'")
@@ -247,7 +268,7 @@ step_submit() {
     if [[ -n "$q" ]]; then say "  main run already queued: $q (not submitted again)"; t0=""; fi
   fi
   if [[ -z "${q:-}" ]]; then
-    local exp="ALL,RUN_ID=$RUN_ID${V5_MAIN_ENV:+,$V5_MAIN_ENV}"
+    local exp="ALL,RUN_ID=$RUN_ID${V5_MAIN_ENV:+,$V5_MAIN_ENV},V5_PRODUCTION=1,TOKENIZER_SHA=$TOKENIZER_SHA,DICTIONARY_SHA=$DICTIONARY_SHA"
     q=$(ctl "cd /tmp && runuser -u $V5_SUBMIT_USER -- sbatch --parsable --export=$exp $V5_MAIN_ARGS $SUB/slurm/mainrun.sbatch") \
       || fail "sbatch refused the main run: $q"
     say "  submitted job ${q%%;*}"

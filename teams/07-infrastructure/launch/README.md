@@ -11,10 +11,10 @@ Full step table: [team README](../README.md#starting-production-opslaunchsh).
 ## How it works, step by step
 
 ```text
-cp launch/cluster.env.example /etc/v5/cluster.env   (edit hosts, store, run id)
+cp launch/cluster.env.example /etc/v5/cluster.env   (edit hosts, store, run id, tokenizer and dictionary pins)
 launch/launch.sh            every step: do it (only if not already done) → check it → next, or STOP with the reason
 
- 1 preflight   settings complete · every host reachable · the same code on every host
+ 1 preflight   settings complete · both pins full sha256 · every host reachable · the same code on every host
  2 munge       munged on every host · a credential from the controller decodes everywhere (one key, clocks ok)
  3 slurmdbd    accounting daemon up and answering
  4 dbbackup    dump the accounting database AND restore it into a scratch copy (a backup counts only then)
