@@ -85,6 +85,14 @@ def test_run_refuses_an_unexpected_exit_code():
     assert FE.run([sys.executable, "-c", "import sys; sys.exit(1)"], ok=(0, 1)).returncode == 1
 
 
+@pytest.mark.parametrize("module", [OA, XL], ids=["oasst2", "xlam"])
+def test_profiles_pass_the_historical_v2_set_to_both_checkers(module):
+    f2_cmd, canary_cmd = module.checker_commands(Path("projection.parquet"))
+    expected = str(module.REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
+    assert "--fingerprints" in f2_cmd and f2_cmd[f2_cmd.index("--fingerprints") + 1] == expected
+    assert "--fingerprints" in canary_cmd and canary_cmd[canary_cmd.index("--fingerprints") + 1] == expected
+
+
 V3_ERR = "fingerprints v3 set_sha256 " + "db85c9a070ced3efe6ef9d798ca32be3133671de516083c2adef0d6106b89150" + \
     " (full set)\ndocs 3 flagged 1 (33.33%) by benchmark {'math': 1}\n"
 

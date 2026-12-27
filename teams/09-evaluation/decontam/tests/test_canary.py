@@ -12,7 +12,6 @@ import re
 import pytest
 
 import canary_scan
-from decontam_check import DEFAULT_SET
 from fpset import Fingerprints
 from lab_canary import (LAB_CANARY, LAB_CANARY_ID, LAB_CANARY_LINE, MARKDOWN_LINE, find, load_canaries,
                         read_canary_file, stamp)
@@ -21,8 +20,10 @@ from test_decontam import CLEAN, build_toy
 
 # Named decorators: pr-guard reads a diff line that starts with a dotted decorator as an email address.
 module_fixture = pytest.fixture(scope="module")
-shipped = pytest.mark.skipif(not (DEFAULT_SET / "MANIFEST.json").exists(), reason="no shipped set")
 G9 = pathlib.Path(__file__).resolve().parent.parent.parent  # teams/09-evaluation
+FINGERPRINTS = G9 / "fingerprints"
+V2_SET = FINGERPRINTS / "v2"
+shipped = pytest.mark.skipif(not (V2_SET / "MANIFEST.json").exists(), reason="no shipped set")
 
 
 def write_jsonl(path, rows):
@@ -112,7 +113,7 @@ def test_load_canaries_refuses_a_folder_that_is_not_a_set(tmp_path):
 
 @shipped
 def test_shipped_set_gives_the_gpqa_and_hle_canaries():
-    sources = set(load_canaries(DEFAULT_SET).values())
+    sources = set(load_canaries(V2_SET).values())
     assert {LAB_CANARY_ID, "gpqa_diamond", "hle"} <= sources
 
 

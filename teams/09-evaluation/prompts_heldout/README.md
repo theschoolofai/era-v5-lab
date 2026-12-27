@@ -40,7 +40,7 @@ Team 10 scorer can read these without a translator.
 ```bash
 python gen_heldout_prompts.py --self-test   # recompute every arithmetic answer
 python gen_heldout_prompts.py --write       # regenerate byte-identically
-python gen_heldout_prompts.py --check-f2    # Team 9's fingerprint check
+python gen_heldout_prompts.py --check-f2 --fingerprints ../fingerprints/v3    # reproduce the recorded v3 check
 ```
 
 Measured on `tanmays369`, Apple M1 Pro, 30 Nov 2026:

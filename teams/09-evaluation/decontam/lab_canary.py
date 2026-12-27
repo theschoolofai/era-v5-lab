@@ -50,7 +50,14 @@ def load_canaries(fingerprint_dir=None):
     manifest = d / "MANIFEST.json"
     if not manifest.is_file():
         raise FileNotFoundError(f"{manifest} not found: not a fingerprint set folder")
-    for bid, bm in sorted(json.loads(manifest.read_text(encoding="utf-8"))["benchmarks"].items()):
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    version = data.get("version")
+    if version is not None:
+        from fpset import PINS
+
+        if version not in PINS:
+            raise ValueError(f"unknown fingerprint version {version!r}; known versions: {', '.join(sorted(PINS))}")
+    for bid, bm in sorted(data["benchmarks"].items()):
         if bm.get("canaries"):
             for c in read_canary_file(d / bid / "canaries.txt"):
                 canaries.setdefault(c, bid)

@@ -1,10 +1,11 @@
 """Run the full shard check on many training shards in one command (G9).
 
     python fetch_shards.py shard_links.tsv --out <shards>          # step 1, the only step with network
-    python check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir> \
+    python check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir> --fingerprints ../fingerprints/v32 \
         --compare ../results/decontam_shards.md                    # step 2, no network
-    python check_shards.py <shards> ... --only code-cpp-train-000000 ind-gu-fw2-train-000000
+    python check_shards.py <shards> ... --fingerprints ../fingerprints/v32 --only code-cpp-train-000000 ind-gu-fw2-train-000000
     python check_shards.py <shards> --tokenizer <dictionary>/tokenizer_p1536.json --work <dir> \
+        --fingerprints ../fingerprints/v32 \
         --byte-table <byte table folder> --byte-table-sha256 <pin> --dictionary-sha256 <sha>   # final dictionary
 
 For each shard this runs the same chain as results/decontam_shards.md, with the scripts unchanged:
@@ -91,7 +92,19 @@ def default_jobs():
 def fingerprint_set_sha(folder):
     """set_sha256 from a fingerprint set's MANIFEST.json (decontam_check.py checks it against SHA256SUMS)."""
     try:
-        sha = json.loads((Path(folder) / "MANIFEST.json").read_text(encoding="utf-8"))["set_sha256"]
+        manifest = json.loads((Path(folder) / "MANIFEST.json").read_text(encoding="utf-8"))
+        version = manifest.get("version")
+        if version is not None:
+            if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys.path
+                sys.path.insert(0, str(HERE))
+            from fpset import PINS
+
+            if version not in PINS:
+                raise CheckError(f"{folder}: unknown fingerprint version {version!r}; "
+                                 f"known versions: {', '.join(sorted(PINS))}")
+        sha = manifest["set_sha256"]
+    except CheckError:
+        raise
     except (OSError, ValueError, KeyError) as e:
         raise CheckError(f"{folder}: no fingerprint set with a set_sha256 ({type(e).__name__}: {e})") from None
     if not re.fullmatch(r"[0-9a-f]{64}", str(sha)):
@@ -152,15 +165,6 @@ def table_flags(a):
         return []
     return ["--byte-table", str(a.byte_table), "--byte-table-sha256", a.byte_table_sha256,
             "--dictionary-sha256", a.dictionary_sha256]
-
-
-def default_fingerprints():
-    """The set decontam_check.py and canary_scan.py use without --fingerprints (fpset.DEFAULT_VERSION)."""
-    if str(HERE) not in sys.path:  # python -I leaves the script's folder out of sys.path
-        sys.path.insert(0, str(HERE))
-    from fpset import DEFAULT_VERSION
-
-    return HERE.parent / "fingerprints" / DEFAULT_VERSION
 
 
 def code_sha256():
@@ -260,7 +264,7 @@ def check_one(shard_id, a, tok_sha, pool):
             parts = split_parts(text_path, a.part_tokens, text_dir)
         if not a.keep_text:
             text_path.unlink(missing_ok=True)
-        fp = ["--fingerprints", str(a.fingerprints)] if a.fingerprints else []
+        fp = ["--fingerprints", str(a.fingerprints)]
         if a.expect_set_sha256:
             fp += ["--expect-set-sha256", a.expect_set_sha256]
         f_dec = [pool.submit(run, [sys.executable, str(HERE / "decontam_check.py"), str(p)] + fp) for p in parts]
@@ -372,7 +376,8 @@ def main(argv=None):
     ap.add_argument("--work", type=Path, required=True,
                     help="work folder: text/ (decoded text while it runs: never commit it) and results/")
     ap.add_argument("--only", nargs="+", metavar="SHARD_ID", help="check only these shards")
-    ap.add_argument("--fingerprints", type=Path, help="fingerprint set folder (default: the scripts' default, v2)")
+    ap.add_argument("--fingerprints", type=Path, required=True,
+                    help="required fingerprint set folder; production shards use fingerprints/v32")
     ap.add_argument("--expect-set-sha256", metavar="SHA256", type=pin_arg,
                     help="the pinned set_sha256 (fpset.PINS). A set with another set_sha256 is refused.")
     ap.add_argument("--jobs", type=int, default=default_jobs(),
@@ -401,9 +406,9 @@ def main(argv=None):
     tok_sha = sha256_file(a.tokenizer)
     try:
         check_byte_table(a)
-        set_sha = fingerprint_set_sha(a.fingerprints or default_fingerprints())
+        set_sha = fingerprint_set_sha(a.fingerprints)
         if a.expect_set_sha256:
-            verify_pinned_set(a.fingerprints or default_fingerprints(), set_sha, a.expect_set_sha256)
+            verify_pinned_set(a.fingerprints, set_sha, a.expect_set_sha256)
     except CheckError as e:
         ap.error(str(e))
     for sub in ("text", "results"):

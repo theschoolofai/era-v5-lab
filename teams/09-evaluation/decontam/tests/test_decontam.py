@@ -27,7 +27,6 @@ FINGERPRINTS = Path(__file__).resolve().parents[2] / "fingerprints"
 import fpset
 import normalize as norms
 import registry
-from decontam_check import DEFAULT_SET
 from fpset import Fingerprints
 from normalize import normalize, words_with_offsets
 
@@ -234,32 +233,25 @@ def test_each_shipped_version_names_its_normalizer():
     # v3 (Lab 5) adds benchmarks only: same normalizer as v2, so old v2 results stay comparable.
     assert fpset.SET_NORMALIZE == {"v1": "g9-v1", "v2": "g9-v2", "v3": "g9-v2",
                                    "v31": "g9-v2", "v32": "g9-v2"}
-    # The point of this test is that v2 keeps shipping and stays the default, not which version is
+    # The point of this test is that v2 keeps shipping, not which version is
     # newest. v3 was newest until v31 shipped (v3 + IndicQA), then v32 (IndicGenBench). The guard
     # follows the newest, so adding a version means adding it here in the same commit.
     assert fpset.VERSION in ("v3", "v31", "v32")
 
 
 def test_v2_still_ships_and_resolves_to_g9_v2():
-    """TSAI review #909 point 4: v2 stays on disk and stays the default for comparable results.
-
-    v3 must not change what an existing job checks against. The checkers default to
-    fpset.DEFAULT_VERSION (v2); v3 is opt-in via --fingerprints.
-    """
+    """v2 stays on disk and explicitly selectable for historical reproductions."""
     v2 = FINGERPRINTS / "v2"
     assert (v2 / "MANIFEST.json").is_file(), "v2 must keep shipping"
     manifest = json.loads((v2 / "MANIFEST.json").read_text(encoding="utf-8"))
     assert manifest["normalize_id"] == "g9-v2"
     assert manifest["set_sha256"] == "2826a3b883210c653979103c09ce1c79e40fc4f7034b54027f2836482370d22a"
-    # the default must not be the newest by accident
+    # The legacy version label remains available for archived references; CLIs have no default.
     assert fpset.DEFAULT_VERSION == "v2"
-    # The point of this test is that v2 keeps shipping and stays the default, not which version is
+    # The point of this test is that v2 keeps shipping, not which version is
     # newest. v3 was newest until v31 shipped (v3 + IndicQA), then v32 (IndicGenBench). The guard
     # follows the newest, so adding a version means adding it here in the same commit.
     assert fpset.VERSION in ("v3", "v31", "v32")
-    # and the default folder the checkers use really is v2
-    import decontam_check
-    assert decontam_check.DEFAULT_SET.name == "v2"
 
 
 def test_a_normalizer_takes_prepare_or_words_not_both():
@@ -633,8 +625,7 @@ def test_exclude_leaves_a_benchmark_out(toy):
 
 # ---- the shipped fingerprint set ----
 
-# The registry-consistency checks apply to the NEWEST shipped set (fpset.VERSION), not to the checker
-# default (DEFAULT_SET = v2), because v2 predates the Lab 5 additions. See TSAI review #909 points 3 and 4.
+# The registry-consistency checks apply to the NEWEST shipped set (fpset.VERSION); v2 predates Lab 5 additions.
 LATEST_SET = FINGERPRINTS / fpset.VERSION
 shipped = pytest.mark.skipif(not (LATEST_SET / "MANIFEST.json").exists(), reason="no shipped set")
 clean_pack = pytest.mark.skipif("ERA_CLEAN_DOCS" not in os.environ, reason="set ERA_CLEAN_DOCS to a Parquet pack")
@@ -672,7 +663,7 @@ def test_shipped_set_finds_every_heldout_document(shipped_set):
 @shipped
 def test_heldout_file_is_clean_against_the_benchmarks():
     # The G5 re-check: the held-out set's own entry left out, or every document matches itself.
-    fp = Fingerprints(DEFAULT_SET, exclude=["heldout_g5_v1"])
+    fp = Fingerprints(FINGERPRINTS / "v2", exclude=["heldout_g5_v1"])
     docs = [json.loads(line) for line in HELDOUT.read_text(encoding="utf-8").splitlines()]
     assert len(docs) == 1059
     assert not any(fp.check(d["text"])[0] for d in docs)

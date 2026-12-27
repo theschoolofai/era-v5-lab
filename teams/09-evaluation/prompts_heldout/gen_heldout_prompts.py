@@ -25,7 +25,7 @@ regenerates it byte-identically. This is the same contract as `gen_indic_v1.py`.
 Usage
 -----
     python gen_heldout_prompts.py --write          # write the two JSONL files
-    python gen_heldout_prompts.py --check-f2       # F2-check both, report flagged
+    python gen_heldout_prompts.py --check-f2 --fingerprints ../fingerprints/v3  # F2-check both, report flagged
     python gen_heldout_prompts.py --self-test      # verify every arithmetic answer
 """
 from __future__ import annotations
@@ -222,13 +222,13 @@ def self_test():
 
 # ---------------------------------------------------------------- F2
 
-def check_f2(paths, fingerprints=None):
+def check_f2(paths, fingerprints):
     """Run Team 9's own checker on the generated files. Never prints item text."""
     decon = HERE.parent / "decontam"
     sys.path.insert(0, str(decon))
     from fpset import Fingerprints
 
-    fp = Fingerprints(fingerprints or (HERE.parent / "fingerprints" / "v3"))
+    fp = Fingerprints(fingerprints)
     total = flagged = 0
     for p in paths:
         for line in p.read_text(encoding="utf-8").splitlines():
@@ -262,8 +262,10 @@ def main():
     ap.add_argument("--write", action="store_true", help="write both JSONL files")
     ap.add_argument("--check-f2", action="store_true", help="run Team 9's fingerprint check")
     ap.add_argument("--self-test", action="store_true", help="recompute every arithmetic answer")
-    ap.add_argument("--fingerprints", type=Path, default=None)
+    ap.add_argument("--fingerprints", type=Path, help="required with --check-f2: fingerprint set folder")
     args = ap.parse_args()
+    if args.check_f2 and args.fingerprints is None:
+        ap.error("--fingerprints is required with --check-f2")
     if not any((args.write, args.check_f2, args.self_test)):
         ap.print_help()
         return 0

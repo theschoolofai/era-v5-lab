@@ -133,14 +133,15 @@ def decontam(docs: list[dict], tmp: Path, log: Path) -> set[str]:
     """Team 9 fingerprints v2 (decontam_check.py) and the canary scan; returns the flagged ids."""
     tmp.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in docs), encoding="utf-8")
     dc = REPO / "teams" / "09-evaluation" / "decontam"
+    fingerprints = str(REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
     flagged = tmp.with_suffix(".flagged.jsonl")
     with open(flagged, "w") as out, open(log, "a") as err:
-        subprocess.run([PY, str(dc / "decontam_check.py"), str(tmp), "--id-field", "id", "--text-field", "text"],
-                       stdout=out, stderr=err, check=True)
+        subprocess.run([PY, str(dc / "decontam_check.py"), str(tmp), "--fingerprints", fingerprints,
+                        "--id-field", "id", "--text-field", "text"], stdout=out, stderr=err, check=True)
     canary = tmp.with_suffix(".canary.jsonl")
     with open(canary, "w") as out, open(log, "a") as err:
-        subprocess.run([PY, str(dc / "canary_scan.py"), str(tmp), "--id-field", "id"], stdout=out, stderr=err,
-                       check=True)
+        subprocess.run([PY, str(dc / "canary_scan.py"), str(tmp), "--fingerprints", fingerprints,
+                        "--id-field", "id"], stdout=out, stderr=err, check=True)
     ids = {json.loads(x)["doc_id"] for x in flagged.read_text().splitlines() if x.strip()}
     ids |= {json.loads(x).get("doc_id") or json.loads(x).get("id") for x in canary.read_text().splitlines() if x.strip()}
     return ids

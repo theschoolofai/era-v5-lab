@@ -1,7 +1,7 @@
 """Decode training shards (Data A shard format v1) back to text for the decontamination check (G9).
 
     python decode_shard.py <shard.bin | folder> --tokenizer <p1536>/tokenizer.json --out <dir>
-    python decontam_check.py <dir>/<shard_id>.text.parquet          # full set: no --benchmarks, --tags or --exclude
+    python decontam_check.py <dir>/<shard_id>.text.parquet --fingerprints ../fingerprints/v32  # full set
 
 A shard (teams/01-data-a/shards/shard_format_v1.md) holds token IDs, not text:
   <shard_id>.bin           1,024-byte header (256 little-endian int32: magic 20261025, version 2, token count),

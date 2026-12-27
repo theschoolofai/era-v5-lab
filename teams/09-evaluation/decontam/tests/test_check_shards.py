@@ -358,7 +358,7 @@ def test_planted_leaks_are_caught_through_the_parts(tmp_path, monkeypatch):
 
 
 def test_runs_as_a_script_in_isolated_mode(tmp_path):
-    """python -I leaves the script's folder out of sys.path: the default fingerprint set must still be found."""
+    """python -I leaves the script's folder out of sys.path: an explicit fingerprint set must still be found."""
     import subprocess
     import sys
 
@@ -366,7 +366,9 @@ def test_runs_as_a_script_in_isolated_mode(tmp_path):
     tok = tmp_path / "tokenizer.json"
     tok.write_text("{}")
     p = subprocess.run([sys.executable, "-I", str(Path(cs.__file__)), str(tmp_path / "shards"), "--tokenizer",
-                        str(tok), "--work", str(tmp_path / "w")], capture_output=True, text=True)
+                        str(tok), "--work", str(tmp_path / "w"), "--fingerprints",
+                        str(Path(cs.__file__).resolve().parent.parent / "fingerprints" / "v2")],
+                       capture_output=True, text=True)
     assert p.returncode == 2 and "no shards to check" in p.stderr and "Traceback" not in p.stderr
 
 

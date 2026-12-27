@@ -215,7 +215,8 @@ No code changes in this PR, so no new cost.
 
 ```bash
 python teams/09-evaluation/decontam/fetch_shards.py val_links.tsv --out <shards>   # the 33 validation rows of the link table
-python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir> --jobs 10
+python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir> --jobs 10 \
+    --fingerprints teams/09-evaluation/fingerprints/v2
 # v3, for information
 python teams/09-evaluation/decontam/check_shards.py <shards> --tokenizer <p1536>/tokenizer.json --work <dir-v3> --jobs 10 \
     --fingerprints teams/09-evaluation/fingerprints/v3

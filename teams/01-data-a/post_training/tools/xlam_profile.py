@@ -67,6 +67,13 @@ def run(cmd, ok=(0,)):
     return r
 
 
+def checker_commands(projection):
+    fingerprints = str(REPO / "teams" / "09-evaluation" / "fingerprints" / "v2")
+    return ([sys.executable, "-s", str(D / "decontam_check.py"), str(projection), "--fingerprints", fingerprints,
+             "--max-items", "100000"],
+            [sys.executable, "-s", str(D / "canary_scan.py"), str(projection), "--fingerprints", fingerprints])
+
+
 def read_summaries(f2_err, f2_out, can_err, can_out, n_docs):
     """(f2, canary) records from decontam_check's and canary_scan's output: ids and counts only. Stops unless both
     summary lines are there, both tools checked n_docs docs, F2 used the agreed full set, and the flagged lines
@@ -130,8 +137,9 @@ def main(argv=None):
     proj_ids = [f"xlam:{i}" for i in ids]
     proj = work / "xlam_rows_text.parquet"
     pq.write_table(pa.table({"doc_id": proj_ids, "text": texts}), proj, compression="zstd")
-    f2 = run([sys.executable, "-s", str(D / "decontam_check.py"), str(proj), "--max-items", "100000"])
-    can = run([sys.executable, "-s", str(D / "canary_scan.py"), str(proj)], ok=(0, 1))
+    f2_cmd, can_cmd = checker_commands(proj)
+    f2 = run(f2_cmd)
+    can = run(can_cmd, ok=(0, 1))
     f2r, canr = read_summaries(f2.stderr, f2.stdout, can.stderr, can.stdout, len(rows))
     rec = {"repo": REPO_ID, "revision": REV, "license": "cc-by-4.0", "file": {FILE: file_sha, "bytes": len(raw)},
            "fields": {"row_field_sets": {",".join(k): v for k, v in field_sets.items()},
@@ -148,9 +156,10 @@ def main(argv=None):
            "rows_at_or_over_8192_tokens": sum(t >= 8192 for t in whole_t),
            "projection": {"file": proj.name, "sha256": hashlib.sha256(proj.read_bytes()).hexdigest(),
                           "text": "tools + \"\\n\\n\" + query + \"\\n\\n\" + answers"}}
-    rec["f2"] = {"command": "python -s teams/09-evaluation/decontam/decontam_check.py <projection> --max-items 100000",
+    rec["f2"] = {"command": "python -s teams/09-evaluation/decontam/decontam_check.py <projection> --fingerprints teams/09-evaluation/fingerprints/v2 --max-items 100000",
                  **f2r}
-    rec["canary"] = {"command": "python -s teams/09-evaluation/decontam/canary_scan.py <projection>", **canr}
+    rec["canary"] = {"command": "python -s teams/09-evaluation/decontam/canary_scan.py <projection> --fingerprints teams/09-evaluation/fingerprints/v2",
+                     **canr}
     rec["tokenizer_sha256"] = TOK["sha256"]
     out.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n")
     print(json.dumps({"rows": rec["rows"], "parse_failures": rec["parse_failures"], "extra_fields": extra,
