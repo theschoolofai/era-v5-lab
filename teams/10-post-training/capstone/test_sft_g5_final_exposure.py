@@ -157,9 +157,21 @@ def test_with_the_budget_off_no_sidecar_is_written(standin):
     assert not xa.sidecar_path(standin / "a" / "model.safetensors").exists()
 
 
-def test_the_next_stage_reads_back_exactly_the_reference_this_run_wrote(standin):
+def test_the_next_stage_reads_back_exactly_the_reference_this_run_wrote(standin, monkeypatch):
     """The consumer in rl-loop/train.py accepts the sidecar of the real SFT output for its own digest, for the plain file and for the export."""
+    # Team 5's harness has its own train.py, and another test file puts that folder first on sys.path when it is collected in the same run:
+    # `import train` then loaded G5's file (ModuleNotFoundError: kronecker_embeddings). Pin rl-loop first and drop a stale `train`.
+    monkeypatch.syspath_prepend(str(HERE.parent / "rl-loop"))
+    monkeypatch.delitem(sys.modules, "train", raising=False)
     import train  # noqa: PLC0415
+    try:
+        assert Path(train.__file__).resolve().parent == (HERE.parent / "rl-loop").resolve()
+        _the_next_stage_reads_back(standin, train)
+    finally:
+        sys.modules.pop("train", None)       # monkeypatch puts back the one that was there before, if any
+
+
+def _the_next_stage_reads_back(standin, train):
     report = _run(standin, "a", "full", "--team7-ckpt-remote", str(standin / "store"), "--team7-allow-unchecked-env", *_guard(standin, "a"))
     plain = standin / "a" / "model.safetensors"
     export = Path(report["team7_checkpoint"]["export_path"])
