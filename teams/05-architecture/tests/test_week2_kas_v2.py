@@ -51,6 +51,22 @@ class FixtureParity(unittest.TestCase):
         expected_gradient = weights.t() @ torch.from_numpy(self.z["K"])
         torch.testing.assert_close(embedding.projection.weight.grad, expected_gradient, rtol=1e-10, atol=1e-10)
 
+    def test_reused_lookup_matches_forward_output_and_projection_gradient(self):
+        ids = torch.arange(len(self.rows))
+        left = KASInput(self.rows, self.lengths, 32, self.codec).double()
+        right = KASInput(self.rows, self.lengths, 32, self.codec).double()
+        with torch.no_grad():
+            left.projection.weight.copy_(torch.from_numpy(self.z["W_proj"]).t())
+            right.projection.weight.copy_(left.projection.weight)
+        expected = left(ids)
+        lookup = right.lookup()
+        actual = right.forward_from_lookup(ids, lookup)
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        upstream = torch.linspace(-1, 1, expected.numel(), dtype=torch.float64).reshape_as(expected)
+        (expected * upstream).sum().backward()
+        (actual * upstream).sum().backward()
+        torch.testing.assert_close(right.projection.weight.grad, left.projection.weight.grad, rtol=0, atol=0)
+
     def test_head_float64_float32_and_fixed_dropout(self):
         head = self.head()
         h = torch.from_numpy(self.z["h"])
