@@ -75,7 +75,7 @@ DEFERRED = "deferred to the global drop list"
 MINHASH_DISABLED = "minhash_disabled"  # cleaner config "minhash": false (decision of 7 Dec 2026): no signatures, no global dedup, no drop list
 F2_NOT_RUN = "not run by decision"  # NO-F2 MODE: the production data run has no benchmark check (TSAI, 4 Dec)
 PART_SCHEMA = "part-provenance-v1"
-CLAIM_EXTRA = ("hub_id", "revision", "settings", "source_rows", "filtered_rows", "repeated_rows", "too_long_rows")  # optional claim keys the part manifest keeps (clean_job.CLAIM_EXTRA)
+CLAIM_EXTRA = ("hub_id", "revision", "settings", "source_rows", "filtered_rows", "repeated_rows", "too_long_rows", "oversized_rows")  # optional claim keys the part manifest keeps (clean_job.CLAIM_EXTRA)
 CLAIM_PIECE_KEYS = ("id", "hub_id", "revision", "file", "file_bytes", "file_sha256", "piece_bytes", "start", "end", "sha256", "stream_start",
                     "stream_end", "owned", "owned_sha256")  # the parts of a KE2 piece record the part manifest keeps (V3-PA-001)
 CLAIM_SCOPE = "streaming (claim)"  # clean_job.py --claim: the part was checked against its claim, not the run's manifest
@@ -538,6 +538,8 @@ def _clean_record(job, job_path, cleaned, clean_config, split, part):
             if not (isinstance(piece, str) and len(piece) == 64 and all(c in "0123456789abcdef" for c in piece)):
                 raise Stop(f"{split}/{part}: the clean job's claim has a piece_sha256 that is not a lowercase hex sha256")
             clean_record["claim"]["piece_sha256"] = piece  # stream_v1's done_record() reads it from here
+        if "oversized_rows" in claim and not (type(claim["oversized_rows"]) is int and claim["oversized_rows"] >= 0):
+            raise Stop(f"{split}/{part}: the clean job's claim has an oversized_rows that is not a non-negative whole number")
         for k in CLAIM_EXTRA:  # where the part came from and how it was extracted (PA-005); absent for older claims
             if k in claim:
                 clean_record["claim"][k] = claim[k]
@@ -560,7 +562,7 @@ def part_manifest(info, tokenizer_sha256, cleaning_pipeline_sha256, minhash=None
         out["source"] = {"hub_id": claim.get("hub_id"), "revision": claim.get("revision")}
         out["extraction_settings"] = claim.get("settings")
         out["extraction_settings_sha256"] = hashlib.sha256(json.dumps(claim.get("settings"), sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
-        out["filter_counters"] = {k: claim[k] for k in ("source_rows", "rows", "filtered_rows", "repeated_rows", "too_long_rows") if k in claim}
+        out["filter_counters"] = {k: claim[k] for k in ("source_rows", "rows", "filtered_rows", "repeated_rows", "too_long_rows", "oversized_rows") if k in claim}
     if info["dedup"]["status"] == MINHASH_DISABLED:  # said plainly: nothing is pending, MinHash dedup was switched off by decision
         out["dedup"] = MINHASH_DISABLED
     if dictionary_sha256 is not None:  # dictionary mode: the dictionary and the encoder binary that made the ids (tokenizer_sha256 is then the dictionary's too)
