@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 G6 = os.path.abspath(os.path.join(HERE, "..", "..", "06-performance"))
@@ -19,8 +20,20 @@ from pause_resume import compare  # noqa: E402
 @pytest.fixture(scope="module")
 def mix(tmp_path_factory):
     work = tmp_path_factory.mktemp("mix")
+    # Team 6's stage 1 config names the indic3 byte table through $G6_BYTE_TABLE_DIR / $G6_DICTIONARY_DIR (#1756),
+    # which a CPU test does not have. Its synthetic shards use p1536-range ids, so, as the config's own comment and
+    # Team 5's loader tests do, the base config here takes Team 4's p1536 byte table instead.
+    base_dir = os.path.join(G6, "configs", "mixture")
+    cfg = yaml.safe_load(open(os.path.join(base_dir, "stage1_placeholder.yaml"), encoding="utf-8"))
+    if isinstance(cfg.get("byte_table"), dict):
+        cfg["byte_table"] = "../../../04-ke2/results/tables/p1536-s0/raw_table_P32.npz"
+    for key in ("sources_file", "byte_table"):           # the copy lives elsewhere: keep the config's own paths
+        if cfg.get(key):
+            cfg[key] = os.path.normpath(os.path.join(base_dir, cfg[key]))
+    base = work / "base.yaml"
+    base.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
     subprocess.run([sys.executable, "-m", "dataio.mixture", "--data", "synthetic", "--weights", "equal",
-                    "--allow-missing", "--seq-len", "64", "--rows", "2", "--work", str(work)],
+                    "--config", str(base), "--allow-missing", "--seq-len", "64", "--rows", "2", "--work", str(work)],
                    cwd=G6, env=dict(os.environ, PYTHONPATH=G6), check=True, capture_output=True)
     return str(work / "config.yaml")
 
