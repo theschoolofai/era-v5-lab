@@ -1095,6 +1095,28 @@ class Checkpointer:
     def _latest(self):
         return self.store.get_json("latest.json") if self.store.exists("latest.json") else None
 
+    def _refuse_env_before_claim(self):
+        """Compare this attempt's environment with the commit latest.json names, before the claim. The same check
+        runs again in _restore_one after the claim; this one only moves a refusal of the newest commit ahead of the
+        claim, so a second start with another image or config holds without fencing the live attempt. A missing or
+        unreadable pointer or MANIFEST decides nothing here (restore() handles it after the claim)."""
+        diff = None
+        if rank() == 0:
+            try:
+                ptr = self._latest()
+                man = self.store.get_json(f"{ptr['path']}/{MANIFEST}") if ptr else None
+            except Exception:  # noqa: BLE001 - the restore after the claim reports a broken store or MANIFEST
+                man = None
+            if man and "env" in man:
+                diff = env_diff(man["env"], env_manifest(self.config_path, self.code_paths), ENV_MUST_MATCH) or None
+        diff = broadcast_obj(diff)
+        if diff:
+            listed = json.dumps(diff, sort_keys=True)     # JSON, as #1977's refusal prints it (its test parses it)
+            if rank() == 0:
+                emit("restore.refused_before_claim", cause="EnvMismatchError", detail=listed[:800])
+            raise EnvMismatchError(f"environment differs from the checkpoint: {listed} (refused before the claim: "
+                                   f"the attempt that owns the run is not fenced)")
+
     def _repair_history(self, c: dict):
         """Rank 0, after restoring the commit latest.json names: add its commits.jsonl line if the line is missing
         (#1933). The commit was complete (MANIFEST, checksums, latest.json); only the history append was lost, by a
@@ -1156,6 +1178,8 @@ class Checkpointer:
         when the world size changed.
         """
         check_pins(env_manifest(self.config_path, self.code_paths))  # before the claim: a refusal changes nothing
+        if from_step is None and not allow_env_change:
+            self._refuse_env_before_claim()   # a wrong environment must not fence the attempt that is running
         self.claim()             # before reading anything: from here on an older attempt cannot commit
         latest = None if from_step is not None else broadcast_obj(self._latest())  # one reading for all ranks
         rollback = (latest or {}).get("rollback") if from_step is None else None
