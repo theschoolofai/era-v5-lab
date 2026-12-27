@@ -16,8 +16,9 @@ the default call and `add_special_tokens=False` give the same ids.
 | File | Call | What it does with the tags |
 |---|---|---|
 | `harness_lab/lm_eval_lab.py` (`LabLM._encode_many`) | `encode_batch(..., add_special_tokens=False)` | Tags split. This is the lm-eval path of every lab checkpoint. |
+| `harness_lab/lm_eval_lab.py` (`text_ids`, `exact_ids`) and `harness_lab/production_encoder.py` (`ProductionEncoder.encode_batch`) | KE2's `UnitTokenizer.encode_batch(texts)` (no flag) | The production encoder, only with `--dictionary` (#2433; the final dictionary). It never writes a special id from text: a literal tag is ordinary pieces (Team 1's `tokenize_stage.py`), as in the training shards it writes. `exact_ids` without the encoder is `Artifacts.encode`, below. |
 | `harness_lab/minibench_gguf.py` (`FixedTokensLM.token_ids`) | `encode_batch(..., add_special_tokens=False)` | Tags split, the same ids as the native scorer. This path carries the Indic generation tasks (`igb_*_gen`, gold text). |
-| `harness_lab/minibench_lab.py` (code and label tasks) | `art.encode(...)` | Team 5's `Artifacts.encode`, below. Tags split. |
+| `harness_lab/minibench_lab.py` (code tasks, through `LabLM.exact_ids`; held-out documents through `DocumentWindows`) | `art.encode(...)` | Team 5's `Artifacts.encode`, below. Tags split. With the production encoder, its ids instead (row above). |
 | `harness_lab/tokenizer_units.py` (`ntokens`, `measure`) | `encode(..., add_special_tokens=False)` | Tags split; they count as one token each. |
 | `harness_lab/heldout_lengths.py` | `encode(..., add_special_tokens=False)` | Tags split. |
 | `data_plan/eval_data_plan.py` | `encode_batch_fast(..., add_special_tokens=False)` | Tags split; token counts only. |
