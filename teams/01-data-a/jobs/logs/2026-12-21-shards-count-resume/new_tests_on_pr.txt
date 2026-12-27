@@ -1,0 +1,21 @@
+# The new test on this PR, one laptop, CPU, from the repository root
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_run_pipeline.py -k "resume_after_a_shard_record_whose_count"
+
+run_pipeline.py                                            result
+ec64f11b (this PR before the commit)                       5 failed: 0, -1 and 3 resume (DID NOT RAISE Stop);
+                                                           2.0 and true stop, with the message "has no
+                                                           counts.shards" (the old check refuses any non-int)
+this commit                                                5 passed
+this commit without "n != listed" (no summary comparison)  3 failed (0, -1, 3), 2 passed
+this commit without "type(n) is not int"                   1 failed (2.0), 4 passed
+this commit comparing with the summary's counts.shards     5 passed: the same check, as the shard stage already
+  instead of the shards its parts list                     requires the two to match when it records them
+
+# What a resume published on ec64f11b (a probe test, not kept: the run's summary lists 2 shards)
+recorded 0:  the resume published shards_written 0
+recorded -1: the resume published shards_written -1
+recorded 3:  the resume published shards_written 3
+
+# The shard-count tests together, with this commit
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_run_pipeline.py -k "shard_count or resume_after_a_shard_record or shard_summary_without"
+8 passed, 300 deselected

@@ -1,0 +1,16 @@
+# This commit's new tests on 75340a9c (this PR without the commit), with this commit's test file
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_run_pipeline.py -k "shard_summary_without_its_shard_count or shard_record_without_its_shard_count" -rf
+=========================== short test summary info ============================
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_shard_summary_without_its_shard_count_stops[missing-missing]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_shard_summary_without_its_shard_count_stops[5-5]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_resume_after_a_shard_record_without_its_shard_count_stops
+3 failed, 300 deselected in 13.43s
+real 13.90
+user 4.92
+sys 7.71
+exit 1
+
+# Why each fails there (the first E line of each)
+test_a_shard_summary_without_its_shard_count_stops[missing-missing]: Failed: DID NOT RAISE Stop
+test_a_shard_summary_without_its_shard_count_stops[5-5]: Failed: DID NOT RAISE Stop
+test_a_resume_after_a_shard_record_without_its_shard_count_stops: Failed: DID NOT RAISE Stop

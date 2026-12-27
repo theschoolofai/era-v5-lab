@@ -1,0 +1,35 @@
+# this branch's test_run_pipeline.py and fake_run_shards.py with main 33f1b039's run_pipeline.py (the same checkout)
+$ python3 -m pytest -q -p no:cacheprovider --tb=short teams/01-data-a/pipeline/tests/test_run_pipeline.py -k "not leak"
+................................................F....................... [ 24%]
+........................................................................ [ 49%]
+.........................................................s.............. [ 74%]
+.s...................................................................... [ 98%]
+...                                                                      [100%]
+=================================== FAILURES ===================================
+___________ test_shards_written_counts_the_shard_files_not_the_parts ___________
+teams/01-data-a/pipeline/tests/test_run_pipeline.py:600: in test_shards_written_counts_the_shard_files_not_the_parts
+    assert (c["written"], c["shards"]) == (2, 6) and m["totals"]["shards_written"] == 6
+E   assert ((2, 6) == (2, 6)
+E     
+E     Use -v to get more diff and 2 == 6)
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 13, "by_split": {"train": 11, "heldout": 2}}
+overlap: {"documents_all": 13, "parts": 4, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 2, "removed": 2, "heldout_removed": 0, "groups": 2}
+apply: {"rows": 13, "removed": 2, "kept": 11, "kept_by_split": {"train": 9, "heldout": 2}}
+f2: {"rows": 11, "kept": 9, "dropped_by_f2": 2, "errors": 0, "by_split": {"train": {"rows": 9, "kept": 8, "dropped_by_f2": 1, "errors": 0}, "heldout": {"rows": 2, "kept": 1, "dropped_by_f2": 1, "errors": 0}}}
+survivor_loss: {"total": 2, "with_survivor": 2, "without_survivor": 0, "with_several_survivors": 1, "lost": 1, "partly_hit": 1, "untouched": 0, "survivors_dropped_by_f2": 2}
+ledger: {"rows": 13, "rows_cleaned": 13, "kept": 9, "dropped_by_clean": 0, "removed_by_dedup": 2, "dropped_by_f2": 2, "f2_error": 0}
+shards: {"written": 2, "failed": 0, "skipped": 0, "not_sharded": 1, "truncated": 0, "shards": 6, "parts": 3}
+pack     split    cleaned  -dedup  -f2  final
+code-go  train          8       1    1      6
+code-go  heldout        2       0    1      1
+en-dclm  train          3       1    0      2
+total                  13       2    2      9
+=========================== short test summary info ============================
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_shards_written_counts_the_shard_files_not_the_parts
+1 failed, 288 passed, 2 skipped, 9 deselected in 199.07s (0:03:19)
+real 199.59
+user 147.10
+sys 49.78
+exit 1

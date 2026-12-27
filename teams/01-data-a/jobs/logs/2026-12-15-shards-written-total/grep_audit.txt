@@ -1,0 +1,34 @@
+# The speed rule's static audit on the lines this change adds (git diff 33f1b039, per file)
+
+## teams/01-data-a/pipeline/run_pipeline.py: 3 added lines
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/run_pipeline.py | grep '^+[^+]' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/run_pipeline.py | grep '^+[^+]' | grep -nE '(^|[^a-z_])for |while '
+2:+chain for every pack and split, from the ledger. At the end of a run the per-pack
+
+## teams/01-data-a/pipeline/tests/test_run_pipeline.py: 10 added lines
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/tests/test_run_pipeline.py | grep '^+[^+]' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/tests/test_run_pipeline.py | grep '^+[^+]' | grep -nE '(^|[^a-z_])for |while '
+1:+    for k in ("FAKE_SHARDS_FAIL", "FAKE_SHARDS_NONE", "FAKE_SHARDS_BAD_RUN", "FAKE_SHARDS_TRUNCATE", "FAKE_SHARDS_PER_PART"):
+
+## teams/01-data-a/pipeline/tests/fake_run_shards.py: 8 added lines
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/tests/fake_run_shards.py | grep '^+[^+]' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/tests/fake_run_shards.py | grep '^+[^+]' | grep -nE '(^|[^a-z_])for |while '
+1:+  FAKE_SHARDS_PER_PART a number: write that many shards for each written part (default 1), as the real writer does
+4:+        sids = [f"{pack}-{split}-{int(f.stem.split('-')[1]) * per + k:06d}" for k in range(per)]
+5:+        for sid in sids:
+7:+        parts[name] = {"pack_id": pack, "status": "written", "shards": [{"shard_id": s} for s in sids], "truncated": cut}
+
+## teams/01-data-a/shards/tests/test_pipeline_shards.py: 12 added lines
+$ git diff 33f1b039 -- teams/01-data-a/shards/tests/test_pipeline_shards.py | grep '^+[^+]' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+$ git diff 33f1b039 -- teams/01-data-a/shards/tests/test_pipeline_shards.py | grep '^+[^+]' | grep -nE '(^|[^a-z_])for |while '
+6:+    docs = [{"doc_id": f"a_{k}", "text": TEXTS[k % 2], "url": "", "lang_label": "en", "pack_id": "pk-a"} for k in range(6)]
+12:+    assert manifest["totals"]["shards_written"] == len(files) and all(c["ok"] for c in manifest["checks"])
+
+The hits: run_pipeline.py's is docstring text ("for every pack"); test_run_pipeline.py's is the fixture's existing loop over
+environment switches, with one name added; fake_run_shards.py's are docstring text and the test stand-in writing
+FAKE_SHARDS_PER_PART dummy shard files for a part; test_pipeline_shards.py's builds the new test's 6 documents. No loop or
+host-device sync is added to run_pipeline.py's code.

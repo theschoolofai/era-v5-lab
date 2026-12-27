@@ -1,0 +1,6 @@
+# Static audit of the lines this commit adds to run_pipeline.py (TSAI speed rule)
+$ git diff 75340a9c -- teams/01-data-a/pipeline/run_pipeline.py | grep '^+' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|iterrows|itertuples|for .* in |while '
+8:+    entries = [e for e in (summary.get("parts") or {}).values() if isinstance(e, dict) and e.get("status") == "written"]
+9:+    return sum(len(e["shards"]) if isinstance(e.get("shards"), list) else 1 if e.get("shard_id") else 0 for e in entries)
+
+Both hits are in listed_shards(): one pass over the parts of shards_summary.json (one entry per input part; 86 in the 1% sample run), as check_shards_for_drop() already makes. No loop over rows, documents, tokens or pairs.

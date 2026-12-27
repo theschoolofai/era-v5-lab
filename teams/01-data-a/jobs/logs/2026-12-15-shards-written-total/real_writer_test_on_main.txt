@@ -1,0 +1,28 @@
+# this branch's test_pipeline_shards.py with main 33f1b039's run_pipeline.py (the same checkout); the real run_shards.py and shard_writer.py
+$ python3 -m pytest -q -p no:cacheprovider --tb=short teams/01-data-a/shards/tests/test_pipeline_shards.py
+.F....                                                                   [100%]
+=================================== FAILURES ===================================
+______ test_shards_written_counts_the_shard_files_when_a_part_rolls_over _______
+teams/01-data-a/shards/tests/test_pipeline_shards.py:62: in test_shards_written_counts_the_shard_files_when_a_part_rolls_over
+    assert manifest["totals"]["shards_written"] == len(files) and all(c["ok"] for c in manifest["checks"])
+E   AssertionError: assert (1 == 6)
+E    +  where 6 = len([PosixPath('<tmp>/test_shards_writ...<tmp>/test_shards_written_counts_the0/pipeline/runs/test-run/shards/pk-a-train-000005.bin')])
+----------------------------- Captured stderr call -----------------------------
+clean: {"rows": 6, "by_split": {"train": 6}}
+overlap: {"documents_all": 6, "parts": 1, "files_sha256": {"overlap_matches.csv": "2b26eaeb1d9e99b9d3e1de7db4a246b6842c4a78e6dce1bb8cb29c874a0ce2cf", "overlap_docs.parquet": "be9991be37bf1bb251782ba76a0ef8516e7bda59893b6e8c9ce4ede9ba7a9307"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0}
+apply: {"rows": 6, "removed": 0, "kept": 6, "kept_by_split": {"train": 6}}
+f2: {"rows": 6, "kept": 6, "dropped_by_f2": 0, "errors": 0, "by_split": {"train": {"rows": 6, "kept": 6, "dropped_by_f2": 0, "errors": 0}}}
+survivor_loss: {"total": 0, "with_survivor": 0, "without_survivor": 0, "with_several_survivors": 0, "lost": 0, "partly_hit": 0, "untouched": 0, "survivors_dropped_by_f2": 0}
+ledger: {"rows": 6, "rows_cleaned": 6, "kept": 6, "dropped_by_clean": 0, "removed_by_dedup": 0, "dropped_by_f2": 0, "f2_error": 0}
+shards: {"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 6, "parts": 1}
+pack   split    cleaned  -dedup  -f2  final
+pk-a   train          6       0    0      6
+total                 6       0    0      6
+=========================== short test summary info ============================
+FAILED teams/01-data-a/shards/tests/test_pipeline_shards.py::test_shards_written_counts_the_shard_files_when_a_part_rolls_over
+1 failed, 5 passed in 47.65s
+real 48.27
+user 35.59
+sys 10.34
+exit 1

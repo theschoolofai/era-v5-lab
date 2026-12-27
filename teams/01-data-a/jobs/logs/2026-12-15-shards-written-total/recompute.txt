@@ -1,0 +1,9 @@
+$ python3 -I scripts/recompute_totals.py 33f1b039 $(git grep -l '"shards_written"' 33f1b039 -- 'teams/01-data-a/jobs/logs/**/*.json' | sed 's/^33f1b039://')
+run manifest (under jobs/logs/)                                                            recorded main rule branch rule
+2026-11-19-first-training-rehearsal-38packs/inventory-run/summaries/pipeline_manifest.json       48        48          48
+2026-11-19-first-training-rehearsal-38packs/summaries/38pack/pipeline_manifest.json              48        48          48
+2026-11-19-first-training-rehearsal-38packs/summaries/3pack/pipeline_manifest.json                4         4          90
+2026-11-29-b5-shard-writer-twice-mac/evidence/pipeline_manifest.json                             38        38          38
+2026-12-02-f2-v3-pipeline/pipeline_manifest_1pct_v2.json                                         48        48          48
+2026-12-02-f2-v3-pipeline/pipeline_manifest_1pct_v3.json                                         48        48          48
+2026-12-04-r6-v13-validation/logs/compare_1pct_v12_v13_9a273554.json                       (no shard stage record: not a run manifest)

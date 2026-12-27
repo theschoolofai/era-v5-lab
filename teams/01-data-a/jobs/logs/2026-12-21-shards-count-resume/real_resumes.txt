@@ -1,0 +1,15 @@
+# The resume check on real recorded runs (this commit), one laptop, CPU
+$ python3 -I teams/01-data-a/jobs/logs/2026-12-21-shards-count-resume/scripts/check_real_resumes.py <this PR with the commit> <runs root>
+ok   <root>/b3-out/pipeline/d2-1pct-baseline/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/b3-out/pipeline/d2-1pct-baseline-d275556e/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/b3-out/pipeline/d2-1pct-hash/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/b3-out/pipeline/d2-1pct-hash-d275556e/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/b3-out/pipeline/fix-1pct-hash/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/b3-out/pipeline/sample-1pct-p1536/shards: recorded counts.shards 86, the summary lists the same
+ok   <root>/cleanfix-out/pipeline/clean-fix-1pct/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/cleanfix-out/pipeline/clean-fix-1pct-c0abf8e9/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/f1rerun-out/pipeline/f1-1pct-baseline/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/f1rerun-out/pipeline/f1-1pct-candidate/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/f2v3-pipeline-out/pipeline/clean-fix-1pct/shards: recorded counts.shards 48, the summary lists the same
+ok   <root>/f2v3-pipeline-out/pipeline/f2-v3-1pct/shards: recorded counts.shards 48, the summary lists the same
+12 recorded shard stages, 12 resume past the count check; 1.9 s
