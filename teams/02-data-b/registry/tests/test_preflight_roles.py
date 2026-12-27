@@ -298,3 +298,15 @@ def test_an_entry_inside_a_package_is_rooted_where_the_launch_roots_it(monkeypat
     assert problems == [] and {"numpy", "pyarrow"} <= set(pkgs)
     assert "06-x/dataio/helper.py" in pkgs["pyarrow"]
 
+
+
+@pytest.mark.parametrize("role", sorted(pf.ROLES))
+def test_2242_tokenizers_is_bounded_below_1_in_every_role_file_that_names_it(role):
+    """#2242: tokenizers 1.0 drops Tokenizer.encode / token_to_id / get_vocab_size, so a role file that names tokenizers bounds it below 1.
+    The bound keeps the file names-only for the role check: the name is still read as tokenizers."""
+    lines = [ln.split("#")[0].strip() for ln in pf.requirements_file(role).read_text(encoding="utf-8").splitlines()]
+    named = [ln for ln in lines if ln.lower().startswith("tokenizers")]
+    if not named:
+        pytest.skip(f"role {role} does not name tokenizers")
+    assert named == ["tokenizers<1"]
+    assert "tokenizers" in pf.requirement_names(role)

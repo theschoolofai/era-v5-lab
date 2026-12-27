@@ -1,0 +1,84 @@
+== 1. the left-out case: dedup.py (unchanged) on the 1% sample, en-dclm left out of licence_usable
+left out of licence_usable: en-dclm; 37 packs left in the map; default_licence_usable false; gold_dirs ['teams/01-data-a/gold', 'teams/02-data-b/gold']
+14,106 documents, 0 matches, 601 clusters
+removed 601 (4.2606%): by rule {'licence': 601}, by stage {'licence': 601}
+clusters decided by priority rule: {'1': 601}
+held-out removed: 0 (must be 0); held-out <-> held-out pairs reported: 0
+empty documents: 0 listed, not removed; 0 matches between them set aside
+note: licence map not filled for 1 packs; default used
+harm check: not_testable
+wrote remove_list.csv, dedup_log.jsonl, heldout_duplicates.csv, empty_documents.csv, dedup_groups.csv and dedup_summary.json to out/followup-left-out-dedup
+real 0.85
+user 0.65
+sys 0.13
+exit 0
+licence_default_used_for: ['en-dclm'] | removed: 601 | harm_check: not_testable | by_pack en-dclm {'documents_in': 607, 'removed': 601, 'removed_H1': 0, 'removed_H2': 0, 'removed_cross_pack': 0, 'documents_out': 6}
+['branch_asrun.json', 'branch_leftout.json', 'pre_asrun.json', 'pre_leftout.json']
+
+== 2. pre's run_pipeline.py, asrun: python3 -I teams/01-data-a/pipeline/run_pipeline.py --config <scratch>/cfg/pre_asrun.json
+clean: {"rows": 14106, "by_split": {"train": 13962, "heldout": 144}}
+overlap: {"documents_all": 14106, "parts": 86, "files_sha256": {"overlap_matches.csv": "484f20ed7b46de3a70ba005306a099290bee80096a3d3daa9aad3e69988c0153", "overlap_docs.parquet": "f05ad38374bd6d810be7622969818041827b3bca4e1fa36f9ee5bdc16656e736"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0, "harm_check": "not_testable"}
+{"cleaned": 14106}
+real 0.52
+user 0.36
+sys 0.20
+exit 0
+
+== 2. branch's run_pipeline.py, asrun: python3 -I teams/01-data-a/pipeline/run_pipeline.py --config <scratch>/cfg/branch_asrun.json
+clean: {"rows": 14106, "by_split": {"train": 13962, "heldout": 144}}
+overlap: {"documents_all": 14106, "parts": 86, "files_sha256": {"overlap_matches.csv": "484f20ed7b46de3a70ba005306a099290bee80096a3d3daa9aad3e69988c0153", "overlap_docs.parquet": "f05ad38374bd6d810be7622969818041827b3bca4e1fa36f9ee5bdc16656e736"}}
+dedup: {"remove_list_rows": 0, "removed": 0, "heldout_removed": 0, "groups": 0, "harm_check": "not_testable", "harm_check_gold_ids_in_input": 0, "licence_default_used_for": []}
+{"cleaned": 14106}
+real 0.47
+user 0.37
+sys 0.20
+exit 0
+
+== 2. pre's run_pipeline.py, leftout: python3 -I teams/01-data-a/pipeline/run_pipeline.py --config <scratch>/cfg/pre_leftout.json
+clean: {"rows": 14106, "by_split": {"train": 13962, "heldout": 144}}
+overlap: {"documents_all": 14106, "parts": 86, "files_sha256": {"overlap_matches.csv": "484f20ed7b46de3a70ba005306a099290bee80096a3d3daa9aad3e69988c0153", "overlap_docs.parquet": "f05ad38374bd6d810be7622969818041827b3bca4e1fa36f9ee5bdc16656e736"}}
+dedup: {"remove_list_rows": 601, "removed": 601, "heldout_removed": 0, "groups": 601, "harm_check": "not_testable"}
+{"cleaned": 14106}
+real 0.47
+user 0.37
+sys 0.20
+exit 0
+
+== 2. branch's run_pipeline.py, leftout: python3 -I teams/01-data-a/pipeline/run_pipeline.py --config <scratch>/cfg/branch_leftout.json
+clean: {"rows": 14106, "by_split": {"train": 13962, "heldout": 144}}
+overlap: {"documents_all": 14106, "parts": 86, "files_sha256": {"overlap_matches.csv": "484f20ed7b46de3a70ba005306a099290bee80096a3d3daa9aad3e69988c0153", "overlap_docs.parquet": "f05ad38374bd6d810be7622969818041827b3bca4e1fa36f9ee5bdc16656e736"}}
+run_pipeline: check failed: dedup: every pack of the run is in the licence map: the licence map leaves out 1 pack(s) of the run, en-dclm: each took default_licence_usable (false); list every pack in licence_usable
+real 0.42
+user 0.35
+sys 0.18
+exit 1
+
+== 3. what each manifest recorded
+pre asrun: stages recorded ['clean', 'overlap', 'dedup']
+  dedup counts: {'remove_list_rows': 0, 'removed': 0, 'heldout_removed': 0, 'groups': 0, 'harm_check': 'not_testable'}
+  ok   dedup finished: status 'complete'
+  ok   dedup used this overlap run: dedup checked [('overlap_docs.parquet', 'f05ad38374bd'), ('overlap_matches.csv', '484f20ed7b46')], the adopted overlap has [('overlap_docs.parquet', 'f05ad38374bd'), ('overlap_matches.csv', '484f20ed7b46')]
+  ok   dedup saw overlap's documents: dedup documents_all 14106, overlap 14106
+  ok   dedup summary matches its remove list: summary removed 0, remove_list.csv rows 0
+  ok   dedup removed no held-out doc: heldout_removed 0 (rule 0)
+  ok   dedup removed no gold document: harm check not_testable
+branch asrun: stages recorded ['clean', 'overlap', 'dedup']
+  dedup counts: {'remove_list_rows': 0, 'removed': 0, 'heldout_removed': 0, 'groups': 0, 'harm_check': 'not_testable', 'harm_check_gold_ids_in_input': 0, 'licence_default_used_for': []}
+  ok   dedup finished: status 'complete'
+  ok   dedup used this overlap run: dedup checked [('overlap_docs.parquet', 'f05ad38374bd'), ('overlap_matches.csv', '484f20ed7b46')], the adopted overlap has [('overlap_docs.parquet', 'f05ad38374bd'), ('overlap_matches.csv', '484f20ed7b46')]
+  ok   dedup saw overlap's documents: dedup documents_all 14106, overlap 14106
+  ok   dedup summary matches its remove list: summary removed 0, remove_list.csv rows 0
+  ok   dedup removed no held-out doc: heldout_removed 0 (rule 0)
+  ok   dedup removed no gold document: harm check not_testable
+  ok   dedup: every pack of the run is in the licence map: licence_default_used_for []
+pre leftout: stages recorded ['clean', 'overlap', 'dedup']
+  dedup counts: {'remove_list_rows': 601, 'removed': 601, 'heldout_removed': 0, 'groups': 601, 'harm_check': 'not_testable'}
+  ok   dedup finished: status 'complete'
+  ok   dedup used this overlap run: dedup checked [('overlap_docs.parquet', 'f05ad38374bd'), ('overlap_matches.csv', '484f20ed7b46')], the adopted overlap has [('overlap_docs.parquet', 'f05ad38374bd'), ('overlap_matches.csv', '484f20ed7b46')]
+  ok   dedup saw overlap's documents: dedup documents_all 14106, overlap 14106
+  ok   dedup summary matches its remove list: summary removed 601, remove_list.csv rows 601
+  ok   dedup removed no held-out doc: heldout_removed 0 (rule 0)
+  ok   dedup removed no gold document: harm check not_testable
+branch leftout: stages recorded ['clean', 'overlap']
+  dedup counts: None

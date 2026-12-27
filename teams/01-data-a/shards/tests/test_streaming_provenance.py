@@ -1312,6 +1312,54 @@ def test_v3_pa001_required_attributes_are_columns_of_the_converter_evidence():
         assert row["converter"] == "general_to_part_v1"                    # the converter that stamps --require-lineage
 
 
+def test_v3_pa001_a_licence_column_of_a_release_source_is_required():
+    """A source whose rows carry their own licence (a licence column in the converter evidence) and whose stages file runs the
+    release profile (--require-lineage) must list that column in REQUIRED_ATTRS: otherwise the release check passes a document
+    whose licence was never kept (audit of 17 Dec, R5: the three Nemotron Specialized packs)."""
+    import verify_shards as vs
+    pipeline = HERE.parents[2] / "02-data-b/pipeline"
+    conv = json.loads((pipeline / "pack_converters_v1.json").read_text(encoding="utf-8"))["packs"]
+    licence = {"license", "licenses", "license_type", "detected_licenses"}
+    checked = []
+    for pack, row in conv.items():
+        cols = {c.split(":")[0] for c in (row.get("evidence") or {}).get("columns", [])} & licence
+        stages = pipeline / "stages_packs" / f"stages_top1m_{pack}.json"
+        if not cols or not stages.is_file() or "--require-lineage" not in stages.read_text(encoding="utf-8"):
+            continue
+        need = set(vs.REQUIRED_ATTRS.get(row["args"].get("hub_id")) or ())
+        assert cols <= need, (pack, sorted(cols - need))
+        checked.append(pack)
+    assert checked                                                         # the rule is not empty: some packs carry a licence per row
+
+
+@pytest.mark.parametrize("family, others", [
+    ("nvidia/Nemotron-Pretraining-Specialized-v1", {}),
+    ("nvidia/Nemotron-Pretraining-Specialized-v1.1", {}),
+    ("nvidia/Nemotron-Pretraining-Specialized-v1.2", {}),
+    ("bigcode/commitpackft", {"repos": "o/r", "new_file": "a.py", "commit": "c0ffee"}),
+])
+def test_v3_pa001_a_required_licence_is_a_non_empty_text(family, others):
+    """A licence the release profile requires must hold a licence: null, an empty text, a text of only white space (Unicode spaces
+    too), of only control or format characters or combining marks (NUL, zero-width space, BOM, a combining grapheme joiner), or of
+    letters that render blank (Hangul fillers, the braille blank), or a value that is not a text is refused like a missing key (Data A lead on #2169: such values survived conversion and passed release verification)."""
+    import verify_shards as vs
+    import pyarrow as pa_
+    base = {"doc_id": ["a"], "input_part": ["p"], "input_row": [0], "n_tokens": [3], "n_chars": [2], "lang_label": ["en"], "source_file": ["f"],
+            "source_row": [0], "source_element": [None], "source_id": ["x"], "source_family": [family], "lineage_version": [1]}
+
+    def check(licence, required=True):
+        attrs = json.dumps(dict(others, license=licence))
+        return vs.lineage_problems(pa_.table({k: pa_.array(v) for k, v in dict(base, source_attrs=[attrs]).items()}), required)
+    for good in ("cc-by-4.0", "mit", "cc-by-sa-4.0,gfdl", "cc-by-4.0, additional information: MIT", "mit\u200b", "mit\u034f"):   # real values; with a mark
+        assert check(good) == [], good
+    for bad in (None, "", " ", "\t\n ", "\u00a0", "\u3000", "\u200b", "\ufeff", "\u2060", "\u00ad", "\u200b \u2060\ufeff",
+                "\u0000", "\u061c", "\u034f", "\u0000\u061c\u034f",                  # a control, a format mark, a combining mark (Data A lead, #2169)
+                "\u3164", "\u115f\u1160", "\uffa0", "\u2800", 0, ["mit"], {}):   # letters and a symbol that render blank
+        problems = check(bad)
+        assert problems and "license" in problems[0] and "not a non-empty text" in problems[0], (bad, problems)
+        assert check(bad, required=False) == []                            # not the release profile: unchanged
+
+
 def test_v3_pa001_text_piece_locator_is_kept():
     import shard_writer as sw
     meta = json.dumps({"_part": "IndicCorpV2/hi.txt", "_piece": 3, "_line": 5, "_offset": 1234})
@@ -1328,3 +1376,111 @@ def test_v3_pa001_a_ke2_piece_record_is_kept_in_the_part_manifest():
     claim = {"schema": "part-claim-v1", "part": "train/pk/x.parquet", "sha256": "f" * 64, "bytes": 1, "rows": 1, "piece_sha256": "a" * 64, "piece": piece}
     rec = pv._clean_record(dict(job, claim=claim), "j.json", cleaned, {}, "train", "pk/x.parquet")
     assert rec["claim"]["piece"]["revision"] == "r" * 40 and "code_sha256" not in rec["claim"]["piece"]
+
+
+# --- starcoderdata and commitpackft name the repository and the file in their own columns ------------------------------------------------
+STARCODER = "bigcode/starcoderdata"
+COMMITPACK = "bigcode/commitpackft"
+
+
+def convert_starcoder(tmp_path, drop=()):
+    """The real general_to_part_v1 on scalar rows shaped like starcoderdata (pack_converters_v1.json evidence of the six code-* packs):
+    the repository is max_stars_repo_name and the file is max_stars_repo_path."""
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b/pipeline"))
+    import general_to_part_v1 as gp
+    raw, out = tmp_path / "raws", tmp_path / "convs"
+    raw.mkdir(exist_ok=True)
+    rows_ = [{"max_stars_repo_path": f"src/m{i}.go", "max_stars_repo_name": "acme/server", "max_stars_count": 7, "id": f"sc{i}",
+              "content": f"package m\n\nfunc F{i}() int {{ return {i} }}\n"} for i in range(2)]
+    for r in rows_:
+        for k in drop:
+            r.pop(k)
+    pq.write_table(pa.Table.from_pylist(rows_), raw / "s.parquet")
+    gp.convert("pk-b--go__s.parquet", STARCODER, raw, out, split="train", text_column="content", id_column="id", lang_label="code",
+               revision="r" * 40)
+    return [d for f in sorted((out / "train/pk-b").glob("*.parquet")) for d in pq.read_table(f).to_pylist()]
+
+
+def convert_commitpack(tmp_path, repos="acme/tool", drop=()):
+    """One commitpackft row through the @commit mode, as the cadj-commits converter row runs it."""
+    sys.path.insert(0, str(HERE.parents[2] / "02-data-b/pipeline"))
+    import general_to_part_v1 as gp
+    raw, out = tmp_path / "rawc", tmp_path / "convc"
+    raw.mkdir(exist_ok=True)
+    row = {"commit": "f" * 40, "old_file": "lib/x.py", "new_file": "lib/y.py", "old_contents": "x = 1\n", "new_contents": "x = 2\n",
+           "subject": "Bump x", "message": "Bump x\n", "lang": "Python", "license": "mit", "repos": repos}
+    (raw / "data.jsonl").write_text(json.dumps(row) + "\n", encoding="utf-8")
+    gp.convert("pk-b--data__python__data.jsonl", COMMITPACK, raw, out, split="train", text_column="@commit", id_column="commit",
+               lang_label="code", meta_drop=("old_contents", "new_contents", *drop), max_text_bytes=65536, revision="r" * 40)
+    return [d for f in sorted((out / "train/pk-b").glob("*.parquet")) for d in pq.read_table(f).to_pylist()]
+
+
+def test_starcoderdata_rows_keep_their_repository_and_file(cfg, table, tmp_path, dictionary):
+    docs = convert_starcoder(tmp_path)
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, docs)
+    assert rc == 0
+    side = pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()
+    assert len(side) == 2 and {r["source_family"] for r in side} == {STARCODER} and {r["source_id"] for r in side} == {"sc0", "sc1"}
+    attrs = [json.loads(r["source_attrs"]) for r in side]
+    assert {a["max_stars_repo_path"] for a in attrs} == {"src/m0.go", "src/m1.go"}
+    assert all(a["max_stars_repo_name"] == "acme/server" and a["source_parent"] == "repo_name:acme/server" for a in attrs)
+    assert all("max_stars_count" not in a for a in attrs)                # a popularity count, not lineage
+
+
+@pytest.mark.parametrize("drop", ["max_stars_repo_name", "max_stars_repo_path"])
+def test_a_starcoderdata_shard_without_its_repository_or_file_fails_admission(cfg, table, tmp_path, dictionary, drop):
+    docs = convert_starcoder(tmp_path, drop=(drop,))
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, docs)
+    assert rc != 0
+
+
+def test_commitpackft_rows_keep_their_repositories_files_and_licence(cfg, table, tmp_path, dictionary):
+    docs = convert_commitpack(tmp_path)
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, docs)
+    assert rc == 0
+    side = pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()
+    assert len(side) == 1 and side[0]["source_family"] == COMMITPACK and side[0]["source_id"] == "f" * 40
+    a = json.loads(side[0]["source_attrs"])
+    assert (a["repos"], a["old_file"], a["new_file"], a["license"], a["lang"]) == ("acme/tool", "lib/x.py", "lib/y.py", "mit", "Python")
+
+
+@pytest.mark.parametrize("repos", ["acme/tool", "acme/tool,acme/tool,acme/tool"])
+def test_a_commitpackft_commit_in_one_repository_has_it_as_parent_and_keeps_its_sha(cfg, table, tmp_path, dictionary, repos):
+    """repos names every repository that holds the commit: "owner/name" (a real row: "amake/SuperTMXMerge", 02-data-b/pipeline/
+    test_general_to_part_v1.py), often the same name repeated with commas (214 rows of a 500-row sample of the cadj-commits pack).
+    The sha is source_id (the converter row's id_column is commit) and is kept in source_attrs too."""
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, convert_commitpack(tmp_path, repos=repos))
+    assert rc == 0
+    side = pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()
+    a = json.loads(side[0]["source_attrs"])
+    assert side[0]["source_id"] == a["commit"] == "f" * 40 and a["source_parent"] == "repo_name:acme/tool"
+
+
+@pytest.mark.parametrize("repos", ["acme/tool,fork/tool", "acme/tool, fork/tool", "acme/tool,acme/tool,acme/to"])
+def test_a_commitpackft_commit_in_several_repositories_has_no_parent(cfg, table, tmp_path, dictionary, repos):
+    """Several repositories, or a value cut inside a name (the last case): which one is the parent is not known."""
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, convert_commitpack(tmp_path, repos=repos))
+    assert rc == 0
+    a = json.loads(pq.read_table(out / "pk-b-train-000000.docs.parquet").to_pylist()[0]["source_attrs"])
+    assert a["repos"] == repos and "source_parent" not in a
+
+
+def test_a_commitpackft_part_without_id_keeps_the_sha_in_source_attrs():
+    """A 500-row sample of the cadj-commits pack has no "_id" in its meta, so its source_id is None: the sha is kept only as commit."""
+    import shard_writer as sw
+    meta = {"commit": "e" * 40, "old_file": "a.py", "new_file": "a.py", "subject": "Fix", "lang": "Python", "license": "mit",
+            "repos": "acme/tool,acme/tool", "_part": "data/python/data.jsonl"}
+    out = sw.source_lineage(json.dumps(meta), f"{COMMITPACK} | data/python/data.jsonl", "part", 0)
+    a = json.loads(out["source_attrs"])
+    assert out["source_id"] is None and a["commit"] == "e" * 40 and a["source_parent"] == "repo_name:acme/tool"
+
+
+def test_a_commitpackft_shard_without_its_commit_fails_admission(cfg, table, tmp_path, dictionary):
+    rc, out = written_sidecar(tmp_path, cfg, table, dictionary, convert_commitpack(tmp_path, drop=("commit",)))
+    assert rc != 0
+
+
+def test_the_release_profile_needs_the_repository_and_file_of_starcoderdata_and_commitpackft():
+    import verify_shards as vs
+    assert set(vs.REQUIRED_ATTRS[STARCODER]) == {"max_stars_repo_name", "max_stars_repo_path", "source_parent"}
+    assert set(vs.REQUIRED_ATTRS[COMMITPACK]) == {"license", "repos", "new_file", "commit"}

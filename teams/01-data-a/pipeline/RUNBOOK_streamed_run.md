@@ -1,5 +1,12 @@
 # Data A runbook: the streamed production run
 
+> **How the production run uses this runbook (since #2343).** The run's procedure is
+> [`teams/02-data-b/pipeline/run/README.md`](../../02-data-b/pipeline/run/README.md), and its finish works per pack:
+> `finish_fetch.py` fetches that pack's winning objects (not the whole store, as step 4 says), and `finish_all.sh` runs
+> `finish_pack.sh`, which writes the config and runs `finish_data_a.py` (steps 5 to 8) for that one pack, with one receipt
+> and one acceptance record per pack. MinHash is off, so the store has no `minhash/` signature files. The run ends with a
+> finished store; step 9's hand-over to Team 6 is not part of it.
+
 Data A's steps of a streamed production run, in order: what to run, what it needs, what it writes, and the check before
 moving on. Team 2's and the workers' steps are referenced, not repeated. Every value written `$LIKE_THIS` is a variable
 TSAI fills in at run time (TSAI's rule: stage values are variables, no defaults in code). Commands run from the
@@ -27,6 +34,7 @@ result are written in the receipt (steps 2, 3 and 8).
 | `$PACK_TABLE` | the pack metadata table | the run's `pack_metadata.json` |
 | `$SAMPLE` | the verify sample: one part per pack whose cleaned part is kept | a file made in step 2, e.g. `out/<run>/verify_sample.json`; `VERIFY_SAMPLE` for `start_workers.sh` |
 | `$FINISH_CONFIG` | `finish_data_a.py`'s config: the values above as JSON | steps 5 to 8 |
+| `$LINEAGE_PACKS` | the packs whose shards stage runs the writer with `--require-lineage`, space-separated (their converters write lineage) | `LINEAGE_PACKS=$(grep -l -- --require-lineage teams/02-data-b/pipeline/stages_packs/stages_top1m_*.json \| sed -E 's\|.*/stages_top1m_(.*)\.json$\|\1\|' \| tr '\n' ' ')`: 58 of the 76 on 17 Dec |
 
 ## 0. Before the run: everything pinned
 
@@ -83,7 +91,7 @@ files), upload (`*.parquet` and `*.dump.md` included), and the `done/` marker la
 Copy `$S3_STORE` to `$STORE`: every `out/<part id>/` (shards, part manifests under `parts/`, `shards_summary.json`,
 signature files under `minhash/`) and `done/`, plus `queue.jsonl`.
 
-## Steps 5 to 8 as one command (Team 1)
+## Steps 5 to 9 as one command (Team 1)
 
 ```bash
 python -I teams/01-data-a/pipeline/finish_data_a.py --config $FINISH_CONFIG --plan   # check the config, print the commands
@@ -91,18 +99,23 @@ python -I teams/01-data-a/pipeline/finish_data_a.py --config $FINISH_CONFIG
 ```
 It runs the store check (step 5's `part_invariants.py`), R2b, the reconcile check and stamp, the stamped check,
 `verify_shards.py --final` on the sampled parts, and last the sync of the stamped part manifests back up with the S3
-read-back of the whole store (`s3_readback.py --sync-stamped`, steps 7 and 8), in that order. It stops at the first failure, checks that each step follows
+read-back of the whole store (`s3_readback.py --sync-stamped`, steps 7 and 8), and last the freeze of the verified store
+into the training view (`frozen_store_view.py`, step 9: TSAI's row 28a ruling on #1996), in that order. It stops at the first failure, checks that each step follows
 from the one before (the parts count, the queue's sha256, the drop list's sha256 in every report), and writes one receipt,
 `<out>/finish_receipt.json`, for the run record (rewritten after every step; `status` `complete` or `failed` with the step
 and the reason). Resume: run the same command again (the sync uploads only the stamped manifests, whose bytes differ
 from the upload list; a second run uploads the same bytes again). The bucket's credentials come from boto3's own chain. With `"s3": null` the
 last step does not run (the receipt records it as `skipped`): then sync `parts/**` up and run step 8's `s3_readback.py` by
-hand. Step 5's read-back before dedup is not in it. The config (every key required, no defaults; a relative path is from
+hand. Step 5's read-back before dedup is not in it. Run it where Team 6's loader imports: the store
+check reads every shard header with Team 6's loader, and the freeze's two loader pins are Team 6's own values (step 9).
+Until #2274 merges that is the trainer environment (torch); after it, the loader's pin code imports without torch.
+Without it the finish refuses before any step, with exit 2. The config (every key required, no defaults; a relative path is from
 the repository root):
 
 ```json
 {"store": "$STORE", "queue": "$QUEUE", "r2b_config": "$R2B_CONFIG", "run_of_record": "$RUN_OF_RECORD",
- "expect_pins": "$PINS", "pack_table": "$PACK_TABLE", "verify_sample": "$SAMPLE", "out": "$CHECKS", "s3": "$S3_STORE",
+ "expect_pins": "$PINS", "pack_table": "$PACK_TABLE", "verify_sample": "$SAMPLE", "out": "$CHECKS", "view": "$RUN/train_view",
+ "s3": "$S3_STORE",
  "shards": {"tokenizer": null, "dictionary": "$DICT_DIR", "encoder": "$ENCODER_BINARY", "threads": $THREADS,
             "byte_table": "$BYTE_TABLE_DIR", "byte_table_sha256": "$BYTE_TABLE_SHA256",
             "tokenizer_sha256": "$DICTIONARY_SHA256", "vocab_size": 1287967, "eos_id": 130822,
@@ -209,10 +222,54 @@ document of every piece. The cleaned parts are not all kept. One part per pack, 
 `{pack: part}`) and each sampled part's result in the receipt. **If any sampled part fails, the stage stops: tell the
 team channel which part and why** (the receipt's `reason`, `logs/verify_shards.log`).
 
+**The independent audit (Team 1, by hand, after `finish_data_a.py`).** The shard auditor checks the same sampled parts
+with code that imports nothing from `shards/` or `pipeline/`: every shard, the part's shard map, and each `.docs.parquet`'s
+lineage. `--require-lineage` adds the release profile (every document names its source, with the attributes its source's
+schema needs). Pass it for the packs in `$LINEAGE_PACKS` only: the other packs' converters write no lineage, so the
+profile would fail them.
+
+```bash
+mkdir -p "$CHECKS/audit"
+for p in <the sample's parts>; do
+  up=$(python -I -c 'import sys; sys.path.insert(0, "teams/01-data-a/pipeline"); import store_layout; print(store_layout.upload_dir_strict(sys.argv[1], sys.argv[2]))' "$STORE" "$p")
+  pack=${p%%--*}
+  lineage=; case " $LINEAGE_PACKS " in *" $pack "*) lineage=--require-lineage ;; esac
+  python -I teams/01-data-a/audit/check_dictionary_shard.py "$up" --dictionary $DICT_DIR $lineage --json "$CHECKS/audit/$p.json"
+done
+```
+(The pack is the part id's text before its first `--`, as in `verify_sample.py`. With p1536, the same command without
+`--dictionary`: `check_dictionary_shard.py` gives a tokenizer shard `check_shard.py`'s rows unchanged.)
+**Check:** exit 0 for every sampled part. A FAIL row stops the hand-over, as a failed `verify_shards.py` does: tell the
+team channel which part and which row (`$CHECKS/audit/<part id>.json`).
+
 ## 9. Hand over to Team 6
 
 In both modes: `finish_receipt.json` with `status` `complete` and `completion` `s3_verified` (step 8), and the
 `store_check` report.
+
+**The training view (TSAI on #1996, row 28a: "complete release. The finish step freezes the verified store once and writes
+the view path and both pins into the finish receipt. Later parts at a stage boundary are not used.").** The finish's last
+step freezes the store it has just checked into `view` (`$RUN/train_view`) with `frozen_store_view.py freeze`, then
+`check`s it, and links the view to the steps before: `FROZEN.json` names this store, its parts are the queue's, every copied
+done marker is the store's byte for byte, and both loader pins are there. The receipt's `training_view` is the hand-over:
+`view`, `split`, `shards`, `shard_list_sha256`, `catalog_sha256` (the stage config's `shards:` block: `roots: [<view>]` and
+the two pins) and `frozen_sha256`. Team 6 points `shards.roots` at the view, never at the store. On a resume, a view this
+store already froze is only checked, never frozen again; parts committed later are not in it.
+
+The step runs for the main run's case, MinHash off and dictionary mode (indic3). Otherwise the receipt lists `freeze` as
+`skipped` with the reason, and `training_view` is `null`: with MinHash on, the stamp rewrites the part manifests in place,
+so they no longer match their done markers and `frozen_store_view.py` refuses the store; in p1536 tokenizer mode the shards
+name no `dictionary_sha256`, and Team 6's loader reads only dictionary shards.
+
+With `"view": null` the step does not run either, and the receipt says why. That is the per-pack finish (#2309's
+`finish_pack.sh`): it runs on a local copy of one pack's store, deleted after its receipt, so a view frozen there would link
+to a deleted `out/` and would not be the release's view. The key stays required: a config that leaves the choice out is
+refused. Where the release-wide view is made after #2309 is TSAI's to decide.
+
+**The training handover is blocked until a valid frozen view with both loader pins exists.** On a complete run the receipt's
+`training_handover` is `ready` only when `training_view` is set (step 8 froze or checked a view of this store, with both
+pins); otherwise it is `blocked`, with `training_handover_reason`. A blocked receipt can still be a data handover
+(`completion`), never a training one: do not point `shards.roots` at a store or a per-pack copy instead.
 
 | MinHash (run of record) | Also handed over | Team 6's loader |
 |---|---|---|
@@ -235,14 +292,52 @@ python3 teams/01-data-a/pipeline/frozen_store_view.py check --view "$RUN/train_v
 `shards.roots` names `$RUN/train_view`, not the store. With `V5_PRODUCTION=1` (the main run, #1866) the loader also needs a pin of the
 shard set (#1939): `freeze` prints the stage config's `shards:` block with the view's two loader pins, `shard_list_sha256` and
 `catalog_sha256` (also in `FROZEN.json` under `loader_pins`). Copy those; `store_catalog_sha256` in `FROZEN.json` is the store-level value
-that `check` uses, not a loader pin, and the loader refuses it. Computing the pins needs the trainer environment (torch): where it is
-missing, `freeze` still makes the view and says so, and `frozen_store_view.py pins --view "$RUN/train_view"` prints the block later.
+that `check` uses, not a loader pin, and the loader refuses it. Computing the pins needs Team 6's loader importable (the trainer
+environment, torch, until #2274 merges): where it is missing, `freeze` still makes the view and says so, and `frozen_store_view.py pins --view "$RUN/train_view"` prints the block later.
 
 Freeze once per stage, and let every restart reuse the same view folder. A freeze on restart (for example in a node's start-up script) makes
 a new, larger view, and the resume is refused again. A launch script should freeze only when the view folder does not exist yet:
-`freeze` refuses a folder that is not empty, so a second freeze into the same path fails instead of making a new view. Parts committed
+`freeze` refuses a folder that is not empty, so a second freeze into the same path fails instead of making a new view. For the
+main run the finish makes this view (step 9, the receipt's `training_view`): use it, do not freeze another. Parts committed
 later join only through a new view and a new loader configuration at a planned point (as a drop list does); when is TSAI's and Team 6's
 decision.
+
+### The leak check the trainer needs (`--leak-check`)
+
+A main run with `--mixture-config` needs `--leak-check`: `mainrun.sbatch` holds the job without it (#1866), and `train_week2.py` refuses
+to start unless the summary covers every shard the loader reads, lists the held-out file the run scores (`--heldout-data`, heldout_v1) with
+zero leaking pairs, and says it read dictionary shards with the dictionary's byte table (`mixture_source.check_leak_summary`). Team 5's
+`lab5/heldout_guard/heldout_leak_check.py` writes that summary; Data A's `shards/leak_check.py` compares train with validation shards, a
+different set, and its summary is refused. `view_leak_check.py` runs Team 5's check on the view's shard folders, listed the way the loader
+lists them (the done markers' committed manifests), in one process, so a full run's list of folders does not meet the shell's limit on
+the length of a command line:
+
+```bash
+python3 -I teams/01-data-a/pipeline/view_leak_check.py --view "$RUN/train_view" \
+  --heldout teams/05-architecture/heldout_v1/data/heldout_v1.jsonl --tokenizer "$TOKENIZER" \
+  --byte-table "$BYTE_TABLE_DIR" --out "$RUN/train_view_leak"
+# exit 0: no leak; 1: a leak (leaks.csv names each pair); 2: refused (not a frozen view, the view changed since its freeze,
+# or a shard folder holds a manifest, or a JSON file with a manifest's fields under any name, that no done marker lists)
+```
+
+Then add `--leak-check=$RUN/train_view_leak/leak_summary.json` to `V5_TRAIN_ARGS_FILE`, next to `--mixture-config`.
+
+- Run it on the view the loader reads, after `freeze`: the summary covers that view's shards. A new view (later parts joining) needs a
+  new check and a new `--leak-check`. It refuses the live store (no `FROZEN.json`) and a view that no longer checks as
+  `frozen_store_view.py check` does (done markers, listed objects, store catalog), before reading any shard.
+- The summary covers the view's pretraining shards only. Post-training shards (SFT, RL, DPO) are not in the store, so a passing summary
+  says nothing about them. A shard in the view whose manifest lacks a field the checker needs is refused (exit 2), not skipped.
+- It removes `leak_summary.json` and `leaks.csv` from `--out` before it checks anything, so a refused or failed run never leaves an
+  earlier passing summary there for the trainer.
+- `--heldout` must be the same file as the run's `--heldout-data`: the trainer compares its sha256.
+- The check reports; it removes nothing, and it is not part of `finish_data_a.py`. What a leak means for the corpus is #1990's question
+  (TSAI): with a leak, the trainer does not start, and the pairs in `leaks.csv` go to TSAI with the summary.
+- It reads every train shard and decodes each document with the byte table. On the full run's view it is a job of its own: it prints its
+  time (`heldout_leak_check: exit N, K shard folders, S s`). Record it for the full-scale rehearsal before launch:
+
+  | Rehearsal | View (parts, shard folders) | Time | Machine |
+  | --- | --- | --- | --- |
+  | (to run) | | | |
 
 ## If something fails
 
@@ -257,5 +352,11 @@ decision.
 | 8, `s3_readback` after the sync | an object in S3 differs from the upload list, is missing, or a stamped manifest is not there with its stamped bytes (`restamped` below the part count with MinHash on; above 0 with MinHash off) | rerun `finish_data_a.py` (the sync uploads the stamped manifests again); an object other than a part manifest that differs: re-upload that part's object from the worker's record, and report |
 | 8, `verify_shards` on the sample | a sampled part's shards do not match its kept part, or a sampled part has no `final_sample/` | stop; tell the team channel which part (the receipt's `reason`); do not hand over |
 | training, loader refuses at start: `shards.catalog_sha256 pins ...` or `shards.shard_list_sha256 pins ...` | the pin is not this root's: the roots are the live store and another part committed, or the pin was copied from `store_catalog_sha256` | point `shards.roots` at the frozen view and copy the pins from `loader_pins` (`frozen_store_view.py pins --view ...` prints them); do not change a pin to whatever the live store gives |
+| training, `mainrun.sbatch` holds: `--mixture-config needs --leak-check` | the job has no leak summary | run `view_leak_check.py` on the view the loader reads (section "The leak check the trainer needs") and add `--leak-check=` to `V5_TRAIN_ARGS_FILE` |
+| training, `train_week2.py` refuses `--leak-check: ...` | the summary is for another view or held-out file, was read without the byte table, or has a leak | a new view needs a new check; `--heldout` must be the run's `--heldout-data`; a leak goes to TSAI with `leaks.csv` (#1990) |
 | training, loader refuses the resume: `state manifest ... is not this loader's shard list` | the loader read the live store and another part committed since the state was saved, or the view was frozen again on restart | do not change the state; point the run at the frozen view the state was saved on (step 9, "Training while the stream still commits parts"); report which run and when |
+| 9, `freeze`: the view has no loader pins | Team 6's loader did not import where the finish ran (no torch, until #2274 merges), or it cannot read the view's train shards (the receipt's `reason` says which) | run the finish where the loader imports (the trainer environment, until #2274 merges); remove the view folder (copies of done markers and a link to `out/`) and run the same command again |
+| 9, `freeze` skipped: `view is null`, `training_handover` `blocked` | a per-pack finish (#2309's `finish_pack.sh`), as intended: no view is frozen from a per-pack copy | none for the pack; the release's training view comes from the release-wide freeze (TSAI, #2309). Do not hand a training view over from this receipt |
+| 9, `freeze`: exit 2, the view folder is not empty | a freeze stopped before it wrote `FROZEN.json` | remove the view folder and run the same command again |
+| 9, `freeze`: the view holds other parts, another store, or a done marker differs from the store's | the view is not the store the steps before checked | do not hand it over; report it with the receipt |
 | `finish_data_a.py` refuses the config | the sample is not the rule's choice for the queue (the queue changed after step 2) | make the sample again from this queue only if no part has streamed yet; otherwise report |
