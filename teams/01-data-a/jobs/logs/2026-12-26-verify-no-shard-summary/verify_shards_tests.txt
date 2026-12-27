@@ -1,0 +1,6 @@
+With the fix, on a copy of main 203e229c:
+python3 -I -m pytest -q teams/01-data-a/shards/tests/test_verify_shards.py teams/01-data-a/shards/tests/test_verify_shards_no_shard_summary.py
+95 passed in 507.16s (0:08:27)
+
+python3 -I -m pytest -q teams/01-data-a/shards/tests/test_verify_shards_no_shard_summary.py
+40 passed in 30.70s

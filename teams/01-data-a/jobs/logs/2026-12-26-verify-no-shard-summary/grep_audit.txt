@@ -1,0 +1,28 @@
+verify_shards.py against main 203e229c (verify_shards.py is the same on 36a13496): 98 added lines, not counting blank ones.
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+  60:+    if sum(left[k] for k in LEFT_OUT) + sliced != rows:
+  61:+        return f"{sum(left[k] for k in LEFT_OUT)} doc(s) left out and {sliced} not in the slice, not the part's {rows} row(s)"
+  69:+    for k in ("docs", "tokens"):
+The hits on lines 60-61 sum the counts of the five reasons (LEFT_OUT); line 69 loops over two field names of a
+summary entry. None is a loop over documents, rows or tokens.
+
+Every loop in the added code (the docstrings left out):
+  25:+    for name, e in parts.items():
+  29:+        if not isinstance(shards, list) or not all(isinstance(x, dict) and isinstance(x.get("shard_id"), str) for x in shards):
+  43:+    for k in LEFT_OUT:
+  49:+            return (f"left_out_docs.{k} holds a value of type {' or '.join(sorted(x.__name__ for x in kinds))}, "
+  54:+            return f"left_out_docs.{k} holds a doc_id {'of type ' + ' or '.join(sorted(x.__name__ for x in kinds)) if kinds else 'that is empty'}"
+  60:+    if sum(left[k] for k in LEFT_OUT) + sliced != rows:
+  61:+        return f"{sum(left[k] for k in LEFT_OUT)} doc(s) left out and {sliced} not in the slice, not the part's {rows} row(s)"
+  69:+    for k in ("docs", "tokens"):
+  84:+    for name, e in sorted((summary or {}).get("parts", {}).items()):
+  89:+        counts, had = summary.get("counts", {}), {s: sum(e.get("status") == s for e in summary["parts"].values()) for s in STATUSES}
+  90:+        for k in ("shards", "truncated"):
+  93:+        for s in STATUSES:
+  the summary's parts (once to check the shape, once for the entries, six times to count the statuses in a folder with no
+  shard), a part's shard entries, the five reasons, two or six field names, and the value types found. A reason's
+  left-out docs, which can be a whole part's, are read by map(), set() and the list's own "in", in C: no Python loop over them.

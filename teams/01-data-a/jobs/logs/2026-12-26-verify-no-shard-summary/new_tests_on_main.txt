@@ -1,0 +1,43 @@
+teams/01-data-a/shards/tests/test_verify_shards_no_shard_summary.py with main's verify_shards.py (203e229c; the file is the same on 36a13496):
+python3 -I -m pytest -q teams/01-data-a/shards/tests/test_verify_shards_no_shard_summary.py
+FAILED test_the_lists_are_the_writers
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[a shard listed that is not on disk]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[docs above 0]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[tokens above 0]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[docs false, a bool]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[a truncated part]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[rows_read is not rows_in_part]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[empty with rows]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[a doc listed in an empty part]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[no left_out_docs]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[a shard counted]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[a truncated part counted]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[empty counted as true]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[empty counted as 1.0]
+FAILED test_an_empty_part_that_is_not_no_shard_entrys_is_a_problem[a written part counted]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[all_left_out with no rows]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[left_out_docs a list]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[left_out_docs without a reason]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[an empty doc_id]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[a doc_id that is a number]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[an oversize doc as a bare doc_id]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[left_out without a reason]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[a count above its list]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[a count that is true]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[not_in_slice a float]
+FAILED test_an_all_left_out_part_that_is_not_no_shard_entrys_is_a_problem[a row not accounted for]
+FAILED test_a_malformed_summary_is_a_problem_not_an_exception[parts a list]
+FAILED test_a_malformed_summary_is_a_problem_not_an_exception[counts null]
+FAILED test_a_malformed_summary_is_a_problem_not_an_exception[settings a list]
+FAILED test_a_malformed_summary_is_a_problem_not_an_exception[an entry null]
+FAILED test_a_malformed_summary_is_a_problem_not_an_exception[shards null]
+FAILED test_a_malformed_summary_is_a_problem_not_an_exception[a shard entry with no shard_id]
+FAILED test_the_command_line_names_a_summary_that_is_not_an_object[a list]
+FAILED test_the_command_line_names_a_summary_that_is_not_an_object[a string]
+34 failed, 6 passed in 32.26s
+
+The 6 that pass on main: the writer's own two folders, and the four all_left_out parts the writer can write
+(a sliced part, a secret doc, an oversize doc, a special doc). Of the 8 malformed summaries, 6 stop verify_shards.py with an
+AttributeError: parts a list, counts null, settings a list, an entry null, and the command line on a summary that is a list
+or a string. The other 2, shards null and a shard entry with no shard_id, pass with no problem. The drift test fails as main
+has no LEFT_OUT.
