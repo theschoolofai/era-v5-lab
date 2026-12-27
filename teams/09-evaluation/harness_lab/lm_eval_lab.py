@@ -48,6 +48,7 @@ samples or prompts, and writes scores only. Token ids are cached in memory for o
 from __future__ import annotations
 
 import argparse
+import errno
 import hashlib
 import importlib
 import json
@@ -480,18 +481,48 @@ def text_bytes(path: Path) -> bytes:
     return path.read_bytes().replace(b"\r\n", b"\n")
 
 
+_UMASK = os.umask(0)  # read once at import, before any thread starts: os.umask can only be read by setting it
+os.umask(_UMASK)
+
+
+def _sync_folder(folder: Path) -> None:
+    """fsync the folder, so a rename in it is on disk. Windows cannot open a folder for this, so nothing is done there.
+    A filesystem that cannot sync a folder answers EINVAL: the file is already in place, so that is not an error."""
+    if os.name == "nt":
+        return
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    except OSError as error:
+        if error.errno != errno.EINVAL:
+            raise
+    finally:
+        os.close(fd)
+
+
 def atomic_write(path: Path, raw: bytes) -> None:
     """Write through a temporary file in the same folder, then os.replace: a reader finds the old file or the whole new
     one, never a part. minibench_lab imports it from here (minibench_gguf.py and Team 12's minibench_vllm.py import it
-    from minibench_lab)."""
+    from minibench_lab).
+
+    The bytes are fsynced before the replace and the folder after it, so a machine crash also leaves the old file or
+    the whole new one, under the result's name. The file gets the mode a plain write gives (0666 less the umask), not
+    the temporary file's 0600, which only the writer can read. A failed write or replace keeps the old file and leaves
+    no temporary file. Unlike Path.write_bytes, a rewrite gives the file that mode and the writer's owner (not the old
+    file's), and on Windows the replace can fail (PermissionError) while another process has the old file open."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-        tmp = Path(stream.name)
-        stream.write(raw)
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    tmp = Path(name)
     try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(tmp, 0o666 & ~_UMASK)
         os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+    _sync_folder(path.parent)
 
 
 def lm_counts(lm) -> dict[str, int]:
