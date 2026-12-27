@@ -1,0 +1,120 @@
+== out/ec2/mc25-math/corpus/shared/out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0000-0047/fd17f44c5479-002
+math-finemath-train-000000: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "math-finemath-train-000000.bin", "tokens": 30663252, "docs": 43885, "max_id": 1287918, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 30663252}
+reader exit 0
+== out/ec2/mc25-math/corpus/shared/out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0048-0096/9e65e8ebb53c-002
+math-finemath-train-000064: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "math-finemath-train-000064.bin", "tokens": 31280868, "docs": 44910, "max_id": 1287771, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 31280868}
+reader exit 0
+== out/ec2/mc25-math/corpus/shared/out/math-finemath--finemath-4plus__train-00000-of-00064.parquet--rg0097-0104/9e65e8ebb53c-002
+math-finemath-train-000128: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "math-finemath-train-000128.bin", "tokens": 4776259, "docs": 7029, "max_id": 1287633, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 4776259}
+reader exit 0
+== out/ec2/mc25-math/corpus/shared/out/math-finemath--finemath-4plus__train-00001-of-00064.parquet--rg0000-0047/fd17f44c5479-001
+math-finemath-train-000192: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "math-finemath-train-000192.bin", "tokens": 30676629, "docs": 43893, "max_id": 1287771, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 30676629}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__arc__data.jsonl/37b748db28fb-001
+cadj-commits-train-000576: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-000576.bin", "tokens": 225, "docs": 2, "max_id": 909270, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 225}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__blitzmax__data.jsonl/37b748db28fb-001
+cadj-commits-train-001344: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-001344.bin", "tokens": 99, "docs": 1, "max_id": 971502, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 99}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__clean__data.jsonl/37b748db28fb-001
+cadj-commits-train-002176: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-002176.bin", "tokens": 295, "docs": 1, "max_id": 774787, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 295}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__harbour__data.jsonl/37b748db28fb-001
+cadj-commits-train-005760: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-005760.bin", "tokens": 117, "docs": 1, "max_id": 1029279, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 117}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__mathematica__data.jsonl/37b748db28fb-001
+cadj-commits-train-009408: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-009408.bin", "tokens": 218, "docs": 1, "max_id": 1096450, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 218}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__module-management-system__data.jsonl/37b748db28fb-001
+cadj-commits-train-009728: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-009728.bin", "tokens": 81, "docs": 1, "max_id": 1041564, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 81}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__netlinx__data.jsonl/37b748db28fb-001
+cadj-commits-train-010112: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-010112.bin", "tokens": 282, "docs": 1, "max_id": 913323, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 282}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__pure-data__data.jsonl/37b748db28fb-001
+cadj-commits-train-012224: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-012224.bin", "tokens": 188, "docs": 1, "max_id": 480234, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 188}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__sas__data.jsonl/37b748db28fb-001
+cadj-commits-train-013632: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-013632.bin", "tokens": 208, "docs": 1, "max_id": 1005263, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 208}
+reader exit 0
+== out/second_pack/mc25-commits/corpus/shared/out/cadj-commits--data__scaml__data.jsonl/37b748db28fb-001
+cadj-commits-train-013824: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "cadj-commits-train-013824.bin", "tokens": 56, "docs": 1, "max_id": 1117044, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 56}
+reader exit 0
+== out/second_pack/mc25-sa/corpus/shared/out/ind-sa-fw2--data__san_Deva__train__000_00000.parquet/bc4e42aff2c4-001
+ind-sa-fw2-train-000000: 56 PASS, 0 FAIL, 0 NOT CHECKED
+map (shards_summary.json): 16 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 72, 'FAIL': 0, 'NOT CHECKED': 0}
+auditor exit 0
+{"shard": "ind-sa-fw2-train-000000.bin", "tokens": 35254762, "docs": 20808, "max_id": 1287947, "ok": true, "problems": []}
+{"ok": true, "shards": 1, "failed": 0, "tokens": 35254762}
+reader exit 0

@@ -1,0 +1,7 @@
+stopped m-w1
+stopped m-w2
+
+real	0m2.059s
+user	0m0.026s
+sys	0m0.035s
+zombies: 0

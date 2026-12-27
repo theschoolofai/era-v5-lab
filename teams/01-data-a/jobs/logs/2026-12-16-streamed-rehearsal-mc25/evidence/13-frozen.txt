@@ -1,0 +1,26 @@
+view ~/v5bench/view: 4 parts, store_catalog_sha256 617d6aa612d68b1c4e4bc3c6d1e33569681d697cb4790cabecd12c4a3107c0c0
+paste into the stage config (with V5_PRODUCTION=1 the loader refuses a config without a pin):
+shards:
+  roots: [~/v5bench/view]
+  split: train
+  tokenizer_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
+  dictionary_sha256: 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584
+  shard_list_sha256: c95d7357822a6989bdb84a553ac2c3d5deb998fa71ee7d6b81d216a0764f0dfb
+  catalog_sha256: 2bfdf7fe00278a18681ec04683b8e695b00864a44e40d7d3c7c5389acef6aba8
+# cluster.env (the checkpoint pins; the same values as the shards: block above)
+TOKENIZER_SHA=e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
+DICTIONARY_SHA=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584
+exit 0
+view OK
+exit 0
+shards:
+  roots: [~/v5bench/view]
+  split: train
+  tokenizer_sha256: e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
+  dictionary_sha256: 12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584
+  shard_list_sha256: c95d7357822a6989bdb84a553ac2c3d5deb998fa71ee7d6b81d216a0764f0dfb
+  catalog_sha256: 2bfdf7fe00278a18681ec04683b8e695b00864a44e40d7d3c7c5389acef6aba8
+# cluster.env (the checkpoint pins; the same values as the shards: block above)
+TOKENIZER_SHA=e6b93a93a60520d7b1af2e9242485f443b5596a1e116b8f8798d83bbad25a64b
+DICTIONARY_SHA=12940ddad79d98e00068bdf351dbc34f73f44f40104ffba75be372df45189584
+exit 0

@@ -1,0 +1,2 @@
+ind-sa-fw2-train-000000.bin: OK
+ind-sa-fw2-train-000000.idx.npy: OK

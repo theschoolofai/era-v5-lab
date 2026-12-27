@@ -1,0 +1,19 @@
+pins ok: cleaner 3ca19182 p1536 e6b93a93 dictionary 12940dda encoder f88045b1
+queue report: pack cadj-commits .jsonl: 277 file(s), largest 199,971,326 bytes (data/ruby/data.jsonl): stays whole parts, never split
+registry: pack cadj-commits: kept 277 file(s), 1,580,402,782 bytes, ceiling none (CORE)
+wrote out/second_pack/mc25-commits/queue.jsonl.build.3385/queue.jsonl.all: 277 parts, 277 files; worker class: shared 277; lanes: code-adjacent
+disk: free 61.2 GB, headroom 10.0 GB, parts in queue 277, parts that fit 10, estimated need 0.0 GB
+wrote out/second_pack/mc25-commits/queue.jsonl.build.3385/queue.jsonl: 10 of 277 parts, admission 548225f14e36 (parent 7412cf132777)
+verify_sample: 1 packs, one part each -> out/second_pack/mc25-commits/queue.jsonl.build.3385/verify_sample.json
+verify_sample: out/second_pack/mc25-commits/queue.jsonl.build.3385/verify_sample.json is this queue's sample (1 packs)
+QUEUE_ADMISSION=548225f14e364752de2552baee0a910ef03c271b68d154bc8ca787cd4a519e60 QUEUE=out/second_pack/mc25-commits/queue.jsonl VERIFY_SAMPLE=out/second_pack/mc25-commits/verify_sample.json
+[16 Dec 18:44:13 IST] queue: 10 part(s) of cadj-commits, run id mc25-commits, free before: 57 GB
+[16 Dec 18:44:13 IST] stages file: teams/02-data-b/pipeline/stages_packs/stages_top1m_cadj-commits.json
+verify_sample: out/second_pack/mc25-commits/verify_sample.json is this queue's sample (1 packs)
+disk ok: 1 worker(s), the 1 biggest part(s) at once (9x each + 1x the next raw): about 0.0 GB; free 61.2 GB, headroom 10 GB; largest part cadj-commits--data__arc__data.jsonl (0.00 GB)
+started ke2-w1 pid 3437 (encoder threads 8)
+[16 Dec 18:45:43 IST] all 10 part(s) have a done marker
+verify: 10 shard(s), 91 file(s), problems: none
+[16 Dec 18:45:49 IST] free after: 57 GB; store 772K; exit code 0
+ROW|cadj-commits|parts 10|docs_in 11|kept 11|docs 11|tokens 1769|shards 10|wall_s 96|tok_per_s 18|problems 0|rc 0
+RUN_ID=mc25-commits

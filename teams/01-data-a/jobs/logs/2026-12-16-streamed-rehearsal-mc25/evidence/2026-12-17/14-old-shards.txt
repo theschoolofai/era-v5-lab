@@ -1,0 +1,10 @@
+== ~/v5bench/heldout-v1/out
+heldout_v1-validation-000000: 38 PASS, 0 FAIL, 0 NOT CHECKED (held-out shard: no quality report, cleaning record or F2 set to check)
+held-out set: 4 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 42, 'FAIL': 0, 'NOT CHECKED': 0}
+exit 0
+== ~/v5bench/heldout/out
+t10-validation-000000: 38 PASS, 0 FAIL, 0 NOT CHECKED (held-out shard: no quality report, cleaning record or F2 set to check)
+held-out set: 4 PASS, 0 FAIL, 0 NOT CHECKED
+1 shard(s): {'PASS': 42, 'FAIL': 0, 'NOT CHECKED': 0}
+exit 0
