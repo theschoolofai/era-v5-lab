@@ -744,3 +744,48 @@ def test_the_stand_in_reward_is_a_function_of_the_sample_not_of_the_call_order(t
     assert install()(None, list(reversed(pairs))) == first[::-1]         # any call order
     assert [install()(None, [p])[0] for p in pairs] == first             # one at a time
     assert 0.2 < sum(first) / len(first) < 0.8                           # still a coin with the given probability
+
+
+def _report_inputs(tmp_path):
+    """The files rl_step reads after the trainer returns, for a run whose trainer is replaced by a fake (as the DT report test does)."""
+    a = _full_args(tmp_path)
+    a.rl_tasks = tmp_path / "tasks.jsonl"
+    a.rl_tasks.write_text("")
+    rl = tmp_path / "rl"
+    rl.mkdir()
+    (rl / "evals.jsonl").write_text("".join(json.dumps({
+        "name": "heldout", "step": step, "pass": reward, "problems": 2, "k": 4, "reasons": {"wrong_answer": wrong}
+    }) + "\n" for step, reward, wrong in ((0, 0.0, 8), (10, 0.5, 4))))
+    (rl / "metrics.jsonl").write_text(json.dumps({"groups_used": 4}) + "\n")
+    (tmp_path / "literal_sample.jsonl").write_text("".join(json.dumps({
+        "eval_index": index, "pass": passes, "literal": 0
+    }) + "\n" for index, passes in ((0, 0), (1, 4))))
+    return a
+
+
+def test_report_carries_the_completion_end_counts_of_the_trainer_summary(tmp_path, monkeypatch):
+    """#2295: the run report says how many rollouts ended on each stop id and at the length limit, so the 1% line on <|endoftext|> can be read from it."""
+    import train
+
+    a = _report_inputs(tmp_path)
+    ends = {"n": 40, "stop:9": 30, "stop:10": 2, "length": 6, "other": 2,
+            "share": {"stop:9": 0.75, "stop:10": 0.05, "length": 0.15, "other": 0.05}}
+    summary = {"heldout_change": {"diff": 0.5, "ci_low": 0.1}, "heldout_curve": [[0, 0.0], [10, 0.5]],
+               "objective": {"steps_with_optimizer_update": 10}, "completion_ends": ends}
+    monkeypatch.setattr(job, "install_detector", lambda *args: None)
+    monkeypatch.setattr(train, "train", lambda cfg: summary)
+    result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)
+    assert result["completion_ends"] == ends
+    assert json.loads((tmp_path / "report.json").read_text())["completion_ends"] == ends
+
+
+def test_report_of_a_summary_without_counts_has_none_and_does_not_fail(tmp_path, monkeypatch):
+    import train
+
+    a = _report_inputs(tmp_path)
+    summary = {"heldout_change": {"diff": 0.5, "ci_low": 0.1}, "heldout_curve": [[0, 0.0], [10, 0.5]],
+               "objective": {"steps_with_optimizer_update": 10}}
+    monkeypatch.setattr(job, "install_detector", lambda *args: None)
+    monkeypatch.setattr(train, "train", lambda cfg: summary)
+    result = job.rl_step(a, tmp_path, None, None, 1234.0, 64)
+    assert result["completion_ends"] is None and result.get("ok", True)
