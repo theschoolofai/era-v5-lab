@@ -821,6 +821,8 @@ _RESUME_DEFAULT_OMIT = {
     "full_targets": None,
     "freeze_shared_experts": False,
     "shared_muon_lr": None,
+    "muon_compass_start_step": 0,
+    "muon_compass_lr_ratio": 1.0,
 }
 
 
@@ -968,6 +970,12 @@ def _train(args) -> dict:
             raise SystemExit("--shared-muon-lr requires --optimizer hybrid_muon")
         if getattr(args, "freeze_shared_experts", False):
             raise SystemExit("--shared-muon-lr cannot be combined with --freeze-shared-experts")
+    if getattr(args, "muon_compass_start_step", 0) < 0:
+        raise SystemExit("--muon-compass-start-step must be >= 0")
+    if getattr(args, "muon_compass_lr_ratio", 1.0) < 0.0:
+        raise SystemExit("--muon-compass-lr-ratio must be >= 0.0")
+    if getattr(args, "muon_compass_start_step", 0) > 0 and getattr(args, "optimizer", "adamw") != "hybrid_muon":
+        raise SystemExit("--muon-compass-start-step requires --optimizer hybrid_muon")
     method_info = apply_method(lm, args.method, args)
     marker_param = enable_head_rows(lm, marker_ids) if args.marker_rows else None
     if args.method == "markers" and marker_param is None:
@@ -1015,6 +1023,8 @@ def _train(args) -> dict:
         muon_wd=getattr(args, "muon_wd", 0.0),
         muon_ns_steps=getattr(args, "muon_ns_steps", 5),
         shared_muon_lr=getattr(args, "shared_muon_lr", None),
+        muon_compass_start_step=getattr(args, "muon_compass_start_step", 0),
+        muon_compass_lr_ratio=getattr(args, "muon_compass_lr_ratio", 1.0),
         wd=args.wd,
         betas=(0.9, 0.95),
         eps=1e-8,
@@ -1677,6 +1687,10 @@ def parse_args(argv=None):
     p.add_argument("--muon-ns-steps", type=int, default=5, help="Newton-Schulz iterations when --optimizer hybrid_muon")
     p.add_argument("--shared-muon-lr", type=float, default=None,
                    help="optional Muon peak lr for MoE shared-expert 2D matrices when --optimizer hybrid_muon (zero extra state)")
+    p.add_argument("--muon-compass-start-step", type=int, default=0,
+                   help="optional step at which zero-extra-state ExpertMuon-Compass activates on routed experts (0=off, e.g. 61 for Warmup61)")
+    p.add_argument("--muon-compass-lr-ratio", type=float, default=1.0,
+                   help="row-alignment radius strength for ExpertMuon-Compass when --muon-compass-start-step > 0")
     p.add_argument("--dt-gate-optim", default="adamw", choices=("shape", "adamw"),
                    help="for DT under hybrid_muon: shape routes 2D gates to Muon; adamw keeps gates on AdamW")
     p.add_argument("--optim-state-out", type=Path, default=None,
