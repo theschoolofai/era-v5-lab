@@ -1,0 +1,68 @@
+{
+  "prompts": 16,
+  "target_prompts": 16,
+  "group": 12,
+  "base_pass1": 0.515625,
+  "active_g2_frac": 0.8125,
+  "correct_counts": [
+    8,
+    11,
+    11,
+    5,
+    4,
+    8,
+    11,
+    1,
+    6,
+    5,
+    1,
+    4,
+    6,
+    7,
+    1,
+    10
+  ],
+  "avg_K_good_active": {
+    "zero_emb": 3.5384615384615383,
+    "minilm": 2.5384615384615383
+  },
+  "avg_K_good_all": {
+    "zero_emb": 3.0625,
+    "minilm": 2.25
+  },
+  "eps": 0.45,
+  "minilm_eps": 0.06,
+  "active_median_zero_by_eps": {
+    "0.15": 7,
+    "0.25": 6,
+    "0.35": 3,
+    "0.45": 2,
+    "0.55": 1,
+    "0.65": 1
+  },
+  "active_median_minilm_by_eps": {
+    "0.04": 3,
+    "0.06": 2,
+    "0.08": 1,
+    "0.1": 1,
+    "0.12": 1,
+    "0.16": 1,
+    "0.2": 1,
+    "0.25": 1,
+    "0.35": 1
+  },
+  "active_median_minilm": 2,
+  "calibration_within_20_pct": true,
+  "failure_counts": {
+    "hit_token_limit_without_answer": 49,
+    "correct": 99,
+    "unparseable_answer": 23,
+    "wrong_answer": 21
+  },
+  "generation_batch_seconds": [
+    47.008889865000015,
+    34.795483047999994
+  ],
+  "wall_seconds": 84.88899377000001,
+  "passed": true
+}
