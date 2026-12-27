@@ -131,8 +131,20 @@ Logits, on the last stage, × 2 with MTP:
 Per device: `ceil(L/p) × in-flight micro-batches × per-layer`. With 1F1B the **first** stage keeps `min(p, m)`
 micro-batches in flight (Narayanan et al. 2021).
 
+The routed-expert terms depend on Team 5's `moe.dispatch`. With `loop` (#521, T2 and T3 today), every routed expert
+runs on every token in one batched product, and each token then keeps its `top_k`. So the saved bytes grow with
+the number of experts `E`, not with `top_k`. With `per_expert` (#2105), each routed expert runs only on the tokens
+that chose it. Per layer, per token (the attention scores are added as before):
+
+| dispatch | bf16 | fp32 |
+|---|---|---|
+| `loop` | `38 d + E (8 f + 2 d + 6) + 12 k + shared (4 d + 8 f) + 37` | `40 d + E (16 f + 4 d + 8) + 12 k + shared 16 f + 37`, plus `12 E f d` per layer (the stacked fp32 expert weights) |
+| `per_expert` | `34 d + k (12 d + 8 f + 32) + 4 E + shared (4 d + 8 f) + 37` | `40 d + k (12 d + 16 f + 32) + 4 E + shared 16 f + 37` |
+
 `test_activation_formula_matches_saved_tensors_on_cpu` compares the formula with the saved tensors of Team 5's
-real forward pass for 7 shapes × 2 precisions: within 1 % (0.4 % at most when written).
+real forward pass for 8 shapes × 2 precisions (`loop`): within 1 % (0.02 % at most on 18 Dec, torch 2.14.1).
+`test_per_expert_activation_formula_matches_saved_tensors_on_cpu` does the same for `per_expert`. It is skipped
+until Team 5's model has that dispatch (#2105); on #2105's head it is within 0.03 %.
 
 ---
 
@@ -178,8 +190,9 @@ Full tables and evidence: [`results/layouts.md`](../results/layouts.md).
 
 > The numbers in this section are from 16 Nov. Since then Team 5 put every 2D matrix on Muon (#913), which the
 > calculator now counts: T2 Muon / AdamW 237.0M / 8.7K, states 2.65 GiB, Newton-Schulz 2.99 TFLOP; T3 391.5M / 13.4K,
-> 4.38 GiB, 6.39 TFLOP. Team 5's MoE also runs every expert on every token (#521), while the activation formula
-> counts `top_k` routed passes, so the peaks below are low. Rerun the commands for current numbers.
+> 4.38 GiB, 6.39 TFLOP. Team 5's MoE also runs every expert on every token (#521). Since 18 Dec the activation
+> formula counts that by `moe.dispatch` (section C), so the peaks below are low for T2 and T3 (`loop`). Rerun the
+> commands for current numbers.
 
 | | T2 | T3 |
 |---|---:|---:|
