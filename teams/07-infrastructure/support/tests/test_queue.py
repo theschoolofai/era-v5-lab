@@ -243,9 +243,14 @@ REQUIRED_ARGS = (
 )
 
 
-def run_mainrun(tmp_path, env=None, args_lines=None):
-    """Run mainrun.sbatch with fake Slurm commands; return process and the fake srun record."""
+def run_mainrun(tmp_path, env=None, args_lines=None, stage_shards=None):
+    """Run mainrun.sbatch with fake Slurm commands; return process and the fake srun record. The job runs in tmp_path,
+    which holds stage1.yaml (MIXTURE_ARGS' --mixture-config): its shards pins are the default TOKENIZER_SHA and
+    DICTIONARY_SHA below unless stage_shards replaces them (None as a value leaves the key out)."""
     env = dict(env or {})
+    shards = {"tokenizer_sha256": "a" * 64, "dictionary_sha256": "b" * 64}
+    shards.update(stage_shards or {})
+    (tmp_path / "stage1.yaml").write_text("shards:\n" + "".join(f"  {k}: {v}\n" for k, v in shards.items() if v is not None))
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     scontrol = bin_dir / "scontrol"
@@ -303,7 +308,7 @@ def run_mainrun(tmp_path, env=None, args_lines=None):
     base = {key: value for key, value in base.items() if value is not None}
     if record.exists():
         record.unlink()
-    process = subprocess.run(["bash", str(script)], env=base, capture_output=True, text=True, timeout=60)
+    process = subprocess.run(["bash", str(script)], env=base, capture_output=True, text=True, timeout=60, cwd=tmp_path)
     got = json.loads(record.read_text()) if record.exists() else {"argv": [], "env": {}}
     return process, got
 
@@ -579,6 +584,43 @@ def test_mainrun_enforces_the_production_pins(tmp_path):
         process, got = run_mainrun(case, env)
         assert process.returncode == 78 and got["argv"] == [], (name, process.stderr)
         assert message in process.stderr and "full sha256" in process.stderr, (name, process.stderr)
+
+
+def test_mainrun_holds_when_the_exported_pins_differ_from_the_stage_config(tmp_path):
+    """TOKENIZER_SHA / DICTIONARY_SHA (cluster.env, passed by launch.sh, #1995) go into every checkpoint's manifest; the
+    stage config's shards.tokenizer_sha256 / dictionary_sha256 are what the loader checks the shards against. A swapped
+    or wrong pair passes the 64-hex check, so mainrun.sbatch compares the two before any training work."""
+    ok = tmp_path / "ok"
+    ok.mkdir()
+    process, got = run_mainrun(ok, args_lines=MIXTURE_ARGS)
+    assert process.returncode == 0, process.stderr
+    cases = [
+        ("swapped", {"TOKENIZER_SHA": "b" * 64, "DICTIONARY_SHA": "a" * 64}, None, "look swapped"),
+        ("other-dictionary", {}, {"dictionary_sha256": "c" * 64}, "DICTIONARY_SHA"),
+        ("other-tokenizer", {}, {"tokenizer_sha256": "c" * 64}, "TOKENIZER_SHA"),
+        ("no-dictionary-in-config", {}, {"dictionary_sha256": None}, "shards.dictionary_sha256 is None"),
+        ("short-config-pin", {}, {"tokenizer_sha256": "e6b93a93"}, "not a full sha256"),
+    ]
+    for name, env, shards, message in cases:
+        case = tmp_path / name
+        case.mkdir()
+        process, got = run_mainrun(case, env, args_lines=MIXTURE_ARGS, stage_shards=shards)
+        assert process.returncode == 78 and got["argv"] == [], (name, process.stderr)
+        assert "differ from the stage config" in process.stderr and message in process.stderr, (name, process.stderr)
+        assert "cluster.env" in process.stderr, (name, process.stderr)
+
+
+def test_mainrun_holds_when_the_stage_config_cannot_be_read(tmp_path):
+    process, got = run_mainrun(tmp_path, args_lines=tuple(a for a in MIXTURE_ARGS if not a.startswith("--mixture-config="))
+                               + ("--mixture-config=missing.yaml",))
+    assert process.returncode == 78 and got["argv"] == [], process.stderr
+    assert "cannot read the stage config missing.yaml" in process.stderr, process.stderr
+
+
+def test_a_train_data_run_does_not_read_a_stage_config(tmp_path):
+    """--train-data has no shards: block; the comparison is only for --mixture-config (the production loader)."""
+    process, got = run_mainrun(tmp_path, {"TOKENIZER_SHA": "c" * 64}, stage_shards={"dictionary_sha256": None})
+    assert process.returncode == 0, process.stderr
 
 
 def test_mainrun_rejects_incomplete_or_unsafe_commands(tmp_path):

@@ -203,6 +203,13 @@ done
   || hold "--mixture-config needs --leak-check (Data A's leak_summary.json covering the loader's shards; train_week2.py refuses to start without it)"
 (( has_leak == 0 || has_mixture == 1 )) \
   || hold "--leak-check goes with --mixture-config; a --train-data run uses the trainer's own held-out overlap check"
+# The pins exist twice: TOKENIZER_SHA / DICTIONARY_SHA (cluster.env, passed by launch.sh; recorded in every checkpoint)
+# and the stage config's shards.tokenizer_sha256 / dictionary_sha256 (the loader checks the shards against them). Hold
+# when they differ, so a swapped or wrong pin cannot train on the right shards and label every checkpoint wrong.
+if (( has_mixture == 1 )); then
+  for arg in "${inputs[@]}"; do [[ "${arg%%=*}" == --mixture-config ]] && mixture="${arg#*=}"; done
+  pins_problem="$("$PY" /opt/v5/slurm/pins_match.py "$mixture")" || hold "${pins_problem:-pins_match.py failed on $mixture}"
+fi
 
 export V5_TRAIN_SCRIPT                         # job_queue.py reads this when its process starts
 export PYTHONPATH="/opt/v5${PYTHONPATH:+:$PYTHONPATH}"
