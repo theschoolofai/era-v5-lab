@@ -1,0 +1,24 @@
+shard_writer.source_lineage, 1,000,000 documents per shape, best of 3; main 33f1b039 and this branch alternating, twice.
+
+$ python3 -I -B teams/01-data-a/jobs/logs/2026-12-16-starcoder-lineage/timing_source_lineage.py
+
+== main
+starcoderdata: 1000000 docs, best of 3 5.25 s (5.25 us a doc); with source_attrs: 0; with source_parent: 0
+stack-v3-train: 1000000 docs, best of 3 12.13 s (12.13 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+swallow-code-v2: 1000000 docs, best of 3 10.56 s (10.56 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+commitpackft: 1000000 docs, best of 3 8.28 s (8.28 us a doc); with source_attrs: 1000000; with source_parent: 0
+== this branch
+starcoderdata: 1000000 docs, best of 3 8.52 s (8.52 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+stack-v3-train: 1000000 docs, best of 3 12.36 s (12.36 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+swallow-code-v2: 1000000 docs, best of 3 10.89 s (10.89 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+commitpackft: 1000000 docs, best of 3 11.66 s (11.66 us a doc); with source_attrs: 1000000; with source_parent: 800000
+== main
+starcoderdata: 1000000 docs, best of 3 5.08 s (5.08 us a doc); with source_attrs: 0; with source_parent: 0
+stack-v3-train: 1000000 docs, best of 3 12.00 s (12.00 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+swallow-code-v2: 1000000 docs, best of 3 10.35 s (10.35 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+commitpackft: 1000000 docs, best of 3 8.26 s (8.26 us a doc); with source_attrs: 1000000; with source_parent: 0
+== this branch
+starcoderdata: 1000000 docs, best of 3 8.57 s (8.57 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+stack-v3-train: 1000000 docs, best of 3 12.34 s (12.34 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+swallow-code-v2: 1000000 docs, best of 3 10.88 s (10.88 us a doc); with source_attrs: 1000000; with source_parent: 1000000
+commitpackft: 1000000 docs, best of 3 11.37 s (11.37 us a doc); with source_attrs: 1000000; with source_parent: 800000

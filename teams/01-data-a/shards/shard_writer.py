@@ -563,10 +563,14 @@ def programming_language_of(pack_id, lane, language):
 LINEAGE_VERSION = 1   # the sidecar's lineage contract (audit V2, PA-003); a sidecar without a lineage_version column is a legacy one
 ATTR_KEYS = ("language", "license", "licenses", "license_type", "detected_licenses", "path", "file_path", "content_id", "blob_id", "repo_name",
              "repo_id", "repo_path", "commit_id", "revision_id", "snapshot_id", "extension", "lang", "seed_source", "nemotron_pretraining_id",
-             "file", "piece", "offset", "stream_offset", "repeats")
+             "file", "piece", "offset", "stream_offset", "repeats", "max_stars_repo_name", "max_stars_repo_path", "repos", "old_file", "new_file",
+             "commit")
 # V3-PA-001: fields kept per document, named after the source's real columns (pack_converters_v1.json evidence). An element's own fields
 # win; the row's own fields (stack-v3 repo_id/repo_path/commit_id, every field of a scalar row such as Swallow's license_type and repo_name)
-# fill the rest. A source whose release profile needs more than the generic keys lists them in verify_shards.REQUIRED_ATTRS.
+# fill the rest. starcoderdata names the repository and the file max_stars_repo_name and max_stars_repo_path; commitpackft names them
+# repos, old_file and new_file, and its commit sha commit (also the converter's id column, so source_id; a part without "_id" has only this).
+# A source whose release profile needs more than the generic keys lists them in verify_shards.REQUIRED_ATTRS.
+ONE_REPO = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")   # owner/name: one repository
 PIECE_ATTR = {"_line": "line", "_offset": "byte_offset"}   # a text piece's own locator (text_to_part_v1): line in the piece, byte offset in the file
 
 
@@ -610,8 +614,13 @@ def source_lineage(meta_json, source, part_path, row):
     for k, name in PIECE_ATTR.items():
         if whole(m.get(k)) is not None:
             attrs[name] = whole(m[k])
-    if "repo_id" in attrs or "repo_name" in attrs:   # the canonical parent (the repository), apart from source_family (the dataset)
-        attrs["source_parent"] = f"repo_id:{attrs['repo_id']}" if "repo_id" in attrs else f"repo_name:{attrs['repo_name']}"
+    repo_key = "repo_name" if "repo_name" in attrs else "max_stars_repo_name" if "max_stars_repo_name" in attrs else None   # starcoderdata
+    if "repo_id" in attrs or repo_key:   # the canonical parent (the repository), apart from source_family (the dataset)
+        attrs["source_parent"] = f"repo_id:{attrs['repo_id']}" if "repo_id" in attrs else f"repo_name:{attrs[repo_key]}"
+    elif isinstance(attrs.get("repos"), str):   # commitpackft: "owner/name,owner/name,...", every repository that holds the commit
+        names = set(map(str.strip, attrs["repos"].split(","))) - {""}
+        if len(names) == 1 and ONE_REPO.fullmatch(next(iter(names))):   # one repository, named once or repeated; with several (or a
+            attrs["source_parent"] = f"repo_name:{names.pop()}"        # value cut inside a name) the parent is not known
     ident = m.get("_id")
     row_no = whole(m.get("_row"))
     if row_no is None and whole(m.get("_line")) is not None:   # a text piece: its line (1-based in the piece) is the row, as _row restarts in every piece
