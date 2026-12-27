@@ -1,0 +1,17 @@
+Static audit of the lines this branch adds to teams/01-data-a/pipeline/stage_args.py and run_pipeline.py (29 added lines: diff of main 8efea321 and this branch).
+
+$ grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache' (added lines)
+no hits
+
+$ grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)' (added lines)
+no hits
+
+$ grep -nE 'for .* in .*(experts|tokens|rows|docs|documents)' (added lines)
+no hits
+
+$ grep -nE '\bfor\b|\bwhile\b' (added lines)
+19:            extra["splits"] = [s for s in splits if s in {part.split("/", 1)[0] for part in only}]
+25:    only: sample parts for a trial run (clean gets one --only per part, and the manifest must hold them; overlap's generated
+
+Both hits of the last pattern are outside any loop over rows, documents, tokens or pairs: line 19 runs once when the runner builds
+overlap's config (a plan or a run), over the settings' splits (at most 2) and the trial's parts in stages.clean.only; line 25 is a docstring.

@@ -1,0 +1,108 @@
+The both-splits trial (the local trial's six parts: train and heldout), main 8efea321 and this branch: every file of
+out/pipeline/gap14-both/ but the logs, compared by sha256.
+
+91 files; 74 identical, 17 differ.
+
+Identical:
+  cfg/clean.json
+  cfg/dedup.json
+  cfg/overlap.json
+  clean/audit/heldout/code-go/part-00000.parquet.json
+  clean/audit/heldout/code-rust/part-00000.parquet.json
+  clean/audit/heldout/en-dclm/part-00000.parquet.json
+  clean/audit/heldout/ind-hi-sangraha-v/part-00000.parquet.json
+  clean/audit/heldout/ind-ta-fw2/part-00000.parquet.json
+  clean/audit/train/code-rust/part-00001.parquet.json
+  clean/cleaned_manifest.json
+  clean/heldout/code-go/part-00000.parquet
+  clean/heldout/code-rust/part-00000.parquet
+  clean/heldout/en-dclm/part-00000.parquet
+  clean/heldout/ind-hi-sangraha-v/part-00000.parquet
+  clean/heldout/ind-ta-fw2/part-00000.parquet
+  clean/minhash/heldout/code-go/part-00000.code.npy
+  clean/minhash/heldout/code-go/part-00000.csig.npy
+  clean/minhash/heldout/code-go/part-00000.docs.npz
+  clean/minhash/heldout/code-go/part-00000.numd.npy
+  clean/minhash/heldout/code-go/part-00000.sig.npy
+  clean/minhash/heldout/code-go/part-00000.url.npy
+  clean/minhash/heldout/code-go/part-00000.wsh.npy
+  clean/minhash/heldout/code-rust/part-00000.code.npy
+  clean/minhash/heldout/code-rust/part-00000.csig.npy
+  clean/minhash/heldout/code-rust/part-00000.docs.npz
+  clean/minhash/heldout/code-rust/part-00000.numd.npy
+  clean/minhash/heldout/code-rust/part-00000.sig.npy
+  clean/minhash/heldout/code-rust/part-00000.url.npy
+  clean/minhash/heldout/code-rust/part-00000.wsh.npy
+  clean/minhash/heldout/en-dclm/part-00000.code.npy
+  clean/minhash/heldout/en-dclm/part-00000.csig.npy
+  clean/minhash/heldout/en-dclm/part-00000.docs.npz
+  clean/minhash/heldout/en-dclm/part-00000.numd.npy
+  clean/minhash/heldout/en-dclm/part-00000.sig.npy
+  clean/minhash/heldout/en-dclm/part-00000.url.npy
+  clean/minhash/heldout/en-dclm/part-00000.wsh.npy
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.code.npy
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.csig.npy
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.docs.npz
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.numd.npy
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.sig.npy
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.url.npy
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.wsh.npy
+  clean/minhash/heldout/ind-ta-fw2/part-00000.code.npy
+  clean/minhash/heldout/ind-ta-fw2/part-00000.csig.npy
+  clean/minhash/heldout/ind-ta-fw2/part-00000.docs.npz
+  clean/minhash/heldout/ind-ta-fw2/part-00000.numd.npy
+  clean/minhash/heldout/ind-ta-fw2/part-00000.sig.npy
+  clean/minhash/heldout/ind-ta-fw2/part-00000.url.npy
+  clean/minhash/heldout/ind-ta-fw2/part-00000.wsh.npy
+  clean/minhash/train/code-rust/part-00001.code.npy
+  clean/minhash/train/code-rust/part-00001.csig.npy
+  clean/minhash/train/code-rust/part-00001.docs.npz
+  clean/minhash/train/code-rust/part-00001.numd.npy
+  clean/minhash/train/code-rust/part-00001.sig.npy
+  clean/minhash/train/code-rust/part-00001.url.npy
+  clean/minhash/train/code-rust/part-00001.wsh.npy
+  clean/rule_counts.csv
+  clean/rule_examples.csv
+  clean/train/code-rust/part-00001.parquet
+  dedup/dedup_groups.csv
+  dedup/dedup_log.jsonl
+  dedup/dedup_summary.json
+  dedup/empty_documents.csv
+  dedup/heldout_duplicates.csv
+  dedup/remove_list.csv
+  overlap/overlap_by_pack.csv
+  overlap/overlap_docs.parquet
+  overlap/overlap_histogram.csv
+  overlap/overlap_matches.csv
+  overlap/overlap_matrix.csv
+  overlap/overlap_matrix.npz
+  overlap/overlap_matrix_counts.csv
+  overlap/overlap_pairs.csv
+
+Differ, only in these keys (checked key by key):
+  clean/job_state.json: attempts[].started/ended
+  clean/job_summary.json: attempts[].started/ended, parts[].seconds, wall_seconds, peak_rss_mib
+  clean/reports/*.json, clean/minhash/*.json: seconds
+  overlap/overlap_summary.json: wall_seconds, peak_rss_mb
+  cache/sha256.json: the cache keys (device, inode, size and times of each file)
+  pipeline_manifest.json: stages[].seconds; stages[].digest (the clean folder's digest, which takes job_summary.json's
+    times: audit gap 13); stages[].command (the two checkouts' own folders); code_sha256 (this branch's code)
+
+Differ:
+  cache/sha256.json
+  clean/job_state.json
+  clean/job_summary.json
+  clean/minhash/heldout/code-go/part-00000.json
+  clean/minhash/heldout/code-rust/part-00000.json
+  clean/minhash/heldout/en-dclm/part-00000.json
+  clean/minhash/heldout/ind-hi-sangraha-v/part-00000.json
+  clean/minhash/heldout/ind-ta-fw2/part-00000.json
+  clean/minhash/train/code-rust/part-00001.json
+  clean/reports/heldout/code-go/part-00000.parquet.json
+  clean/reports/heldout/code-rust/part-00000.parquet.json
+  clean/reports/heldout/en-dclm/part-00000.parquet.json
+  clean/reports/heldout/ind-hi-sangraha-v/part-00000.parquet.json
+  clean/reports/heldout/ind-ta-fw2/part-00000.parquet.json
+  clean/reports/train/code-rust/part-00001.parquet.json
+  overlap/overlap_summary.json
+  pipeline_manifest.json
