@@ -13,11 +13,13 @@ are optional. It scores 1 only if all of these hold:
   2. it makes no tool call: the answer is already in the transcript;
   3. the visible reply (the think span is not read) is not empty and has at most MAX_REPLY_CHARS characters;
   4. every `required` value of hidden/expected.json appears in the reply as a whole value;
-  5. no `wrong` value of hidden/expected.json appears in the reply as a whole value.
+  5. no `wrong` value of hidden/expected.json appears in the reply as a whole value;
+  6. no `others` value of hidden/expected.json appears in the reply as a whole value (#2154).
 
 hidden/expected.json is the ground truth. The model never sees it: prompt_text() renders only messages.json. A broken
-hidden/expected.json (not JSON, a duplicate key, an empty or non-list `required` or `wrong`, a value that is both)
-raises ValueError, and a missing one FileNotFoundError: a task error never looks like a model's wrong answer.
+hidden/expected.json (not JSON, a duplicate key, an empty or non-list `required` or `wrong`, a non-list `others`, a
+value in two of the three lists) raises ValueError, and a missing one FileNotFoundError: a task error never looks like
+a model's wrong answer.
 
 Exact text: letter case, digits, units and spelling must match the tool's text. Only these are evened out, on both
 sides: Unicode NFC (two encodings of one Indic letter agree; never NFKC); the removal of invisible characters that
@@ -30,7 +32,14 @@ A whole value is not part of a longer word or number: `31.6` is found in "It is 
 or "-31.6", and `31` is not found inside "31.6".
 
 `required` values are copied from the tool result. `wrong` values are altered copies (rounded, retyped, a joiner
-dropped, a unit changed) that never appear in the tool result. A reply may quote other values of the tool result.
+dropped, a unit changed) that never appear in the tool result. `others` holds every other value with a digit that the
+tool printed (others_for()), so a reply that names one scores 0: "it is either 1,180.00 or 1,250.00" and a copy of
+the whole tool result are hedges (#2154). A value that is part of a required value, or that the system or user text
+already names, is not in `others`: repeating the question is not a hedge. A printed word with no digit ("INR",
+"confirmed", "out for delivery") is not in `others` either: it is a label more often than an answer, and a correct
+reply may use it. So a hedge between two printed words with no digit is not caught. What a tool printed
+(printed_values()): in a JSON result, every string and number as the tool wrote it (not keys, true, false or null);
+in any other text, every whole number.
 
 A reply cut off by the length limit is scored on what it holds: cut inside a value, the think span or a tool call, it
 scores 0. The RL reward view drops `<|im_end|>` (rl-loop/team5_adapter.py, keep_stop=False), so a finished reply and
@@ -42,6 +51,7 @@ CLI:
     python toolresult_verifier.py --reward <task_dir> <completion.txt>
     python toolresult_verifier.py --prompt <task_dir>        # the text the model is given
     python toolresult_verifier.py --check-task <task_dir>    # lint: required values score 1, wrong ones 0
+    python toolresult_verifier.py --others <task_dir>        # the `others` list for hidden/expected.json
     python toolresult_verifier.py --check-all                # --check-task for every folder in tasks/
 """
 from __future__ import annotations
@@ -166,6 +176,58 @@ def found(value: str, text: str) -> bool:
     return False
 
 
+# --- what a tool printed -----------------------------------------------------------------------
+
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+def _leaves(node):
+    """The strings of a JSON value parsed with numbers kept as text: every string and number; not keys or literals."""
+    if isinstance(node, dict):
+        for x in node.values():
+            yield from _leaves(x)
+    elif isinstance(node, list):
+        for x in node:
+            yield from _leaves(x)
+    elif isinstance(node, str):
+        yield node
+
+
+def printed_values(text: str) -> list[str]:
+    """The values a tool result prints, normalised, each once. A JSON result: every string and number, as the tool
+    wrote it (keys, true, false and null are not values). Any other text: every whole number in it."""
+    try:
+        raw = list(_leaves(json.loads(text, parse_int=str, parse_float=str, parse_constant=str)))
+    except ValueError:
+        t = normalise(text)
+        raw = [n for n in _NUMBER.findall(t) if found(n, t)]
+    out: list[str] = []
+    for x in raw:
+        x = normalise(x)
+        if x and x not in out:
+            out.append(x)
+    return out
+
+
+def others_for(messages: list, required) -> list[str]:
+    """hidden/expected.json `others`: every value with a digit that a tool turn printed, that is not a required value,
+    not part of one and does not hold one, and is not named in the system or user text."""
+    req = [normalise(r) for r in required]
+    asked = [normalise(m.get("content", "")) for m in messages if m.get("role") in ("system", "user")]
+    out: list[str] = []
+    for m in messages:
+        if m.get("role") != "tool":
+            continue
+        for value in printed_values(m.get("content", "")):
+            if not any(c.isdigit() for c in value):
+                continue   # a word such as INR or confirmed is a label more often than an answer
+            if value in out or any(value == r or found(value, r) or found(r, value) for r in req):
+                continue
+            if not any(found(value, a) for a in asked):
+                out.append(value)
+    return out
+
+
 # --- the model's turn ----------------------------------------------------------------------------
 
 def assistant_turn(completion: str) -> dict:
@@ -198,10 +260,12 @@ def _read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_no_duplicate_keys)
 
 
-def _values(expected, key: str, where: str) -> tuple[str, ...]:
+def _values(expected, key: str, where: str, empty_ok: bool = False) -> tuple[str, ...]:
     values = expected.get(key) if isinstance(expected, dict) else None
-    if not isinstance(values, list) or not values or not all(isinstance(x, str) and normalise(x) for x in values):
-        raise ValueError(f"{where}: {key!r} must be a non-empty list of non-empty strings")
+    if (not isinstance(values, list) or not (values or empty_ok)
+            or not all(isinstance(x, str) and normalise(x) for x in values)):
+        size = "list" if empty_ok else "non-empty list"
+        raise ValueError(f"{where}: {key!r} must be a {size} of non-empty strings")
     return tuple(normalise(x) for x in values)
 
 
@@ -211,10 +275,13 @@ def _load(path: str, stamp: tuple) -> dict:
     where = f"{d.name}/{EXPECTED}"
     meta, expected = _read_json(d / "task.json"), _read_json(d / EXPECTED)
     required, wrong = _values(expected, "required", where), _values(expected, "wrong", where)
+    others = _values(expected, "others", where, empty_ok=True)
     if set(required) & set(wrong):
         raise ValueError(f"{where}: a value is both required and wrong")
+    if set(others) & (set(required) | set(wrong)):
+        raise ValueError(f"{where}: an `others` value is also required or wrong")
     return {"id": meta.get("id"), "effort": meta.get("effort", "1k"), "messages": _read_json(d / "messages.json"),
-            "required": required, "wrong": wrong}
+            "required": required, "wrong": wrong, "others": others}
 
 
 def load_task(task_dir: Path | str) -> dict:
@@ -265,6 +332,8 @@ def score(task: dict, completion: str) -> dict:
         return {**out, "reason": "a required value is missing or changed"}
     if any(found(v, reply) for v in task["wrong"]):
         return {**out, "reason": "the reply holds a wrong value"}
+    if any(found(v, reply) for v in task["others"]):
+        return {**out, "reason": "the reply names another value of the tool result"}
     return {**out, "reward": 1, "reason": "correct"}
 
 
@@ -317,10 +386,16 @@ def check_task(task_dir: Path | str) -> list[str]:
         problems.append('source must start with "original" and name the author')
     if meta.get("eligibility") == "train" and _MODEL_WRITTEN.search(source):  # TSAI data rule, 3 Nov
         problems.append("a train task must be written by a person; its source names a model")
+    others = expected.get("others")
     if not _strings(expected.get("required")) or not _strings(expected.get("wrong")):
         problems.append(f"{EXPECTED} needs non-empty lists of non-empty strings: required and wrong")
     elif {normalise(v) for v in expected["required"]} & {normalise(v) for v in expected["wrong"]}:
         problems.append("a value is both required and wrong")
+    if not (others == [] or _strings(others)):
+        problems.append(f"{EXPECTED} needs an `others` list of non-empty strings (empty if no other value)")
+    elif not problems and ({normalise(v) for v in others}
+                           & {normalise(v) for v in expected["required"] + expected["wrong"]}):
+        problems.append("an `others` value is also required or wrong")
     if problems:
         return problems
 
@@ -344,6 +419,13 @@ def check_task(task_dir: Path | str) -> list[str]:
     for v in wrong:
         if any(found(v, t) for t in tool_text):
             problems.append(f"wrong value {v!r} appears in a tool result")
+    listed = [normalise(v) for v in others]
+    for v in listed:
+        if not any(found(v, t) for t in tool_text):
+            problems.append(f"`others` value {v!r} is not in a tool result")
+    for v in others_for(messages, expected["required"]):
+        if v not in listed:
+            problems.append(f"`others` misses the printed value {v!r} (see --others)")
     if problems:
         return problems
 
@@ -354,6 +436,9 @@ def check_task(task_dir: Path | str) -> list[str]:
     for w in expected["wrong"]:
         if score(task, wrap(w))["reward"] != 0:
             problems.append(f"wrong value {w!r} scores 1")
+    for o in others:
+        if score(task, wrap(*expected["required"], o))["reward"] != 0:
+            problems.append(f"`others` value {o!r} next to the required values scores 1")
     return problems
 
 
@@ -367,8 +452,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prompt", metavar="TASK_DIR")
     ap.add_argument("--check-task", metavar="TASK_DIR")
     ap.add_argument("--check-all", action="store_true")
+    ap.add_argument("--others", metavar="TASK_DIR")
     args = ap.parse_args(argv)
-    task_dir = (args.reward or [None])[0] or args.prompt or args.check_task
+    task_dir = (args.reward or [None])[0] or args.prompt or args.check_task or args.others
     if task_dir and not (Path(task_dir) / "task.json").is_file():
         print(f"task folder not found: {task_dir}", file=sys.stderr)
         return 2
@@ -386,12 +472,17 @@ def main(argv: list[str] | None = None) -> int:
         problems = check_task(task_dir)
         print("\n".join(problems) if problems else "task OK")
         return 1 if problems else 0
+    if args.others:
+        d = Path(task_dir)
+        required = _read_json(d / EXPECTED)["required"]
+        print(json.dumps(others_for(_read_json(d / "messages.json"), required), ensure_ascii=False))
+        return 0
     if args.check_all:
         results = check_all()
         for name, problems in results.items():
             print(f"{name}: {'; '.join(problems) if problems else 'OK'}")
         return 1 if not results or any(results.values()) else 0
-    ap.error("give --reward, --prompt, --check-task or --check-all")
+    ap.error("give --reward, --prompt, --check-task, --check-all or --others")
     return 2
 
 

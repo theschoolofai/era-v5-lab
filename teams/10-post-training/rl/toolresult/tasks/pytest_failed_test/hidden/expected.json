@@ -7,5 +7,10 @@
  "wrong": [
   "12 passed",
   "0 failed"
+ ],
+ "others": [
+  "12",
+  "28",
+  "29"
  ]
 }

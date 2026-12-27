@@ -619,7 +619,7 @@ def _tool_result_score(completion):
 
 
 def test_tool_result_correct_completion_scores_one():
-    value, info = _tool_result_score("It is 31.6 °C in Nagpur right now; it feels like 34.2 °C.<|im_end|>")
+    value, info = _tool_result_score("It is 31.6 °C in Nagpur right now.<|im_end|>")
     assert value == 1.0
     assert info["reward"] == 1 and info["env_id"] == TOOL_RESULT_ENV
 
