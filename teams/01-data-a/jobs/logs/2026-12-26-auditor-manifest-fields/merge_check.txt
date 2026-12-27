@@ -1,0 +1,31 @@
+git merge-file of the changed check_shard.py with each open PR that edits it (26 Dec):
+  check_shard.py with #2137: 0 conflict(s)
+  check_shard.py with #2141: 0 conflict(s)
+  check_shard.py with #2413: 0 conflict(s)
+  check_shard.py with #2359: 0 conflict(s)
+    all four in a row, +#2137: exit 0
+    all four in a row, +#2141: exit 0
+    all four in a row, +#2413: exit 0
+    all four in a row, +#2359: exit 0
+
+teams/01-data-a/tests/audit/ on a copy of main 203e229c with this fix and one PR, each file the PR changes under
+teams/01-data-a/{audit,tests/audit} merged three ways:
+== main 203e229c + this fix + #2413:
+  teams/01-data-a/audit/check_dictionary_shard.py: merged, 0 conflict(s)
+  teams/01-data-a/audit/check_shard.py: merged, 0 conflict(s)
+  teams/01-data-a/tests/audit/test_check_shard_no_shard_part.py: merged, 0 conflict(s)
+  tests/audit: FAILED test_check_shard.py::test_a_real_rollover_run_passes FAILED test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet 2 failed, 524 passed in 25.25s
+== main 203e229c + this fix + #2137:
+  teams/01-data-a/audit/check_shard.py: merged, 0 conflict(s)
+  teams/01-data-a/tests/audit/test_check_shard.py: merged, 0 conflict(s)
+  tests/audit: FAILED test_check_shard.py::test_a_real_rollover_run_passes FAILED test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet 2 failed, 390 passed in 40.63s
+== main 203e229c + this fix + #2141:
+  teams/01-data-a/audit/check_shard.py: merged, 0 conflict(s)
+  teams/01-data-a/tests/audit/test_check_shard.py: merged, 0 conflict(s)
+  tests/audit: FAILED test_check_shard.py::test_a_real_rollover_run_passes FAILED test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet 2 failed, 386 passed in 25.43s
+== main 203e229c + this fix + #2359:
+  teams/01-data-a/audit/check_dictionary_shard.py: merged, 0 conflict(s)
+  teams/01-data-a/audit/check_shard.py: merged, 0 conflict(s)
+  teams/01-data-a/audit/post_training_role.py: merged, 0 conflict(s)
+  teams/01-data-a/tests/audit/test_post_training_role.py: merged, 0 conflict(s)
+  tests/audit: FAILED test_check_shard.py::test_a_real_rollover_run_passes FAILED test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet 2 failed, 508 passed in 47.62s

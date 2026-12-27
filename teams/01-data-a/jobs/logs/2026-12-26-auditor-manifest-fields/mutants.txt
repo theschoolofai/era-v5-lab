@@ -1,0 +1,13 @@
+Each change of the fix removed or weakened in turn; tests/audit/test_check_shard_manifest_fields.py (29 cases):
+  no check that the manifest is an object: 1 failed, 28 passed in 1.04s
+  a file name of another type does not FAIL: 2 failed, 27 passed in 1.15s
+  a non-string file name is used: 3 failed, 26 passed in 1.04s
+  the missing-name hash row is not NOT CHECKED: 1 failed, 28 passed in 0.95s
+  doc_count read as a number: 3 failed, 26 passed in 0.93s
+  token_count read as a number: 2 failed, 27 passed in 0.92s
+  payload_bytes read directly: 1 failed, 28 passed in 0.91s
+  decontam_set_sha256 read directly: 2 failed, 27 passed in 0.96s
+  an absent index name read as a file: 3 failed, 26 passed in 0.95s
+  the docs checks read the quality report's name: 2 failed, 27 passed in 0.97s
+  rows_read read directly: 1 failed, 28 passed in 0.94s
+  no NOT CHECKED .bin row without a name: 1 failed, 28 passed in 0.91s

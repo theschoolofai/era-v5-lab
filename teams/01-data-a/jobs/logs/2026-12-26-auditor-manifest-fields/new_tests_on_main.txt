@@ -1,0 +1,55 @@
+teams/01-data-a/tests/audit/test_check_shard_manifest_fields.py on main's check_shard.py (203e229c):
+python3 -I -m pytest -q --tb=line teams/01-data-a/tests/audit/test_check_shard_manifest_fields.py
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'payload_uri'
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'index_uri'
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'quality_report_uri'
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'sample_metadata_uri'
+teams/01-data-a/audit/check_shard.py:376: KeyError: 'payload_bytes'
+teams/01-data-a/audit/check_shard.py:305: KeyError: 'cleaning_pipeline_sha256'
+teams/01-data-a/audit/check_shard.py:306: KeyError: 'decontam_set_sha256'
+teams/01-data-a/audit/check_shard.py:349: TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+teams/01-data-a/audit/check_shard.py:355: TypeError: '<=' not supported between instances of 'NoneType' and 'int'
+pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'NoneType'
+pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'NoneType'
+pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'NoneType'
+pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'NoneType'
+teams/01-data-a/audit/check_shard.py:349: TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+teams/01-data-a/audit/check_shard.py:355: TypeError: '<=' not supported between instances of 'NoneType' and 'int'
+pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'int'
+teams/01-data-a/audit/check_shard.py:86: IsADirectoryError: [Errno 21] Is a directory: '<the test's folder>'
+pathlib.py:373: TypeError: argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'list'
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'payload_uri'
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'payload_uri'
+teams/01-data-a/audit/check_shard.py:222: AttributeError: 'list' object has no attribute 'get'
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'payload_uri'
+teams/01-data-a/tests/audit/test_check_shard_manifest_fields.py:112: AssertionError: [{'check': "check_shard.py's checks ran to the end", 'status': 'FAIL', 'expected': 'no error', 'observed': "KeyError: ...98e00068bdf351dbc34f73f44f40104ffba75be372df45189584',
+teams/01-data-a/audit/check_shard.py:297: KeyError: 'payload_uri'
+teams/01-data-a/audit/check_shard.py:349: TypeError: unsupported operand type(s) for +: 'NoneType' and 'int'
+teams/01-data-a/audit/check_shard.py:443: KeyError: 'rows_read'
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[payload_uri]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[index_uri]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[quality_report_uri]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[sample_metadata_uri]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[payload_bytes]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[cleaning_pipeline_sha256]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[decontam_set_sha256]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[doc_count]
+FAILED test_a_missing_field_fails_and_the_audit_does_not_stop[token_count]
+FAILED test_a_null_field_fails_and_the_audit_does_not_stop[payload_uri]
+FAILED test_a_null_field_fails_and_the_audit_does_not_stop[index_uri]
+FAILED test_a_null_field_fails_and_the_audit_does_not_stop[quality_report_uri]
+FAILED test_a_null_field_fails_and_the_audit_does_not_stop[sample_metadata_uri]
+FAILED test_a_null_field_fails_and_the_audit_does_not_stop[doc_count]
+FAILED test_a_null_field_fails_and_the_audit_does_not_stop[token_count]
+FAILED test_a_file_name_of_another_type_fails[a number]
+FAILED test_a_file_name_of_another_type_fails[empty]
+FAILED test_a_file_name_of_another_type_fails[a list]
+FAILED test_the_checks_that_need_a_missing_file_name_are_not_checked
+FAILED test_an_empty_manifest_fails_without_stopping
+FAILED test_a_manifest_that_is_not_an_object_is_one_fail
+FAILED test_the_dictionary_auditor_reports_a_tokenizer_shard_without_payload_uri
+FAILED test_the_dictionary_auditor_keeps_check_shards_rows_on_a_dictionary_shard
+FAILED test_a_folder_audit_goes_on_to_the_other_shards[no payload_uri]
+FAILED test_a_folder_audit_goes_on_to_the_other_shards[doc_count null]
+FAILED test_a_quality_report_without_rows_read_does_not_stop_the_docs_checks
+26 failed, 3 passed in 0.67s

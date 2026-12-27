@@ -1,0 +1,12 @@
+audit/check_shard.py against main 203e229c: 43 added lines, not counting blank ones.
+grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+  no hits
+grep -nE 'for .* in range\(.*(expert|n_exp|num_exp|seq|T\b|tok|batch|B\b)'
+  no hits
+grep -nE 'for .* in .*(experts|tokens|docs|rows)'
+  no hits
+
+Every loop in the added code:
+  9:+    for uri_key in URI_KEYS:
+  14:+    for uri_key, sha_key in zip(URI_KEYS, ("payload_sha256", "index_sha256", "sample_metadata_sha256", "quality_report_sha256")):
+  the manifest's four file-name fields, twice. No new pass over a file: the .bin, index and .docs.parquet are read as before.

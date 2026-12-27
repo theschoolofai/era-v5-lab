@@ -1,0 +1,8 @@
+teams/01-data-a/tests/audit/ with the fix, on a copy of main 203e229c (not a git checkout):
+python3 -I -m pytest -q teams/01-data-a/tests/audit
+FAILED test_check_shard.py::test_a_real_rollover_run_passes
+FAILED test_medicine_replacement_check.py::test_the_real_report_and_the_real_sheet
+2 failed, 382 passed in 19.59s
+
+On main the folder gives 353 passed and the same 2 failed (26 Dec). test_a_real_rollover_run_passes needs a git checkout
+(created_by); test_the_real_report_and_the_real_sheet fails on main itself, and #2109 fixes it.

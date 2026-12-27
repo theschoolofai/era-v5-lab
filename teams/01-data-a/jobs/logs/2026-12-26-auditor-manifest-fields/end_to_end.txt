@@ -1,0 +1,37 @@
+===== check_shard.py: main
+$ python3 -I teams/01-data-a/audit/check_shard.py <the 1pct sample shards> --expect-tokenizer p1536 --json <out.json>
+FAIL         heldout/math-megamath: shards numbered from 000000 across its parts, in part order                                expected=math-megamath-heldout-000000..math-megamath-heldout-000000  observed=['math-megamath-validation-000000']
+FAIL         heldout/sci-finepdfs: shards numbered from 000000 across its parts, in part order                                 expected=sci-finepdfs-heldout-000000..sci-finepdfs-heldout-000000  observed=['sci-finepdfs-validation-000000']
+86 shard(s): {'PASS': 4849, 'FAIL': 296, 'NOT CHECKED': 173}
+real 1.55
+exit 1
+--- the same folder with payload_uri removed from cadj-commits-train-000000.json
+    p = folder / Path(m[uri_key]).name
+                      ~^^^^^^^^^
+KeyError: 'payload_uri'
+exit 1
+--- timing, 3 cold runs on the good folder:
+real 1.39
+real 1.26
+real 1.26
+
+===== check_shard.py: fix
+$ python3 -I teams/01-data-a/audit/check_shard.py <the 1pct sample shards> --expect-tokenizer p1536 --json <out.json>
+FAIL         heldout/math-megamath: shards numbered from 000000 across its parts, in part order                                expected=math-megamath-heldout-000000..math-megamath-heldout-000000  observed=['math-megamath-validation-000000']
+FAIL         heldout/sci-finepdfs: shards numbered from 000000 across its parts, in part order                                 expected=sci-finepdfs-heldout-000000..sci-finepdfs-heldout-000000  observed=['sci-finepdfs-validation-000000']
+86 shard(s): {'PASS': 4849, 'FAIL': 296, 'NOT CHECKED': 173}
+real 1.29
+exit 1
+--- the same folder with payload_uri removed from cadj-commits-train-000000.json
+FAIL         heldout/math-megamath: shards numbered from 000000 across its parts, in part order                                expected=math-megamath-heldout-000000..math-megamath-heldout-000000  observed=['math-megamath-validation-000000']
+FAIL         heldout/sci-finepdfs: shards numbered from 000000 across its parts, in part order                                 expected=sci-finepdfs-heldout-000000..sci-finepdfs-heldout-000000  observed=['sci-finepdfs-validation-000000']
+86 shard(s): {'PASS': 4839, 'FAIL': 295, 'NOT CHECKED': 174}
+exit 1
+--- timing, 3 cold runs on the good folder:
+real 1.27
+real 1.27
+real 1.28
+
+good folder, main and fix reports: identical (86 shards, counts {'PASS': 4849, 'FAIL': 296, 'NOT CHECKED': 173})
+broken folder with the fix: 86 shards audited; cadj-commits-train-000000: ['all template fields present', 'cleaning_pipeline clean.py is a clean.py in this checkout']
+  the other shards' FAILs: 255
