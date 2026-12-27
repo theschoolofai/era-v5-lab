@@ -192,14 +192,35 @@ def validate(record_path: Path, output: Path, manifest_path: Path) -> None:
     print(f"Verified {len(tasks)} of {record['rows_kept']} clean tasks.")
 
 
+def candidate_shards(candidates: Path) -> list[str]:
+    """The pinned shard names that the candidates' `source` fields name (prepare writes `<DATASET>@<REVISION>/primeintellect/<shard>#<row>`)."""
+    prefix = f"{DATASET}@{REVISION}/primeintellect/"
+    names = set()
+    with candidates.open(encoding="utf-8") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            source = json.loads(line).get("source")
+            name = source[len(prefix):].split("#", 1)[0] if isinstance(source, str) and source.startswith(prefix) else None
+            if name not in SHARD_SHA256S:
+                raise ValueError(f"candidate source {source!r} is not a pinned PrimeIntellect train shard at {REVISION[:8]}")
+            names.add(name)
+    if not names:
+        raise ValueError("no candidates")
+    return sorted(names)
+
+
 def verify_without_decontamination(candidates: Path, output: Path, manifest_path: Path) -> None:
-    """Gold-check the candidates directly. TSAI decided on 15 and 16 Dec 2026 that no decontamination filter runs, so there is no Team 9 record."""
+    """Gold-check the candidates directly. TSAI decided on 15 and 16 Dec 2026 that no decontamination filter runs, so there is no Team 9 record.
+    The manifest lists the shards the candidates come from (read from each task's `source`), not every pinned shard; a candidate whose source is
+    not a pinned PrimeIntellect shard at REVISION is refused, so the candidate file is tied to the shards it names."""
+    shards = candidate_shards(candidates)
     tasks, results, skipped = _score_clean(candidates)
     if not tasks:
         raise ValueError("no candidate reference passed the verifier")
     write_tasks(output, tasks)
     manifest = {
-        "dataset": DATASET, "revision": REVISION, "shards": sorted(SHARD_SHA256S), "shard_sha256s": SHARD_SHA256S,
+        "dataset": DATASET, "revision": REVISION, "shards": shards, "shard_sha256s": {name: SHARD_SHA256S[name] for name in shards},
         "decontamination": "skipped by TSAI decision (no decontamination filter, 15 and 16 Dec 2026)",
         "candidate_sha256": sha256_file(candidates), "candidates_screened": len(tasks) + len(skipped),
         "skipped_after_scoring": skipped, "verified_tasks": results, "pack_sha256": sha256_file(output),

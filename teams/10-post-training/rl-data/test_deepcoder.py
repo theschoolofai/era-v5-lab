@@ -107,3 +107,35 @@ def test_repeated_problem_text_keeps_one_copy():
     b = {"id": "y/9", "statement": "Add two numbers"}
     c = {"id": "y/10", "statement": "Subtract"}
     assert [t["id"] for t in deepcoder.dedupe_by_statement([a, b, c])] == ["x/1", "y/10"]
+
+
+def test_prepare_reads_the_pinned_shards_and_dedupes(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    good = {"problem": "Solve it using the programming language python.", "tests": json.dumps([{"type": "stdin_stdout", "input": "1\n", "output": "1\n"}]),
+            "solutions": ["```python\nprint(input())\n```"]}
+    shard = tmp_path / "train-00001-of-00005.parquet"
+    pq.write_table(pa.Table.from_pylist([good, good, {**good, "problem": "Use Rust."}]), shard)
+    monkeypatch.setitem(deepcoder.SHARD_SHA256S, shard.name, deepcoder.sha256_file(shard))
+    out = tmp_path / "c.jsonl"
+    deepcoder.prepare([shard], 0, out)
+    rows = [json.loads(line) for line in out.read_text().splitlines()]
+    assert len(rows) == 1 and rows[0]["source"].endswith("/primeintellect/train-00001-of-00005.parquet#0")
+    monkeypatch.setitem(deepcoder.SHARD_SHA256S, shard.name, "0" * 64)
+    with pytest.raises(ValueError, match="not a pinned"):
+        deepcoder.prepare([shard], 0, out)
+
+
+def test_verify_manifest_lists_only_the_shards_the_candidates_come_from(tmp_path, monkeypatch):
+    prefix = f"{deepcoder.DATASET}@{deepcoder.REVISION}/primeintellect/"
+    cands = tmp_path / "c.jsonl"
+    task = {"id": "deepcoder/primeintellect/train-00002-of-00005/3", "source": prefix + "train-00002-of-00005.parquet#3", "reference": "x"}
+    cands.write_text(json.dumps(task) + "\n", encoding="utf-8")
+    monkeypatch.setattr(deepcoder, "_score_clean", lambda path: ([{"id": task["id"]}], [{"id": task["id"], "correct": 1, "wrong": 0, "tests": 1}], []))
+    deepcoder.verify_without_decontamination(cands, tmp_path / "o.jsonl", tmp_path / "m.json")
+    man = json.loads((tmp_path / "m.json").read_text())
+    assert man["shards"] == ["train-00002-of-00005.parquet"] and list(man["shard_sha256s"]) == man["shards"]
+    for bad in (prefix + "train-00009-of-00005.parquet#1", "other/dataset@abc/primeintellect/train-00002-of-00005.parquet#1", None):
+        cands.write_text(json.dumps({**task, "source": bad}) + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="not a pinned"):
+            deepcoder.verify_without_decontamination(cands, tmp_path / "o.jsonl", tmp_path / "m.json")

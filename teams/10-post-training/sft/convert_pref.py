@@ -20,7 +20,10 @@ Rules the converter enforces, each counted in the manifest, never silent:
   ties          a tie, or two identical answers, is not a pair (skipped, counted).
   markers       a chat marker spelling inside a payload is refused by render.py (skipped, counted).
   length        prompt + longer branch above --max-len: the pair is refused whole, never cut.
-  empty         an empty answer is skipped.
+  empty         an empty answer, or a row with no prompt, is skipped.
+  held out      as the SFT native route (convert.py): a heldout family registry is required (--heldout-families or --heldout-registry), or
+                --no-heldout-registry declares that none applies; a pair whose first user turn is a registered family is skipped, and the
+                manifest's heldout_registry records the registry (or the opt-out).
 
 Output (--out-dir): bounded immutable shards (rolling by --shard-pairs and --shard-bytes), each written to a .tmp, fsynced and renamed, then a receipt
 (sha256, bytes, pairs, the source cursor = the next source row). Pair ids and problem families are checked in ids.sqlite, not in memory. manifest.json is
@@ -29,7 +32,8 @@ shas. Run the same command again after any stop and it resumes from the first un
 different run is refused. Read a finished run with preference_record.iter_shard_records (one record in memory at a time).
 
   python3 convert_pref.py --set rl-ultrafeedback-clean --input rows.parquet --acquisition-receipt rows.receipt.json --out-dir out/uf --max-len 4096 \\
-      --dictionary-dir DICT --encoder supertok_enc --expect-dictionary-sha <64 hex> --expect-encoder-sha <64 hex> [--limit N] [--effort 4k]
+      --dictionary-dir DICT --encoder supertok_enc --expect-dictionary-sha <64 hex> --expect-encoder-sha <64 hex> \\
+      (--heldout-families FILE | --heldout-registry REG --heldout-registry-sha256 <64 hex> | --no-heldout-registry) [--limit N] [--effort 4k]
   python3 convert_pref.py --set rl-nvidia-helpsteer3 --hf-file 100000 --source-lock pref_pins_15Dec.json --out-dir out/hs3 --max-len 4096 ...
 
 Hub rows: --hf-file N [--file-spec a|b] (default: the set's own files) reads at the locked revision: parquet and jsonl by ranged reads, jsonl.gz streamed. The datasets-server is refused, as in convert.py.
@@ -162,7 +166,10 @@ def adapt_nectar(row: dict, cols: dict) -> dict:
         turns = turns[:-1]
     if not turns or turns[-1]["role"] != "user":
         raise Skip("the prompt does not end with a user message")
-    answers = [a for a in row[cols.get("answers", "answers")] if isinstance(a.get("answer"), str) and a.get("rank") is not None]
+    raw = row[cols.get("answers", "answers")]
+    if not isinstance(raw, list):
+        raise Skip("answers is not a list")
+    answers = [a for a in raw if isinstance(a, dict) and isinstance(a.get("answer"), str) and a.get("rank") is not None]
     if len(answers) < 2:
         raise Skip("fewer than two ranked answers")
     best, worst = min(answers, key=lambda a: a["rank"]), max(answers, key=lambda a: a["rank"])
@@ -225,6 +232,8 @@ def one_pair(adapted: dict, codec, effort: str, max_len: int) -> tuple[dict, dic
         raise Skip("an answer is empty")
     if a == b:
         raise Skip("tie or identical responses")
+    if not prompt_msgs:
+        raise Skip("the row has no prompt")
     if prompt_msgs[-1]["role"] not in ("user", "tool"):
         raise Skip("the prompt does not end with a user or tool message")
     try:
@@ -263,10 +272,34 @@ class Stats:
                 "tokens": dict(self.tokens)}
 
 
+def heldout_set(heldout_families=None, no_heldout_registry: bool = False) -> frozenset:
+    """The held-out gate of the SFT native route (convert.convert): a heldout family registry is required, or no_heldout_registry=True declares that
+    none applies. Every key is a problem family (pf:<20 hex> or sha256:<64 hex>); anything else is refused before a row is read."""
+    heldout = frozenset(heldout_families or ())
+    for fam in heldout:
+        if not isinstance(fam, str) or not convert.FAMILY_RE.fullmatch(fam):
+            raise ValueError(f"held-out family {fam!r} is not a problem family (pf:<20 lowercase hex> or sha256:<64 lowercase hex>)")
+    if heldout and no_heldout_registry:
+        raise ValueError("no_heldout_registry=True and a heldout family registry exclude each other")
+    if not heldout and not no_heldout_registry:
+        raise ValueError("convert_pref needs a heldout family registry (heldout_families, CLI --heldout-families or --heldout-registry); "
+                         "no_heldout_registry=True (CLI --no-heldout-registry) declares that none applies")
+    return heldout
+
+
+def heldout_record(heldout: frozenset, excluded: int, registry_sha256: str | None = None) -> dict:
+    """What the manifest (and the run identity, without `excluded`) records of the gate: the key count and the sha256 of the sorted keys, or the opt-out."""
+    if not heldout:
+        return {"keys": 0, "sha256": None, "excluded": excluded, "opt_out": True}
+    return {"keys": len(heldout), "sha256": hashlib.sha256("\n".join(sorted(heldout)).encode("utf-8")).hexdigest(), "excluded": excluded,
+            **({"registry_sha256": registry_sha256} if registry_sha256 else {})}
+
+
 def iter_converted(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
-                   limit: int | None = None, first_index: int = 0, stats: Stats | None = None) -> Iterator[dict]:
+                   limit: int | None = None, first_index: int = 0, stats: Stats | None = None, heldout: frozenset = frozenset()) -> Iterator[dict]:
     """Yield one validated pair record per kept row, one at a time. `stats` is updated in step: when a record is yielded, stats already counts its row,
-    so the source cursor after it is first_index + stats.scanned. `limit` counts pairs in stats, so it holds across a restart."""
+    so the source cursor after it is first_index + stats.scanned. `limit` counts pairs in stats, so it holds across a restart. A pair whose prompt
+    carries a key of `heldout` (convert.problem_family_keys_of, the SFT route's check) is skipped and counted under convert.HELDOUT_FAMILY_REASON."""
     adapter, hub, language, cols = SET_ADAPTERS[set_id]
     adapt = ADAPTER_FNS[adapter]
     stop_id = codec.markers["<|im_end|>"]
@@ -287,6 +320,8 @@ def iter_converted(set_id: str, rows: Iterable[dict], codec, *, effort: str, max
                                 provenance={"source": hub, "revision": revision, "config": config, "split": split, "language": adapted.get("language") or language,
                                             "transformation": f"convert_pref:{adapter}:effort={effort}"})
             rec["problem_family"] = pa.problem_family(first_user if isinstance(first_user, str) else json.dumps(first_user, ensure_ascii=False, sort_keys=True))
+            if heldout and any(pa.exclude_families([{"family": k}], heldout)[1] for k in convert.problem_family_keys_of(adapted["prompt"])):
+                raise Skip(convert.HELDOUT_FAMILY_REASON)
             if adapted.get("source_id") is not None:
                 rec["source_id"] = str(adapted["source_id"])
             pr.validate(rec)
@@ -305,26 +340,32 @@ def iter_converted(set_id: str, rows: Iterable[dict], codec, *, effort: str, max
         yield rec
 
 
-def _manifest_body(set_id: str, st: Stats, codec, *, revision: str, config: str, split: str, effort: str, max_len: int, licence: dict | None) -> dict:
+def _manifest_body(set_id: str, st: Stats, codec, *, revision: str, config: str, split: str, effort: str, max_len: int, licence: dict | None,
+                   heldout: frozenset = frozenset(), heldout_registry_sha256: str | None = None) -> dict:
     adapter, hub, language, cols = SET_ADAPTERS[set_id]
     m = {"schema": pr.SCHEMA, "set": set_id, "source": hub, "revision": revision, "config": config, "split": split, "effort": effort, "max_len": max_len,
          "rows_scanned": st.scanned, "pairs": st.pairs, "skipped": dict(sorted(st.skipped.items())), "tokens": dict(st.tokens),
-         "branch_boundary_differs_from_joint_encoding": st.joint_differs, "route": "native", "codec": codec.provenance}
+         "branch_boundary_differs_from_joint_encoding": st.joint_differs, "route": "native", "codec": codec.provenance,
+         "heldout_registry": heldout_record(heldout, st.skipped.get(convert.HELDOUT_FAMILY_REASON, 0), heldout_registry_sha256)}
     if licence:
         m["licence"] = {k: licence[k] for k in ("licence", "decision", "generator_model")}
     return m
 
 
 def convert_pairs(set_id: str, rows: Iterable[dict], codec, *, effort: str, max_len: int, revision: str, config: str = "default", split: str = "train",
-                  limit: int | None = None, first_index: int = 0, licence: dict | None = None) -> tuple[list[dict], dict]:
-    """The whole result as a list, for small inputs and tests. A corpus goes through convert_to_shards, which holds one shard at most."""
+                  limit: int | None = None, first_index: int = 0, licence: dict | None = None, heldout_families=None, no_heldout_registry: bool = False,
+                  heldout_registry_sha256: str | None = None) -> tuple[list[dict], dict]:
+    """The whole result as a list, for small inputs and tests. A corpus goes through convert_to_shards, which holds one shard at most.
+    The held-out gate is heldout_set's: a registry, or no_heldout_registry=True."""
+    heldout = heldout_set(heldout_families, no_heldout_registry)
     st = Stats()
     out, families = [], set()
     for rec in iter_converted(set_id, rows, codec, effort=effort, max_len=max_len, revision=revision, config=config, split=split, limit=limit,
-                              first_index=first_index, stats=st):
+                              first_index=first_index, stats=st, heldout=heldout):
         out.append(rec)
         families.add(rec["problem_family"])
-    manifest = _manifest_body(set_id, st, codec, revision=revision, config=config, split=split, effort=effort, max_len=max_len, licence=licence)
+    manifest = _manifest_body(set_id, st, codec, revision=revision, config=config, split=split, effort=effort, max_len=max_len, licence=licence,
+                              heldout=heldout, heldout_registry_sha256=heldout_registry_sha256)
     manifest["unique_families"] = len(families)
     return out, manifest
 
@@ -342,13 +383,17 @@ def config_sha256(set_id: str, *, effort: str, max_len: int, config: str, split:
 
 def convert_to_shards(set_id: str, open_rows: Callable[[], Iterable[dict]], codec, out_dir: Path, *, effort: str, max_len: int, revision: str,
                       config: str = "default", split: str = "train", limit: int | None = None, first_index: int = 0, licence: dict | None = None,
-                      source_identity: dict | None = None, max_pairs: int = DEFAULT_SHARD_PAIRS, max_bytes: int = DEFAULT_SHARD_BYTES) -> dict:
+                      source_identity: dict | None = None, max_pairs: int = DEFAULT_SHARD_PAIRS, max_bytes: int = DEFAULT_SHARD_BYTES,
+                      heldout_families=None, no_heldout_registry: bool = False, heldout_registry_sha256: str | None = None) -> dict:
     """Convert into bounded immutable shards under out_dir and return the manifest (written last). Safe to run again after any stop: it carries on from
     the first uncommitted shard. `open_rows()` returns the source rows from `first_index` on; the rows already covered by a committed shard are skipped here.
-    `source_identity` (source lock sha, input file hashes) goes into the run identity and the manifest."""
+    `source_identity` (source lock sha, input file hashes) goes into the run identity and the manifest. The held-out gate is heldout_set's; its keys
+    (sha256 of the sorted keys, or the opt-out) are part of the run identity, so a folder made under another registry is refused, never continued."""
+    heldout = heldout_set(heldout_families, no_heldout_registry)
+    gate = {k: v for k, v in heldout_record(heldout, 0, heldout_registry_sha256).items() if k != "excluded"}
     identity = {"set": set_id, "config_sha256": config_sha256(set_id, effort=effort, max_len=max_len, config=config, split=split, limit=limit),
                 "revision": revision, "first_index": first_index, "source": source_identity or {}, "codec": codec.provenance,
-                "licence": {k: licence[k] for k in ("licence", "decision")} if licence else None}
+                "licence": {k: licence[k] for k in ("licence", "decision")} if licence else None, "heldout": gate}
     out = pr.ShardedOutput(out_dir, identity, max_pairs, max_bytes)
     if out.complete:
         out.abort()
@@ -358,12 +403,13 @@ def convert_to_shards(set_id: str, open_rows: Callable[[], Iterable[dict]], code
         skip = st.scanned
         rows = itertools.islice(iter(open_rows()), skip, None)
         for rec in iter_converted(set_id, rows, codec, effort=effort, max_len=max_len, revision=revision, config=config, split=split, limit=limit,
-                                  first_index=first_index, stats=st):
+                                  first_index=first_index, stats=st, heldout=heldout):
             out.add(rec)
             if out.should_roll():
                 out.close_shard(first_index + st.scanned, st.to_dict())
         out.close_shard(first_index + st.scanned, st.to_dict())
-        body = _manifest_body(set_id, st, codec, revision=revision, config=config, split=split, effort=effort, max_len=max_len, licence=licence)
+        body = _manifest_body(set_id, st, codec, revision=revision, config=config, split=split, effort=effort, max_len=max_len, licence=licence,
+                              heldout=heldout, heldout_registry_sha256=heldout_registry_sha256)
         return out.finalize({k: v for k, v in body.items() if k not in ("schema", "pairs")} | {"record_schema": pr.SCHEMA, "source_identity": source_identity or {},
                                                                                                   "config_sha256": identity["config_sha256"], "rows_scanned": st.scanned})
     except BaseException:
@@ -469,6 +515,30 @@ def check_arguments(a, cols: dict) -> None:
     for name in ("expect_dictionary_sha", "expect_encoder_sha"):
         if not re.fullmatch(r"[0-9a-f]{64}", getattr(a, name)):
             raise ArgumentConflict(f"--{name.replace('_', '-')} must be 64 lowercase hex characters")
+    if a.heldout_registry_sha256 and not a.heldout_registry:
+        raise ArgumentConflict("--heldout-registry-sha256 needs --heldout-registry")
+    if a.no_heldout_registry and (a.heldout_families or a.heldout_registry):
+        raise ArgumentConflict("--no-heldout-registry and --heldout-families/--heldout-registry exclude each other")
+    if not (a.no_heldout_registry or a.heldout_families or a.heldout_registry):
+        raise ArgumentConflict("a heldout registry is required (--heldout-families FILE or --heldout-registry), or --no-heldout-registry to declare that none applies")
+
+
+def load_heldout(a) -> list[str] | None:
+    """The CLI's held-out keys: --heldout-families lines plus a pinned --heldout-registry. A bad line stops the CLI with a message, not a traceback."""
+    heldout = [line.strip() for line in a.heldout_families.read_text(encoding="utf-8").splitlines() if line.strip()] if a.heldout_families else None
+    bad = [fam for fam in heldout or () if not convert.FAMILY_RE.fullmatch(fam)]
+    if bad:
+        raise SystemExit(f"{a.heldout_families}: {len(bad)} line(s) are not a problem family key (pf:<20 lowercase hex> or "
+                         f"sha256:<64 lowercase hex>), first {bad[0]!r}")
+    if a.heldout_registry:
+        registry = _load("g10_heldout_registry_pref", HERE / "heldout_registry.py")
+        try:
+            heldout = sorted(set(heldout or ()) | registry.load(a.heldout_registry, a.heldout_registry_sha256))
+        except registry.RegistryError as exc:
+            raise SystemExit(f"--heldout-registry: {exc}" + ("" if a.heldout_registry_sha256 else " (give --heldout-registry-sha256)")) from None
+    if not heldout and not a.no_heldout_registry:
+        raise SystemExit("the heldout registry has no key; give a registry with keys, or --no-heldout-registry to declare that none applies")
+    return heldout
 
 
 def main(argv=None) -> None:
@@ -492,12 +562,17 @@ def main(argv=None) -> None:
     ap.add_argument("--split", default="train")
     ap.add_argument("--revision", help="refused: kept only so a conflicting use fails with a clear message")
     ap.add_argument("--licence-table", type=Path, default=LICENCE_TABLE)
+    ap.add_argument("--heldout-families", type=Path, help="one problem family key per line (pf:... or sha256:...); matching pairs are skipped")
+    ap.add_argument("--heldout-registry", type=Path, help="a reviewed held-out family registry (heldout_registry.py); needs --heldout-registry-sha256")
+    ap.add_argument("--heldout-registry-sha256", help="the sha256 of --heldout-registry that a reviewer pinned; a different file is refused")
+    ap.add_argument("--no-heldout-registry", action="store_true", help="declare that no heldout registry applies (recorded in the manifest)")
     ap.add_argument("--shard-pairs", type=int, default=DEFAULT_SHARD_PAIRS)
     ap.add_argument("--shard-bytes", type=int, default=DEFAULT_SHARD_BYTES)
     ap.add_argument("--out-dir", type=Path, required=True, help="the output folder: shards, receipts, ids.sqlite, and manifest.json written last")
     a = ap.parse_args(argv)
     adapter, hub, language, cols = SET_ADAPTERS[a.set]
     check_arguments(a, cols)                                 # nothing below has read a row, a data file or the network
+    heldout = load_heldout(a)                                # the registry files only; still no row and no network
     lic = pref_licence_row(a.set, a.licence_table)
     check_allowed(lic)
     if a.hf_file is not None:
@@ -537,7 +612,8 @@ def main(argv=None) -> None:
         open_rows = lambda: hub_rows(hub, a.file_spec, first_index, a.hf_file)   # noqa: E731
     manifest = convert_to_shards(a.set, open_rows, codec, a.out_dir, effort=a.effort, max_len=a.max_len, revision=revision, config=a.config, split=a.split,
                                  limit=a.limit, first_index=first_index, licence=lic, source_identity=source_identity, max_pairs=a.shard_pairs,
-                                 max_bytes=a.shard_bytes)
+                                 max_bytes=a.shard_bytes, heldout_families=heldout, no_heldout_registry=a.no_heldout_registry,
+                                 heldout_registry_sha256=a.heldout_registry_sha256)
     print(json.dumps({k: manifest[k] for k in ("set", "rows_scanned", "pairs", "skipped", "tokens")} | {"shards": len(manifest["shards"])}, ensure_ascii=False))
     if not manifest["pairs"]:
         raise SystemExit("no pair was written")

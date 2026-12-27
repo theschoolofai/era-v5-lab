@@ -223,6 +223,15 @@ def test_conversational_indic_alternation_is_enforced():
             convert.conversations_roles({"conversations": bad})
 
 
+def test_conversational_indic_strips_zero_width_space_and_bom_and_keeps_zwj_zwnj():
+    # lab rule 2 (28 Nov): strip U+200B and U+FEFF, keep ZWJ (U+200D) and ZWNJ (U+200C), no NFKC; the same prep as aya_dataset
+    conv = [{"role": "user", "content": "\ufeffक्\u200dष\u200b प्रश्न"}, {"role": "assistant", "content": "उत्तर\u200c ﬁ\u200b"}]
+    msgs = convert.conversations_roles({"conversations": conv})
+    assert msgs[0]["content"] == "क्\u200dष प्रश्न" and msgs[1]["content"] == "उत्तर\u200c ﬁ"
+    with pytest.raises(Skip):       # a turn that is only invisible junk is empty once cleaned
+        convert.conversations_roles({"conversations": [conv[0], {"role": "assistant", "content": "\u200b\ufeff"}]})
+
+
 def test_think_inline_chat_moves_the_think_block_and_brackets_user_tags():
     row = {"messages": [{"role": "user", "content": "Solve <think> x"},
                         {"role": "assistant", "content": "<think>\nstep one\n</think>\n\nThe answer is 4."}]}
