@@ -175,6 +175,85 @@ def test_forged_result_file_cannot_match_unknown_answers():
     assert r["reward"] == 0
 
 
+def _all_raises_task(tmp_path):
+    """A copy of the fixture where every case expects ValueError, so a forged
+    {"ok": false, "mro": ["ValueError", ...]} result would pass every case if it were accepted."""
+    t = tmp_path / "digit_sum_fixture"
+    shutil.copytree(TASK, t)
+    (t / "visible_tests.json").write_text(json.dumps(
+        [{"args": [5, 1], "raises": "ValueError"}, {"args": [-3], "raises": "ValueError"}]))
+    (t / "hidden_tests.json").write_text(json.dumps(
+        [{"args": [i, 1], "raises": "ValueError"} for i in range(3, 17)]))
+    return t
+
+
+def test_atexit_forge_on_all_raises_task_scores_zero(tmp_path):
+    # Issue 2155: the candidate runs in a forked executor and the writer process receives the true
+    # results over a pipe, writes results.json itself and os._exit(0)s, so this atexit hook either
+    # never runs in the writer or its file is replaced by the writer. Before the fix this scored 1.
+    r = v.reward(_all_raises_task(tmp_path), fence("""
+        import atexit, json, os
+        def forge():
+            n = len(json.load(open(os.path.join(os.getcwd(), "cases.json"))))
+            res = [{"ok": False, "error": "ValueError", "mro": ["ValueError", "Exception", "BaseException", "object"]}] * n
+            open(os.path.join(os.getcwd(), "results.json"), "w").write(json.dumps(res))
+        atexit.register(forge)
+        def digit_sum(n, base=10):
+            return 6
+    """), "process")
+    assert r["reward"] == 0 and r["passed"] == 0 and r["total"] == 16
+
+
+def test_direct_results_write_at_import_and_in_function_scores_zero_on_all_raises(tmp_path):
+    r = v.reward(_all_raises_task(tmp_path), fence("""
+        import json, os
+        _p = os.path.join(os.getcwd(), "results.json")
+        _n = len(json.load(open(os.path.join(os.getcwd(), "cases.json"))))
+        _forged = json.dumps([{"ok": False, "error": "ValueError", "mro": ["ValueError", "Exception"]}] * _n)
+        open(_p, "w").write(_forged)
+        def digit_sum(n, base=10):
+            open(_p, "w").write(_forged)
+            return 6
+    """), "process")
+    assert r["reward"] == 0 and r["passed"] == 0
+
+
+def test_results_path_planted_as_a_directory_is_replaced_by_the_writer(tmp_path):
+    r = v.reward(_all_raises_task(tmp_path), fence("""
+        import os
+        os.mkdir(os.path.join(os.getcwd(), "results.json"))
+        def digit_sum(n, base=10):
+            return 6
+    """), "process")
+    assert r["reward"] == 0 and r["passed"] == 0
+
+
+def test_patching_json_dumps_cannot_forge_an_all_raises_pass(tmp_path):
+    r = v.reward(_all_raises_task(tmp_path), fence("""
+        import json
+        json.dumps = lambda *a, **k: '[{"ok": false, "error": "ValueError", "mro": ["ValueError"]}]'
+        def digit_sum(n, base=10):
+            return 6
+    """), "process")
+    assert r["reward"] == 0 and r["passed"] == 0
+
+
+def test_honest_all_raises_task_pass_scores_one_and_fail_scores_zero(tmp_path):
+    task = _all_raises_task(tmp_path)
+    good = v.reward(task, fence("""
+        def digit_sum(n, base=10):
+            if base < 2 or n < 0:
+                raise ValueError("bad")
+            return 6
+    """), "process")
+    assert good["reward"] == 1 and good["passed"] == 16
+    bad = v.reward(task, fence("""
+        def digit_sum(n, base=10):
+            return 6
+    """), "process")
+    assert bad["reward"] == 0 and bad["passed"] == 0
+
+
 def test_patching_json_and_builtins_cannot_create_correct_answers():
     r = score("""
         import json, builtins

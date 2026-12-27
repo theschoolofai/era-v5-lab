@@ -235,7 +235,8 @@ PROBE = '''
 import os
 def probe():
     me = os.getpid()
-    procs = sorted(int(p) for p in os.listdir("/proc") if p.isdigit() and int(p) not in (1, me))
+    # ppid is the trusted writer process of this rollout (see _sandbox_child.py), not a leftover.
+    procs = sorted(int(p) for p in os.listdir("/proc") if p.isdigit() and int(p) not in (1, me, os.getppid()))
     return {"tmp": sorted(os.listdir("/tmp")), "procs": procs, "pool_entries": len(os.listdir("/pool"))}
 '''
 
