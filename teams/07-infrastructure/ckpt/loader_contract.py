@@ -12,6 +12,16 @@ A loader must offer:
                            it, the same on every rank (the Checkpointer saves rank 0's and every rank checks it).
                            sha256 is hashlib.sha256 of the bytes next() returns at world size 1 (tensor: its
                            numpy bytes), so it changes after every next()
+                           At a declared cap, a loader may instead return
+                           {"position": ..., "status": "exhausted", "reason": "CapReached"}.
+                           This is a terminal cursor, not a batch with an empty/dummy hash. Save and restore
+                           compare the complete identity after validating loader state/config/manifest/caps.
+                           next() must still refuse there; I/O and other errors must not become exhaustion.
+                           After loader validation of an explicitly authorized caps change, an exhausted
+                           identity may become a readable global batch at the SAME cursor. Both backends
+                           require changed saved/restored cap metadata; unchanged caps cannot bypass proof 4.
+                           Existing readable-batch identities remain unchanged. The finite-stream tests
+                           exercise this endpoint separately from the readable batches checked below.
     next()              -> the next batch (tensor or anything hashable via bytes)
     add_skip(n)         -> skip the next n batches (rollback)
 

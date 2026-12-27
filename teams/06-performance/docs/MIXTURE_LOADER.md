@@ -385,3 +385,30 @@ is in the log header (`unmatched`, per pack) and in a start-up note. Production 
   ranks of a node, as the base tables are), keyed by the keep mask, and so are the epoch orders made from them. A
   cached start equals a fresh one (randomised check in `test_mixture_droplist.py`).
 - **Needs** pyarrow, imported only when `drop_list` is set.
+
+### Checkpoint at a source cap
+
+At a cursor where layout raises `CapReached`, `next_batch_id()` and the Trainer view's identity return
+`{"position": N, "status": "exhausted", "reason": "CapReached"}` without consuming a batch. A completed model can
+therefore commit at that cursor even when the unused next batch exceeds the cap. Ordinary identities retain their
+real global content hash. Other errors, including missing or corrupt shard payloads, still propagate.
+
+Team 7 stores and compares the complete identity on restore, after the normal loader identity and cap checks.
+A restored exhausted cursor still refuses `next()` with `CapReached`; a final run needs no further fetch, while
+an unexpectedly exhausted mid-run job can checkpoint its last valid step before the next fetch holds.
+An explicit caps change with `allow_change_on_resume: true` may make the saved cursor readable;
+restore validates that transition at the same position, without replaying the completed batch.
+Unchanged caps still refuse further data, and ordinary readable-batch hashes and loader pin checks
+remain strict. Old checkpoints with readable next-batch hashes keep their format.
+
+Before accepting an exhausted-to-readable cap transition, the current loader also checks the saved
+plan under the saved caps. It must still be exhausted there: changing an unrelated cap cannot hide
+a cursor made readable by changed code or libraries. This check does not consume data or install
+the saved limits as the resumed run's caps.
+
+**Near-cap checkpoints:** this exhausted-cursor recovery does not relax the ordinary saved-layout
+checks. A checkpoint saved shortly before exhaustion can still refuse a cap increase, even with
+`allow_change_on_resume: true`, because moving the cap can change the next layouts recorded by
+`resume_check_batches`. This limitation also exists on main. If that happens, resume from an earlier
+committed checkpoint whose recorded layouts still match (using `--from-step <step>`); that rollback
+replays work since the selected checkpoint, and the repeated work remains charged as exposure.
