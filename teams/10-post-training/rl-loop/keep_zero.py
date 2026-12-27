@@ -55,14 +55,16 @@ class KeepZero:
         self.enforce_after_step = enforce
         self.params: dict[str, torch.nn.Parameter] = {}
         self.keep: dict[str, torch.Tensor] = {}
+        self.keep_cast: dict[str, torch.Tensor] = {}
         self.all_params = [p for _, p in named_params]
         for name in sorted(keep):
             p = by_name[name]
             k = keep[name].to(p.device)
             if tuple(k.shape) != tuple(p.shape):
                 raise ValueError(f"{name}: mask shape {tuple(k.shape)} != parameter shape {tuple(p.shape)}")
-            self.params[name], self.keep[name] = p, k
-            p.register_hook(lambda g, kf=k.to(p.dtype): g * kf)
+            kf = k.to(p.dtype)
+            self.params[name], self.keep[name], self.keep_cast[name] = p, k, kf
+            p.register_hook(lambda g, kf=kf: g * kf)
         self.n_masked = sum(k.numel() for k in self.keep.values())
         self.n_deleted0 = sum(int((~k).sum()) for k in self.keep.values())
         self.n_total = sum(p.numel() for p in self.all_params)
@@ -73,8 +75,10 @@ class KeepZero:
         L2: wd x 0 adds nothing); checked 23 Nov on baked stand-in weights, AdamW and Adam wd 0.1, 3 steps: 0 of 26.74M
         deleted entries moved. An orthogonalizing update such as Team 5's Muon mixes the whole matrix: in the DR2 probe
         (main f360a794 build_optimizer, CPU fp32) one Muon step made 26.48M of 26.74M elementwise-deleted entries
-        nonzero. enforce: true re-zeroes after each step and is allowed with any optimizer."""
-        if self.enforce_after_step:
+        nonzero. enforce: true re-zeroes after each step and is allowed with any optimizer. When n_deleted0 == 0
+        (empty mask, e.g., diagnostic-only log_zero_share, or an all-True mask), no entries are deleted so any
+        optimizer is allowed."""
+        if self.enforce_after_step or self.n_deleted0 == 0:
             return
         if not isinstance(opt, _ELEMENTWISE):
             raise ValueError(f"keep_zero gradient mask needs Adam/AdamW, got {type(opt).__name__} "
@@ -83,10 +87,14 @@ class KeepZero:
     @torch.no_grad()
     def deleted_nonzero(self) -> int:
         """Deleted entries (mask False) that are not exactly 0 now."""
+        if self.n_deleted0 == 0:
+            return 0
         return int(sum(int(((p != 0) & ~self.keep[n]).sum()) for n, p in self.params.items()))
 
     @torch.no_grad()
     def deleted_zero(self) -> int:
+        if self.n_deleted0 == 0:
+            return 0
         return int(sum(int(((p == 0) & ~self.keep[n]).sum()) for n, p in self.params.items()))
 
     @torch.no_grad()
@@ -96,8 +104,14 @@ class KeepZero:
 
     @torch.no_grad()
     def enforce(self) -> None:
+        if self.n_deleted0 == 0:
+            return
         for n, p in self.params.items():
-            p.mul_(self.keep[n].to(p.dtype))
+            kf = self.keep_cast[n]
+            if kf.dtype != p.dtype or kf.device != p.device:
+                kf = self.keep[n].to(device=p.device, dtype=p.dtype)
+                self.keep_cast[n] = kf
+            p.mul_(kf)
 
     def check(self, where: str) -> int:
         bad = self.deleted_nonzero()
