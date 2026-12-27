@@ -1,0 +1,28 @@
+# This commit's new tests on a12f1712 (this PR without the commit), with this commit's test file
+$ python3 -m pytest -q -p no:cacheprovider teams/01-data-a/pipeline/tests/test_run_pipeline.py -k "licence_map or licence_list or full_licence_map or production_run_whose_harm or production_runs_harm_check or resumed_production_run" -rf
+=========================== short test summary info ============================
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_pack_left_out_of_the_licence_map_stops
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_dedup_summary_without_its_licence_list_stops
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_full_licence_map_goes_on_and_is_recorded
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_resume_rereads_the_recorded_dedups_licence_map
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_production_run_whose_harm_check_did_not_run_stops[harm0-not_run]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_production_run_whose_harm_check_did_not_run_stops[None-missing]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_production_runs_harm_check_that_ran_goes_on_and_a_not_testable_is_recorded[args0-pass-2]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_production_runs_harm_check_that_ran_goes_on_and_a_not_testable_is_recorded[args1-not_testable-0]
+FAILED teams/01-data-a/pipeline/tests/test_run_pipeline.py::test_a_resumed_production_run_rereads_the_recorded_harm_check
+9 failed, 305 deselected in 18.75s
+real 19.48
+user 12.56
+sys 5.41
+exit 1
+
+# Why each fails there (the first E line of each)
+test_a_pack_left_out_of_the_licence_map_stops: Failed: DID NOT RAISE Stop
+test_a_dedup_summary_without_its_licence_list_stops: Failed: DID NOT RAISE Stop
+test_a_full_licence_map_goes_on_and_is_recorded: KeyError: 'licence_default_used_for'
+test_a_resume_rereads_the_recorded_dedups_licence_map: Failed: DID NOT RAISE Stop
+test_a_production_run_whose_harm_check_did_not_run_stops[harm0-not_run]: Failed: DID NOT RAISE Stop
+test_a_production_run_whose_harm_check_did_not_run_stops[None-missing]: Failed: DID NOT RAISE Stop
+test_a_production_runs_harm_check_that_ran_goes_on_and_a_not_testable_is_recorded[args0-pass-2]: KeyError: 'harm_check_gold_ids_in_input'
+test_a_production_runs_harm_check_that_ran_goes_on_and_a_not_testable_is_recorded[args1-not_testable-0]: KeyError: 'harm_check_gold_ids_in_input'
+test_a_resumed_production_run_rereads_the_recorded_harm_check: Failed: DID NOT RAISE Stop

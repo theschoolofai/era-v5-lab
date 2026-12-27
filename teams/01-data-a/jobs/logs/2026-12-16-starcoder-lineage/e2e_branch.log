@@ -1,0 +1,23 @@
+this branch:
+
+$ python3 -I -B teams/01-data-a/jobs/logs/2026-12-16-starcoder-lineage/e2e_starcoder_lineage.py
+
+
+
+
+written  train/code-go/part-00000.parquet: 1 shard(s), 20000 docs, 602188 tokens, 1.2 s, 446.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+starcoderdata: 20000 docs converted in 0.21 s; run_shards.py --require-lineage exit 0 in 1.37 s; 20000 docs in the sidecars
+  with max_stars_repo_name and max_stars_repo_path: 20000; with source_parent: 20000; with no source_attrs: 0
+written  train/code-go/part-00000.parquet: 1 shard(s), 20000 docs, 602188 tokens, 1.2 s, 480.9 MiB peak
+failed   train/code-go/part-00000.parquet: verify_shards: code-go-train-000000: code-go-train-000000.docs.parquet: lineage: row 0: source_attrs of bigcode/starcoderdata lacks max_stars_repo_path; code-go-train-000000: code-go-train-000000.docs.parquet: lineage: row 1: source_attrs of bigcode/starcoderdata lacks max_stars_repo_path; code-go-train-000000: code-go-train-000000.docs.parquet: lineage: row 2: source_attrs of bigcode/starcoderdata lacks max_stars_repo_path
+{"written": 0, "empty": 0, "all_left_out": 0, "failed": 1, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 0}
+starcoderdata without max_stars_repo_path: 20000 docs converted in 0.20 s; run_shards.py --require-lineage exit 1 in 1.30 s; 20000 docs in the sidecars
+  with max_stars_repo_name and max_stars_repo_path: 0; with source_parent: 20000; with no source_attrs: 0
+written  train/cadj-commits/part-00000.parquet: 1 shard(s), 2000 docs, 138228 tokens, 0.2 s, 483.6 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+commitpackft: 2000 docs converted in 0.04 s; run_shards.py --require-lineage exit 0 in 0.22 s; 2000 docs in the sidecars
+  with repos, old_file, new_file, license, lang and commit: 2000; with source_parent: 1600 (in one repository: 1600); with no source_attrs: 0
+real 5.65
+user 7.26
+sys 0.77

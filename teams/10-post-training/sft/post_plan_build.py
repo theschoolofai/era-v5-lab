@@ -100,6 +100,42 @@ def roots_from_tasks(tasks_path, expected: int, reviewed_ids_sha256: str | None 
     return {"expected_ids_sha256": ev["ids_sha256"], "expected_content_sha256": ev["content_sha256"]}
 
 
+HOLD_CSV_DECISIONS = ("CANDIDATE", "HOLD")
+
+
+def read_hold_csv(path, revisions):
+    """A selection CSV -> ({held set id: reason}, [candidate set ids]). Refused, so a slip in the file never plans a held set without notice:
+    a decision other than CANDIDATE or HOLD, a set named twice, a HOLD row without a reason, and a row whose revision is not the pin of its
+    repo in --revisions (when the CSV has repo and revision columns)."""
+    import csv
+    pins = json.loads(Path(revisions).read_text(encoding="utf-8")).get("datasets", {})
+    with open(path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+    if not rows or not {"set_id", "recommendation", "reason"} <= set(rows[0]):
+        raise SystemExit(f"--hold-csv needs the columns set_id, recommendation, reason: {path}")
+    hold, candidates, seen, bad = {}, [], set(), []
+    for n, r in enumerate(rows, 2):
+        sid, rec = (r.get("set_id") or "").strip(), (r.get("recommendation") or "").strip().upper()
+        if rec not in HOLD_CSV_DECISIONS:
+            bad.append(f"line {n} {sid}: recommendation {r.get('recommendation')!r} is not CANDIDATE or HOLD")
+        if sid in seen:
+            bad.append(f"line {n} {sid}: named twice")
+        seen.add(sid)
+        if rec == "HOLD" and not (r.get("reason") or "").strip():
+            bad.append(f"line {n} {sid}: HOLD without a reason")
+        if r.get("repo") and r.get("revision") is not None:
+            pin = (pins.get(r["repo"]) or {}).get("sha", "")
+            if r["revision"].strip() != pin:
+                bad.append(f"line {n} {sid}: revision {r['revision'][:12]} is not the --revisions pin {str(pin)[:12] or 'none'} of {r['repo']}")
+        if rec == "HOLD":
+            hold[sid] = r["reason"]
+        elif rec == "CANDIDATE":
+            candidates.append(sid)
+    if bad:
+        raise SystemExit("--hold-csv refused: " + "; ".join(bad[:10]) + (f" (and {len(bad) - 10} more)" if len(bad) > 10 else ""))
+    return hold, candidates
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--revisions", required=True)
@@ -119,15 +155,17 @@ def main(argv=None):
     if a.roots and a.roots_from_tasks:
         raise SystemExit("--roots and --roots-from-tasks exclude each other")
     roots = json.loads(Path(a.roots).read_text()) if a.roots else None
-    hold = None
-    if a.hold_csv:
-        import csv
-        hold = {r["set_id"]: r["reason"] for r in csv.DictReader(open(a.hold_csv, encoding="utf-8", newline="")) if r["recommendation"].strip().upper() == "HOLD"}
+    hold, candidates = (read_hold_csv(a.hold_csv, a.revisions) if a.hold_csv else (None, None))
     if a.roots_from_tasks:
         code = json.loads((RL / "rl_data_v1_close.json").read_text(encoding="utf-8"))["parts"]["code"]
         roots = {code["set"]: roots_from_tasks(a.roots_from_tasks, code["train_pool_tasks"], code["train_pool_ids_sha256"])}
     plan = build(a.revisions, a.dictionary_sha256, a.run_id, a.frozen_at, a.model_id, a.k, a.swe_ids,
                  thresholds=json.loads(Path(a.thresholds).read_text()) if a.thresholds else None, roots=roots, hold=hold)
+    if candidates is not None:
+        planned = {s_["id"] for s_ in plan["sets"] if s_["stage"] == "sft"}
+        unknown = sorted(set(candidates) - planned)
+        if unknown:
+            raise SystemExit(f"--hold-csv names CANDIDATE sets that are not pinned SFT sets of this plan: {unknown}")
     try:
         post_plan.check(plan, a.revisions)
     except post_plan.PlanRefused as e:

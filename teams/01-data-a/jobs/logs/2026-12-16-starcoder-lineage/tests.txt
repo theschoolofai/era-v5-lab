@@ -1,0 +1,141 @@
+1. The 12 new tests on main's code (main 33f1b039 with only the test file of this branch)
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/shards/tests/test_streaming_provenance.py -k 'starcoderdata or commitpackft'
+FFFFFFFFFFFF                                                             [100%]
+=================================== FAILURES ===================================
+E   TypeError: the JSON object must be str, bytes or bytearray, not NoneType
+---------------------------- Captured stdout setup -----------------------------
+
+
+
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 2 docs, 48 tokens, 0.1 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+/Library/Frameworks/Python.framework/Versions/3.12/lib/python3.12/json/__init__.py:339: TypeError: the JSON object must be str, bytes or bytearray, not NoneType
+E   assert 0 != 0
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 2 docs, 48 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1386: assert 0 != 0
+E   assert 0 != 0
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 2 docs, 48 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1386: assert 0 != 0
+E   KeyError: 'repos'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1396: KeyError: 'repos'
+E   KeyError: 'commit'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1408: KeyError: 'commit'
+E   KeyError: 'commit'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1408: KeyError: 'commit'
+E   KeyError: 'repos'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1417: KeyError: 'repos'
+E   KeyError: 'repos'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1417: KeyError: 'repos'
+E   KeyError: 'repos'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1417: KeyError: 'repos'
+E   KeyError: 'commit'
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1427: KeyError: 'commit'
+E   assert 0 != 0
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 278.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1432: assert 0 != 0
+E   KeyError: 'bigcode/starcoderdata'
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1437: KeyError: 'bigcode/starcoderdata'
+=========================== short test summary info ============================
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_starcoderdata_rows_keep_their_repository_and_file
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_starcoderdata_shard_without_its_repository_or_file_fails_admission[max_stars_repo_name]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_starcoderdata_shard_without_its_repository_or_file_fails_admission[max_stars_repo_path]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_commitpackft_rows_keep_their_repositories_files_and_licence
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_one_repository_has_it_as_parent_and_keeps_its_sha[acme/tool]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_one_repository_has_it_as_parent_and_keeps_its_sha[acme/tool,acme/tool,acme/tool]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_several_repositories_has_no_parent[acme/tool,fork/tool]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_several_repositories_has_no_parent[acme/tool, fork/tool]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_several_repositories_has_no_parent[acme/tool,acme/tool,acme/to]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_part_without_id_keeps_the_sha_in_source_attrs
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_shard_without_its_commit_fails_admission
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_the_release_profile_needs_the_repository_and_file_of_starcoderdata_and_commitpackft
+12 failed, 94 deselected in 2.70s
+
+2. The same tests on the first commit of this branch (2cbb83e7 with only the test file of this branch): the 5 that fail are
+   the commit sha and the parent from repos, the review's two points
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/shards/tests/test_streaming_provenance.py -k 'starcoderdata or commitpackft'
+....FF...FFF                                                             [100%]
+=================================== FAILURES ===================================
+E   KeyError: 'commit'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 281.1 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1408: KeyError: 'commit'
+E   KeyError: 'commit'
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 281.1 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1408: KeyError: 'commit'
+E   KeyError: 'commit'
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1427: KeyError: 'commit'
+E   assert 0 != 0
+----------------------------- Captured stdout call -----------------------------
+written  train/pk-b/part-00000.parquet: 1 shard(s), 1 docs, 60 tokens, 0.0 s, 281.1 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1432: assert 0 != 0
+E   AssertionError: assert {'license', '...ile', 'repos'} == {'commit', 'l...ile', 'repos'}
+      
+      Extra items in the right set:
+      'commit'
+      Use -v to get more diff
+teams/01-data-a/shards/tests/test_streaming_provenance.py:1438: AssertionError: assert {'license', '...ile', 'repos'} == {'commit', 'l...ile', 'repos'}
+=========================== short test summary info ============================
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_one_repository_has_it_as_parent_and_keeps_its_sha[acme/tool]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_commit_in_one_repository_has_it_as_parent_and_keeps_its_sha[acme/tool,acme/tool,acme/tool]
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_part_without_id_keeps_the_sha_in_source_attrs
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_a_commitpackft_shard_without_its_commit_fails_admission
+FAILED teams/01-data-a/shards/tests/test_streaming_provenance.py::test_the_release_profile_needs_the_repository_and_file_of_starcoderdata_and_commitpackft
+5 failed, 7 passed, 94 deselected in 2.46s
+
+3. The same tests on this branch
+
+$ python3 -m pytest -q -p no:cacheprovider --tb=line teams/01-data-a/shards/tests/test_streaming_provenance.py -k 'starcoderdata or commitpackft'
+............                                                             [100%]
+12 passed, 94 deselected in 2.64s
+
+4. The suites that load shard_writer.py or verify_shards.py, one pytest call per group (the teams' conftest.py files clash in one call), main's groups in a copy of main 33f1b039 without .git, while another run used the laptop; this branch's groups (both commits) in its
+checkout. The two time columns do not compare.
+
+$ python3 -m pytest -q -p no:cacheprovider GROUP
+
+| Group | main | this branch |
+|---|---|---|
+| `01-data-a/shards/tests` | 747 passed, 4 skipped (1177.98 s) | 759 passed, 4 skipped (1230.20 s) |
+| `01-data-a/pipeline/tests` | 1116 passed, 11 skipped (453.95 s) | 1116 passed, 11 skipped (460.62 s) |
+| `01-data-a/tests/audit/test_check_dictionary_shard_writer.py 01-data-a/tests/audit/test_check_dictionary_shard.py` | 54 passed (10.26 s) | 54 passed (4.85 s) |
+| `01-data-a/spec_v1_1/tests/test_f1_org_email.py` | 88 passed (0.34 s) | 88 passed (0.34 s) |
+| `01-data-a/spec_v1_3/tests/test_f1_org_email.py` | 131 passed (0.27 s) | 131 passed (0.28 s) |
+| `02-data-b/pipeline/test_pack_stages.py 02-data-b/pipeline/test_stream_v1.py` | 258 passed, 12 subtests passed (79.51 s) | 258 passed, 12 subtests passed (77.41 s) |
+| `09-evaluation/val_bpb/tests/test_shard_contract_v6.py 09-evaluation/val_bpb/tests/test_val_bpb_indic3_real.py` | 39 passed, 9 skipped (21.14 s) | 39 passed, 9 skipped (16.22 s) |
+| `09-evaluation/decontam/tests/test_decode_shard_byte_table.py 09-evaluation/decontam/tests/test_decode_shard.py` | 102 passed, 6 skipped (2.37 s) | 102 passed, 6 skipped (5.60 s) |
+| `05-architecture/tests/test_piece_check_r5_writer.py` | 5 passed, 3 subtests passed (1.25 s) | 5 passed, 3 subtests passed (1.28 s) |
+| `12-quantization/tokenizer/test_encoder.py` | 7 passed (3.75 s) | 7 passed (2.91 s) |
+| `06-performance/correctness/test_mixture_eos_alone_refused.py 06-performance/correctness/test_mixture_eos_alone.py` | 10 passed (0.64 s) | 10 passed (0.57 s) |
+
+In all: main 2,557 passed, 30 skipped; this branch 2,569 passed (the 12 new), 30 skipped. No test failed in either copy.

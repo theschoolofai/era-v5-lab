@@ -1,0 +1,94 @@
+$ python3 -I -B teams/01-data-a/jobs/logs/2026-12-20-licence-values/e2e_licence_values.py CADJ_COMMITS_PART.parquet
+(CADJ_COMMITS_PART.parquet: the 500-row cadj-commits sample of teams/01-data-a/jobs/logs/2026-12-16-starcoder-lineage, sha256 ce7aba1b82f49c7ea8b96f76f4b021b5b7619240e93c63f3cab1ed4e616fd7be)
+===== before (main 4b0e5aa5 + branch f3a58e62: no licence value check)
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 316.7 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), as the source is: 63 docs; run_shards.py --require-lineage exit 0 in 0.14 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 324.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence null: 63 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 333.0 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence "": 63 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 340.5 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence "   ": 63 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 347.9 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+200B (zero-width space): 63 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 352.8 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+0000 (NUL): 63 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 358.0 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+061C (Arabic letter mark): 63 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 363.9 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+034F (combining grapheme joiner): 63 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 63 docs in the sidecars
+written  train/stem-nemotron-spec-v1/part-00000.parquet: 1 shard(s), 63 docs, 116003 tokens, 0.1 s, 368.0 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+stem-nemotron-spec-v1 (Nemotron-Pretraining-Wiki-Rewrite), licence U+3164 (Hangul filler): 63 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 63 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 370.5 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), as the source is: 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 373.0 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence null: 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 374.1 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence "": 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 375.4 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence "   ": 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 377.3 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+200B (zero-width space): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 378.6 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+0000 (NUL): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 378.9 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+061C (Arabic letter mark): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 379.3 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+034F (combining grapheme joiner): 15 docs; run_shards.py --require-lineage exit 0 in 0.07 s; 15 docs in the sidecars
+written  train/code-nemotron-spec-v1-1/part-00000.parquet: 1 shard(s), 15 docs, 19188 tokens, 0.1 s, 380.1 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+code-nemotron-spec-v1-1 (Nemotron-Pretraining-Code-Concepts), licence U+3164 (Hangul filler): 15 docs; run_shards.py --require-lineage exit 0 in 0.08 s; 15 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 383.2 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), as the source is: 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 385.5 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence null: 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 388.3 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence "": 59 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 391.4 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence "   ": 59 docs; run_shards.py --require-lineage exit 0 in 0.12 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 393.7 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+200B (zero-width space): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 395.7 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+0000 (NUL): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 397.6 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+061C (Arabic letter mark): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 399.9 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+034F (combining grapheme joiner): 59 docs; run_shards.py --require-lineage exit 0 in 0.14 s; 59 docs in the sidecars
+written  train/en-nemotron-spec-v1-2/part-00000.parquet: 1 shard(s), 59 docs, 81041 tokens, 0.1 s, 402.6 MiB peak
+{"written": 1, "empty": 0, "all_left_out": 0, "failed": 0, "skipped": 0, "not_sharded": 0, "truncated": 0, "shards": 1}
+en-nemotron-spec-v1-2 (Nemotron-Pretraining-Moral-Scenarios), licence U+3164 (Hangul filler): 59 docs; run_shards.py --require-lineage exit 0 in 0.13 s; 59 docs in the sidecars
+cadj-commits (bigcode/commitpackft): 500 real rows, 11 distinct licences: ['agpl-3.0', 'apache-2.0', 'bsd-2-clause', 'bsd-3-clause', 'epl-1.0', 'isc', 'lgpl-2.1', 'mit', 'mpl-2.0', 'unknown', 'unlicense']
+cadj-commits (bigcode/commitpackft), as the source is: lineage check no problem (14 ms)
+cadj-commits (bigcode/commitpackft), licence null: lineage check no problem (17 ms)
+cadj-commits (bigcode/commitpackft), licence "": lineage check no problem (17 ms)
+cadj-commits (bigcode/commitpackft), licence "   ": lineage check no problem (17 ms)
+cadj-commits (bigcode/commitpackft), licence U+200B (zero-width space): lineage check no problem (18 ms)
+cadj-commits (bigcode/commitpackft), licence U+0000 (NUL): lineage check no problem (17 ms)
+cadj-commits (bigcode/commitpackft), licence U+061C (Arabic letter mark): lineage check no problem (18 ms)
+cadj-commits (bigcode/commitpackft), licence U+034F (combining grapheme joiner): lineage check no problem (18 ms)
+cadj-commits (bigcode/commitpackft), licence U+3164 (Hangul filler): lineage check no problem (17 ms)

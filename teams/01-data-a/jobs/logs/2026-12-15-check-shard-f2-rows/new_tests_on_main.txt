@@ -1,0 +1,129 @@
+$ git show 47b0d28a:teams/01-data-a/audit/check_shard.py > teams/01-data-a/audit/check_shard.py   (this change's tests, main's script)
+$ python3 -m pytest teams/01-data-a/tests/audit/test_check_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard.py teams/01-data-a/tests/audit/test_check_dictionary_shard_writer.py -q --tb=line -p no:cacheprovider
+...................................FFFFFFF..FFFFFF...FFFF.FFF........... [ 46%]
+.................................................................F...... [ 93%]
+..........                                                               [100%]
+=================================== FAILURES ===================================
+E   AssertionError: assert ['decontam_se...256 is F2 v2'] == []
+      
+      Left contains one more item: 'decontam_set_sha256 is F2 v2'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:325: AssertionError: assert ['decontam_se...256 is F2 v2'] == []
+E   AssertionError: assert ['decontam_se...256 is F2 v2'] == []
+      
+      Left contains one more item: 'decontam_set_sha256 is F2 v2'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:325: AssertionError: assert ['decontam_se...256 is F2 v2'] == []
+E   AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+      
+      At index 0 diff: 'decontam_set_sha256 is F2 v2' != 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Left contains one more item: 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:336: AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+E   AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+      
+      At index 0 diff: 'decontam_set_sha256 is F2 v2' != 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Left contains one more item: 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:336: AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+E   AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+      
+      At index 0 diff: 'decontam_set_sha256 is F2 v2' != 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Left contains one more item: 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:336: AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+E   AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+      
+      At index 0 diff: 'decontam_set_sha256 is F2 v2' != 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Left contains one more item: 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:336: AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+E   AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+      
+      At index 0 diff: 'decontam_set_sha256 is F2 v2' != 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Left contains one more item: 'streamed dedup record: all deferred, or all MinHash off, no drop list'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:336: AssertionError: assert ['decontam_se...no drop list'] == ['streamed de...no drop list']
+E   AssertionError: assert ['decontam_se...256 is F2 v2'] == []
+      
+      Left contains one more item: 'decontam_set_sha256 is F2 v2'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:366: AssertionError: assert ['decontam_se...256 is F2 v2'] == []
+E   AssertionError: assert ['no empty or...256 is F2 v2'] == []
+      
+      Left contains 2 more items, first extra item: 'no empty or placeholder values'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:366: AssertionError: assert ['no empty or...256 is F2 v2'] == []
+E   AssertionError: assert {'decontam_se...older values'} == {'decontam_se...older values'}
+      
+      Extra items in the left set:
+      'decontam_set_sha256 is F2 v2'
+      Extra items in the right set:
+      'decontam_set_sha256 is F2 v3.2: a streamed run with F2'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:380: AssertionError: assert {'decontam_se...older values'} == {'decontam_se...older values'}
+E   AssertionError: assert set() == {'decontam_se... run with F2'}
+      
+      Extra items in the right set:
+      'decontam_set_sha256 is F2 v3.2: a streamed run with F2'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:380: AssertionError: assert set() == {'decontam_se... run with F2'}
+E   AssertionError: assert {'decontam_se...256 is F2 v2'} == {'decontam_se...by decision)'}
+      
+      Extra items in the left set:
+      'decontam_set_sha256 is F2 v2'
+      Extra items in the right set:
+      'decontam_set_sha256 is empty: a streamed run without F2 (not run by decision)'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:380: AssertionError: assert {'decontam_se...256 is F2 v2'} == {'decontam_se...by decision)'}
+E   AssertionError: assert set() == {'decontam_se...by decision)'}
+      
+      Extra items in the right set:
+      'decontam_set_sha256 is empty: a streamed run without F2 (not run by decision)'
+      Use -v to get more diff
+teams/01-data-a/tests/audit/test_check_shard.py:380: AssertionError: assert set() == {'decontam_se...by decision)'}
+E   KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+teams/01-data-a/tests/audit/test_check_shard.py:410: KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+E   KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+teams/01-data-a/tests/audit/test_check_shard.py:410: KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+E   KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+teams/01-data-a/tests/audit/test_check_shard.py:410: KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+E   KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+teams/01-data-a/tests/audit/test_check_shard.py:410: KeyError: 'decontam_set_sha256 (no cleaning_pipeline.json: batch or streamed unknown)'
+E   AttributeError: module 'check_shard' has no attribute 'F2_V32_SHA256'. Did you mean: 'F2_V2_SHA256'?
+teams/01-data-a/tests/audit/test_check_shard.py:421: AttributeError: module 'check_shard' has no attribute 'F2_V32_SHA256'. Did you mean: 'F2_V2_SHA256'?
+E   AssertionError: assert 'FAIL' == 'PASS'
+      
+      - PASS
+      + FAIL
+teams/01-data-a/tests/audit/test_check_shard.py:436: AssertionError: assert 'FAIL' == 'PASS'
+E   AssertionError: assert 'FAIL' == 'PASS'
+      
+      - PASS
+      + FAIL
+teams/01-data-a/tests/audit/test_check_shard.py:436: AssertionError: assert 'FAIL' == 'PASS'
+E   AttributeError: module 'check_shard' has no attribute 'F2_V32_SHA256'. Did you mean: 'F2_V2_SHA256'?
+teams/01-data-a/tests/audit/test_check_dictionary_shard.py:283: AttributeError: module 'check_shard' has no attribute 'F2_V32_SHA256'. Did you mean: 'F2_V2_SHA256'?
+=========================== short test summary info ============================
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_runs_dedup_record_passes[deferred to the global drop list]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_runs_dedup_record_passes[minhash_disabled]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_record_of_another_shape_fails[two states]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_record_of_another_shape_fails[an unknown state]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_record_of_another_shape_fails[a drop list named]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_record_of_another_shape_fails[no apply]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_record_of_another_shape_fails[an overlap record]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_shard_passes_with_its_runs_f2_set[F2 v3.2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_shard_passes_with_its_runs_f2_set[no F2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_shard_naming_another_f2_set_fails[F2, empty set]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_shard_naming_another_f2_set_fails[F2, v2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_shard_naming_another_f2_set_fails[no F2, v3.2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_streamed_shard_naming_another_f2_set_fails[no F2, v2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[v3.2]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[empty]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[v3.2, folder audit]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_a_shard_without_its_record_is_not_held_to_the_batch_rule[another set]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_the_f2_values_are_the_pipelines
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_the_pinned_cleaner_is_a_clean_py_in_this_checkout[the pipeline's cleaner]
+FAILED teams/01-data-a/tests/audit/test_check_shard.py::test_the_pinned_cleaner_is_a_clean_py_in_this_checkout[the run of record's cleaner]
+FAILED teams/01-data-a/tests/audit/test_check_dictionary_shard.py::test_a_streamed_dictionary_shards_record_does_not_stop_the_dictionary_rows
+21 failed, 133 passed in 15.95s

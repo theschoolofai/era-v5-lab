@@ -4,5 +4,5 @@ numpy
 torch
 safetensors
 pyyaml
-tokenizers
+tokenizers<1
 pyarrow

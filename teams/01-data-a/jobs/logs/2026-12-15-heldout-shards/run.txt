@@ -1,0 +1,9 @@
+$ python3 -m pytest teams/01-data-a/shards/tests/test_heldout_shards.py -q -rfs --durations=5 -p no:cacheprovider
+.............................                                            [100%]
+============================= slowest 5 durations ==============================
+0.79s call     teams/01-data-a/shards/tests/test_heldout_shards.py::test_every_document_is_written_once_in_file_order_with_the_encoders_ids[no encoder check]
+0.48s call     teams/01-data-a/shards/tests/test_heldout_shards.py::test_a_document_shard_writer_would_leave_out_stops_the_run[the encoder's byte count]
+0.40s call     teams/01-data-a/shards/tests/test_heldout_shards.py::test_every_document_is_written_once_in_file_order_with_the_encoders_ids[--rt-check]
+0.40s call     teams/01-data-a/shards/tests/test_heldout_shards.py::test_the_shards_load_through_team_6s_read_shards[default]
+0.38s call     teams/01-data-a/shards/tests/test_heldout_shards.py::test_the_shards_load_through_team_6s_read_shards[--lane --language]
+29 passed in 7.52s

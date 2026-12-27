@@ -1,0 +1,16 @@
+# The speed rule's static audit on the lines this change adds (git diff 33f1b039, per file)
+
+## teams/01-data-a/pipeline/run_pipeline.py: 24 added lines
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/run_pipeline.py | grep '^+[^+]' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/run_pipeline.py | grep '^+[^+]' | grep -nE '(^|[^a-z_])for |while '
+(no hits)
+
+## teams/01-data-a/pipeline/tests/test_run_pipeline.py: 50 added lines
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/tests/test_run_pipeline.py | grep '^+[^+]' | grep -nE '\.item\(\)|\.cpu\(\)|\.tolist\(\)|\.numpy\(\)|nonzero|torch\.unique|masked_select|synchronize|empty_cache'
+(no hits)
+$ git diff 33f1b039 -- teams/01-data-a/pipeline/tests/test_run_pipeline.py | grep '^+[^+]' | grep -nE '(^|[^a-z_])for |while '
+34:+    assert next(s for s in m["stages"] if s["stage"] == "dedup")["counts"]["harm_check"] == status
+35:+    assert [(c["ok"], c["detail"]) for c in m["checks"] if c["check"] == "dedup removed no gold document"] == [
+
+The two hits in the tests are generator expressions over a run's recorded stages and checks (a few dozen items), in test code only.
