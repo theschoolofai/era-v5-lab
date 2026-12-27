@@ -442,3 +442,52 @@ def test_ld006_the_global_counts_equal_the_sum_of_the_rank_counts(tmp_path):
         bs = [t.next() for t in ranks]
         for k in ml.COUNTER_KEYS:
             assert sum(b.stats[k] for b in bs) == bs[0].stats["global"]["total"][k]
+
+
+@pytest.mark.parametrize("bad_t", [True, False, 16.7, 8.5])
+def test_row22_rejects_malformed_seq_len(tmp_path, bad_t):
+    c = _corpus(tmp_path)
+    stages = [
+        {
+            "from_batch": 0,
+            "seq_len": bad_t,
+            "rows": 4,
+            "mtp_depths": 3,
+        }
+    ]
+    with pytest.raises(ValueError, match="seq_len"):
+        ml.MixtureLoader(c.config(stages=stages))
+
+
+def test_row22_missing_seq_len_has_no_default(tmp_path):
+    c = _corpus(tmp_path)
+    stages = [
+        {
+            "from_batch": 0,
+            "rows": 4,
+            "mtp_depths": 3,
+        }
+    ]
+    with pytest.raises(ValueError, match="each stage is"):
+        ml.MixtureLoader(c.config(stages=stages))
+
+
+@pytest.mark.parametrize("T,D", [(8, 0), (16, 1), (32, 3)])
+def test_row22_explicit_trainer_dimensions(tmp_path, T, D):
+    c = _corpus(tmp_path)
+    stages = [
+        {
+            "from_batch": 0,
+            "seq_len": T,
+            "rows": 4,
+            "mtp_depths": D,
+        }
+    ]
+    view = ml.MixtureLoader(c.config(stages=stages)).trainer()
+    try:
+        assert view.T == T
+        assert view.B == 4
+        assert view.extra == D + 1
+        assert view.next().tokens.shape == (4, T + 1 + D)
+    finally:
+        view.close()
